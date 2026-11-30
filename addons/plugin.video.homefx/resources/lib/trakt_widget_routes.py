@@ -18,6 +18,9 @@ _FIELDS = {
     'trakt_shows': {'ref'},
     'trakt_show_views': {'ref', 'item'},
     'trakt_sources': set(),
+    'trakt_browse_sources': set(),
+    'trakt_list_page': {'ref', 'page'},
+    'trakt_discovery_page': {'ref', 'item', 'mode', 'page'},
     'trakt_movie_sources': set(),
     'trakt_movie_views': {'ref'},
     'trakt_list': {'ref'},
@@ -50,7 +53,7 @@ def _validate(route, params):
     if type(route) is not str or route not in _FIELDS:
         raise ValueError('invalid_widget_route')
     expected = _FIELDS[route]
-    if route in {'trakt_episodes', 'trakt_list', 'trakt_details'} and 'filter' in params:
+    if route in {'trakt_episodes', 'trakt_list', 'trakt_list_page', 'trakt_details'} and 'filter' in params:
         expected = expected | {'filter'}
     if set(params) != expected:
         raise ValueError('invalid_widget_route')
@@ -65,6 +68,8 @@ def _validate(route, params):
         if key in params and (type(params[key]) is not str or
                               not re.fullmatch(r'[0-9a-f]{64}', params[key])):
             raise ValueError('invalid_widget_route')
+    if 'page' in params and (type(params['page']) is not int or not 1 <= params['page'] <= 500):
+        raise ValueError('invalid_widget_route')
     for key, minimum in [('season', 0), ('episode', 1)]:
         if key in params and (type(params[key]) is not int or not minimum <= params[key] <= 10000):
             raise ValueError('invalid_widget_route')
@@ -87,7 +92,7 @@ def parse(query):
         if len(data) != len(pairs) or 'route' not in data:
             raise ValueError()
         route = data.pop('route')
-        for key in ('season', 'episode'):
+        for key in ('season', 'episode', 'page'):
             if key in data:
                 if not re.fullmatch(r'0|[1-9][0-9]{0,4}', data[key]):
                     raise ValueError()

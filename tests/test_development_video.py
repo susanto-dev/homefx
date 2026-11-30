@@ -37,6 +37,62 @@ class VideoScreen(Screen):
         return True
 
 
+class PagedFramedService(FramedService):
+    """Fabricated provider pagination, retaining real HTTP response parsing."""
+    def __init__(self, test):
+        super().__init__(test)
+        self.list_rows = [{'type': 'movie', 'movie': {'ids': {'trakt': 1000 + index},
+            'title': 'Paged synthetic ' + str(index).zfill(3), 'released': '2020-01-01'}}
+            for index in range(101)]
+        self.list_rows[20] = {'type': 'show', 'show': {'ids': {'trakt': 20}, 'title': 'Synthetic show'}}
+        self.discovery_rows = [{'ids': {'trakt': 3100 - index},
+            'title': 'Discovery synthetic ' + str(index).zfill(3)} for index in range(101)]
+        self.fail_later_page = False
+
+    def collection(self, path):
+        path = urlsplit(path).path
+        if path in ('/users/me/lists/1/items', '/users/synthetic-owner/lists/2/items'):
+            return self.list_rows
+        if path in ('/search/movie', '/search/show', '/movies/1000/related'):
+            kind = path.rsplit('/', 1)[-1]
+            return ([{'type': kind, kind: row} for row in self.discovery_rows]
+                    if path.startswith('/search/') else self.discovery_rows)
+        return None
+
+    def respond(self, host, method, path, body, headers):
+        rows = self.collection(path)
+        if rows is not None:
+            self.test.assertEqual(method, 'GET')
+            self.test.assertIsNone(body)
+            self.test.assertEqual(headers['trakt-api-key'], 'synthetic-public')
+            self.test.assertIn(headers['Authorization'][7:], self.tokens)
+            fields = parse_qs(urlsplit(path).query)
+            page, limit = int(fields['page'][0]), int(fields['limit'][0])
+            self.test.assertEqual(limit, 100)
+            if self.fail_later_page and page == 2:
+                return 503, {}
+            return 200, rows[(page - 1) * limit:page * limit]
+        if path == '/users/me/watched/movies':
+            return 200, []
+        return super().respond(host, method, path, body, headers)
+
+    def __call__(self, host, **kwargs):
+        connection = super().__call__(host, **kwargs)
+        request, memory = connection.request, self.sockets[-1]
+        def paged_request(method, path, **options):
+            result = request(method, path, **options)
+            rows = self.collection(path)
+            if rows is not None:
+                page = int(parse_qs(urlsplit(path).query)['page'][0])
+                count = max(1, (len(rows) + 99) // 100)
+                headers = ('\r\nX-Pagination-Page: ' + str(page) +
+                           '\r\nX-Pagination-Page-Count: ' + str(count)).encode('ascii')
+                memory.wire = memory.wire.replace(b'\r\n\r\n', headers + b'\r\n\r\n', 1)
+            return result
+        connection.request = paged_request
+        return connection
+
+
 class DevelopmentVideoTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -89,7 +145,7 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
-        self.assertEqual(len(screen.rows), 10)
+        self.assertEqual(len(screen.rows), 11)
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
         for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1'):
@@ -557,8 +613,8 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertTrue(all(not folder for _, _, folder in results.rows))
         detail = results.rows[0][0]
         self.assertTrue(self.invoke('?' + urlsplit(detail).query)[0])
-        _, params = routes.parse(urlsplit(target).query)
-        invalid = routes.url('trakt_discovery', addon_id=video.ADDON_ID,
+        discovery_route, params = routes.parse(urlsplit(target).query)
+        invalid = routes.url(discovery_route, addon_id=video.ADDON_ID,
                              **dict(params, mode='related'))
         before_related = len([request for request in self.service.requests if '/related' in request[2]])
         self.assertFalse(self.invoke('?' + urlsplit(invalid).query)[0])
@@ -570,6 +626,157 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
         self.assertFalse(any('/search/' in request[2] or '/related' in request[2]
                              for request in self.service.requests[before:]))
+
+    def paged_fixture(self):
+        self.service = PagedFramedService(self)
+        self.assertTrue(self.invoke('?action=connect')[0])
+        self.assertTrue(self.invoke('?action=choose')[0])
+        success, root = self.invoke()
+        self.assertTrue(success)
+        source = next(target for target, item, _ in root.rows
+                      if item.label == 'Browse selected lists (20 per page)')
+        self.assertEqual(routes.parse(urlsplit(source).query), ('trakt_browse_sources', {}))
+        success, lists = self.invoke('?' + urlsplit(source).query)
+        self.assertTrue(success)
+        return lists.rows[0][0]
+
+    @staticmethod
+    def paged_titles(screen):
+        return [row for row in screen.rows if routes.parse(urlsplit(row[0]).query)[0]
+                not in {'trakt_list_page', 'trakt_discovery_page'}]
+
+    def test_paged_saved_list_walks_all_titles_and_keeps_legacy_widget_complete(self):
+        first = self.paged_fixture()
+        start = len(self.service.requests)
+        target, previous, seen = first, None, []
+        for page in range(1, 7):
+            success, screen = self.invoke('?' + urlsplit(target).query)
+            self.assertTrue(success)
+            titles = self.paged_titles(screen)
+            self.assertEqual(len(titles), 20 if page < 6 else 1)
+            self.assertTrue(any('Page ' + str(page) + ' of 6' in event[1]
+                                for event in screen.events if event[0] == 'category'))
+            seen.extend(item.tag.values['ids'][0]['trakt'] for _, item, _ in titles)
+            navigation = {item.label: url for url, item, _ in screen.rows
+                          if routes.parse(urlsplit(url).query)[0] == 'trakt_list_page'}
+            if previous is not None:
+                self.assertEqual(navigation['Previous page'], previous)
+                self.assertTrue(self.invoke('?' + urlsplit(previous).query)[0])
+            if page == 2:
+                self.assertEqual(routes.parse(urlsplit(titles[0][0]).query)[0], 'trakt_seasons')
+                self.assertTrue(titles[0][2])
+                show_target = titles[0][0]
+            if page < 6:
+                previous, target = target, navigation['Next page']
+            else:
+                self.assertNotIn('Next page', navigation)
+        expected = [str(row[row['type']]['ids']['trakt']) for row in self.service.list_rows]
+        self.assertEqual(seen, expected)
+        self.assertEqual(len(set(seen)), 101)
+        self.assertTrue(all(request[1] == 'GET' for request in self.service.requests[start:]))
+        self.assertFalse(any('/sync/' in request[2] or '/watched/' in request[2]
+                             for request in self.service.requests[start:]))
+        success, seasons = self.invoke('?' + urlsplit(show_target).query)
+        self.assertTrue(success)
+        self.assertEqual(len(seasons.rows), 1)
+        self.assertEqual(seasons.rows[0][1].label, 'Season 1')
+        _, params = routes.parse(urlsplit(first).query)
+        success, legacy = self.invoke('?' + urlsplit(routes.url(
+            'trakt_list', addon_id=video.ADDON_ID, ref=params['ref'])).query)
+        self.assertTrue(success)
+        self.assertEqual(len(legacy.rows), 101)
+        self.assertFalse(any(item.label in {'Previous page', 'Next page'} for _, item, _ in legacy.rows))
+        self.service.list_rows = []
+        success, removed_page = self.invoke('?' + urlsplit(target).query)
+        self.assertFalse(success)
+        self.assertEqual(removed_page.rows, [])
+        self.assertEqual(removed_page.ends[-1], (False, False))
+        success, empty = self.invoke('?' + urlsplit(first).query)
+        self.assertTrue(success)
+        self.assertEqual(empty.rows, [])
+        self.assertEqual(empty.ends[-1], (True, False))
+
+    def test_paged_discovery_keeps_relevance_and_details_without_page_identity(self):
+        first = self.paged_fixture()
+        success, listing = self.invoke('?' + urlsplit(first).query)
+        self.assertTrue(success)
+        start = len(self.service.requests)
+        for mode, label in [('search', 'Search this title (Trakt)'),
+                            ('related', 'Find related movies (Trakt)')]:
+            target = self.discovery_action(listing, 'movie', label)
+            route, params = routes.parse(urlsplit(target).query)
+            self.assertEqual(route, 'trakt_discovery_page')
+            self.assertEqual(params['page'], 1)
+            self.assertEqual(params['mode'], mode)
+            success, results = self.invoke('?' + urlsplit(target).query)
+            self.assertTrue(success)
+            titles = self.paged_titles(results)
+            self.assertEqual([item.tag.values['ids'][0]['trakt'] for _, item, _ in titles],
+                             [str(3100 - number) for number in range(20)])
+            next_page = next(url for url, item, _ in results.rows if item.label == 'Next page')
+            success, page_two = self.invoke('?' + urlsplit(next_page).query)
+            self.assertTrue(success)
+            titles = self.paged_titles(page_two)
+            self.assertEqual([item.label for _, item, _ in titles],
+                             ['Discovery synthetic ' + str(number).zfill(3) for number in range(20, 40)])
+            detail = titles[0][0]
+            route, detail_params = routes.parse(urlsplit(detail).query)
+            self.assertEqual(route, 'trakt_discovery_details')
+            self.assertNotIn('page', detail_params)
+            self.assertTrue(all(not folder for _, _, folder in titles))
+            self.assertTrue(self.invoke('?' + urlsplit(detail).query)[0])
+            self.assertNotIn('synthetic', detail)
+            self.assertNotIn('query=', detail)
+        self.assertTrue(all(request[1] == 'GET' for request in self.service.requests[start:]))
+        self.assertFalse(any('/sync/' in request[2] or '/watched/' in request[2]
+                             for request in self.service.requests[start:]))
+
+    def test_paged_failures_cancellation_filter_and_old_selection_fail_closed(self):
+        first = self.paged_fixture()
+        self.service.fail_later_page = True
+        success, failed = self.invoke('?' + urlsplit(first).query)
+        self.assertFalse(success)
+        self.assertEqual(failed.rows, [])
+        self.assertEqual(failed.ends[-1], (False, False))
+        self.service.fail_later_page = False
+        original_item = VideoScreen.item
+        def cancel_item(screen, label):
+            item = original_item(screen, label)
+            screen.abort = True
+            return item
+        with patch.object(VideoScreen, 'item', cancel_item):
+            success, cancelled = self.invoke('?' + urlsplit(first).query)
+        self.assertFalse(success)
+        self.assertEqual(cancelled.rows, [])
+        self.assertEqual(cancelled.ends[-1], (False, False))
+        _, params = routes.parse(urlsplit(first).query)
+        filtered = routes.url('trakt_list_page', addon_id=video.ADDON_ID,
+                              **dict(params, page=5, filter='all'))
+        success, movies = self.invoke('?' + urlsplit(filtered).query)
+        self.assertTrue(success)
+        titles = self.paged_titles(movies)
+        self.assertEqual(len(titles), 20)
+        self.assertTrue(all(item.tag.values['type'] == 'movie' for _, item, _ in titles))
+        self.assertTrue(all(routes.parse(urlsplit(url).query)[1]['filter'] == 'all'
+                            for url, _, _ in movies.rows))
+        detail = titles[0][0]
+        self.assertTrue(self.invoke('?' + urlsplit(detail).query)[0])
+        with patch.object(VideoScreen, 'multiselect', return_value=[]):
+            self.assertTrue(self.invoke('?action=choose')[0])
+        self.assertFalse(self.invoke('?' + urlsplit(first).query)[0])
+        self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
+        self.invoke('?action=disconnect')
+        before = len(self.service.requests)
+        self.assertFalse(self.invoke('?' + urlsplit(first).query)[0])
+        self.assertEqual(len(self.service.requests), before)
+        self.service.account = 'b'
+        self.assertTrue(self.invoke('?action=connect')[0])
+        self.assertTrue(self.invoke('?action=choose')[0])
+        self.assertFalse(self.invoke('?' + urlsplit(first).query)[0])
+        self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
+        success, new_sources = self.invoke('?route=trakt_browse_sources')
+        self.assertTrue(success)
+        self.assertNotEqual(new_sources.rows[0][0], first)
 
     def test_movie_progress_route_runs_in_own_video_profile_without_playback(self):
         self.invoke('?action=connect')
@@ -641,11 +848,12 @@ sys.modules['xbmcvfs'] = types.SimpleNamespace(translatePath=forbidden)
 sys.path.insert(0, str(root))
 sys.argv = ['plugin://' + ident + '/', '1', '']
 exec(compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec'), {'__name__': '__main__'})
-assert len(rows) == 10 and ends == [(True, False)]
+assert len(rows) == 11 and ends == [(True, False)]
 assert all(url.startswith('plugin://' + ident + '/?') for url, _ in rows)
 assert {url for url, folder in rows if folder} == {
     'plugin://' + ident + '/?route=trakt_sources',
     'plugin://' + ident + '/?route=trakt_movie_sources',
+    'plugin://' + ident + '/?route=trakt_browse_sources',
     'plugin://' + ident + '/?route=trakt_widget_menu'}
 """
         result = subprocess.run([sys.executable, '-c', child, str(installed)],

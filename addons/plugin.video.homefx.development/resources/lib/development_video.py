@@ -52,12 +52,13 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Local connection status (no network)', 'status'),
                 ('Connect Development Trakt', 'connect'),
                 ('Choose personal or liked lists', 'choose'),
+                ('Browse selected lists (20 per page)', 'browse_sources'),
                 ('Selected lists / widget sources', 'sources'),
                 ('Movie progress views / widgets (reads Trakt history)', 'movie_sources'),
                 ('Disconnect this video add-on locally', 'disconnect')):
-                target = (routes.url('trakt_' + action, addon_id=ADDON_ID) if action in {'sources', 'movie_sources', 'widget_menu'}
+                target = (routes.url('trakt_' + action, addon_id=ADDON_ID) if action in {'sources', 'browse_sources', 'movie_sources', 'widget_menu'}
                           else 'plugin://' + ADDON_ID + '/?' + urlencode({'action': action}))
-                if plugin.addDirectoryItem(handle, target, item_factory(label=label), action in {'sources', 'movie_sources', 'widget_menu'}) is False:
+                if plugin.addDirectoryItem(handle, target, item_factory(label=label), action in {'sources', 'browse_sources', 'movie_sources', 'widget_menu'}) is False:
                     raise ValueError()
             _finish(plugin, handle, True)
             return True

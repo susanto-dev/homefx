@@ -1,0 +1,198 @@
+"""Bounded display pages preserve complete read validation and opaque references."""
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+from widget_fixtures import WidgetDirectoryFixture
+from resources.lib.trakt_auth import AuthError, TokenSet
+from resources.lib.trakt_client import ApiError, Response
+
+
+class PagedTitleTests(WidgetDirectoryFixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.items = [{'type': 'movie', 'movie': {'ids': {'trakt': ident},
+                      'title': 'Synthetic ' + str(ident), 'released': '2020-01-01'}}
+                      for ident in range(1, 102)]
+        self.results = [{'ids': {'trakt': ident}, 'title': 'Result ' + str(ident)}
+                        for ident in range(400, 299, -1)]
+        self.watched = []
+        self.intercept = self.response
+        self.library = self.reopen()
+        self.ref = self.library.widget_sources()['items'][0]['ref']
+        self.calls.clear()
+
+    @staticmethod
+    def paginated(path, rows):
+        params = parse_qs(urlsplit(path).query)
+        page, size = int(params['page'][0]), int(params['limit'][0])
+        return Response(200, headers={'x-pagination-page': str(page),
+            'x-pagination-page-count': str((len(rows) + size - 1) // size)},
+            body=rows[(page - 1) * size:page * size])
+
+    def response(self, path):
+        if '/lists/' in path and '/items?' in path:
+            return self.paginated(path, self.items)
+        if path.startswith('/search/'):
+            kind = urlsplit(path).path.rsplit('/', 1)[1]
+            return self.paginated(path, [{'type': kind, kind: row} for row in self.results])
+        if '/related?' in path:
+            return self.paginated(path, self.results)
+        if path == '/users/me/watched/movies':
+            return Response(200, body=[{'plays': 1, 'movie': {'ids': {'trakt': ident}}}
+                                       for ident in self.watched])
+        if path.startswith('/sync/playback?'):
+            return self.paginated(path, [])
+        return None
+
+    def test_all_pages_preserve_full_list_order_and_detail_identity(self):
+        full = self.library.widget_list(self.ref)
+        pages = [self.library.widget_list_page(self.ref, number) for number in range(1, 7)]
+        self.assertEqual([len(result['items']) for result in pages], [20, 20, 20, 20, 20, 1])
+        self.assertEqual([row for result in pages for row in result['items']], full['items'])
+        self.assertTrue(all(result['page_count'] == 6 and result['total_items'] == 101
+                            and result['page_size'] == 20 for result in pages))
+        self.assertEqual([result['page'] for result in pages], list(range(1, 7)))
+        row = pages[2]['items'][0]
+        self.assertEqual(self.library.widget_details(self.ref, row['item_ref'])['items'], [row])
+        self.assertEqual(len(self.library.widget_list(self.ref)['items']), 101)
+
+    def test_exact_boundary_empty_first_and_unavailable_later_page(self):
+        for size, count in [(0, 1), (20, 1), (21, 2), (40, 2)]:
+            with self.subTest(size=size):
+                self.items = self.items[:size] if size == 0 else [
+                    {'type': 'movie', 'movie': {'ids': {'trakt': ident}, 'title': 'Synthetic'}}
+                    for ident in range(1, size + 1)]
+                self.library = self.reopen()
+                result = self.library.widget_list_page(self.ref, count)
+                self.assertEqual(result['page_count'], count)
+                self.assertEqual(result['total_items'], size)
+                self.assertEqual(len(result['items']), size - (count - 1) * 20)
+                with self.assertRaisesRegex(ApiError, '^Trakt request failed: page_unavailable$'):
+                    self.library.widget_list_page(self.ref, count + 1)
+                self.assertIsNone(self.library._generation)
+
+    def test_invalid_pages_fail_before_any_account_or_source_reads(self):
+        for page in (None, True, False, 0, -1, 501, 1.0, '1', [], {}):
+            with self.subTest(page_type=type(page).__name__):
+                with self.assertRaisesRegex(ApiError, '^Trakt request failed: invalid_page$'):
+                    self.library.widget_list_page(self.ref, page)
+                with self.assertRaisesRegex(ApiError, '^Trakt request failed: invalid_page$'):
+                    self.library.widget_discovery_page(self.ref, 'a' * 64, 'search', page)
+        self.assertEqual(self.calls, [])
+
+    def test_page_capacity_rejects_oversized_complete_payload(self):
+        guard_calls = []
+        rows = [{'trakt_id': number} for number in range(10000)]
+        result = {'items': rows, 'unsupported_count': 0, 'guard': lambda: guard_calls.append(True)}
+        with patch.object(self.library, 'widget_list', return_value=result):
+            page = self.library.widget_list_page(self.ref, 500)
+            self.assertEqual([row['trakt_id'] for row in page['items']], list(range(9980, 10000)))
+            self.assertEqual((page['page_count'], page['total_items']), (500, 10000))
+            self.assertEqual(len(guard_calls), 2)
+            rows.append({'trakt_id': 10000})
+            with self.assertRaisesRegex(ApiError, '^Trakt request failed: result_limit$'):
+                self.library.widget_list_page(self.ref, 1)
+
+    def test_filtering_and_unsupported_counts_apply_before_display_paging(self):
+        self.watched = list(range(1, 61))
+        result = self.library.widget_list_page(self.ref, 2, movie_filter='unwatched')
+        full = self.library.widget_list(self.ref, movie_filter='unwatched')
+        self.assertEqual(result['items'], full['items'][20:40])
+        self.assertEqual((result['total_items'], result['page_count']), (41, 3))
+        self.assertTrue(all(row['watched'] is False for row in result['items']))
+        self.items.append({'type': 'person', 'person': {'ids': {'trakt': 900}}})
+        self.library = self.reopen()
+        result = self.library.widget_list_page(self.ref, 6)
+        self.assertEqual((len(result['items']), result['total_items'], result['unsupported_count']), (1, 101, 1))
+
+    def test_later_service_page_failure_rejects_even_first_display_page(self):
+        original = self.response
+        self.intercept = lambda path: (Response(503, body={}) if '/items?' in path
+            and parse_qs(urlsplit(path).query)['page'] == ['2'] else original(path))
+        with self.assertRaises(ApiError):
+            self.library.widget_list_page(self.ref, 1)
+        self.assertTrue(any('/items?' in path and 'page=2' in path for path in self.calls))
+        self.assertIsNone(self.library._generation)
+
+    def test_reopen_resolves_current_order_membership_and_page_count(self):
+        old = self.library.widget_list_page(self.ref, 6)['items'][0]
+        self.items.reverse()
+        self.library = self.reopen()
+        self.assertEqual(self.library.widget_list_page(self.ref, 1)['items'][0], old)
+        self.assertEqual(self.library.widget_details(self.ref, old['item_ref'])['items'], [old])
+        self.items = self.items[1:2]
+        self.library = self.reopen()
+        with self.assertRaisesRegex(ApiError, '^Trakt request failed: page_unavailable$'):
+            self.library.widget_list_page(self.ref, 6)
+        with self.assertRaisesRegex(ApiError, '^Trakt request failed: unavailable_selection$'):
+            self.library.widget_details(self.ref, old['item_ref'])
+        self.assertEqual(self.library.widget_list_page(self.ref, 1)['total_items'], 1)
+
+    def test_discovery_pages_keep_relevance_and_do_not_store_query(self):
+        title = 'Private synthetic + [title]?'
+        self.items[0]['movie']['title'] = title
+        source = self.library.widget_list_page(self.ref, 1)['items'][0]
+        for mode in ('search', 'related'):
+            with self.subTest(mode=mode):
+                pages = [self.library.widget_discovery_page(self.ref, source['item_ref'], mode, page)
+                         for page in range(1, 7)]
+                self.assertEqual([row['trakt_id'] for result in pages for row in result['items']],
+                                 list(range(400, 299, -1)))
+                row = pages[1]['items'][0]
+                self.assertEqual(self.library.widget_discovery_details(
+                    self.ref, source['item_ref'], mode, row['result_ref'])['items'], [row])
+                self.assertTrue(all(row['watched'] is None and not row['playable']
+                                    for result in pages for row in result['items']))
+        for file in Path(self.profile).rglob('*'):
+            if file.is_file():
+                self.assertNotIn(title.encode(), file.read_bytes())
+        self.results = []
+        self.library = self.reopen()
+        self.assertEqual(self.library.widget_discovery_page(self.ref, source['item_ref'], 'search', 1)['items'], [])
+        with self.assertRaisesRegex(ApiError, '^Trakt request failed: page_unavailable$'):
+            self.library.widget_discovery_page(self.ref, source['item_ref'], 'search', 2)
+
+    def test_account_and_selection_changes_during_read_never_yield_a_page(self):
+        for change in ('account', 'selection'):
+            with self.subTest(change=change):
+                self.setUp()
+                original = self.response
+                def response(path):
+                    if '/items?' in path:
+                        if change == 'account':
+                            self.store.install(TokenSet('synthetic-b', 'synthetic-refresh', 10000))
+                        else:
+                            self.preferences.save('synthetic-a', [])
+                    return original(path)
+                self.intercept = response
+                with self.assertRaises((AuthError, ApiError)):
+                    self.library.widget_list_page(self.ref, 1)
+                self.assertIsNone(self.library._generation)
+
+    def test_guard_after_slice_and_late_render_guard_reject_changed_selection(self):
+        original = self.library.widget_list
+        def changed(ref, movie_filter=None):
+            result = original(ref, movie_filter=movie_filter)
+            guard = result['guard']
+            calls = []
+            def guarded():
+                calls.append(True)
+                if len(calls) == 2:
+                    self.preferences.save('synthetic-a', [])
+                guard()
+            return dict(result, guard=guarded)
+        with patch.object(self.library, 'widget_list', side_effect=changed):
+            with self.assertRaises((AuthError, ApiError)):
+                self.library.widget_list_page(self.ref, 1)
+        self.preferences.save('synthetic-a', ['trakt-list:1'])
+        self.library = self.reopen()
+        result = self.library.widget_list_page(self.ref, 1)
+        self.preferences.clear_all()
+        with self.assertRaises((AuthError, ApiError)):
+            result['guard']()
+
+
+if __name__ == '__main__':
+    unittest.main()

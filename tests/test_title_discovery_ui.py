@@ -36,10 +36,10 @@ class TitleDiscoveryUITests(WidgetDirectoryFixture, unittest.TestCase):
         source = self.source()
         target = self.action()
         route, params = routes.parse(urlsplit(target).query)
-        self.assertEqual(route, 'trakt_discovery')
+        self.assertEqual(route, 'trakt_discovery_page')
         self.assertEqual(params['mode'], 'search')
         self.assertNotIn('Synthetic', target)
-        self.assertEqual(set(params), {'ref', 'item', 'mode'})
+        self.assertEqual(set(params), {'ref', 'item', 'mode', 'page'})
         movie, show = [row[1] for row in self.rows]
         self.assertIn('Find related movies (Trakt)', dict(movie.actions))
         self.assertNotIn('Find related movies (Trakt)', dict(show.actions))
@@ -62,7 +62,8 @@ class TitleDiscoveryUITests(WidgetDirectoryFixture, unittest.TestCase):
                     self.assertFalse(folder)
                     route, params = routes.parse(urlsplit(detail).query)
                     self.assertEqual(route, 'trakt_discovery_details')
-                    self.assertEqual({key: params[key] for key in source_params}, source_params)
+                    self.assertEqual({key: params[key] for key in source_params if key != 'page'},
+                                     {key: value for key, value in source_params.items() if key != 'page'})
                     self.assertEqual(len(params['result']), 64)
                     self.assertNotEqual(params['result'], params['item'])
                     self.assertNotIn('playcount', item.tag.values)

@@ -800,3 +800,29 @@ Follow the [short selected-list Next check](selected-next-widget.md). Existing
 per-show routes remain available when the combined view exceeds its documented
 workload limits. Live result accuracy, remote navigation and performance remain
 TV acceptance items; dates and progress do not establish playable sources.
+
+## Paged title-browsing proposal (0.17.21)
+
+Verified on 2026-11-30: PR #55 merged as
+`127e342fef4f323b93eef8971a30e6bf4b9b91d9`.
+[Validation](https://github.com/susanto-dev/homefx/actions/runs/46367840625),
+[Security](https://github.com/susanto-dev/homefx/actions/runs/46367840524),
+[configuration](https://github.com/susanto-dev/homefx/actions/runs/46367840544),
+CodeQL and [publication](https://github.com/susanto-dev/homefx/actions/runs/46367840637)
+passed. The publication verifier compared 153 public files with its uploaded
+artifact. Fresh independent HTTPS reads confirmed video 0.17.20 / repository 0.2.0
+in the hosted index and exact current indexed ZIP bytes against retained archives.
+No second local full-site artifact comparison or TV acceptance is claimed.
+
+Normal merge-triggered Pages publication prepares video 0.17.21 and new
+content-addressed Development downloads after checks. All 34 prior archive records
+and bytes, repository 0.2.0, and existing widget routes are preserved. Public
+Preview stays synthetic. No independent deployment, workflow dispatch, schema
+migration, credential transfer or public/Production activation is introduced.
+
+After merge and verified publication, update Development Video from the current
+ZIP at the existing HomeFX source and fully restart Kodi, retaining login and
+saved lists. Follow the [paged browsing check](paged-browsing.md). The new folders
+show 20 supported titles plus navigation entries, after the complete bounded read.
+Existing widget folders remain unpaged. Live ordering, remote Back/focus and
+loading times remain device acceptance items; no network saving is promised.

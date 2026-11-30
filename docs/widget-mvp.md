@@ -9,6 +9,11 @@ Vertical Multi Widget Netflix layout. Start with the already saved list; then te
 a second row and the movie/show views. [Widget setup](widget-setup.md) gives the
 folder-picker steps. HomeFX selection and skin row configuration are separate.
 
+Use **Browse selected lists (20 per page)** to browse titles from the add-on
+root. For skin rows, keep using terminal lists and views under **Widget folders**
+so the page links stay out of the row. See the [paged browsing guide and TV
+check](paged-browsing.md).
+
 The reported real-list selection/save and browsing of more than 100 movies passed.
 Program diagnostics authorization, refresh, stored credentials after restart,
 disconnect, code-dialog cancellation and responsive offline recovery also passed.

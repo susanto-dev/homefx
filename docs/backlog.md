@@ -1,18 +1,17 @@
 # Complete project backlog
 
-Status checked on 30 November 2026: published **video 0.17.19 / repository 0.2.0**.
-PR #54 merged as `2aedfa2c3d3b2deb664accab0afea7bf94a53cec`. Its post-merge
-Validation, Security, configuration and CodeQL checks passed. The
-[publication verifier](https://github.com/susanto-dev/homefx/actions/runs/46330875417)
-compared 149 hosted files with the uploaded artifact successfully. Fresh independent
+Status checked on 30 November 2026: published **video 0.17.20 / repository 0.2.0**.
+PR #55 merged as `127e342fef4f323b93eef8971a30e6bf4b9b91d9`. Post-merge
+Validation, Security, configuration and CodeQL passed. The
+[publication verifier](https://github.com/susanto-dev/homefx/actions/runs/46367840637)
+compared 153 hosted files with its uploaded artifact successfully. Fresh independent
 HTTPS reads confirmed the current index and both indexed ZIPs against retained
-archives. A separate artifact download from this workspace returned HTTP 403, so
-no second full-site artifact comparison is claimed.
+archive bytes. This does not establish TV acceptance.
 
-Selected-title search/related movies are published; their TV acceptance remains
-pending. Real saved-list selection and 100+ movie browsing previously passed on TV.
-Direct TMDB and public/Production activation remain deferred. The combined
-selected-list Next aired row below is a new candidate, not yet published.
+Combined selected-list Next aired and selected-title search/related movies are
+published; their TV acceptance remains pending. Real saved-list selection and
+100+ movie browsing previously passed on TV. Direct TMDB and public/Production
+activation remain deferred. Paged folder browsing below is a new candidate.
 **Implemented** means source and automated checks exist; **published** means
 release bytes are hosted. Neither means tested on the TV or against a real account.
 **Mocked/inactive** means service/player code is not wired into Kodi. **Pending**
@@ -24,9 +23,9 @@ provider or release choice. The current public add-on remains synthetic.
 | ID | Item | Status | Remaining work / acceptance |
 |---|---|---|---|
 | B01 | Single repository, video add-on, Kodi 21 Python manifest | Implemented; TV reports Kodi 21.2 / Python 3.11.7 | 0.17.4 synthetic storage passed; broader device acceptance remains pending |
-| B02 | Multiple selected list widgets and folder browsing | Published in Development Video; unified widget folder picker published; public Preview remains demo-only | Real list selection/save and 100+ movie browsing passed; separate skin-row assignment, widget access and restart acceptance pending |
+| B02 | Multiple selected list widgets and folder browsing | Published in Development Video; paged folder-browsing candidate added separately from existing widget folders; public Preview remains demo-only | Real list selection/save and 100+ movie browsing passed; separate skin-row assignment, widget access and restart acceptance pending |
 | B03 | Episode/season browser, watched counts, aired-unwatched filter | Published Development season and cross-season read-only browser; picker published | Live episode identity/status, season navigation and refresh behavior on TV |
-| B04 | Continue watching, unfinished first, next aired unwatched | Published Development selected-list unfinished movie rows; per-show episode Continue/Next/Upcoming published; account-wide Continue published; personal calendar published; combined selected-list Next candidate | New movie-progress TV acceptance; later episode continuation, resume and performance |
+| B04 | Continue watching, unfinished first, next aired unwatched | Published Development selected-list unfinished movie rows; per-show episode Continue/Next/Upcoming published; account-wide Continue published; personal calendar published; combined selected-list Next published | New movie-progress TV acceptance; later episode continuation, resume and performance |
 | B05 | Save movies including unreleased titles, upcoming view | Implemented locally; Trakt list-add mocked | Live owned-list selection/write outcomes; regional release semantics |
 | B06 | Manual mark watched | Implemented locally; remote add-history mocked | Explicit live writes and uncertain-result reconciliation; remote unwatched/history deletion needs separate semantics |
 | B07 | Title search | Selected-title movie/show search published in 0.17.19; public Preview synthetic | Live results, entitlement and context-menu TV acceptance; global keyboard search remains inactive |
@@ -53,7 +52,7 @@ This repair does not alter private account stores or enable live services.
 | T02 | Account connect/cancel/switch/disconnect UI | Shared UI and Development video entry published | Program consent/cancellation/restart/disconnect passed; video-profile UI/account switching and service-side revocation remain separate acceptance |
 | T03 | Personal/liked lists and saved account-bound selections | Published in Development Video; synthetic end-to-end acceptance passed | Selection/save and opening a real 100+ movie list passed; verify widget and saved selection after restart on TV |
 | T04 | Complete movie watched snapshot and filtered joins | Published Development movie-progress views; synthetic adapter tests passed | Actual endpoint/entitlement, filter and performance acceptance on TV; failed snapshots never mean unwatched |
-| T05 | Live Trakt read views | Read-only selected-list Development candidate published; public/Production inactive | Per-show and account-wide Continue/calendar TV acceptance; combined selected-list Next candidate |
+| T05 | Live Trakt read views | Read-only selected-list Development candidate published; public/Production inactive | Per-show and account-wide Continue/calendar TV acceptance; combined selected-list Next published |
 | T06 | Live history/list actions | Pending | Separate consent/outcome checks after reads; no automatic write retries |
 | T07 | Persistent metadata cache, shared rate limiting and performance | Invocation-memory cache and shared request limits wired in Development Video; persistent metadata cache pending | Validate shared limits and cold/warm/multiple-row load times on TV; use measurements to decide cache retention/invalidation |
 | T08 | Wider public Trakt application access | Pending external approval | Service registration/Production requirements and current terms review |
@@ -598,7 +597,7 @@ first, then newest air date. It is not every show in Trakt or an automatic playe
 
 | Work item | Status | Remaining acceptance |
 |---|---|---|
-| Combined selected-list Next aired | Candidate implemented with complete bounded joins | Real selected-show results, widget assignment, Back/restart and cold/warm timing |
+| Combined selected-list Next aired | Published in 0.17.20 with complete bounded joins | Real selected-show results, widget assignment, Back/restart and cold/warm timing |
 | Account-wide Continue Watching | Published in 0.17.17 | Mixed-feed and skin acceptance |
 | Personal Upcoming calendar | Published in 0.17.18 | Live scope/entitlement and skin acceptance; not an arbitrary-list schedule |
 | Selected-title search / related movies | Published in 0.17.19 | Live results and context-menu navigation |
@@ -611,3 +610,25 @@ seasons and 5,000 total episodes. Exceeding a bound fails the whole view and poi
 to existing per-show folders; it does not silently select a subset. No persistent
 history cache, background fetch, new endpoint or completed-test repetition is added.
 Existing authentication evidence remains valid. Use the current login and selections.
+
+## Paged title-browsing candidate
+
+[Paged browsing](paged-browsing.md) adds a separate root folder for selected lists
+with 20 supported titles per page. Movie-progress context actions retain their
+filter, and new search/related actions open paged discovery results. Existing
+unpaged widget and detail routes remain valid; no skin settings are edited.
+
+| Work item | Status | Remaining acceptance |
+|---|---|---|
+| Selected-list folder pagination | Candidate implemented | Real large-list first/last/previous/next pages and Back focus |
+| Filtered movie and discovery pagination | Candidate implemented | Filter/order continuity, current detail links and changed-result handling |
+| Existing skin widgets | Routes preserved | Existing row behavior, restart and cold/warm/multiple-row timings |
+| Persistent data cache / network pagination changes | Deferred | Measured bottleneck, freshness/privacy and completeness design |
+| Playback / Real-Debrid / remote writes / public live release | Inactive | Existing source, service, consent and device gates |
+
+Each display page follows a complete bounded read before slicing. This reduces
+rendered title count, not necessarily requests, memory use or loading time. Fresh
+opens can reread metadata/history; provider edits may change positions. A lost page
+fails explicitly, and incomplete network results never become an empty or partial
+successful page. There is no stored snapshot or query history. Use existing login
+and selections for the small TV check; no repeated account test is required.
