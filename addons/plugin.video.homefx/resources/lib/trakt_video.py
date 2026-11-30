@@ -10,7 +10,11 @@ from .account_flow import AccountFlow, FlowResult
 from .account_ui import AccountUI
 from .trakt_list_ui import ListResult, TraktListUI
 from .trakt_widget_ui import WidgetDirectoryUI
+from .trakt_search_ui import TraktSearchUI
 from . import trakt_widget_routes
+
+
+SEARCH_ACTIONS = {'search_movies': 'movie', 'search_shows': 'show'}
 
 
 class TraktVideo:
@@ -52,7 +56,7 @@ class TraktVideo:
                 route, _ = trakt_widget_routes.parse(query)
                 if widget and route in trakt_widget_routes.DETAIL_ROUTES:
                     raise ValueError()
-            elif action not in {'connect', 'disconnect', 'choose'} or widget or handle is not None or query:
+            elif action not in {'connect', 'disconnect', 'choose', *SEARCH_ACTIONS} or widget or handle is not None or query:
                 raise ValueError()
         except (TypeError, ValueError):
             if action == 'browse' and type(handle) is int and handle >= 0:
@@ -60,6 +64,9 @@ class TraktVideo:
             return ListResult('failed')
 
         try:
+            if action in SEARCH_ACTIONS:
+                ui = TraktSearchUI(self._dialog, self._progress, self._monitor)
+                return ui.search(self._factory, SEARCH_ACTIONS[action])
             if action == 'browse':
                 ui = WidgetDirectoryUI(self._plugin, self._item, self._progress,
                     self._monitor, dialog=self._dialog, art_root=self._art, addon_id=self._addon_id)

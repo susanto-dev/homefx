@@ -89,6 +89,35 @@ class TraktVideoTests(unittest.TestCase):
         self.assertEqual(screen.ends, [(False, False)] * 3)
         self.assertFalse(self.profile.exists())
 
+    def test_search_widget_or_inline_input_rejected_before_dialog_or_factory(self):
+        app, screen = self.app()
+        screen.input = lambda heading: self.fail('Invalid action opened keyboard')
+        for action in ('search_movies', 'search_shows'):
+            for options in ({'widget': True}, {'query': 'synthetic-private-query'}, {'handle': 1}):
+                with self.subTest(action=action, options=options):
+                    self.assertEqual(app.dispatch(action, **options).state, 'failed')
+        self.assertEqual(self.calls, [])
+        self.assertEqual(screen.events, [])
+        self.assertEqual(screen.ends, [])
+        self.assertEqual(screen.details, [])
+        self.assertFalse(self.profile.exists())
+
+    def test_search_factory_failure_and_cancellation_never_finish_parent(self):
+        for cancelled in (False, True):
+            with self.subTest(cancelled=cancelled):
+                def broken(*, cancelled):
+                    screen.abort = abort
+                    raise RuntimeError('synthetic-private-factory-detail')
+                abort = cancelled
+                app, screen = self.app(factory=broken)
+                screen.input = lambda heading: 'Synthetic title'
+                result = app.dispatch('search_movies')
+                self.assertEqual(result.state, 'cancelled' if cancelled else 'failed')
+                self.assertNotIn('synthetic-private', result.message)
+                self.assertEqual(screen.ends, [])
+                self.assertEqual(screen.rows, [])
+                self.assertEqual(screen.details, [])
+
     def detail_queries(self):
         selected = {'ref': 'a' * 64, 'item': 'b' * 64}
         discovery = dict(selected, mode='search', result='c' * 64)

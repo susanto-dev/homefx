@@ -1,9 +1,12 @@
 # Title search and related movie contract
 
-The Development Video discovery candidate uses these existing read methods from
-selected-list title context menus. Public Preview remains synthetic. Synthetic
-responses exercise request construction and result handling. Live search behavior,
-account limits and navigation on the TV remain to be checked. [Title discovery](title-discovery.md)
+Development Video uses these existing read methods from selected-list title
+context menus and explicit [movie/show search dialogs](title-search.md). The
+dialogs accept keyboard input and retain results only for the current interaction;
+they allocate no search URL or persistent search-history record. Public Preview
+remains synthetic. Synthetic responses exercise request construction and result
+handling. Live search behavior, account limits and navigation on the TV remain to
+be checked. [Selected-title discovery](title-discovery.md)
 
 ## Primary evidence
 
@@ -63,8 +66,9 @@ watched snapshot or source lookup.
 Library reads use the existing account-generation and mutation-revision checks,
 including a final check after normalization. Cache copies are invocation-memory
 only, account isolated, bounded, and invalidated on guarded read failures. The
-search query goes to Trakt over the existing HTTPS transport. Plugin URLs use
-opaque references and a fixed mode. Preferences store no search history, titles,
+search query goes to Trakt over the existing HTTPS transport. Selected-title plugin
+URLs use opaque references and a fixed mode; explicit keyboard search actions
+carry no query or result in their plugin URLs. Preferences store no search history, titles,
 queries or results. User-facing errors omit request URLs and private data.
 
 ## Remaining acceptance
@@ -72,9 +76,11 @@ queries or results. User-facing errors omit request URLs and private data.
 The transport allowlist enforces the specified routes and parameters, strictly
 decodes search query UTF-8, and applies existing TLS, redirect and response bounds.
 After verified publication, check literal search behavior, real account API limits,
-context-menu navigation and return from details on the target TV. The Development
-candidate starts with a saved title. Keyboard entry and global search remain future
-work. See the [short TV check](title-discovery.md#short-tv-check).
+context-menu or keyboard navigation and return from details on the target TV.
+Selected-title directory searches start with a saved title; the separate keyboard
+search dialogs do not require list membership and cannot become widget sources.
+See the [selected-title check](title-discovery.md#short-tv-check) and
+[keyboard search check](title-search.md#smallest-tv-check).
 
 ## Selected-list descriptions and ratings
 

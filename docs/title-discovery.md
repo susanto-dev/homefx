@@ -11,8 +11,10 @@ or long-press.
   non-personalized related-movie ranking.
 
 Use the saved-list folder to reach these actions. Assigning a skin widget is a
-separate step through the skin's source chooser. Keyboard entry and global search
-remain future work. Public Preview continues to use its synthetic catalogue.
+separate step through the skin's source chooser. To type a title without a saved
+list, use the separate [movie/show search dialogs](title-search.md). Those dialogs
+show basic metadata and do not provide folder, season or widget routes. Public
+Preview continues to use its synthetic catalogue.
 
 ## Results and details
 

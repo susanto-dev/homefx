@@ -114,9 +114,20 @@ class DevelopmentVideoTests(unittest.TestCase):
             self.addCleanup(guard.stop)
             self.addCleanup(mocked.assert_not_called)
 
-    def invoke(self, query='', *, confirm=True, addon_id=video.ADDON_ID, probe=None, abort_on_consent=False, local_info=None):
+    def invoke(self, query='', *, confirm=True, addon_id=video.ADDON_ID, probe=None, abort_on_consent=False, local_info=None,
+               search_text='', search_answers=None, on_search_select=None):
         screen = VideoScreen(self.service)
         screen.confirm = confirm
+        answers = iter([-1] if search_answers is None else search_answers)
+        def search_input(heading):
+            screen.events.append(('input', heading))
+            return search_text
+        def search_select(heading, labels, preselect=-1):
+            screen.events.append(('search_select', heading, tuple(labels), preselect))
+            if on_search_select is not None:
+                on_search_select(screen)
+            return next(answers)
+        screen.input, screen.select = search_input, search_select
         original_confirm = screen.yesno
         def consent(title, message):
             answer = original_confirm(title, message)
@@ -145,16 +156,96 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
-        self.assertEqual(len(screen.rows), 11)
+        self.assertEqual(len(screen.rows), 13)
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
-        for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1'):
+        for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1',
+                      '?action=search_movies&query=synthetic-private', '?action=search_shows&route=trakt_sources'):
             self.assertFalse(self.invoke(query)[0])
         self.assertFalse(self.invoke('?action=connect', addon_id='plugin.video.homefx')[0])
         self.assertFalse(self.profile.exists())
         self.assertEqual(self.factories, [])
         self.assertEqual(self.paths, [])
         self.assertEqual(self.service.requests, [])
+
+    def test_search_menu_and_input_cancellation_need_no_config_profile_or_network(self):
+        (self.install / 'resources/development.json').unlink()
+        success, menu = self.invoke()
+        self.assertTrue(success)
+        actions = {item.label: (target, folder) for target, item, folder in menu.rows
+                   if 'Search ' in item.label}
+        self.assertEqual(actions, {
+            'Search movies (Trakt metadata)': ('plugin://' + video.ADDON_ID + '/?action=search_movies', False),
+            'Search shows (Trakt metadata)': ('plugin://' + video.ADDON_ID + '/?action=search_shows', False),
+        })
+        for action in ('search_movies', 'search_shows'):
+            for text in ('', '   ', 'x' * 129, 'synthetic\x00query'):
+                with self.subTest(action=action, valid=not text.strip()):
+                    success, screen = self.invoke('?action=' + action, search_text=text)
+                    self.assertFalse(success)
+                    self.assertEqual(screen.ends, [])
+                    self.assertEqual(screen.rows, [])
+                    self.assertFalse(any(event[0] == 'confirm' for event in screen.events))
+                    if not text.strip():
+                        self.assertEqual(screen.details, [])
+        self.assertEqual(self.factories, [])
+        self.assertEqual(self.paths, [])
+        self.assertEqual(self.service.requests, [])
+        self.assertFalse(self.profile.exists())
+
+    def test_explicit_movie_show_search_uses_literal_authenticated_get_without_directory_or_history(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        text = '  Synthetic + (Title): /?  '
+        literal = r'Synthetic \+ \(Title\)\: \/\?'
+        def response(host, method, path):
+            endpoint = urlsplit(path).path
+            if endpoint.startswith('/search/'):
+                kind = endpoint.rsplit('/', 1)[-1]
+                self.assertEqual(method, 'GET')
+                self.assertEqual(parse_qs(urlsplit(path).query),
+                    {'query': [literal], 'fields': ['title'], 'page': ['1'], 'limit': ['100']})
+                return 200, [{'type': kind, kind: {'ids': {'trakt': 31},
+                    'title': 'Search match', 'year': 2020}}]
+            return None
+        self.service.hook = response
+        for action, kind in (('search_movies', 'movie'), ('search_shows', 'show')):
+            with self.subTest(kind=kind):
+                before = len(self.service.requests)
+                success, screen = self.invoke('?action=' + action, search_text=text, search_answers=[0, -1])
+                self.assertTrue(success)
+                requests = self.service.requests[before:]
+                self.assertTrue(any(urlsplit(path).path == '/search/' + kind for _, _, path, _ in requests))
+                self.assertTrue(all(host == 'api.trakt.tv' and method == 'GET' for host, method, _, _ in requests))
+                self.assertTrue(all(urlsplit(path).path in {'/users/settings', '/search/' + kind}
+                                    for _, _, path, _ in requests))
+                self.assertEqual(screen.ends, [])
+                self.assertEqual(screen.rows, [])
+                self.assertEqual(len(screen.details), 1)
+                selectors = [event for event in screen.events if event[0] == 'search_select']
+                self.assertEqual(len(selectors), 2)
+                self.assertEqual(selectors[-1][-1], 0)
+                self.assertIn('Search match', str(screen.details))
+                self.assertNotIn(text.strip(), str(screen.events) + str(screen.details))
+                self.assertFalse(any(event[0] == 'confirm' for event in screen.events))
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(text.strip().encode(), path.read_bytes())
+        self.assertEqual((self.program / 'sentinel').read_bytes(), b'synthetic unrelated profile')
+
+    def test_search_account_change_during_result_selection_hides_stale_metadata(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        self.service.hook = lambda host, method, path: (200, [{'type': 'movie',
+            'movie': {'ids': {'trakt': 31}, 'title': 'Stale private result'}}]) if path.startswith('/search/movie?') else None
+        def disconnect(screen):
+            self.assertTrue(self.invoke('?action=disconnect')[0])
+        success, screen = self.invoke('?action=search_movies', search_text='Synthetic title',
+                                      search_answers=[0], on_search_select=disconnect)
+        self.assertFalse(success)
+        self.assertEqual(screen.ends, [])
+        self.assertEqual(screen.rows, [])
+        self.assertEqual(len(screen.details), 1)
+        self.assertNotIn('Stale private result', str(screen.details))
+        self.assertIn('changed', screen.details[0][1])
 
     def test_widget_setup_and_local_info_work_without_configuration_or_account_io(self):
         (self.install / 'resources/development.json').unlink()
@@ -1081,7 +1172,7 @@ sys.modules['xbmcvfs'] = types.SimpleNamespace(translatePath=forbidden)
 sys.path.insert(0, str(root))
 sys.argv = ['plugin://' + ident + '/', '1', '']
 exec(compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec'), {'__name__': '__main__'})
-assert len(rows) == 11 and ends == [(True, False)]
+assert len(rows) == 13 and ends == [(True, False)]
 assert all(url.startswith('plugin://' + ident + '/?') for url, _ in rows)
 assert {url for url, folder in rows if folder} == {
     'plugin://' + ident + '/?route=trakt_sources',
