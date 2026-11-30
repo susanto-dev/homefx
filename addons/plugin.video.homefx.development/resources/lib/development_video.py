@@ -5,13 +5,13 @@ from urllib.parse import parse_qsl, urlencode
 
 from . import development_config, service_runtime, storage_probe, trakt_tokens
 from . import trakt_widget_routes as routes
-from .trakt_video import TraktVideo
+from .trakt_video import SEARCH_ACTIONS, TraktVideo
 from .trakt_widget_ui import WidgetDirectoryUI
 from .account_flow import FlowResult
 
 ADDON_ID = 'plugin.video.homefx.development'
 TITLE = 'HomeFX Development Video'
-ACTIONS = {'probe', 'status', 'connect', 'choose', 'disconnect', 'widget_help', 'device_info'}
+ACTIONS = {'probe', 'status', 'connect', 'choose', 'disconnect', 'widget_help', 'device_info', *SEARCH_ACTIONS}
 STATES = {'disconnected': 'disconnected', 'ready': 'credentials stored',
           'refresh_required': 'refresh required', 'refreshing': 'refresh in progress',
           'reauth': 'login required'}
@@ -30,7 +30,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
     Kodi owns directory loading display; details are explicit nonfolder actions.
     No arbitrary endpoint, profile, identity, write or playback input is accepted.
     """
-    handle = None
+    handle, action = None, None
     try:
         if (addon.getAddonInfo('id') != ADDON_ID or len(argv) < 2
                 or argv[0] != 'plugin://' + ADDON_ID + '/'):
@@ -53,6 +53,8 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Connect Development Trakt', 'connect'),
                 ('Choose personal or liked lists', 'choose'),
                 ('Browse selected lists (20 per page)', 'browse_sources'),
+                ('Search movies (Trakt metadata)', 'search_movies'),
+                ('Search shows (Trakt metadata)', 'search_shows'),
                 ('Selected lists / widget sources', 'sources'),
                 ('Movie progress views / widgets (reads Trakt history)', 'movie_sources'),
                 ('Disconnect this video add-on locally', 'disconnect')):
@@ -74,7 +76,8 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             route, _ = routes.parse(query)
             action = 'browse'
         if monitor.abortRequested():
-            _finish(plugin, handle, False)
+            if action not in SEARCH_ACTIONS:
+                _finish(plugin, handle, False)
             return False
 
         if action == 'widget_help':
@@ -143,6 +146,11 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             result = app.dispatch('browse', handle=handle, query=query, widget=not details)
             return result.state in {'ready', 'partial', 'empty'}
         result = app.dispatch(action)
+        if action in SEARCH_ACTIONS:
+            # Explicit search dialogs never replace the parent directory.
+            if result.state not in {'ready', 'cancelled'}:
+                dialog.textviewer(TITLE, result.message)
+            return result.state in {'ready', 'empty'}
         message = ('Connection: ' + result.value + '.' if isinstance(result, FlowResult)
                    else result.message)
         dialog.textviewer(TITLE, message + '\nRead-only Development candidate. No playback or remote writes.')
@@ -151,7 +159,8 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
     except Exception:
         # Untrusted exceptions, service text and configuration never enter UI/logs.
         try:
-            _finish(plugin, handle, False)
+            if action not in SEARCH_ACTIONS:
+                _finish(plugin, handle, False)
         except Exception:
             return False
         return False

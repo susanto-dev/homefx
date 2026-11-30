@@ -1,17 +1,17 @@
 # Complete project backlog
 
-Status checked on 30 November 2026: published **video 0.17.22 / repository 0.2.0**.
-PR #57 merged as `81659101e435207acce682629e32e679a101ce08`. Post-merge
+Status checked on 30 November 2026: published **video 0.17.23 / repository 0.2.0**.
+PR #58 merged as `30ec7ef4c893e5e7710714af68f07c553fcded95`. Post-merge
 Validation, Security, configuration, CodeQL and
-[publication](https://github.com/susanto-dev/homefx/actions/runs/46391969818)
-passed. The publication verifier compared deployed files with its uploaded artifact.
-Fresh independent HTTPS reads confirmed the current index and both indexed ZIPs
-against retained archive bytes. This does not establish TV acceptance.
+[publication](https://github.com/susanto-dev/homefx/actions/runs/46406200565)
+passed. The publication verifier compared 165 deployed files with its uploaded
+artifact. Fresh independent HTTPS reads confirmed the current index and both
+indexed ZIPs against retained archive bytes. This does not establish TV acceptance.
 
-Discovery-result seasons, paged browsing and the three distinct progress/calendar
-feeds are published in Development Video; their TV acceptance remains pending.
-Real saved-list selection and 100+ movie browsing previously passed on TV. Direct
-TMDB and public/Production activation remain deferred. Feed-to-show season browsing
+Feed-to-show seasons, discovery-result seasons, paged browsing and the three
+progress/calendar feeds are published in Development Video; TV acceptance remains
+pending. Real saved-list selection and 100+ movie browsing previously passed on TV.
+Direct TMDB and public/Production activation remain deferred. Explicit title search
 below is a new candidate.
 **Implemented** means source and automated checks exist; **published** means
 release bytes are hosted. Neither means tested on the TV or against a real account.
@@ -675,3 +675,24 @@ This reuses existing endpoints, private account storage and bounded series joins
 No persistent cache, background fetch, credential transfer or new provider is added.
 Completed account/storage checks remain valid; the next TV check concerns browsing
 and responsiveness, not another login test.
+
+## Explicit title-search candidate
+
+[Movie/show search dialogs](title-search.md) allow typed title lookup without a
+saved-list source. The explicit Development actions reuse the existing literal
+search API and account checks. Results stay in memory for one interaction, with
+20 titles per chooser page and basic metadata details. No query is placed in a
+plugin URL or persisted as search history.
+
+| Work item | Status | Remaining acceptance |
+|---|---|---|
+| Typed movie/show search and paged result chooser | Candidate implemented | Keyboard, live relevance/media kind, cancellation and Back/focus on TV |
+| Search privacy and account guard | Candidate implemented | Synthetic checks are not service or device privacy evidence |
+| Existing directory discovery, seasons and widgets | Preserved | These remain separate from the dialog-only search |
+| Playback, Real-Debrid, writes and public live release | Inactive | Existing source, service, consent and device gates |
+
+Blank/cancelled input does not construct the account runtime. Valid search completes
+the existing bounded response before displaying results; a 20-title chooser page
+is not a claim of reduced network work. No new provider, cache or saved-search
+storage is added. Completed login/storage checks need not be repeated for this
+candidate. Live search and remote navigation remain unverified.

@@ -884,3 +884,30 @@ See the [short feed-to-show check](feed-series.md). After merge and verified
 publication, update Development Video from the existing source and restart Kodi,
 retaining login and saved lists. No completed authentication test needs repeating.
 Live identity/status, skin focus/Back and cold/warm timings remain device checks.
+
+## Explicit title search proposal (0.17.24)
+
+Verified on 2026-11-30: PR #58 merged as
+`30ec7ef4c893e5e7710714af68f07c553fcded95`.
+[Validation](https://github.com/susanto-dev/homefx/actions/runs/46406200577),
+[Security](https://github.com/susanto-dev/homefx/actions/runs/46406200318),
+[configuration](https://github.com/susanto-dev/homefx/actions/runs/46406200412),
+CodeQL and [publication](https://github.com/susanto-dev/homefx/actions/runs/46406200565)
+passed. The publication verifier compared 165 hosted files with its uploaded
+artifact. Fresh independent HTTPS reads confirmed video 0.17.23 / repository 0.2.0
+and exact current indexed ZIP bytes against retained archives. No second local
+full-site artifact comparison or TV acceptance is claimed.
+
+Normal merge-triggered publication prepares video 0.17.24 and new content-addressed
+Development downloads after checks. All 37 previous archive records and bytes are
+preserved, and repository 0.2.0 is unchanged. Public Preview stays synthetic. No
+independent deployment, workflow dispatch, provider registration, profile migration,
+credential transfer or public/Production activation is introduced.
+
+Explicit movie/show search uses the existing read-only Trakt connection. Input and
+results remain in the current interaction; no search history or query-bearing plugin
+URL is added. Existing selected-title directory search, widget and season routes
+remain unchanged. After merge and verified publication, update Development Video
+from the existing source and restart Kodi, retaining login and saved lists. Follow
+the [short search check](title-search.md). Live relevance, remote dialog behavior
+and loading times remain TV checks; metadata establishes no playable availability.

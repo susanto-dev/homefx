@@ -1,0 +1,189 @@
+"""Explicit search interactions use fabricated metadata and no network or profiles."""
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx'))
+from resources.lib.trakt_auth import AuthError
+from resources.lib.trakt_client import ApiError
+from resources.lib.trakt_search_ui import TraktSearchUI
+
+
+class SearchUITests(unittest.TestCase):
+    def setUp(self):
+        self.events, self.requests, self.factories = [], [], []
+        self.query, self.answers = '  Synthetic: title?  ', [-1]
+        self.rows = [self.row(i) for i in range(1, 42)]
+        self.abort, self.stop, self.changed = False, False, False
+        self.on_input = self.on_select = self.on_detail = self.on_close = lambda: None
+        self.on_read = self.on_factory = lambda: None
+        self.ui = TraktSearchUI(self, lambda: self, self)
+        self.guard_calls = 0
+        self.focus = []
+
+    @staticmethod
+    def row(ident, kind='movie'):
+        return {'kind': kind, 'trakt_id': ident, 'title': '[B]Synthetic ' + str(ident) + '[/B]',
+                'year': 2000 + ident, 'watched': None, 'release_status': 'unknown', 'playable': False}
+
+    def factory(self, *, cancelled):
+        self.factories.append(cancelled)
+        self.on_factory()
+        return SimpleNamespace(library=self)
+
+    def search_titles(self, query, kind):
+        self.requests.append((query, kind))
+        self.on_read()
+        return self.rows
+
+    def capture_view_guard(self):
+        def guard():
+            self.guard_calls += 1
+            if self.changed:
+                raise AuthError('session_changed')
+        guard()
+        return guard
+
+    def input(self, heading):
+        self.events.append(('input', heading))
+        self.on_input()
+        return self.query
+
+    def select(self, heading, labels, *, preselect):
+        self.focus.append(preselect)
+        self.events.append(('select', heading, list(labels)))
+        self.on_select()
+        return self.answers.pop(0)
+
+    def textviewer(self, heading, message):
+        self.events.append(('detail', heading, message))
+        self.on_detail()
+
+    def abortRequested(self):
+        return self.abort
+
+    def iscanceled(self):
+        return self.stop
+
+    def create(self, title, message):
+        self.events.append(('create', title, message))
+
+    def update(self, percent):
+        self.events.append(('progress', percent))
+
+    def close(self):
+        self.events.append(('close',))
+        self.on_close()
+
+    def run_search(self, kind='movie'):
+        return self.ui.search(self.factory, kind)
+
+    def test_input_is_validated_before_factory_and_cancel_has_no_storage_or_request(self):
+        for query, state in [('', 'cancelled'), ('  ', 'cancelled'), (None, 'failed'),
+                             (False, 'failed'), ('x' * 129, 'failed'), ('bad\x00query', 'failed')]:
+            with self.subTest(query_type=type(query).__name__, state=state):
+                self.query = query
+                self.assertEqual(self.run_search().state, state)
+        self.assertEqual(self.factories, [])
+        self.assertEqual(self.requests, [])
+        self.assertTrue(all(e[0] == 'input' for e in self.events))
+        self.events.clear()
+        for kind in ('episode', '', None, True):
+            self.assertEqual(self.run_search(kind).state, 'failed')
+        self.assertEqual(self.events, [])
+
+    def test_paged_results_details_and_back_use_one_read_without_query_exposure(self):
+        # 20 results + next; middle page has previous then next; final one + previous.
+        self.answers = [20, 21, 0, 1, 20, 4, -1]
+        result = self.run_search()
+        self.assertEqual(result.state, 'ready')
+        self.assertEqual(result.rows, ())
+        self.assertEqual(self.requests, [('Synthetic: title?', 'movie')])
+        self.assertEqual(len(self.factories), 1)
+        pages = [e for e in self.events if e[0] == 'select']
+        self.assertEqual([len(e[2]) for e in pages], [21, 22, 2, 2, 22, 21, 21])
+        self.assertEqual(pages[1][2][-2:], ['Previous page', 'Next page'])
+        details = [e for e in self.events if e[0] == 'detail']
+        self.assertIn('Synthetic 41', details[0][2])
+        self.assertIn('Synthetic 5', details[1][2])
+        self.assertEqual(self.focus, [0, 0, 0, 0, 0, 0, 4])
+        self.assertTrue(all('Watched status: unknown' in e[2] and 'No playable availability' in e[2]
+                            and '[B]' not in e[2] for e in details))
+        self.assertLess(self.events.index(('close',)), self.events.index(pages[0]))
+        self.assertNotIn('Synthetic: title?', repr(self.events) + repr(result) + repr(self.ui))
+        self.assertGreater(self.guard_calls, len(pages) * 2)
+
+    def test_show_search_and_empty_are_explicit_metadata_outcomes(self):
+        self.rows = [dict(self.row(1, 'show'), year=None)]
+        self.answers = [0, -1]
+        self.assertEqual(self.run_search('show').state, 'ready')
+        self.assertEqual(self.requests[0][1], 'show')
+        detail = next(e[2] for e in self.events if e[0] == 'detail')
+        self.assertIn('Type: Show', detail)
+        self.rows, self.events = [], []
+        self.assertEqual(self.run_search().state, 'empty')
+        self.assertFalse(any(e[0] in {'select', 'detail'} for e in self.events))
+
+    def test_changed_account_during_dialog_or_detail_stops_further_display(self):
+        self.answers = [0, -1]
+        self.on_select = lambda: setattr(self, 'changed', True)
+        self.assertEqual(self.run_search().state, 'changed')
+        self.assertFalse(any(e[0] == 'detail' for e in self.events))
+        self.changed, self.events, self.answers = False, [], [0, -1]
+        self.on_select = lambda: None
+        self.on_detail = lambda: setattr(self, 'changed', True)
+        self.assertEqual(self.run_search().state, 'changed')
+        self.assertEqual(len([e for e in self.events if e[0] == 'select']), 1)
+
+    def test_cancellation_at_input_factory_read_and_close_never_shows_results(self):
+        for stage in ('on_input', 'on_factory', 'on_read', 'on_close'):
+            with self.subTest(stage=stage):
+                self.setUp()
+                setattr(self, stage, lambda: setattr(self, 'abort', True))
+                self.assertEqual(self.run_search().state, 'cancelled')
+                self.assertFalse(any(e[0] in {'select', 'detail'} for e in self.events))
+        self.setUp()
+        def fail_cancelled():
+            self.stop = True
+            raise ValueError('private exception')
+        self.on_factory = fail_cancelled
+        self.assertEqual(self.run_search().state, 'cancelled')
+        self.assertEqual(self.events[-1], ('close',))
+
+    def test_failures_are_fixed_and_close_progress_without_partial_results(self):
+        for error, state in [(ApiError('transport'), 'offline'),
+                             (AuthError('reauthenticate'), 'authorization_needed'),
+                             (ApiError('rate_limit'), 'limited'),
+                             (ValueError('private query'), 'failed')]:
+            with self.subTest(state=state):
+                self.setUp()
+                def fail():
+                    raise error
+                self.on_read = fail
+                result = self.run_search()
+                self.assertEqual(result.state, state)
+                self.assertNotIn('private query', repr(result) + result.message + repr(self.events))
+                self.assertEqual(self.events[-1], ('close',))
+                self.assertFalse(any(e[0] == 'select' for e in self.events))
+
+    def test_invalid_rows_and_selection_are_rejected_before_details(self):
+        invalid = [None, tuple(self.rows), [self.row(1)] * 2001, [self.row(1), self.row(1)],
+                   [dict(self.row(1), kind='show')], [dict(self.row(1), title='')],
+                   [dict(self.row(1), year=True)], [dict(self.row(1), playable=True)]]
+        for rows in invalid:
+            with self.subTest(rows_type=type(rows).__name__):
+                self.rows, self.events = rows, []
+                self.assertEqual(self.run_search().state, 'failed')
+                self.assertFalse(any(e[0] == 'select' for e in self.events))
+        self.rows = [self.row(1)]
+        for answer in (True, None, '0', -2, 1, 100):
+            with self.subTest(answer=answer):
+                self.answers, self.events = [answer], []
+                self.assertEqual(self.run_search().state, 'failed')
+                self.assertFalse(any(e[0] == 'detail' for e in self.events))
+
+    def test_changed_guard_after_progress_close_prevents_display(self):
+        self.on_close = lambda: setattr(self, 'changed', True)
+        self.assertEqual(self.run_search().state, 'changed')
+        self.assertFalse(any(e[0] == 'select' for e in self.events))
