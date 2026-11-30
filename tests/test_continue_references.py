@@ -76,7 +76,7 @@ class ContinueReferenceTests(unittest.TestCase):
 
     def test_invalid_feed_account_identity_or_epoch_fails_before_transaction(self):
         with patch.object(self.store, '_transaction', side_effect=AssertionError('unexpected storage access')):
-            for feed in (None, True, [], '', 'Continue', 'next', 'continue\n'):
+            for feed in (None, True, [], '', 'Continue', 'unsupported', 'continue\n'):
                 with self.subTest(feed_type=type(feed).__name__):
                     with self.assertRaisesRegex(PreferencesError, '^invalid_widget_reference$'):
                         self.store.widget_feed_snapshot('synthetic-a', feed)
