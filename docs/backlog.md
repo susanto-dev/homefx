@@ -1,17 +1,17 @@
 # Complete project backlog
 
-Status checked on 30 November 2026: published **video 0.17.20 / repository 0.2.0**.
-PR #55 merged as `127e342fef4f323b93eef8971a30e6bf4b9b91d9`. Post-merge
+Status checked on 30 November 2026: published **video 0.17.21 / repository 0.2.0**.
+PR #56 merged as `c70bdeca8c21abd5457124ed94e65549bdd43c6c`. Post-merge
 Validation, Security, configuration and CodeQL passed. The
-[publication verifier](https://github.com/susanto-dev/homefx/actions/runs/46367840637)
-compared 153 hosted files with its uploaded artifact successfully. Fresh independent
+[publication verifier](https://github.com/susanto-dev/homefx/actions/runs/46380032760)
+compared 157 hosted files with its uploaded artifact successfully. Fresh independent
 HTTPS reads confirmed the current index and both indexed ZIPs against retained
 archive bytes. This does not establish TV acceptance.
 
-Combined selected-list Next aired and selected-title search/related movies are
-published; their TV acceptance remains pending. Real saved-list selection and
-100+ movie browsing previously passed on TV. Direct TMDB and public/Production
-activation remain deferred. Paged folder browsing below is a new candidate.
+Paged browsing, combined selected-list Next aired and selected-title search/related
+movies are published; their TV acceptance remains pending. Real saved-list selection
+and 100+ movie browsing previously passed on TV. Direct TMDB and public/Production
+activation remain deferred. Discovery-result season browsing below is a new candidate.
 **Implemented** means source and automated checks exist; **published** means
 release bytes are hosted. Neither means tested on the TV or against a real account.
 **Mocked/inactive** means service/player code is not wired into Kodi. **Pending**
@@ -23,7 +23,7 @@ provider or release choice. The current public add-on remains synthetic.
 | ID | Item | Status | Remaining work / acceptance |
 |---|---|---|---|
 | B01 | Single repository, video add-on, Kodi 21 Python manifest | Implemented; TV reports Kodi 21.2 / Python 3.11.7 | 0.17.4 synthetic storage passed; broader device acceptance remains pending |
-| B02 | Multiple selected list widgets and folder browsing | Published in Development Video; paged folder-browsing candidate added separately from existing widget folders; public Preview remains demo-only | Real list selection/save and 100+ movie browsing passed; separate skin-row assignment, widget access and restart acceptance pending |
+| B02 | Multiple selected list widgets and folder browsing | Published in Development Video; paged folder browsing published separately from existing widget folders; public Preview remains demo-only | Real list selection/save and 100+ movie browsing passed; separate skin-row assignment, widget access and restart acceptance pending |
 | B03 | Episode/season browser, watched counts, aired-unwatched filter | Published Development season and cross-season read-only browser; picker published | Live episode identity/status, season navigation and refresh behavior on TV |
 | B04 | Continue watching, unfinished first, next aired unwatched | Published Development selected-list unfinished movie rows; per-show episode Continue/Next/Upcoming published; account-wide Continue published; personal calendar published; combined selected-list Next published | New movie-progress TV acceptance; later episode continuation, resume and performance |
 | B05 | Save movies including unreleased titles, upcoming view | Implemented locally; Trakt list-add mocked | Live owned-list selection/write outcomes; regional release semantics |
@@ -620,8 +620,8 @@ unpaged widget and detail routes remain valid; no skin settings are edited.
 
 | Work item | Status | Remaining acceptance |
 |---|---|---|
-| Selected-list folder pagination | Candidate implemented | Real large-list first/last/previous/next pages and Back focus |
-| Filtered movie and discovery pagination | Candidate implemented | Filter/order continuity, current detail links and changed-result handling |
+| Selected-list folder pagination | Published in 0.17.21 | Real large-list first/last/previous/next pages and Back focus |
+| Filtered movie and discovery pagination | Published in 0.17.21 | Filter/order continuity, current detail links and changed-result handling |
 | Existing skin widgets | Routes preserved | Existing row behavior, restart and cold/warm/multiple-row timings |
 | Persistent data cache / network pagination changes | Deferred | Measured bottleneck, freshness/privacy and completeness design |
 | Playback / Real-Debrid / remote writes / public live release | Inactive | Existing source, service, consent and device gates |
@@ -632,3 +632,25 @@ opens can reread metadata/history; provider edits may change positions. A lost p
 fails explicitly, and incomplete network results never become an empty or partial
 successful page. There is no stored snapshot or query history. Use existing login
 and selections for the small TV check; no repeated account test is required.
+
+## Discovery-result season browsing candidate
+
+[Discovery season browsing](discovery-series.md) connects a show found through
+selected-title search to its regular seasons and episode metadata. The discovered
+show need not be saved in a selected list. Its identity and current discovery
+membership remain distinct from the original search source. Ordinary result clicks
+still open metadata; the explicit season context action reads own-account history.
+
+| Work item | Status | Remaining acceptance |
+|---|---|---|
+| Discovery show to seasons / episodes / details | Candidate implemented | Correct discovered-show identity, watched indicators, filter and Back/focus on TV |
+| Detail-route startup failure and cancellation | Candidate repair covers all old/new detail routes | Actual-device behavior; synthetic failure/cancellation tests are not TV evidence |
+| Selected-list, progress and discovery rows | Published | Existing skin-row, restart and performance acceptance |
+| Playback starting path | Decision pending | Choose tested external handoff or native provider plus authorized source input |
+| Real-Debrid, writes, scrobbling and public live release | Inactive | Existing registration, service, source, consent and device gates |
+
+This uses existing read-only endpoints and account storage, with no persistent data
+cache, credential transfer or playback. Season enumeration retains the existing
+50-regular-season/5,000-episode bounds; a season read checks current membership and
+metadata before reading progress. Existing selected-show and widget routes remain.
+Completed login/storage checks need not be repeated solely for this update.

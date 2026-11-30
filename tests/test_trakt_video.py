@@ -89,6 +89,78 @@ class TraktVideoTests(unittest.TestCase):
         self.assertEqual(screen.ends, [(False, False)] * 3)
         self.assertFalse(self.profile.exists())
 
+    def detail_queries(self):
+        selected = {'ref': 'a' * 64, 'item': 'b' * 64}
+        discovery = dict(selected, mode='search', result='c' * 64)
+        return {
+            'trakt_details': selected,
+            'trakt_episode_details': dict(selected, season=1, episode=2),
+            'trakt_continue_details': selected,
+            'trakt_calendar_details': selected,
+            'trakt_next_details': selected,
+            'trakt_discovery_details': discovery,
+            'trakt_discovery_episode_details': dict(discovery, season=1, episode=2),
+        }
+
+    def test_all_detail_routes_reject_widget_invocation_before_factory_without_popup(self):
+        cases = self.detail_queries()
+        self.assertEqual(routes.DETAIL_ROUTES, frozenset(cases))
+        for route, params in cases.items():
+            with self.subTest(route=route):
+                app, screen = self.app()
+                result = self.browse(app, routes.url(route, **params), widget=True)
+                self.assertEqual(result.state, 'failed')
+                self.assertEqual(self.calls, [])
+                self.assertEqual(screen.rows, [])
+                self.assertEqual(screen.details, [])
+                self.assertFalse(any(event[0] in {'confirm', 'open'} for event in screen.events))
+        self.assertEqual(self.service.requests, [])
+        self.assertFalse(self.profile.exists())
+
+    def test_all_explicit_detail_factory_failures_report_fixed_message_without_ending_parent(self):
+        calls = []
+        def fail(**kwargs):
+            calls.append(kwargs)
+            raise ValueError('PRIVATE-TOKEN-PATH')
+        for route, params in self.detail_queries().items():
+            with self.subTest(route=route):
+                app, screen = self.app(fail)
+                result = self.browse(app, routes.url(route, **params))
+                self.assertEqual(result.state, 'failed')
+                self.assertEqual(screen.details, [('HomeFX',
+                    'The view could not be loaded safely. No new results are shown.')])
+                self.assertEqual(screen.ends, [])
+                self.assertEqual(screen.rows, [])
+                self.assertNotIn('PRIVATE', str(screen.events) + str(screen.details))
+                self.assertFalse(any(event[0] in {'confirm', 'open'} for event in screen.events))
+        self.assertEqual(len(calls), len(self.detail_queries()))
+        self.assertEqual(self.service.requests, [])
+        self.assertFalse(self.profile.exists())
+
+    def test_all_detail_cancellation_before_or_during_factory_has_no_popup_or_parent_finish(self):
+        for route, params in self.detail_queries().items():
+            with self.subTest(route=route):
+                app, screen = self.app()
+                screen.abort = True
+                self.assertEqual(self.browse(app, routes.url(route, **params)).state, 'cancelled')
+                self.assertEqual(self.calls, [])
+                self.assertEqual(screen.ends, [])
+                self.assertEqual(screen.details, [])
+                observed = []
+                def interrupted(*, cancelled):
+                    screen.abort = True
+                    observed.append(cancelled())
+                    raise ValueError('PRIVATE STARTUP ERROR')
+                app, screen = self.app(interrupted)
+                result = self.browse(app, routes.url(route, **params))
+                self.assertEqual(result.state, 'cancelled')
+                self.assertEqual(observed, [True])
+                self.assertEqual(screen.ends, [])
+                self.assertEqual(screen.details, [])
+                self.assertFalse(any(event[0] in {'confirm', 'open'} for event in screen.events))
+        self.assertEqual(self.service.requests, [])
+        self.assertFalse(self.profile.exists())
+
     def test_declined_consent_and_abort_leave_profile_untouched(self):
         app, screen = self.app()
         screen.confirm = False

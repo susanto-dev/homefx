@@ -5,6 +5,8 @@ choose an existing saved list. The first page shows up to 20 title entries. Use
 **Next page** and **Previous page** to browse more titles in the service's current
 order. The page links are folder entries in addition to the titles. Title context
 menus also open paged [Trakt title search and related movies](title-discovery.md).
+On a search result for a show, the context menu also offers **Browse seasons
+(reads Trakt history)**. [Browse a show from search results](discovery-series.md)
 
 For a skin row, use the terminal list or view under **Widget folders**. Use the
 paged route for folder browsing so the page links stay out of the row. Existing

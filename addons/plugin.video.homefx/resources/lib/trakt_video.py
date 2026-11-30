@@ -50,7 +50,7 @@ class TraktVideo:
                 if type(handle) is not int or handle < 0:
                     raise ValueError()
                 route, _ = trakt_widget_routes.parse(query)
-                if widget and route in {'trakt_details', 'trakt_episode_details'}:
+                if widget and route in trakt_widget_routes.DETAIL_ROUTES:
                     raise ValueError()
             elif action not in {'connect', 'disconnect', 'choose'} or widget or handle is not None or query:
                 raise ValueError()
@@ -89,11 +89,18 @@ class TraktVideo:
             if action == 'browse':
                 # Construction can fail before the renderer owns directory cleanup.
                 # Never expose an exception, profile, public identity or credential.
-                return self._unstarted_read(route, handle, ListResult('failed'))
+                result = ListResult('failed')
+                if ui is not None:
+                    try:
+                        if ui.cancelled():
+                            result = ListResult('cancelled')
+                    except Exception:
+                        result = ListResult('failed')
+                return self._unstarted_read(route, handle, result)
             return FlowResult.FAILED if action in {'connect', 'disconnect'} else ListResult('failed')
 
     def _unstarted_read(self, route, handle, result):
-        if route in {'trakt_details', 'trakt_episode_details'}:
+        if route in trakt_widget_routes.DETAIL_ROUTES:
             if result.state != 'cancelled':
                 try:
                     self._dialog.textviewer('HomeFX', result.message)
