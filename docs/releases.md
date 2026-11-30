@@ -87,7 +87,7 @@ site, never an index assembled separately from its packages. Conflicting bytes a
 existing version require a new version, not replacement. History checks establish
 consistency, not independent source approval or provenance.
 
-Bounds fail closed: 64 KiB inventory, at most 32 total current/retained packages and
+Bounds fail closed: 64 KiB inventory, at most 48 total current/retained packages and
 64 MiB aggregate retained ZIP input, plus per-package/content limits. Reaching a bound
 requires a reviewed policy/tooling change; do not silently prune history. The generated
 release-inventory.json describes the complete tree. Keeping a ZIP is not automatic
@@ -731,3 +731,44 @@ After verified publication, update Development Video from the current source ZIP
 fully restart Kodi, retaining the existing login/lists. Follow the [calendar TV
 check](calendar-widget.md). Calendar scope, service entitlement, navigation and timing
 remain unverified on TV; a date never establishes playable availability.
+
+## Selected-title discovery proposal (0.17.19)
+
+Verified on 2026-11-30: PR #53 merged as
+`51bafd8b2a9608e73c5d181ca9c1f165edca35e3`.
+[Validation](https://github.com/susanto-dev/homefx/actions/runs/43601386376),
+[Security](https://github.com/susanto-dev/homefx/actions/runs/43601386378),
+[configuration](https://github.com/susanto-dev/homefx/actions/runs/43601386389) and
+[publication](https://github.com/susanto-dev/homefx/actions/runs/43601386381) passed.
+The publication job reports successful deployed-byte verification; historical logs
+and artifacts were no longer available for a new full-site comparison. Fresh HTTPS
+reads confirmed the hosted index advertises video 0.17.18 / repository 0.2.0 and
+both indexed current ZIPs exactly match their retained archives.
+
+Normal merge-triggered publication prepares video 0.17.19 and new content-addressed
+Development downloads after checks. Repository 0.2.0 and all 32 prior archive records
+and bytes remain unchanged. Public Preview remains synthetic; only Development
+Video exposes the selected-title search/related routes. No independent deployment,
+credential migration or public/Production activation is authorized.
+
+After merge and verified publication, update Development Video using the current
+ZIP from the existing HomeFX source and fully restart Kodi. Retain the existing
+login and saved lists. Follow the [short discovery TV check](title-discovery.md).
+Live results, service entitlement, navigation and performance remain unverified;
+metadata results are not playable sources or watched-state evidence.
+
+### Retained-package capacity
+
+The selected-title release reaches 33 current/retained packages, exceeding the
+previous 32-package cap. The builder and detached verifier now share a finite
+48-package limit. Existing archives and root aliases remain byte-for-byte intact;
+no pruning or replacement is involved. All existing inventory-byte, package-byte,
+aggregate-byte and file/member limits remain unchanged.
+
+Each release occupies four public files: its indexed ZIP/checksum and immutable
+root ZIP/checksum aliases. A 64-package limit would exhaust the 256-member Pages
+artifact budget before pages, artwork and directories. The 48-package limit leaves
+room for those files and both Development downloads. A regression builds and
+unpacks a complete configured site at the limit, including directory entries, and
+checks rejection of a 49th package. Further capacity growth requires another
+explicit review rather than silently discarding history or relaxing byte limits.

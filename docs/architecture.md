@@ -29,19 +29,20 @@ are configured separately and are not automatically removed when a list is desel
 Changing route names later requires considering existing saved widget paths.
 
 Widget header clickability and context-menu behavior are skin/device-dependent.
-Folder access through the HomeFX root is the baseline fallback. Inactive Trakt search and related-movie contracts now supply a candidate metadata
-path; live UI integration, persistent data caching, authentication and playback
-remain deferred.
+Folder access through the HomeFX root is the baseline fallback. Development Video
+uses its own Trakt connection and saved list selection. The title-discovery
+candidate adds read-only context actions in a saved list. Public Preview retains
+synthetic routes. See [title discovery](title-discovery.md).
 
-## Inactive Trakt foundations
+## Trakt foundations
 
 The auth/token/client/view modules separate device login, profile credentials, API
 requests and metadata/watch joins. The transport module supplies fixed-host HTTPS
 callbacks; Session coordinates login/refresh/account changes and Library combines
-read operations with a bounded invocation-memory cache. No public client identity
-or account configuration is shipped. `default.py` does not import this stack;
-existing saved widget routes retain synthetic behavior. Its new setup route only
-shows guidance. Merely installing the video ZIP does not create token storage.
+read operations with a bounded invocation-memory cache. Public Preview's
+`default.py` keeps its saved widget routes synthetic and its setup route displays
+guidance. Development Video uses a separate add-on profile and its own account
+setup. See [Development account setup](account-setup.md).
 
 Transport binds OAuth to auth.trakt.tv and read-only data calls to api.trakt.tv,
 uses the standard certificate/hostname-verifying TLS context, refuses redirects
@@ -146,12 +147,10 @@ and immutable release-history checks are distinct boundaries. Publishing the Pag
 artifact does not activate service accounts or prove Kodi installation. See
 [release instructions](releases.md) for endpoint, retention and rollback checks.
 
-Inactive Trakt title-search and related-movie methods share the authenticated,
-allowlisted read transport and account/revision guards. Normalized results retain
-unknown watch/release status and have no playback action; neither title IDs nor
-recommendations establish source availability. Results use the existing bounded
-invocation-memory cache, with no persistent search history. See
-[metadata contracts](metadata-contract.md) for input and pagination limits.
+The 0.9 release added Trakt title-search and related-movie methods to the
+authenticated, allowlisted read transport. The Development Video discovery
+candidate reuses those methods and their account/revision guards. See the
+[metadata contract](metadata-contract.md) for input and pagination limits.
 
 Optional cross-invocation request limits use private SQLite reservations and shared
 429 cooldowns. Both inactive transports accept this guard before network I/O; no
@@ -228,3 +227,21 @@ Routes survive restart without using positional slots or exposing account/list n
 The public adapter still imports none of this stack. Strict read-only dispatch,
 metadata dialogs and disabled private disk caching are tested with fabricated data;
 actual Kodi directory retention and skin behavior remain device gates.
+
+## Development title discovery candidate
+
+Selected-list title context actions resolve the opaque parent list and source
+title against current account and selection state. Search derives its literal
+query and kind from the verified source. Related movies use the source movie ID
+and Trakt's default ranking. Both directory reads preserve service order and
+validate the complete bounded response. Basic title results carry unknown watch
+and release status and open metadata details for both movies and shows.
+
+Result links bind the current account and clear epoch, parent list, source title,
+mode and result identity using the existing private profile key. Detail reads
+verify current source and result membership before rendering. The links carry
+opaque locators and a fixed mode, and the cache remains invocation-memory only.
+Discovery lives in the selected-list context menu. Widget setup remains a separate
+skin workflow, and ordinary saved-list show rows open seasons. The candidate uses
+the existing read-only provider endpoints. Public Preview remains synthetic. See
+the [scope, loading costs and TV check](title-discovery.md).

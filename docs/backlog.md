@@ -543,7 +543,7 @@ existing selected-list routes are unchanged.
 
 | Work item | Status | Remaining acceptance |
 |---|---|---|
-| Personal Upcoming calendar | Candidate implemented; source contract rechecked | Live entitlement/data, dates, details/Back, skin row and timing |
+| Personal Upcoming calendar | Published in 0.17.18; source contract rechecked | Live entitlement/data, dates, details/Back, skin row and timing |
 | Account-wide Continue Watching | Published in 0.17.17 | Mixed-feed correctness and TV behavior |
 | Global Next aired | Inactive | Bounded aggregation semantics and performance design |
 | Playback / remote writes / public live release | Inactive | Existing source, service, consent and device gates |
@@ -552,3 +552,32 @@ The source picker does not fetch calendar entries. The terminal view performs on
 calendar read plus account/refresh work when needed, with no list or history reads.
 No persistent cache or speed benefit is claimed. No completed login/storage test
 needs repeating solely for this candidate.
+
+## Selected-title discovery candidate
+
+PR #53 merged as `51bafd8b2a9608e73c5d181ca9c1f165edca35e3`. Its Validation,
+Security, configuration and publication checks passed. On 2026-11-30, fresh HTTPS
+reads confirmed video 0.17.18 / repository 0.2.0 in the hosted index, and both current
+indexed ZIPs matched the retained archive bytes. This is publication evidence, not
+TV acceptance of the calendar or other new widgets.
+
+[Selected-title discovery](title-discovery.md) connects existing bounded Trakt
+search and related-movie contracts to Development Video. Long-press a movie/show
+in a selected list for title search; movies also offer related movies. Results keep
+service relevance order and open metadata details. Account, selection and current
+result membership are revalidated; title queries are neither stored nor placed in
+Kodi links. Public Preview remains synthetic.
+
+| Work item | Status | Remaining acceptance |
+|---|---|---|
+| B07 selected-title search | Candidate implemented for movies/shows | Real results, remote context menu, details/Back and timing |
+| B08 related movies | Candidate implemented, default ranking | Service entitlement/results and TV navigation |
+| Global keyboard search | Inactive | Separate product need and bounded interaction design |
+| Selected-list and progress widgets | Published; real list browsing previously passed | Skin row, restart selections, cold/warm and multiple-row measurements |
+| Personal calendar | Published in 0.17.18 | Live scope/entitlement, dates and TV behavior |
+| Global Next aired | Inactive | Bounded aggregation semantics and performance design |
+| Playback, Real-Debrid, writes and public live release | Inactive | Existing source, service, consent and device gates |
+
+No repeat login/storage checks are required solely for this candidate. Keep the
+existing account and selections when updating Development Video. No playback,
+new artwork source, skin, persistent query cache or remote write is introduced.

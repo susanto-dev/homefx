@@ -183,6 +183,33 @@ class AccountPreferences:
                                     key, kind, ident) for kind, ident in identities]
         return self._transaction(read)
 
+    def widget_discovery_refs(self, uuid, key, source_identity, mode, identities, expected_epoch):
+        """Bind result locators to a selected source; persist no titles or queries."""
+        account = _account_key(uuid)
+        _selection([key])
+        def identity(pair):
+            return (type(pair) in (list, tuple) and len(pair) == 2
+                    and type(pair[0]) is str and pair[0] in ('movie', 'show')
+                    and type(pair[1]) is int and 1 <= pair[1] <= _MAX_INTEGER)
+        if (type(mode) is not str or mode not in ('search', 'related')
+                or not identity(source_identity) or not _integer(expected_epoch)
+                or (mode == 'related' and source_identity[0] != 'movie')
+                or type(identities) not in (list, tuple) or len(identities) > 10000
+                or any(not identity(pair) or pair[0] != source_identity[0] for pair in identities)):
+            raise PreferencesError('invalid_widget_reference')
+        if len({tuple(pair) for pair in identities}) != len(identities):
+            raise PreferencesError('invalid_widget_reference')
+        scope = [key, source_identity[0], source_identity[1], mode]
+        def read(conn):
+            epoch = self._epoch(conn)
+            selected = self._rows(conn).get(account, ([], 0))[0]
+            if epoch != expected_epoch or key not in selected:
+                raise PreferencesError('preferences_changed')
+            secret = self._widget_key(conn)
+            return [self._reference(secret, 'homefx-widget-discovery-v1', account, epoch,
+                                    scope, kind, ident) for kind, ident in identities]
+        return self._transaction(read)
+
     @staticmethod
     def _widget_feed(feed):
         if type(feed) is not str or feed not in {'continue', 'calendar'}:

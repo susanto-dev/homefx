@@ -183,6 +183,10 @@ class WidgetDirectoryUI:
         if route == 'trakt_list':
             return (library.widget_list(params['ref'], movie_filter=params['filter'])
                     if 'filter' in params else library.widget_list(params['ref']))
+        if route == 'trakt_discovery':
+            return library.widget_discovery(params['ref'], params['item'], params['mode'])
+        if route == 'trakt_discovery_details':
+            return library.widget_discovery_details(params['ref'], params['item'], params['mode'], params['result'])
         if route == 'trakt_seasons':
             return library.widget_seasons(params['ref'], params['item'])
         if route == 'trakt_show_unwatched':
@@ -226,7 +230,10 @@ class WidgetDirectoryUI:
                 folder = True
             else:
                 label = _text(row['title'])
-                if route == 'trakt_calendar':
+                if route == 'trakt_discovery':
+                    target = self._url('trakt_discovery_details', ref=params['ref'], item=params['item'],
+                                       mode=params['mode'], result=row['result_ref'])
+                elif route == 'trakt_calendar':
                     label = _calendar_title(row)
                     target = self._url('trakt_calendar_details', ref=params['ref'], item=row['item_ref'])
                 elif route == 'trakt_continue':
@@ -282,6 +289,12 @@ class WidgetDirectoryUI:
                     tag.setEpisode(row['episode'])
                     if route not in {'trakt_continue', 'trakt_calendar'}:
                         item.addContextMenuItems(_episode_actions(params, row['season'], self._addon_id))
+            if route in {'trakt_list', 'trakt_shows'} and row.get('kind') in {'movie', 'show'}:
+                search = self._url('trakt_discovery', ref=params['ref'], item=row['item_ref'], mode='search')
+                item.addContextMenuItems([('Search this title (Trakt)', 'Container.Update(' + search + ')')])
+                if row['kind'] == 'movie':
+                    related = self._url('trakt_discovery', ref=params['ref'], item=row['item_ref'], mode='related')
+                    item.addContextMenuItems([('Find related movies (Trakt)', 'Container.Update(' + related + ')')])
             if route == 'trakt_list' and row.get('kind') == 'show':
                 show_view = self._url('trakt_show_unwatched', ref=params['ref'], item=row['item_ref'])
                 item.addContextMenuItems([('Aired unwatched episodes — all regular seasons',
@@ -298,7 +311,8 @@ class WidgetDirectoryUI:
                 item.addContextMenuItems([('Open Continue watching', 'Container.Update(' + full_feed + ')')])
             elif 'ref' in params:
                 full_list = self._url('trakt_list', ref=params['ref'])
-                item.addContextMenuItems([('Open full list', 'Container.Update(' + full_list + ')')])
+                item.addContextMenuItems([('Open source list' if route == 'trakt_discovery' else 'Open full list',
+                                          'Container.Update(' + full_list + ')')])
             # No IsPlayable flag, player call, arbitrary service URL or mutation action.
             staged.append((target, item, folder))
         return staged
@@ -311,7 +325,7 @@ class WidgetDirectoryUI:
             if type(handle) is not int or handle < 0 or type(widget) is not bool:
                 raise ValueError('invalid_ui_configuration')
             route, params = routes.parse(query)
-            details = route in {'trakt_details', 'trakt_episode_details', 'trakt_continue_details', 'trakt_calendar_details'}
+            details = route in {'trakt_details', 'trakt_episode_details', 'trakt_continue_details', 'trakt_calendar_details', 'trakt_discovery_details'}
             if details and widget:
                 raise ValueError('invalid_widget_action')
             if self.cancelled():
@@ -388,6 +402,9 @@ class WidgetDirectoryUI:
             category = result.message
             if successful and route == 'trakt_list' and 'filter' in params:
                 category = routes.MOVIE_FILTERS[params['filter']] + ' — this selected list only. ' + category
+            if successful and route == 'trakt_discovery':
+                category = ('Title search' if params['mode'] == 'search' else 'Related movies') + (
+                    ' — Trakt relevance order. Metadata only; watched status and playable availability unknown. ' + category)
             if successful and route == 'trakt_show_unwatched':
                 category = 'Aired unwatched — this show, regular seasons only. ' + category
             if successful and route == 'trakt_show_progress':

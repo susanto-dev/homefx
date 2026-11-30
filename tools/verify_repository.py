@@ -71,7 +71,7 @@ def _inventory(data):
     _require(isinstance(value, dict) and set(value) == {"schema", "packages"}, "inventory schema")
     _require(type(value["schema"]) is int and value["schema"] == 1, "inventory schema")
     records = value["packages"]
-    _require(isinstance(records, list) and 2 <= len(records) <= 32, "inventory bounds")
+    _require(isinstance(records, list) and 2 <= len(records) <= repository.MAX_RETAINED, "inventory bounds")
     seen = set()
     for item in records:
         _require(isinstance(item, dict) and set(item) == {"id", "version", "path", "sha256"}, "inventory schema")
