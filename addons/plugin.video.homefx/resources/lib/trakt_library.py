@@ -402,6 +402,83 @@ class Library:
             self.clear()
             raise
 
+    def widget_next_sources(self):
+        """Expose a stable selected-show feed without reading watched progress."""
+        try:
+            _, _, ref, guard = self._account_widget_context('next')
+            return {'items': [{'name': 'Next aired unwatched — selected shows', 'ref': ref}],
+                    'unsupported_count': 0, 'guard': guard}
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
+    def widget_next(self, ref):
+        """One narrative-next episode per selected show, or fail the whole view."""
+        self._widget_reference(ref)
+        now = trakt_views._now(None)
+        try:
+            account, epoch, current_ref, feed_guard = self._account_widget_context('next')
+            if not hmac.compare_digest(ref, current_ref):
+                raise ApiError('unavailable_selection')
+            _, _, selected, _, available, selection_guard = self._widget_context()
+            generation, revision = self._generation, self._revision
+            def guard():
+                feed_guard()
+                selection_guard()
+            def read(operation, *args):
+                guard()
+                value = self._read(operation, *args, expected_generation=generation,
+                                   expected_revision=revision)
+                guard()
+                return value
+            if len(selected) > 5:
+                raise ApiError('selected_next_limit')
+            shows, unsupported = {}, 0
+            for key in selected:
+                source = available[key]
+                result = trakt_views.browse_list(read('list_items', source.owner, source.trakt_id), now)
+                unsupported += result['unsupported_count']
+                for row in result['items']:
+                    if row['kind'] != 'show':
+                        continue
+                    ident = row['trakt_id']
+                    if ident in shows and shows[ident] != row:
+                        raise ApiError('conflicting_metadata')
+                    shows[ident] = row
+                    if len(shows) > 10:
+                        raise ApiError('selected_next_limit')
+            rows, budget = [], {'seasons': 0, 'episodes': 0}
+            pauses = read('paused') if shows else []
+            for ident, show in shows.items():
+                guard()
+                series = self._series_view(ident, now=now, _budget=budget, _pauses=pauses, _guard=guard)
+                rows.extend(self._with_show_identity(trakt_views.show_progress(series, 'next'), show))
+                guard()
+            rows = sorted(rows, key=lambda row: (not (0 < row['progress'] < 100),
+                -row['release_at'].timestamp(), row['show_trakt_id'], row['trakt_id']))
+            item_refs = self._preferences.widget_feed_item_refs(account, 'next',
+                [('episode', row['trakt_id']) for row in rows], expected_epoch=epoch)
+            rows = [dict(row, item_ref=item_ref, playable=False) for row, item_ref in zip(rows, item_refs)]
+            guard()
+            return {'items': rows, 'unsupported_count': unsupported, 'guard': guard}
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
+    def widget_next_details(self, ref, item_ref):
+        """Revalidate current selected-show and candidate membership."""
+        self._widget_reference(item_ref)
+        try:
+            result = self.widget_next(ref)
+            matches = [row for row in result['items'] if hmac.compare_digest(row['item_ref'], item_ref)]
+            if len(matches) != 1:
+                raise ApiError('unavailable_selection')
+            result['guard']()
+            return dict(result, items=matches)
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
     def widget_calendar_sources(self):
         """Expose a personal-calendar folder without reading calendar entries."""
         try:
@@ -677,6 +754,10 @@ class Library:
 
 
     def series_view(self, show_id, now=None, episode_filter="all", include_specials=False):
+        return self._series_view(show_id, now, episode_filter, include_specials)
+
+    def _series_view(self, show_id, now=None, episode_filter="all", include_specials=False,
+                     _budget=None, _pauses=None, _guard=None):
         """Enumerate bounded season metadata under one account/revision guard.
 
         Regular seasons are the default; specials require an explicit opt-in for
@@ -694,8 +775,13 @@ class Library:
             revision = self._data_revision()
 
             def read(operation, *args):
-                return self._read(operation, *args, expected_generation=generation,
-                                  expected_revision=revision)
+                if _guard is not None:
+                    _guard()
+                value = self._read(operation, *args, expected_generation=generation,
+                                   expected_revision=revision)
+                if _guard is not None:
+                    _guard()
+                return value
 
             snapshot = read("show_seasons", show_id)
             if (not isinstance(snapshot, dict) or snapshot.get("show_id") != show_id
@@ -719,6 +805,11 @@ class Library:
                 if number != 0 or include_specials:
                     seasons.append(number)
                     counts[number] = count
+            if _budget is not None:
+                _budget['seasons'] += len(seasons)
+                if (_budget['seasons'] > 50 or _budget['episodes'] +
+                        sum(count or 0 for count in counts.values()) > 5000):
+                    raise ApiError('selected_next_limit')
             if len(seasons) > 50 or sum(count or 0 for count in counts.values()) > 5000:
                 raise ApiError("series_limit_exceeded")
             episodes = []
@@ -732,6 +823,10 @@ class Library:
                     # Metadata can change between requests. Do not present a
                     # truncated or inconsistent enumeration as a complete view.
                     raise ApiError("incomplete_series")
+                if _budget is not None:
+                    _budget['episodes'] += len(entries)
+                    if _budget['episodes'] > 5000:
+                        raise ApiError('selected_next_limit')
                 if len(episodes) + len(entries) > 5000:
                     raise ApiError("series_limit_exceeded")
                 if any(not isinstance(row, dict) or type(row.get("season")) is not int
@@ -739,7 +834,7 @@ class Library:
                     raise ApiError("mismatched_season")
                 episodes.extend(entries)
             progress = read("show_progress", show_id, include_specials)
-            pauses = read("paused")
+            pauses = read("paused") if _pauses is None else _pauses
             rows = trakt_views.episodes({"show_id": show_id, "episodes": episodes},
                                         progress, pauses, now)
             result = trakt_views.episode_filter(rows, episode_filter)

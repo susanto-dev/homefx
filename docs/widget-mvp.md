@@ -23,10 +23,9 @@ Use the filename/checksum shown after publication verification; source changes a
 do not prove a new ZIP is hosted. This add-on has no repository auto-update path.
 Keep the existing login and selections when installing a same-ID update.
 
-HomeFX Preview (`plugin.video.homefx`) remains synthetic and separately installed
-through Preview repository 0.2.0. Its existing published video is 0.17.17. The program
-diagnostics add-on has its own profile; do not transfer tokens or databases between
-them. See [Development delivery and scope](development-video.md).
+HomeFX Preview (`plugin.video.homefx`) remains synthetic and installs through
+Preview repository 0.2.0. Development Video and the program diagnostics add-on
+each use their own profile. See [Development delivery and scope](development-video.md).
 
 ## One list, one row TV check
 
@@ -100,6 +99,13 @@ in season/episode order; Upcoming shows known future dates while preserving unkn
 watched status. None is a global feed or a playback action. See the [per-show rules,
 request costs and short acceptance check](show-progress.md). Install only after its
 normal publication is verified; no completed authentication check needs repeating.
+
+The selected-list **Next aired** candidate adds one row across all saved lists.
+Open **Widget folders → Next aired episodes (selected lists; reads history) →
+Next aired unwatched — selected shows** and choose **Use as widget** there. The
+row chooses one eligible narrative episode per unique show. If the combined view
+exceeds its workload limits, use the per-show folder above. See the [selected-list
+rules, workload limits and TV check](selected-next-widget.md).
 
 Metadata uses original placeholders. Standard Kodi IDs are exposed for the
 [TMDb Helper 5.4.16 contract](kodi-metadata.md); installed Helper support is not a

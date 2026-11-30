@@ -104,7 +104,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         (self.install / 'resources/development.json').unlink()
         success, menu = self.invoke('?route=trakt_widget_menu')
         self.assertTrue(success)
-        self.assertEqual(len(menu.rows), 5)
+        self.assertEqual(len(menu.rows), 6)
         self.assertTrue(all(folder for _, _, folder in menu.rows))
         self.assertEqual(menu.details, [])
         self.assertTrue(self.invoke('?action=widget_help')[0])
@@ -324,6 +324,128 @@ class DevelopmentVideoTests(unittest.TestCase):
         before = len(self.service.requests)
         self.assertFalse(self.invoke('?' + urlsplit(feed).query)[0])
         self.assertEqual(len(self.service.requests), before)
+
+    def next_fixture(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        original = self.service.respond
+        state = {'failed': False, 'remove': False, 'paused': False}
+        shows = [{'type': 'show', 'show': {'ids': {'trakt': ident},
+                  'title': 'Synthetic show ' + str(ident)}} for ident in (20, 30)]
+        def respond(host, method, path, body, headers):
+            if '/items?' in path:
+                rows = shows[:1] if '/me/' in path else shows
+                return 200, [row for row in rows if not state['remove'] or row['show']['ids']['trakt'] != 20]
+            if path.startswith('/sync/playback?'):
+                return 200, ([{'type': 'episode', 'progress': 25,
+                    'paused_at': '2026-11-13T00:00:00Z',
+                    'episode': {'ids': {'trakt': 202}, 'season': 1, 'number': 2},
+                    'show': shows[0]['show']}] if state['paused'] else [])
+            for ident in (20, 30):
+                prefix = '/shows/' + str(ident)
+                count = 3 if ident == 20 else 1
+                if path == prefix + '/seasons?extended=full':
+                    return 200, [{'number': 1, 'ids': {'trakt': ident * 10}, 'episode_count': count}]
+                if path == prefix + '/seasons/1?extended=full':
+                    return 200, [{'season': 1, 'number': number,
+                        'ids': {'trakt': ident * 10 + number},
+                        'title': 'Synthetic episode ' + str(ident * 10 + number),
+                        'first_aired': ('2099' if number == 3 else '2020' if ident == 20 else '2021')
+                                       + '-01-01T00:00:00Z'} for number in range(1, count + 1)]
+                if path == prefix + '/progress/watched?hidden=false&specials=false':
+                    if state['failed'] and ident == 30:
+                        return 403, {}
+                    return 200, {'seasons': [{'number': 1, 'episodes': [
+                        {'number': number, 'completed': ident == 20 and number == 1}
+                        for number in range(1, count + 1)]}]}
+            return original(host, method, path, body, headers)
+        self.service.respond = respond
+        self.assertTrue(self.invoke('?action=choose')[0])
+        return state
+
+    def test_selected_next_widget_reopens_deduplicates_and_orders_current_episodes(self):
+        state = self.next_fixture()
+        start = len(self.service.requests)
+        success, menu = self.invoke('?route=trakt_widget_menu')
+        self.assertTrue(success)
+        source = next(target for target, _, _ in menu.rows if 'route=trakt_next_sources' in target)
+        success, sources = self.invoke('?' + urlsplit(source).query)
+        self.assertTrue(success)
+        self.assertEqual(len(sources.rows), 1)
+        self.assertTrue(all(request[2] == '/users/settings' for request in self.service.requests[start:]))
+        feed = sources.rows[0][0]
+        route, params = routes.parse(urlsplit(feed).query)
+        self.assertEqual(route, 'trakt_next')
+        self.assertEqual(set(params), {'ref'})
+        self.assertRegex(params['ref'], r'^[a-f0-9]{64}$')
+        for _ in range(2):
+            before = len(self.service.requests)
+            success, episodes = self.invoke('?' + urlsplit(feed).query)
+            self.assertTrue(success)
+            self.assertEqual([item.tag.values['ids'][0]['trakt'] for _, item, _ in episodes.rows], ['301', '202'])
+            self.assertEqual([item.tag.values['episode'] for _, item, _ in episodes.rows], [1, 2])
+            self.assertTrue(all(not folder and item.tag.values['type'] == 'episode'
+                                for _, item, folder in episodes.rows))
+            paths = [request[2] for request in self.service.requests[before:]]
+            self.assertEqual(paths.count('/shows/20/seasons?extended=full'), 1)
+            self.assertEqual(sum(path.startswith('/sync/playback?') for path in paths), 1)
+            self.assertFalse(any(event[0] in {'confirm', 'open'} for event in episodes.events))
+        detail = episodes.rows[1][0]
+        route, params = routes.parse(urlsplit(detail).query)
+        self.assertEqual(route, 'trakt_next_details')
+        self.assertEqual(set(params), {'ref', 'item'})
+        self.assertRegex(params['item'], r'^[a-f0-9]{64}$')
+        success, screen = self.invoke('?' + urlsplit(detail).query)
+        self.assertTrue(success)
+        self.assertIn('Synthetic episode 202', screen.details[-1][0])
+        self.assertIn('Metadata only', screen.details[-1][1])
+        self.assertFalse(any(event[0] == 'confirm' for event in screen.events))
+        state['paused'] = True
+        success, episodes = self.invoke('?' + urlsplit(feed).query)
+        self.assertTrue(success)
+        self.assertEqual([item.tag.values['ids'][0]['trakt'] for _, item, _ in episodes.rows], ['202', '301'])
+        self.assertEqual(self.invoke('?route=trakt_next_sources')[1].rows[0][0], feed)
+        state['failed'] = True
+        success, failed = self.invoke('?' + urlsplit(feed).query)
+        self.assertFalse(success)
+        self.assertEqual(failed.rows, [])
+        self.assertEqual(failed.ends[-1], (False, False))
+        state.update(failed=False, remove=True)
+        self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
+        success, remaining = self.invoke('?' + urlsplit(feed).query)
+        self.assertTrue(success)
+        self.assertEqual(len(remaining.rows), 1)
+        self.assertTrue(all(request[1] == 'GET' for request in self.service.requests[start:]))
+        self.invoke('?action=disconnect')
+        before = len(self.service.requests)
+        self.assertFalse(self.invoke('?' + urlsplit(feed).query)[0])
+        self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
+        self.assertEqual(len(self.service.requests), before)
+
+    def test_selected_next_rechecks_saved_selection_and_account_before_old_details(self):
+        self.next_fixture()
+        success, sources = self.invoke('?route=trakt_next_sources')
+        self.assertTrue(success)
+        feed = sources.rows[0][0]
+        success, episodes = self.invoke('?' + urlsplit(feed).query)
+        self.assertTrue(success)
+        detail = episodes.rows[0][0]
+        with patch.object(VideoScreen, 'multiselect', return_value=[]):
+            self.assertTrue(self.invoke('?action=choose')[0])
+        start = len(self.service.requests)
+        success, empty = self.invoke('?' + urlsplit(feed).query)
+        self.assertTrue(success)
+        self.assertEqual(empty.rows, [])
+        self.assertEqual(empty.ends[-1], (True, False))
+        self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
+        self.assertFalse(any(request[2].startswith(('/shows/', '/sync/playback'))
+                             for request in self.service.requests[start:]))
+        self.invoke('?action=disconnect')
+        self.service.account = 'b'
+        self.assertTrue(self.invoke('?action=connect')[0])
+        self.assertTrue(self.invoke('?action=choose')[0])
+        self.assertFalse(self.invoke('?' + urlsplit(feed).query)[0])
+        self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
+        self.assertNotEqual(self.invoke('?route=trakt_next_sources')[1].rows[0][0], feed)
 
     def discovery_fixture(self):
         self.invoke('?action=connect')

@@ -146,8 +146,15 @@ class WidgetDirectoryUI:
                 {'name': 'Movie progress (reads Trakt history)', 'route': 'trakt_movie_sources'},
                 {'name': 'Shows and episodes (progress views read Trakt history)', 'route': 'trakt_show_sources'},
                 {'name': 'Continue watching (account-wide; reads history)', 'route': 'trakt_continue_sources'},
+                {'name': 'Next aired episodes (selected lists; reads history)', 'route': 'trakt_next_sources'},
                 {'name': 'Upcoming episodes (personal calendar)', 'route': 'trakt_calendar_sources'},
             ], 'unsupported_count': 0, 'guard': lambda: None}
+        if route == 'trakt_next_sources':
+            return library.widget_next_sources()
+        if route == 'trakt_next':
+            return library.widget_next(params['ref'])
+        if route == 'trakt_next_details':
+            return library.widget_next_details(params['ref'], params['item'])
         if route == 'trakt_calendar_sources':
             return library.widget_calendar_sources()
         if route == 'trakt_calendar':
@@ -212,9 +219,10 @@ class WidgetDirectoryUI:
                 label = _text(row['name'])
                 target, folder = self._url(row['route'], ref=params['ref'], item=params['item'],
                     **({'view': row['view']} if 'view' in row else {})), True
-            elif route in {'trakt_continue_sources', 'trakt_calendar_sources'}:
+            elif route in {'trakt_continue_sources', 'trakt_calendar_sources', 'trakt_next_sources'}:
                 label = _text(row['name'])
-                destination = 'trakt_calendar' if route == 'trakt_calendar_sources' else 'trakt_continue'
+                destination = {'trakt_calendar_sources': 'trakt_calendar', 'trakt_next_sources': 'trakt_next',
+                               'trakt_continue_sources': 'trakt_continue'}[route]
                 target, folder = self._url(destination, ref=row['ref']), True
             elif route in {'trakt_sources', 'trakt_movie_sources', 'trakt_show_sources'}:
                 label = _text(row['name'])
@@ -233,9 +241,10 @@ class WidgetDirectoryUI:
                 if route == 'trakt_discovery':
                     target = self._url('trakt_discovery_details', ref=params['ref'], item=params['item'],
                                        mode=params['mode'], result=row['result_ref'])
-                elif route == 'trakt_calendar':
+                elif route in {'trakt_calendar', 'trakt_next'}:
                     label = _calendar_title(row)
-                    target = self._url('trakt_calendar_details', ref=params['ref'], item=row['item_ref'])
+                    destination = 'trakt_next_details' if route == 'trakt_next' else 'trakt_calendar_details'
+                    target = self._url(destination, ref=params['ref'], item=row['item_ref'])
                 elif route == 'trakt_continue':
                     target = self._url('trakt_continue_details', ref=params['ref'], item=row['item_ref'])
                     if row['kind'] == 'episode':
@@ -264,7 +273,7 @@ class WidgetDirectoryUI:
                 tag.setPlot(_season_plot(row))
                 item.addContextMenuItems(_episode_actions(params, row['season'], self._addon_id))
             if route not in {'trakt_widget_menu', 'trakt_sources', 'trakt_movie_sources', 'trakt_movie_views',
-                             'trakt_show_sources', 'trakt_show_views', 'trakt_seasons', 'trakt_continue_sources', 'trakt_calendar_sources'}:
+                             'trakt_show_sources', 'trakt_show_views', 'trakt_seasons', 'trakt_continue_sources', 'trakt_calendar_sources', 'trakt_next_sources'}:
                 tag = item.getVideoInfoTag()
                 tag.setTitle(label)
                 tag.setMediaType('tvshow' if row['kind'] == 'show' else row['kind'])
@@ -287,7 +296,7 @@ class WidgetDirectoryUI:
                 if row['kind'] == 'episode':
                     tag.setSeason(row['season'])
                     tag.setEpisode(row['episode'])
-                    if route not in {'trakt_continue', 'trakt_calendar'}:
+                    if route not in {'trakt_continue', 'trakt_calendar', 'trakt_next'}:
                         item.addContextMenuItems(_episode_actions(params, row['season'], self._addon_id))
             if route in {'trakt_list', 'trakt_shows'} and row.get('kind') in {'movie', 'show'}:
                 search = self._url('trakt_discovery', ref=params['ref'], item=row['item_ref'], mode='search')
@@ -303,7 +312,10 @@ class WidgetDirectoryUI:
                 show_view = self._url('trakt_show_unwatched', ref=params['ref'], item=params['item'])
                 item.addContextMenuItems([('Aired unwatched episodes — all regular seasons',
                                           'Container.Update(' + show_view + ')')])
-            if route == 'trakt_calendar':
+            if route == 'trakt_next':
+                full_feed = self._url('trakt_next', ref=params['ref'])
+                item.addContextMenuItems([('Open Next aired', 'Container.Update(' + full_feed + ')')])
+            elif route == 'trakt_calendar':
                 full_feed = self._url('trakt_calendar', ref=params['ref'])
                 item.addContextMenuItems([('Open personal calendar', 'Container.Update(' + full_feed + ')')])
             elif route == 'trakt_continue':
@@ -325,7 +337,7 @@ class WidgetDirectoryUI:
             if type(handle) is not int or handle < 0 or type(widget) is not bool:
                 raise ValueError('invalid_ui_configuration')
             route, params = routes.parse(query)
-            details = route in {'trakt_details', 'trakt_episode_details', 'trakt_continue_details', 'trakt_calendar_details', 'trakt_discovery_details'}
+            details = route in {'trakt_details', 'trakt_episode_details', 'trakt_continue_details', 'trakt_calendar_details', 'trakt_discovery_details', 'trakt_next_details'}
             if details and widget:
                 raise ValueError('invalid_widget_action')
             if self.cancelled():
@@ -378,7 +390,7 @@ class WidgetDirectoryUI:
                 if successful:
                     row = detail_rows[0]
                     title = _text(row['title'])
-                    if route == 'trakt_calendar_details':
+                    if route in {'trakt_calendar_details', 'trakt_next_details'}:
                         title = _calendar_title(row)
                     elif route == 'trakt_continue_details' and row['kind'] == 'episode':
                         title = 'S' + str(row['season']) + 'E' + str(row['episode']) + ' — ' + title
@@ -411,6 +423,9 @@ class WidgetDirectoryUI:
                 category = routes.SHOW_PROGRESS_VIEWS[params['view']] + ' — this show, regular seasons only. ' + category
                 if params['view'] == 'upcoming':
                     category += ' Dates are not playable availability or a complete personal calendar.'
+            if successful and route in {'trakt_next_sources', 'trakt_next'}:
+                category = ('Next aired — one earliest aired unwatched regular episode per unique show in selected lists. '
+                            'Not Continue watching or Upcoming; dates do not establish playable availability. ' + category)
             if successful and route in {'trakt_continue_sources', 'trakt_continue'}:
                 category = ('Continue watching — this account, not limited to selected lists. '
                             'Reads paused titles, details and watched history; unknown watched status remains unknown. ' + category)
