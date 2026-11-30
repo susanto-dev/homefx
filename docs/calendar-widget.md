@@ -40,7 +40,10 @@ The source chooser checks account identity without loading calendar entries. The
 terminal folder performs the read. Episode tiles open read-only details, rechecking
 current feed membership; an item that has aired or disappeared no longer opens as
 an upcoming item. **Open personal calendar** returns to the complete current feed.
-No selected-list/season action uses calendar references.
+The episode context menu also offers **Browse seasons (reads Trakt history)**,
+scoped to that current calendar item and its show. This explicit action reads
+watched/paused progress; opening the calendar itself retains unknown watched
+status and does not read history. See [feed season browsing](feed-series.md).
 
 ## Loading and privacy boundaries
 

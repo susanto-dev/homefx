@@ -71,7 +71,11 @@ class SelectedNextUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(item.tag.values['ids'], ({'trakt': '21', 'tvshow.trakt': '20'}, 'trakt'))
         self.assertEqual(item.tag.values['playcount'], 0)
         self.assertEqual((item.tag.values['season'], item.tag.values['episode']), (1, 1))
-        self.assertEqual(item.actions, [('Open Next aired', 'Container.Update(' + target + ')')])
+        scope = routes.parse(urlsplit(detail).query)[1]
+        self.assertEqual(item.actions, [
+            ('Browse seasons (reads Trakt history)', 'Container.Update(' +
+             self.url('trakt_feed_seasons', feed='next', **scope) + ')'),
+            ('Open Next aired', 'Container.Update(' + target + ')')])
         route, params = routes.parse(urlsplit(detail).query)
         self.assertEqual(route, 'trakt_next_details')
         self.assertEqual(set(params), {'ref', 'item'})

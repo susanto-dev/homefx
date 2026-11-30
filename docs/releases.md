@@ -857,3 +857,30 @@ ZIP at the existing HomeFX source and fully restart Kodi, retaining login and li
 Follow the [discovered-show TV check](discovery-series.md). Season enumeration and
 repeated result validation can make multiple requests; no speed improvement is
 claimed. No independent deployment or workflow dispatch is authorized.
+
+## Episode-feed series proposal (0.17.23)
+
+Verified on 2026-11-30: PR #57 merged as
+`81659101e435207acce682629e32e679a101ce08`.
+[Validation](https://github.com/susanto-dev/homefx/actions/runs/46391969549),
+[Security](https://github.com/susanto-dev/homefx/actions/runs/46391969792),
+[configuration](https://github.com/susanto-dev/homefx/actions/runs/46391969743),
+CodeQL and [publication](https://github.com/susanto-dev/homefx/actions/runs/46391969818)
+passed. The publication verifier compared deployed files with its uploaded artifact.
+Fresh independent HTTPS reads confirmed video 0.17.22 / repository 0.2.0 in the
+hosted index and exact indexed ZIP bytes against retained archives. No second local
+full-site artifact comparison or TV acceptance is claimed.
+
+Normal merge-triggered Pages publication prepares video 0.17.23 and new
+content-addressed Development downloads after checks. All 36 prior archive records
+and bytes, repository 0.2.0 and existing widget routes remain unchanged. Public
+Preview stays synthetic. No independent deployment, workflow dispatch, new provider,
+profile migration, credential transfer or public/Production activation is introduced.
+
+The episode-feed season actions reuse the discovery browser's guarded series join.
+Continue Watching, Next aired and Upcoming retain their distinct meanings. An
+explicit season action reads history; normal clicks still open metadata only.
+See the [short feed-to-show check](feed-series.md). After merge and verified
+publication, update Development Video from the existing source and restart Kodi,
+retaining login and saved lists. No completed authentication test needs repeating.
+Live identity/status, skin focus/Back and cold/warm timings remain device checks.

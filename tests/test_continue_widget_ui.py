@@ -89,7 +89,13 @@ class ContinueWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
             self.assertFalse(folder)
             self.assertEqual(routes.parse(urlsplit(url).query)[0], 'trakt_continue_details')
             self.assertTrue(url.startswith('plugin://plugin.video.homefx.development/'))
-            self.assertEqual(item.actions, [('Open Continue watching', 'Container.Update(' + target + ')')])
+            expected = []
+            if item.tag.values['type'] == 'episode':
+                scope = routes.parse(urlsplit(url).query)[1]
+                expected.append(('Browse seasons (reads Trakt history)', 'Container.Update(' +
+                    self.url('trakt_feed_seasons', feed='continue', **scope) + ')'))
+            expected.append(('Open Continue watching', 'Container.Update(' + target + ')'))
+            self.assertEqual(item.actions, expected)
             self.assertFalse(any('trakt_list' in command or 'trakt_episodes' in command for _, command in item.actions))
         self.assertIn('not limited to selected lists', self.categories[-1])
         self.assertEqual(self.ends, [(True, False)])

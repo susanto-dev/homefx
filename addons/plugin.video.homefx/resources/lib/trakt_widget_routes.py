@@ -29,6 +29,9 @@ _FIELDS = {
     'trakt_discovery_seasons': {'ref', 'item', 'mode', 'result'},
     'trakt_discovery_episodes': {'ref', 'item', 'mode', 'result', 'season'},
     'trakt_discovery_episode_details': {'ref', 'item', 'mode', 'result', 'season', 'episode'},
+    'trakt_feed_seasons': {'feed', 'ref', 'item'},
+    'trakt_feed_episodes': {'feed', 'ref', 'item', 'season'},
+    'trakt_feed_episode_details': {'feed', 'ref', 'item', 'season', 'episode'},
     'trakt_seasons': {'ref', 'item'},
     'trakt_show_unwatched': {'ref', 'item'},
     'trakt_show_progress': {'ref', 'item', 'view'},
@@ -41,7 +44,7 @@ _FIELDS = {
 DETAIL_ROUTES = frozenset({
     'trakt_details', 'trakt_episode_details', 'trakt_continue_details',
     'trakt_calendar_details', 'trakt_discovery_details', 'trakt_next_details',
-    'trakt_discovery_episode_details',
+    'trakt_discovery_episode_details', 'trakt_feed_episode_details',
 })
 
 MOVIE_FILTERS = {
@@ -62,16 +65,18 @@ def _validate(route, params):
     if type(route) is not str or route not in _FIELDS:
         raise ValueError('invalid_widget_route')
     expected = _FIELDS[route]
-    if route in {'trakt_episodes', 'trakt_discovery_episodes', 'trakt_list', 'trakt_list_page', 'trakt_details'} and 'filter' in params:
+    if route in {'trakt_episodes', 'trakt_discovery_episodes', 'trakt_feed_episodes', 'trakt_list', 'trakt_list_page', 'trakt_details'} and 'filter' in params:
         expected = expected | {'filter'}
     if set(params) != expected:
         raise ValueError('invalid_widget_route')
-    filters = {'all', 'aired_unwatched'} if route in {'trakt_episodes', 'trakt_discovery_episodes'} else MOVIE_FILTERS
+    filters = {'all', 'aired_unwatched'} if route in {'trakt_episodes', 'trakt_discovery_episodes', 'trakt_feed_episodes'} else MOVIE_FILTERS
     if 'filter' in params and (type(params['filter']) is not str or params['filter'] not in filters):
         raise ValueError('invalid_widget_route')
     if 'view' in params and (type(params['view']) is not str or params['view'] not in SHOW_PROGRESS_VIEWS):
         raise ValueError('invalid_widget_route')
     if 'mode' in params and (type(params['mode']) is not str or params['mode'] not in {'search', 'related'}):
+        raise ValueError('invalid_widget_route')
+    if 'feed' in params and (type(params['feed']) is not str or params['feed'] not in {'continue', 'next', 'calendar'}):
         raise ValueError('invalid_widget_route')
     for key in ('ref', 'item', 'result'):
         if key in params and (type(params[key]) is not str or
@@ -79,7 +84,8 @@ def _validate(route, params):
             raise ValueError('invalid_widget_route')
     if 'page' in params and (type(params['page']) is not int or not 1 <= params['page'] <= 500):
         raise ValueError('invalid_widget_route')
-    regular = route in {'trakt_discovery_episodes', 'trakt_discovery_episode_details'}
+    regular = route in {'trakt_discovery_episodes', 'trakt_discovery_episode_details',
+                        'trakt_feed_episodes', 'trakt_feed_episode_details'}
     for key, minimum in [('season', 1 if regular else 0), ('episode', 1)]:
         if key in params and (type(params[key]) is not int or not minimum <= params[key] <= 10000):
             raise ValueError('invalid_widget_route')
