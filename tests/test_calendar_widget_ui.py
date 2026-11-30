@@ -85,7 +85,11 @@ class CalendarWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
             self.assertIn('Watch status: unknown', item.tag.values['plot'])
             self.assertNotIn('Unfinished progress', item.tag.values['plot'])
             self.assertEqual(routes.parse(urlsplit(url).query)[0], 'trakt_calendar_details')
-            self.assertEqual(item.actions, [('Open personal calendar', 'Container.Update(' + target + ')')])
+            scope = routes.parse(urlsplit(url).query)[1]
+            self.assertEqual(item.actions, [
+                ('Browse seasons (reads Trakt history)', 'Container.Update(' +
+                 self.url('trakt_feed_seasons', feed='calendar', **scope) + ')'),
+                ('Open personal calendar', 'Container.Update(' + target + ')')])
         self.assertIn('2026-11-14 through 2026-11-20', self.categories[-1])
         self.assertIn('not every selected-list show', self.categories[-1])
         self.assertEqual(self.ends, [(True, False)])

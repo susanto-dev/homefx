@@ -530,6 +530,61 @@ class Library:
             self.clear()
             raise
 
+    def _widget_feed_show(self, feed, ref, item_ref):
+        """Resolve a current episode feed member, never a caller-supplied show ID."""
+        self._widget_reference(ref)
+        self._widget_reference(item_ref)
+        if type(feed) is not str or feed not in {'continue', 'next', 'calendar'}:
+            raise ApiError('invalid_feed')
+        read = {'continue': self.widget_continue_details, 'next': self.widget_next_details,
+                'calendar': self.widget_calendar_details}[feed]
+        result = read(ref, item_ref)
+        row = result['items'][0]
+        if row['kind'] != 'episode':
+            raise ApiError('unavailable_selection')
+        show = {'trakt_id': metadata_id(row.get('show_trakt_id'))}
+        # Continue Watching may know the show ID without its title. Do not use the
+        # episode title as the show's name or fetch an unrelated metadata source.
+        if 'show_title' in row:
+            show['title'] = row['show_title']
+        if 'show_tmdb_id' in row:
+            show['tmdb_id'] = row['show_tmdb_id']
+        result['guard']()
+        return show, result['guard']
+
+    def widget_feed_seasons(self, feed, ref, item_ref):
+        try:
+            show, guard = self._widget_feed_show(feed, ref, item_ref)
+            return self._scoped_seasons(show, guard)
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
+    def widget_feed_episodes(self, feed, ref, item_ref, season, episode_filter='all'):
+        self._regular_season_filter(season, episode_filter)
+        now = trakt_views._now(None)
+        try:
+            show, guard = self._widget_feed_show(feed, ref, item_ref)
+            return self._scoped_episodes(show, guard, season, episode_filter, now)
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
+    def widget_feed_episode_details(self, feed, ref, item_ref, season, episode):
+        episode_arguments(1, season, episode)
+        if season == 0:
+            raise ApiError('invalid_identifier')
+        try:
+            result = self.widget_feed_episodes(feed, ref, item_ref, season)
+            rows = [row for row in result['items'] if row['episode'] == episode]
+            if len(rows) != 1:
+                raise ApiError('unavailable_selection')
+            result['guard']()
+            return dict(result, items=rows)
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
     def widget_list(self, ref, movie_filter=None):
         """Resolve selected membership before reading; never accept a caller list ID."""
         self._widget_reference(ref)
@@ -672,43 +727,53 @@ class Library:
             raise ApiError('unavailable_selection')
         return show, result['guard']
 
+    def _scoped_seasons(self, show, guard):
+        episodes = self._series_view(show['trakt_id'], _guard=guard)
+        rows = self._with_show_identity(trakt_views.season_summaries(episodes), show)
+        guard()
+        return {'items': rows, 'unsupported_count': 0, 'guard': guard}
+
+    @staticmethod
+    def _regular_season_filter(season, episode_filter):
+        season_arguments(1, season)
+        if season == 0:
+            raise ApiError('invalid_identifier')
+        if type(episode_filter) is not str or episode_filter not in {'all', 'aired_unwatched'}:
+            raise ApiError('invalid_filter')
+
+    def _scoped_episodes(self, show, guard, season, episode_filter, now):
+        guard()
+        snapshot = self._read('show_seasons', show['trakt_id'],
+            expected_generation=self._generation, expected_revision=self._revision)
+        guard()
+        counts = self._series_season_counts(snapshot, show['trakt_id'], False)
+        if len(counts) > 50 or sum(count or 0 for count in counts.values()) > 5000:
+            raise ApiError('series_limit_exceeded')
+        if season not in counts:
+            raise ApiError('unavailable_selection')
+        rows = self._episode_view(show['trakt_id'], season, now=now,
+                                 _guard=guard, _expected_count=counts[season])
+        rows = self._with_show_identity(trakt_views.episode_filter(rows, episode_filter), show)
+        rows = [dict(row, playable=False) for row in rows]
+        guard()
+        return {'items': rows, 'unsupported_count': 0, 'guard': guard}
+
     def widget_discovery_seasons(self, ref, item_ref, mode, result_ref):
         """Browse a currently discovered show without selecting or saving it."""
         try:
             show, guard = self._widget_discovery_show(ref, item_ref, mode, result_ref)
-            episodes = self._series_view(show['trakt_id'], _guard=guard)
-            rows = self._with_show_identity(trakt_views.season_summaries(episodes), show)
-            guard()
-            return {'items': rows, 'unsupported_count': 0, 'guard': guard}
+            return self._scoped_seasons(show, guard)
         except (AuthError, ApiError):
             self.clear()
             raise
 
     def widget_discovery_episodes(self, ref, item_ref, mode, result_ref, season,
                                   episode_filter='all'):
-        season_arguments(1, season)
-        if season == 0:
-            raise ApiError('invalid_identifier')
-        if type(episode_filter) is not str or episode_filter not in {'all', 'aired_unwatched'}:
-            raise ApiError('invalid_filter')
+        self._regular_season_filter(season, episode_filter)
         now = trakt_views._now(None)
         try:
             show, guard = self._widget_discovery_show(ref, item_ref, mode, result_ref)
-            guard()
-            snapshot = self._read('show_seasons', show['trakt_id'],
-                expected_generation=self._generation, expected_revision=self._revision)
-            guard()
-            counts = self._series_season_counts(snapshot, show['trakt_id'], False)
-            if len(counts) > 50 or sum(count or 0 for count in counts.values()) > 5000:
-                raise ApiError('series_limit_exceeded')
-            if season not in counts:
-                raise ApiError('unavailable_selection')
-            rows = self._episode_view(show['trakt_id'], season, now=now,
-                                     _guard=guard, _expected_count=counts[season])
-            rows = self._with_show_identity(trakt_views.episode_filter(rows, episode_filter), show)
-            rows = [dict(row, playable=False) for row in rows]
-            guard()
-            return {'items': rows, 'unsupported_count': 0, 'guard': guard}
+            return self._scoped_episodes(show, guard, season, episode_filter, now)
         except (AuthError, ApiError):
             self.clear()
             raise
@@ -738,7 +803,9 @@ class Library:
     @staticmethod
     def _with_show_identity(rows, show):
         # Parent identity comes from a verified bound show, never an unbound title lookup.
-        identity = {'show_trakt_id': show['trakt_id'], 'show_title': show['title']}
+        identity = {'show_trakt_id': show['trakt_id']}
+        if 'title' in show:
+            identity['show_title'] = show['title']
         if 'tmdb_id' in show:
             identity['show_tmdb_id'] = show['tmdb_id']
         return [dict(row, **identity) for row in rows]

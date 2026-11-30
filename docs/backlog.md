@@ -1,17 +1,18 @@
 # Complete project backlog
 
-Status checked on 30 November 2026: published **video 0.17.21 / repository 0.2.0**.
-PR #56 merged as `c70bdeca8c21abd5457124ed94e65549bdd43c6c`. Post-merge
-Validation, Security, configuration and CodeQL passed. The
-[publication verifier](https://github.com/susanto-dev/homefx/actions/runs/46380032760)
-compared 157 hosted files with its uploaded artifact successfully. Fresh independent
-HTTPS reads confirmed the current index and both indexed ZIPs against retained
-archive bytes. This does not establish TV acceptance.
+Status checked on 30 November 2026: published **video 0.17.22 / repository 0.2.0**.
+PR #57 merged as `81659101e435207acce682629e32e679a101ce08`. Post-merge
+Validation, Security, configuration, CodeQL and
+[publication](https://github.com/susanto-dev/homefx/actions/runs/46391969818)
+passed. The publication verifier compared deployed files with its uploaded artifact.
+Fresh independent HTTPS reads confirmed the current index and both indexed ZIPs
+against retained archive bytes. This does not establish TV acceptance.
 
-Paged browsing, combined selected-list Next aired and selected-title search/related
-movies are published; their TV acceptance remains pending. Real saved-list selection
-and 100+ movie browsing previously passed on TV. Direct TMDB and public/Production
-activation remain deferred. Discovery-result season browsing below is a new candidate.
+Discovery-result seasons, paged browsing and the three distinct progress/calendar
+feeds are published in Development Video; their TV acceptance remains pending.
+Real saved-list selection and 100+ movie browsing previously passed on TV. Direct
+TMDB and public/Production activation remain deferred. Feed-to-show season browsing
+below is a new candidate.
 **Implemented** means source and automated checks exist; **published** means
 release bytes are hosted. Neither means tested on the TV or against a real account.
 **Mocked/inactive** means service/player code is not wired into Kodi. **Pending**
@@ -654,3 +655,23 @@ cache, credential transfer or playback. Season enumeration retains the existing
 50-regular-season/5,000-episode bounds; a season read checks current membership and
 metadata before reading progress. Existing selected-show and widget routes remain.
 Completed login/storage checks need not be repeated solely for this update.
+
+## Episode-feed season browsing candidate
+
+[Feed season browsing](feed-series.md) connects episode tiles in Continue Watching,
+Next aired and the personal Upcoming calendar to their show's regular seasons and
+episode details. Existing primary clicks remain metadata-only. Continue Watching
+movies have no season action; calendar source tiles retain unknown watched status.
+The explicit season action reads history without changing the source feed's meaning.
+
+| Work item | Status | Remaining acceptance |
+|---|---|---|
+| Episode feed to seasons / episodes / details | Candidate implemented | Correct source-show identity, watched/progress fields, filter and Back/focus on TV |
+| Current source-feed validation | Candidate implemented | Changed pause, Next candidate or calendar membership can invalidate old nested links |
+| Existing widget routes and account profile | Preserved | Skin context-menu access, restart and first/repeat loading measurements |
+| Playback, Real-Debrid, writes, scrobbling and public live release | Inactive | Existing product, source, service, consent and device gates |
+
+This reuses existing endpoints, private account storage and bounded series joins.
+No persistent cache, background fetch, credential transfer or new provider is added.
+Completed account/storage checks remain valid; the next TV check concerns browsing
+and responsiveness, not another login test.

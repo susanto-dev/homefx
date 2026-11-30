@@ -18,9 +18,11 @@ Selecting a folder in HomeFX does not create a skin row; see [widget setup](widg
 The initial chooser verifies the current account but does not read paused/history
 collections until the terminal folder is opened.
 
-Titles open read-only details. **Open Continue watching** returns to the whole feed;
-these account-wide items do not offer selected-list or season shortcuts using the
-wrong reference. An old item that is no longer eligible does not open cached detail.
+Titles open read-only details. **Open Continue watching** returns to the whole feed.
+Episode context menus also offer **Browse seasons (reads Trakt history)** for the
+episode's own show, using the current feed membership rather than a selected-list
+reference. Movies do not offer this action. An old item that is no longer eligible
+does not open cached detail or nested season views. See [feed season browsing](feed-series.md).
 This is separate from [per-show Continue/Next/Upcoming](show-progress.md).
 
 ## Meaning, privacy and request costs

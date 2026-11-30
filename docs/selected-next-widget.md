@@ -32,6 +32,10 @@ episode. The folder and episode links use opaque, account-bound references. A
 saved row uses the current list selection each time it opens. See the
 [skin picker steps](widget-setup.md#real-lists-in-development-video).
 
+The episode context menu also offers **Browse seasons (reads Trakt history)**. It
+opens that candidate's show using the current Next feed context. If the candidate
+changes, an old nested link can become unavailable. See [feed season browsing](feed-series.md).
+
 ## Bounds and loading
 
 The join covers up to **5 selected lists, 10 unique shows, 50 regular seasons and

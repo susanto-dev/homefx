@@ -100,6 +100,7 @@ class TraktVideoTests(unittest.TestCase):
             'trakt_next_details': selected,
             'trakt_discovery_details': discovery,
             'trakt_discovery_episode_details': dict(discovery, season=1, episode=2),
+            'trakt_feed_episode_details': dict(selected, feed='continue', season=1, episode=2),
         }
 
     def test_all_detail_routes_reject_widget_invocation_before_factory_without_popup(self):

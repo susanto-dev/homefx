@@ -477,6 +477,107 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
         self.assertEqual(len(self.service.requests), before)
 
+    def test_episode_feeds_browse_the_source_show_with_private_scoped_routes(self):
+        state = self.next_fixture()
+        state['paused'] = True
+        state['calendar'] = True
+        original = self.service.respond
+        calendar_path = '/calendars/my/shows/2026-11-14/7?extended=full'
+        def respond(host, method, path, body, headers):
+            if path == '/shows/20/seasons/1?extended=full':
+                status, rows = original(host, method, path, body, headers)
+                rows[2]['first_aired'] = '2026-11-15T18:00:00Z'
+                return status, rows
+            if path == '/shows/20/seasons/1/episodes/2?extended=full':
+                return 200, {'season': 1, 'number': 2, 'ids': {'trakt': 202},
+                    'title': 'Synthetic episode 202', 'first_aired': '2020-01-01T00:00:00Z'}
+            if path == calendar_path:
+                return 200, ([{'first_aired': '2026-11-15T18:00:00Z',
+                    'show': {'ids': {'trakt': 20}, 'title': 'Synthetic show 20'},
+                    'episode': {'ids': {'trakt': 203}, 'title': 'Synthetic episode 203',
+                        'season': 1, 'number': 3, 'first_aired': '2026-11-15T18:00:00Z'}}]
+                    if state['calendar'] else [])
+            return original(host, method, path, body, headers)
+        self.service.respond = respond
+        captured = []
+        with patch('resources.lib.trakt_library.trakt_views._now',
+                   return_value=datetime(2026, 11, 14, 12, tzinfo=timezone.utc)):
+            for feed in ('continue', 'next', 'calendar'):
+                with self.subTest(feed=feed):
+                    start = len(self.service.requests)
+                    success, sources = self.invoke('?route=trakt_' + feed + '_sources')
+                    self.assertTrue(success)
+                    feed_target = sources.rows[0][0]
+                    success, listing = self.invoke('?' + urlsplit(feed_target).query)
+                    self.assertTrue(success)
+                    source = next(row for row in listing.rows
+                                  if row[1].tag.values['ids'][0]['tvshow.trakt'] == '20')
+                    self.assertFalse(source[2])
+                    self.assertEqual(routes.parse(urlsplit(source[0]).query)[0],
+                                     'trakt_' + feed + '_details')
+                    command = next(command for label, command in source[1].actions
+                                   if label == 'Browse seasons (reads Trakt history)')
+                    season_target = command[len('Container.Update('):-1]
+                    route, scope = routes.parse(urlsplit(season_target).query)
+                    self.assertEqual(route, 'trakt_feed_seasons')
+                    self.assertEqual(set(scope), {'feed', 'ref', 'item'})
+                    self.assertEqual(scope['feed'], feed)
+                    self.assertTrue(all(len(scope[field]) == 64 for field in ('ref', 'item')))
+                    self.assertNotIn('Synthetic', season_target)
+                    success, seasons = self.invoke('?' + urlsplit(season_target).query)
+                    self.assertTrue(success)
+                    self.assertEqual([item.label for _, item, _ in seasons.rows], ['Season 1'])
+                    self.assertEqual(seasons.rows[0][1].tag.values['ids'][0]['tvshow.trakt'], '20')
+                    episode_target = seasons.rows[0][0]
+                    self.assertEqual(routes.parse(urlsplit(episode_target).query),
+                                     ('trakt_feed_episodes', dict(scope, season=1)))
+                    success, episodes = self.invoke('?' + urlsplit(episode_target).query)
+                    self.assertTrue(success)
+                    self.assertEqual([item.tag.values['episode'] for _, item, _ in episodes.rows], [1, 2, 3])
+                    self.assertTrue(all(item.tag.values['ids'][0]['tvshow.trakt'] == '20'
+                                        and not folder for _, item, folder in episodes.rows))
+                    back = {'continue': 'Open Continue watching', 'next': 'Open Next aired',
+                            'calendar': 'Open personal calendar'}[feed]
+                    self.assertIn((back, 'Container.Update(' + feed_target + ')'), episodes.rows[0][1].actions)
+                    command = next(command for label, command in episodes.rows[0][1].actions
+                                   if label == 'Aired unwatched episodes in this season')
+                    filtered = command[len('Container.Update('):-1]
+                    success, episodes = self.invoke('?' + urlsplit(filtered).query)
+                    self.assertTrue(success)
+                    self.assertEqual([item.tag.values['episode'] for _, item, _ in episodes.rows], [2])
+                    detail = episodes.rows[0][0]
+                    self.assertEqual(routes.parse(urlsplit(detail).query),
+                        ('trakt_feed_episode_details', dict(scope, season=1, episode=2)))
+                    success, details = self.invoke('?' + urlsplit(detail).query)
+                    self.assertTrue(success)
+                    self.assertIn('Synthetic episode 202', details.details[-1][0])
+                    self.assertIn('Metadata only', details.details[-1][1])
+                    self.assertEqual(details.ends, [])
+                    reads = self.service.requests[start:]
+                    self.assertTrue(all(request[1] == 'GET' for request in reads))
+                    if feed != 'next':
+                        self.assertFalse(any('/lists' in request[2] for request in reads))
+                    self.assertFalse(any('/shows/202/' in request[2] or '/shows/203/' in request[2]
+                                         for request in reads))
+                    captured.append((season_target, detail))
+            # Saved links remain scoped to current feed membership, not just a show ID.
+            state.update(paused=False, calendar=False, remove=True)
+            for season_target, detail in captured:
+                success, seasons = self.invoke('?' + urlsplit(season_target).query)
+                self.assertFalse(success)
+                self.assertEqual(seasons.rows, [])
+                self.assertEqual(seasons.ends[-1], (False, False))
+                success, details = self.invoke('?' + urlsplit(detail).query)
+                self.assertFalse(success)
+                self.assertEqual(details.rows, [])
+                self.assertEqual(details.ends, [])
+        self.invoke('?action=disconnect')
+        before = len(self.service.requests)
+        for season_target, detail in captured:
+            self.assertFalse(self.invoke('?' + urlsplit(season_target).query)[0])
+            self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
+        self.assertEqual(len(self.service.requests), before)
+
     def test_selected_next_rechecks_saved_selection_and_account_before_old_details(self):
         self.next_fixture()
         success, sources = self.invoke('?route=trakt_next_sources')

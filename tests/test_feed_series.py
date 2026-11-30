@@ -1,0 +1,239 @@
+"""Read-only feed episode navigation retains account and current source scope."""
+from copy import deepcopy
+from datetime import datetime, timezone
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx'))
+from resources.lib import trakt_views
+from resources.lib.trakt_auth import AuthError
+from resources.lib.trakt_client import ApiError, ListRef
+from resources.lib.trakt_library import Library, MemoryCache
+from resources.lib.trakt_preferences import AccountPreferences
+
+NOW = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+FEEDS = ('continue', 'next', 'calendar')
+
+
+class FeedSeriesSession:
+    def __init__(self):
+        self.generation, self.data_revision, self.account = 1, 0, 'synthetic-a'
+        self.calls, self.responses, self.hook = [], {}, lambda key: None
+
+    def cache_key(self):
+        return self.generation
+
+    def assert_current(self, generation):
+        if generation != self.generation:
+            raise AuthError('session_changed')
+
+    def read(self, operation, *args):
+        key = (operation,) + args
+        self.calls.append(key)
+        self.hook(key)
+        if operation == 'settings':
+            return {'user': {'ids': {'uuid': self.account}}}
+        return deepcopy(self.responses[key])
+
+
+class FeedSeriesTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.profile = temporary.name
+        self.preferences = AccountPreferences(self.profile)
+        self.preferences.save('synthetic-a', ['trakt-list:1'])
+        self.session = FeedSeriesSession()
+        self.show = {'ids': {'trakt': 20, 'tmdb': 200}, 'title': 'Synthetic show'}
+        self.episodes = [{'ids': {'trakt': 200 + number}, 'title': 'Synthetic episode',
+                          'season': 1, 'number': number, 'first_aired': stamp}
+                         for number, stamp in [(1, '2020-01-01T00:00:00Z'),
+                                               (2, '2020-01-02T00:00:00Z'),
+                                               (3, '2026-12-01T00:00:00Z')]]
+        self.session.responses = {
+            ('lists',): [ListRef(1, 'me', 'Synthetic list', True)],
+            ('list_items', 'me', 1): [{'type': 'show', 'show': self.show}],
+            ('show_seasons', 20): {'show_id': 20, 'seasons': [
+                {'number': 1, 'ids': {'trakt': 2001}, 'episode_count': 3}]},
+            ('season_episodes', 20, 1): {'show_id': 20, 'episodes': self.episodes},
+            ('show_progress', 20, False): {'show_id': 20, 'progress': {'seasons': [
+                {'number': 1, 'episodes': [{'number': 1, 'completed': False},
+                                         {'number': 2, 'completed': True},
+                                         {'number': 3, 'completed': False}]}]}},
+            ('show_progress', 20): {'show_id': 20, 'progress': {'seasons': [
+                {'number': 1, 'episodes': [{'number': 1, 'completed': False},
+                                         {'number': 2, 'completed': True},
+                                         {'number': 3, 'completed': False}]}]}},
+            ('paused',): [{'type': 'episode', 'progress': 30, 'paused_at': '2020-01-03T00:00:00Z',
+                          'show': self.show, 'episode': self.episodes[0]}],
+            ('episode_details', 20, 1, 1): {'show_id': 20, 'episode': self.episodes[0]},
+            ('calendar_shows', '2026-11-30', 7): {'start_date': '2026-11-30', 'days': 7,
+                'entries': [{'first_aired': '2026-12-01T00:00:00Z', 'show': self.show,
+                             'episode': self.episodes[2]}]},
+        }
+        clock = patch.object(trakt_views, '_now', return_value=NOW)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.library = self.reopen()
+
+    def reopen(self):
+        return Library(self.session, preferences=AccountPreferences(self.profile), cache=MemoryCache(ttl=0))
+
+    def source(self, feed):
+        ref = getattr(self.library, 'widget_' + feed + '_sources')()['items'][0]['ref']
+        item = getattr(self.library, 'widget_' + feed)(ref)['items'][0]['item_ref']
+        self.session.calls.clear()
+        return ref, item
+
+    def test_all_feeds_open_correct_regular_series_and_episode_filter(self):
+        for feed in FEEDS:
+            with self.subTest(feed=feed):
+                ref, item = self.source(feed)
+                seasons = self.library.widget_feed_seasons(feed, ref, item)['items']
+                self.assertEqual([(row['season'], row['total'], row['watched']) for row in seasons], [(1, 3, 1)])
+                rows = self.library.widget_feed_episodes(feed, ref, item, 1)['items']
+                self.assertEqual([row['episode'] for row in rows], [1, 2, 3])
+                self.assertEqual([row['watched'] for row in rows], [False, True, False])
+                self.assertTrue(all(row['show_trakt_id'] == 20 and row['playable'] is False for row in rows))
+                if feed == 'continue':
+                    self.assertNotIn('show_title', rows[0])
+                else:
+                    self.assertEqual(rows[0]['show_title'], 'Synthetic show')
+                filtered = self.library.widget_feed_episodes(feed, ref, item, 1, 'aired_unwatched')['items']
+                self.assertEqual([row['episode'] for row in filtered], [1])
+                self.assertEqual(self.library.widget_feed_episode_details(feed, ref, item, 1, 2)['items'], [rows[1]])
+                self.assertFalse(any(key[0] == 'season_episodes' and key[1] != 20 for key in self.session.calls))
+
+    def test_account_feeds_need_no_list_selection_and_leave_choices_unchanged(self):
+        self.preferences.save('synthetic-a', [])
+        self.library = self.reopen()
+        for feed in ('continue', 'calendar'):
+            ref, item = self.source(feed)
+            result = self.library.widget_feed_seasons(feed, ref, item)
+            self.assertEqual(len(result['items']), 1)
+            self.assertFalse(any(key[0] in {'lists', 'list_items'} for key in self.session.calls))
+            self.assertEqual(self.preferences.load('synthetic-a'), [])
+
+    def test_invalid_feed_reference_season_filter_and_episode_do_not_read(self):
+        for feed in (None, True, 'calendar\n', 'other'):
+            with self.assertRaises(ApiError):
+                self.library.widget_feed_seasons(feed, 'a' * 64, 'b' * 64)
+        for ref, item in [(None, 'b' * 64), ('a' * 64, 'private'), ('A' * 64, 'b' * 64)]:
+            with self.assertRaises(ApiError):
+                self.library.widget_feed_seasons('continue', ref, item)
+        for season in (0, -1, True, '1', 10001):
+            with self.assertRaises(ApiError):
+                self.library.widget_feed_episodes('continue', 'a' * 64, 'b' * 64, season)
+        for selection in (None, True, 'unfinished'):
+            with self.assertRaises(ApiError):
+                self.library.widget_feed_episodes('continue', 'a' * 64, 'b' * 64, 1, selection)
+        for episode in (0, True, '1', 10001):
+            with self.assertRaises(ApiError):
+                self.library.widget_feed_episode_details('continue', 'a' * 64, 'b' * 64, 1, episode)
+        self.assertEqual(self.session.calls, [])
+
+    def test_cross_feed_and_account_references_are_not_show_identifiers(self):
+        refs = {feed: self.source(feed) for feed in FEEDS}
+        for feed in FEEDS:
+            other = 'calendar' if feed != 'calendar' else 'continue'
+            for ref, item in (refs[other], (refs[feed][0], refs[other][1])):
+                with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                    self.reopen().widget_feed_seasons(feed, ref, item)
+        self.session.account = 'synthetic-b'
+        self.session.generation += 1
+        self.session.calls.clear()
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.reopen().widget_feed_seasons('continue', *refs['continue'])
+        self.assertEqual(self.session.calls, [('settings',)])
+
+    def test_movie_continue_member_cannot_be_browsed_as_a_show(self):
+        self.session.responses[('paused',)] = [{'type': 'movie', 'progress': 30,
+            'paused_at': '2020-01-03T00:00:00Z', 'movie': {'ids': {'trakt': 5}}}]
+        self.session.responses[('watched_movies',)] = ()
+        self.session.responses[('movie_details', 5)] = {'ids': {'trakt': 5}, 'title': 'Synthetic movie',
+                                                      'released': '2020-01-01'}
+        ref, item = self.source('continue')
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_feed_seasons('continue', ref, item)
+        self.assertFalse(any(key[0] in {'show_seasons', 'season_episodes'} for key in self.session.calls))
+
+    def test_removed_source_pause_next_candidate_or_calendar_entry_invalidates_links(self):
+        for feed in FEEDS:
+            with self.subTest(feed=feed):
+                self.setUp()
+                ref, item = self.source(feed)
+                if feed == 'continue':
+                    self.session.responses[('paused',)] = []
+                elif feed == 'next':
+                    self.preferences.save('synthetic-a', [])
+                else:
+                    self.session.responses[('calendar_shows', '2026-11-30', 7)]['entries'] = []
+                with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                    self.reopen().widget_feed_episodes(feed, ref, item, 1)
+                self.assertFalse(any(key[0] == 'season_episodes' for key in self.session.calls))
+
+    def test_missing_season_and_count_mismatch_stop_nested_history_reads(self):
+        ref, item = self.source('calendar')
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_feed_episodes('calendar', ref, item, 2)
+        self.assertFalse(any(key[0] in {'show_progress', 'paused', 'season_episodes'} for key in self.session.calls))
+        self.session.responses[('show_seasons', 20)]['seasons'][0]['episode_count'] = 2
+        self.session.calls.clear()
+        with self.assertRaisesRegex(ApiError, 'incomplete_series'):
+            self.reopen().widget_feed_episodes('calendar', ref, item, 1)
+        self.assertFalse(any(key[0] in {'show_progress', 'paused'} for key in self.session.calls))
+
+    def test_nested_mutation_stops_reads_and_clears_private_cache(self):
+        for feed in FEEDS:
+            for mutation in ('account', 'epoch', 'revision'):
+                with self.subTest(feed=feed, mutation=mutation):
+                    self.setUp()
+                    ref, item = self.source(feed)
+                    def changed(key):
+                        if key[0] == 'season_episodes':
+                            if mutation == 'account':
+                                self.session.generation += 1
+                            elif mutation == 'epoch':
+                                self.preferences.clear_all()
+                            else:
+                                self.session.data_revision += 1
+                    self.session.hook = changed
+                    with self.assertRaises((AuthError, ApiError)):
+                        self.library.widget_feed_seasons(feed, ref, item)
+                    nested = next(i for i, key in enumerate(self.session.calls) if key[0] == 'season_episodes')
+                    self.assertFalse(any(key[0] in {'show_progress', 'paused'} for key in self.session.calls[nested + 1:]))
+                    self.assertIsNone(self.library._generation)
+
+    def test_next_selection_mutation_and_final_guard_reject_stale_rows(self):
+        ref, item = self.source('next')
+        def changed(key):
+            if key[0] == 'season_episodes':
+                self.preferences.save('synthetic-a', [])
+        self.session.hook = changed
+        with self.assertRaises((AuthError, ApiError)):
+            self.library.widget_feed_episodes('next', ref, item, 1)
+        self.session.hook = lambda key: None
+        self.preferences.save('synthetic-a', ['trakt-list:1'])
+        for feed in FEEDS:
+            self.library = self.reopen()
+            ref, item = self.source(feed)
+            result = self.library.widget_feed_episodes(feed, ref, item, 1)
+            self.session.data_revision += 1
+            with self.assertRaisesRegex(ApiError, 'data_changed'):
+                result['guard']()
+
+    def test_reopen_preserves_scope_but_missing_episode_fails(self):
+        ref, item = self.source('calendar')
+        before = self.library.widget_feed_episode_details('calendar', ref, item, 1, 1)['items']
+        self.assertEqual(self.reopen().widget_feed_episode_details('calendar', ref, item, 1, 1)['items'], before)
+        self.session.responses[('season_episodes', 20, 1)]['episodes'] = self.episodes[1:]
+        self.session.responses[('show_seasons', 20)]['seasons'][0]['episode_count'] = 2
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.reopen().widget_feed_episode_details('calendar', ref, item, 1, 1)
+
+
+if __name__ == '__main__':
+    unittest.main()
