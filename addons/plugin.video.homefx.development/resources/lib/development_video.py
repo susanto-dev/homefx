@@ -62,7 +62,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                     raise ValueError()
             _finish(plugin, handle, True)
             return True
-        pairs = parse_qsl(query, strict_parsing=True, keep_blank_values=True, max_num_fields=5)
+        pairs = parse_qsl(query, strict_parsing=True, keep_blank_values=True, max_num_fields=7)
         data = dict(pairs)
         if len(data) != len(pairs):
             raise ValueError()
@@ -139,7 +139,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                          clock=clock, addon_id=ADDON_ID, art_root=str(Path(addon.getAddonInfo('path')) / 'resources' / 'art') + '/')
         if action == 'browse':
             # Widget refresh must never open consent/progress/error dialogs.
-            details = route in {'trakt_details', 'trakt_episode_details', 'trakt_continue_details', 'trakt_calendar_details', 'trakt_discovery_details', 'trakt_next_details'}
+            details = route in routes.DETAIL_ROUTES
             result = app.dispatch('browse', handle=handle, query=query, widget=not details)
             return result.state in {'ready', 'partial', 'empty'}
         result = app.dispatch(action)

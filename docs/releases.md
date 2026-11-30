@@ -826,3 +826,34 @@ saved lists. Follow the [paged browsing check](paged-browsing.md). The new folde
 show 20 supported titles plus navigation entries, after the complete bounded read.
 Existing widget folders remain unpaged. Live ordering, remote Back/focus and
 loading times remain device acceptance items; no network saving is promised.
+
+## Discovery-result series proposal (0.17.22)
+
+Verified on 2026-11-30: PR #56 merged as
+`c70bdeca8c21abd5457124ed94e65549bdd43c6c`.
+[Validation](https://github.com/susanto-dev/homefx/actions/runs/46380032711),
+[Security](https://github.com/susanto-dev/homefx/actions/runs/46380032798),
+[configuration](https://github.com/susanto-dev/homefx/actions/runs/46380033031),
+CodeQL and [publication](https://github.com/susanto-dev/homefx/actions/runs/46380032760)
+passed. The publication verifier compared 157 public files with its uploaded
+artifact. Fresh independent HTTPS reads confirmed video 0.17.21 / repository 0.2.0
+in the index and exact current indexed ZIP bytes against retained archives. No
+second local full-site artifact comparison or TV acceptance is claimed.
+
+Normal merge-triggered Pages publication prepares video 0.17.22 and new
+content-addressed Development downloads after checks. All 35 prior archive records
+and bytes, repository 0.2.0 and existing widget routes are preserved. Public Preview
+stays synthetic. The series browsing path reuses the existing video profile and
+read-only service endpoints; no schema migration, credential transfer, provider
+registration, remote write or public/Production activation is introduced.
+
+The same change unifies detail-route startup handling. Explicit detail failures
+show fixed text without ending the parent directory, widget invocations reject
+detail routes before runtime construction, and cancellation during startup stays
+silent. Synthetic tests do not establish actual-device behavior.
+
+After merge and verified publication, update Development Video from the current
+ZIP at the existing HomeFX source and fully restart Kodi, retaining login and lists.
+Follow the [discovered-show TV check](discovery-series.md). Season enumeration and
+repeated result validation can make multiple requests; no speed improvement is
+claimed. No independent deployment or workflow dispatch is authorized.

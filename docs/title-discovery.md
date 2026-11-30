@@ -20,9 +20,11 @@ Results keep Trakt's order and show up to 20 titles per page with any available
 year. Use **Next page** and **Previous page** to move through the results.
 Watched status and release or air date remain unknown in this metadata view.
 Clicking a result, including a show, opens read-only details. **Open source list**
-returns to the saved list that supplied the source title. To browse a show's
-seasons, open it from a saved list it belongs to. Discovery uses metadata reads
-and has no playback, watched-history or list-writing action.
+returns to the saved list that supplied the source title. On a show result,
+**Browse seasons (reads Trakt history)** opens seasons and episodes from the
+context menu, including for shows outside the selected lists. Search results and
+title details use metadata reads. The season and episode views also read Trakt
+history. [Browse a show from search results](discovery-series.md)
 
 Plugin URLs carry opaque references for the parent list, source title and result,
 plus a fixed mode. Paged result URLs also carry a page number. Older unpaged

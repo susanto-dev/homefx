@@ -665,6 +665,69 @@ class Library:
             self.clear()
             raise
 
+    def _widget_discovery_show(self, ref, item_ref, mode, result_ref):
+        result = self.widget_discovery_details(ref, item_ref, mode, result_ref)
+        show = result['items'][0]
+        if show['kind'] != 'show':
+            raise ApiError('unavailable_selection')
+        return show, result['guard']
+
+    def widget_discovery_seasons(self, ref, item_ref, mode, result_ref):
+        """Browse a currently discovered show without selecting or saving it."""
+        try:
+            show, guard = self._widget_discovery_show(ref, item_ref, mode, result_ref)
+            episodes = self._series_view(show['trakt_id'], _guard=guard)
+            rows = self._with_show_identity(trakt_views.season_summaries(episodes), show)
+            guard()
+            return {'items': rows, 'unsupported_count': 0, 'guard': guard}
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
+    def widget_discovery_episodes(self, ref, item_ref, mode, result_ref, season,
+                                  episode_filter='all'):
+        season_arguments(1, season)
+        if season == 0:
+            raise ApiError('invalid_identifier')
+        if type(episode_filter) is not str or episode_filter not in {'all', 'aired_unwatched'}:
+            raise ApiError('invalid_filter')
+        now = trakt_views._now(None)
+        try:
+            show, guard = self._widget_discovery_show(ref, item_ref, mode, result_ref)
+            guard()
+            snapshot = self._read('show_seasons', show['trakt_id'],
+                expected_generation=self._generation, expected_revision=self._revision)
+            guard()
+            counts = self._series_season_counts(snapshot, show['trakt_id'], False)
+            if len(counts) > 50 or sum(count or 0 for count in counts.values()) > 5000:
+                raise ApiError('series_limit_exceeded')
+            if season not in counts:
+                raise ApiError('unavailable_selection')
+            rows = self._episode_view(show['trakt_id'], season, now=now,
+                                     _guard=guard, _expected_count=counts[season])
+            rows = self._with_show_identity(trakt_views.episode_filter(rows, episode_filter), show)
+            rows = [dict(row, playable=False) for row in rows]
+            guard()
+            return {'items': rows, 'unsupported_count': 0, 'guard': guard}
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
+    def widget_discovery_episode_details(self, ref, item_ref, mode, result_ref, season, episode):
+        episode_arguments(1, season, episode)
+        if season == 0:
+            raise ApiError('invalid_identifier')
+        try:
+            result = self.widget_discovery_episodes(ref, item_ref, mode, result_ref, season)
+            rows = [row for row in result['items'] if row['episode'] == episode]
+            if len(rows) != 1:
+                raise ApiError('unavailable_selection')
+            result['guard']()
+            return dict(result, items=rows)
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
     def _widget_show(self, ref, item_ref):
         result = self.widget_details(ref, item_ref)
         row = result['items'][0]
@@ -674,7 +737,7 @@ class Library:
 
     @staticmethod
     def _with_show_identity(rows, show):
-        # Parent identity comes from the selected list, never a title lookup.
+        # Parent identity comes from a verified bound show, never an unbound title lookup.
         identity = {'show_trakt_id': show['trakt_id'], 'show_title': show['title']}
         if 'tmdb_id' in show:
             identity['show_tmdb_id'] = show['tmdb_id']
@@ -773,6 +836,10 @@ class Library:
                           expected_generation=self._generation, expected_revision=self._revision)
 
     def episode_view(self, show_id, season, now=None, episode_filter="all"):
+        return self._episode_view(show_id, season, now, episode_filter)
+
+    def _episode_view(self, show_id, season, now=None, episode_filter="all",
+                      _guard=None, _expected_count=None):
         if not isinstance(episode_filter, str) or episode_filter not in {"all", "aired_unwatched"}:
             raise ApiError("invalid_filter")
         # Guard the whole join as well as each component: mixing account snapshots
@@ -780,9 +847,29 @@ class Library:
         try:
             generation = self._session.cache_key()
             revision = self._data_revision()
-            metadata = self._read("season_episodes", show_id, season, expected_generation=generation, expected_revision=revision)
-            progress = self._read("show_progress", show_id, expected_generation=generation, expected_revision=revision)
-            pauses = self._read("paused", expected_generation=generation, expected_revision=revision)
+            def read(operation, *args):
+                if _guard is not None:
+                    _guard()
+                value = self._read(operation, *args, expected_generation=generation,
+                                   expected_revision=revision)
+                if _guard is not None:
+                    _guard()
+                return value
+            metadata = read("season_episodes", show_id, season)
+            if _guard is not None:
+                if (not isinstance(metadata, dict) or metadata.get('show_id') != show_id
+                        or not isinstance(metadata.get('episodes'), list)):
+                    raise ApiError('invalid_metadata')
+                entries = metadata['episodes']
+                if _expected_count is not None and len(entries) != _expected_count:
+                    raise ApiError('incomplete_series')
+                if len(entries) > 5000:
+                    raise ApiError('series_limit_exceeded')
+                if any(not isinstance(row, dict) or type(row.get('season')) is not int
+                       or row['season'] != season for row in entries):
+                    raise ApiError('mismatched_season')
+            progress = read("show_progress", show_id)
+            pauses = read("paused")
             rows = trakt_views.episodes(metadata, progress, pauses, now)
             if episode_filter == "aired_unwatched":
                 rows = [row for row in rows if row["aired_unwatched"]]
@@ -792,6 +879,31 @@ class Library:
             self.clear()
             raise
 
+
+    @staticmethod
+    def _series_season_counts(snapshot, show_id, include_specials):
+        """Validate the complete season index without reading watched history."""
+        if (not isinstance(snapshot, dict) or snapshot.get("show_id") != show_id
+                or not isinstance(snapshot.get("seasons"), list)
+                or len(snapshot["seasons"]) > 1000):
+            raise ApiError("invalid_metadata")
+        numbers, identifiers, counts = set(), set(), {}
+        for season in snapshot["seasons"]:
+            if not isinstance(season, dict):
+                raise ApiError("invalid_metadata")
+            number = season.get("number")
+            ident = trakt_views._id(season)
+            if (type(number) is not int or not 0 <= number <= 10000
+                    or ident is None or number in numbers or ident in identifiers):
+                raise ApiError("invalid_metadata")
+            numbers.add(number)
+            identifiers.add(ident)
+            count = season.get("episode_count")
+            if count is not None and (type(count) is not int or not 0 <= count <= 10000):
+                raise ApiError("invalid_metadata")
+            if number != 0 or include_specials:
+                counts[number] = count
+        return counts
 
     def series_view(self, show_id, now=None, episode_filter="all", include_specials=False):
         return self._series_view(show_id, now, episode_filter, include_specials)
@@ -824,27 +936,8 @@ class Library:
                 return value
 
             snapshot = read("show_seasons", show_id)
-            if (not isinstance(snapshot, dict) or snapshot.get("show_id") != show_id
-                    or not isinstance(snapshot.get("seasons"), list)
-                    or len(snapshot["seasons"]) > 1000):
-                raise ApiError("invalid_metadata")
-            seasons, numbers, identifiers, counts = [], set(), set(), {}
-            for season in snapshot["seasons"]:
-                if not isinstance(season, dict):
-                    raise ApiError("invalid_metadata")
-                number = season.get("number")
-                ident = trakt_views._id(season)
-                if (type(number) is not int or not 0 <= number <= 10000
-                        or ident is None or number in numbers or ident in identifiers):
-                    raise ApiError("invalid_metadata")
-                numbers.add(number)
-                identifiers.add(ident)
-                count = season.get("episode_count")
-                if count is not None and (type(count) is not int or not 0 <= count <= 10000):
-                    raise ApiError("invalid_metadata")
-                if number != 0 or include_specials:
-                    seasons.append(number)
-                    counts[number] = count
+            counts = self._series_season_counts(snapshot, show_id, include_specials)
+            seasons = list(counts)
             if _budget is not None:
                 _budget['seasons'] += len(seasons)
                 if (_budget['seasons'] > 50 or _budget['episodes'] +

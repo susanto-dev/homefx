@@ -627,6 +627,138 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertFalse(any('/search/' in request[2] or '/related' in request[2]
                              for request in self.service.requests[before:]))
 
+    def discovery_series_fixture(self):
+        state, listing = self.discovery_fixture()
+        state.update(seasons=[1, 2], remove_episode=False, corrupt=False)
+        original = self.service.respond
+        def episode(number, season=1):
+            return {'season': season, 'number': number, 'ids': {'trakt': 300 + season * 10 + number},
+                    'title': 'Discovered episode ' + str(number),
+                    'first_aired': '2999-01-01T00:00:00Z' if number == 3 else '2020-01-01T00:00:00Z'}
+        def rows(season):
+            result = [episode(number, season) for number in ([1, 2, 3] if season == 1 else [1])
+                      if not (state['remove_episode'] and season == 1 and number == 2)]
+            if state['corrupt'] and season == 1:
+                result[0]['ids'] = result[1]['ids']
+            return result
+        def respond(host, method, path, body, headers):
+            if path == '/shows/31/seasons?extended=full':
+                return 200, [{'number': season, 'ids': {'trakt': 31000 + season},
+                              'episode_count': len(rows(season))} for season in state['seasons']]
+            for season in (1, 2):
+                if path == '/shows/31/seasons/' + str(season) + '?extended=full':
+                    return 200, rows(season)
+            if path == '/shows/31/progress/watched?hidden=false&specials=false':
+                return 200, {'seasons': [{'number': season, 'episodes': [
+                    {'number': item['number'], 'completed': season == 1 and item['number'] == 1}
+                    for item in rows(season)]} for season in state['seasons']]}
+            if path.startswith('/sync/playback?'):
+                return 200, [{'type': 'episode', 'show': {'ids': {'trakt': 31}},
+                    'episode': episode(2), 'progress': 25, 'paused_at': '2020-01-02T00:00:00Z'}]
+            return original(host, method, path, body, headers)
+        self.service.respond = respond
+        search = self.discovery_action(listing, 'show', 'Search this title (Trakt)')
+        success, results = self.invoke('?' + urlsplit(search).query)
+        self.assertTrue(success)
+        selected = next(row for row in results.rows if row[1].tag.values['ids'][0]['trakt'] == '31')
+        self.assertFalse(selected[2])
+        self.assertEqual(routes.parse(urlsplit(selected[0]).query)[0], 'trakt_discovery_details')
+        command = next(command for label, command in selected[1].actions
+                       if label == 'Browse seasons (reads Trakt history)')
+        seasons = command[len('Container.Update('):-1]
+        self.assertEqual(routes.parse(urlsplit(seasons).query)[0], 'trakt_discovery_seasons')
+        return state, seasons, selected[0]
+
+    def test_discovered_show_browses_its_own_seasons_and_filtered_episodes(self):
+        state, season_target, primary_detail = self.discovery_series_fixture()
+        start = len(self.service.requests)
+        self.assertTrue(self.invoke('?' + urlsplit(primary_detail).query)[0])
+        self.assertFalse(any('/shows/' in row[2] for row in self.service.requests[start:]))
+        for _ in range(2):
+            success, seasons = self.invoke('?' + urlsplit(season_target).query)
+            self.assertTrue(success)
+            self.assertEqual([item.label for _, item, _ in seasons.rows], ['Season 1', 'Season 2'])
+            self.assertTrue(all(item.tag.values['ids'][0]['tvshow.trakt'] == '31'
+                                and item.tag.values['show_title'] == 'Alpha synthetic result'
+                                for _, item, _ in seasons.rows))
+        episodes_target = seasons.rows[0][0]
+        route, scope = routes.parse(urlsplit(episodes_target).query)
+        self.assertEqual(route, 'trakt_discovery_episodes')
+        self.assertEqual(set(scope), {'ref', 'item', 'mode', 'result', 'season'})
+        self.assertEqual(scope['season'], 1)
+        self.assertNotEqual(scope['item'], scope['result'])
+        self.assertTrue(all(len(scope[field]) == 64 for field in ('ref', 'item', 'result')))
+        success, episodes = self.invoke('?' + urlsplit(episodes_target).query)
+        self.assertTrue(success)
+        self.assertEqual([item.tag.values['episode'] for _, item, _ in episodes.rows], [1, 2, 3])
+        self.assertTrue(all(item.tag.values['ids'][0]['tvshow.trakt'] == '31'
+                            and not folder for _, item, folder in episodes.rows))
+        command = next(command for label, command in episodes.rows[0][1].actions
+                       if label == 'Aired unwatched episodes in this season')
+        filtered_target = command[len('Container.Update('):-1]
+        self.assertEqual(routes.parse(urlsplit(filtered_target).query)[0], 'trakt_discovery_episodes')
+        self.assertEqual(len(parse_qs(urlsplit(filtered_target).query)), 7)
+        success, filtered = self.invoke('?' + urlsplit(filtered_target).query)
+        self.assertTrue(success)
+        self.assertEqual([item.tag.values['episode'] for _, item, _ in filtered.rows], [2])
+        detail = filtered.rows[0][0]
+        route, params = routes.parse(urlsplit(detail).query)
+        self.assertEqual(route, 'trakt_discovery_episode_details')
+        self.assertNotIn('filter', params)
+        self.assertEqual(params['episode'], 2)
+        self.assertEqual(len(parse_qs(urlsplit(detail).query)), 7)
+        success, screen = self.invoke('?' + urlsplit(detail).query)
+        self.assertTrue(success)
+        self.assertIn('Discovered episode 2', screen.details[-1][0])
+        self.assertIn('Metadata only', screen.details[-1][1])
+        self.assertEqual(screen.ends, [])
+        self.assertTrue(all(request[1] == 'GET' for request in self.service.requests[start:]))
+        self.assertFalse(any('/shows/20/' in request[2] for request in self.service.requests[start:]))
+        self.assertIn('/shows/31/seasons/1?extended=full', [row[2] for row in self.service.requests[start:]])
+        state['corrupt'] = True
+        success, invalid = self.invoke('?' + urlsplit(filtered_target).query)
+        self.assertFalse(success)
+        self.assertEqual(invalid.rows, [])
+        self.assertEqual(invalid.ends[-1], (False, False))
+
+    def test_discovered_series_revalidates_result_season_episode_and_disconnect(self):
+        state, seasons, _ = self.discovery_series_fixture()
+        success, rows = self.invoke('?' + urlsplit(seasons).query)
+        self.assertTrue(success)
+        episodes = rows.rows[0][0]
+        success, rows = self.invoke('?' + urlsplit(episodes).query)
+        self.assertTrue(success)
+        detail = next(target for target, item, _ in rows.rows if item.tag.values['episode'] == 2)
+        state['remove_episode'] = True
+        self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
+        state['remove_episode'] = False
+        state['seasons'] = [2]
+        success, removed = self.invoke('?' + urlsplit(episodes).query)
+        self.assertFalse(success)
+        self.assertEqual(removed.rows, [])
+        self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
+        state.update(seasons=[1, 2], result='empty')
+        before = len(self.service.requests)
+        for target in (seasons, episodes, detail):
+            self.assertFalse(self.invoke('?' + urlsplit(target).query)[0])
+        self.assertFalse(any('/shows/31/' in request[2] for request in self.service.requests[before:]))
+        state['result'] = 'content'
+        original_item = VideoScreen.item
+        def cancel_item(screen, label):
+            item = original_item(screen, label)
+            screen.abort = True
+            return item
+        with patch.object(VideoScreen, 'item', cancel_item):
+            success, cancelled = self.invoke('?' + urlsplit(episodes).query)
+        self.assertFalse(success)
+        self.assertEqual(cancelled.rows, [])
+        self.assertEqual(cancelled.ends[-1], (False, False))
+        self.invoke('?action=disconnect')
+        before = len(self.service.requests)
+        for target in (seasons, episodes, detail):
+            self.assertFalse(self.invoke('?' + urlsplit(target).query)[0])
+        self.assertEqual(len(self.service.requests), before)
+
     def paged_fixture(self):
         self.service = PagedFramedService(self)
         self.assertTrue(self.invoke('?action=connect')[0])

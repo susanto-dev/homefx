@@ -69,8 +69,13 @@ class TitleDiscoveryUITests(WidgetDirectoryFixture, unittest.TestCase):
                     self.assertNotIn('playcount', item.tag.values)
                     self.assertIn('Watch status: unknown', item.tag.values['plot'])
                     self.assertIn('Release/air date: unknown', item.tag.values['plot'])
-                    self.assertEqual(item.actions, [('Open source list', 'Container.Update(' +
-                        routes.url('trakt_list', ref=source_params['ref']) + ')')])
+                    expected_actions = []
+                    if index == 1:
+                        expected_actions.append(('Browse seasons (reads Trakt history)', 'Container.Update(' +
+                            routes.url('trakt_discovery_seasons', **params) + ')'))
+                    expected_actions.append(('Open source list', 'Container.Update(' +
+                        routes.url('trakt_list', ref=source_params['ref']) + ')'))
+                    self.assertEqual(item.actions, expected_actions)
                 detail = self.rows[0][0]
                 self.assertEqual(self.render(detail).state, 'ready')
                 self.assertIn('Metadata only. No playable source or playback action.', self.details[-1][1])
