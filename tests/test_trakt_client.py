@@ -277,6 +277,20 @@ class ClientTests(unittest.TestCase):
         with self.assertRaisesRegex(ApiError, "result_limit"):
             Client(request, "id", "token", page_size=1, max_items=1).paused()
 
+    def test_changed_or_missing_page_totals_never_return_partial_results(self):
+        for later_count in (None, 2, 4):
+            with self.subTest(later_count=later_count):
+                request = Transport(response([{"rank": 1}], 3, 1),
+                                    response([{"rank": 2}], later_count, 2))
+                with self.assertRaisesRegex(ApiError, "invalid_pagination"):
+                    Client(request, "id", "token").list_items("me", 12)
+                self.assertEqual(len(request.calls), 2)
+        request = Transport(response([{"rank": 1}], 3, 1),
+                            response([{"rank": 2}], 3, 2), response([{"rank": 3}], 3, 3))
+        self.assertEqual(Client(request, "id", "token").list_items("me", 12),
+                         [{"rank": 1}, {"rank": 2}, {"rank": 3}])
+        self.assertEqual(len(request.calls), 3)
+
     def test_empty_and_invalid_list_data(self):
         request = Transport(response([], 0), response([]))
         self.assertEqual(Client(request, "id", "token").lists(), [])

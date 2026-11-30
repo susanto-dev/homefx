@@ -68,7 +68,13 @@ class WidgetDirectoryTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual([folder for _, _, folder in self.rows], [False, True])
         movie_target, movie, _ = self.rows[0]
         self.assertNotIn('playcount', movie.tag.values)
-        self.assertEqual(movie.actions, [('Open full list', 'Container.Update(' + target + ')')])
+        _, movie_params = routes.parse(urlsplit(movie_target).query)
+        self.assertEqual(movie.actions, [
+            ('Search this title (Trakt)', 'Container.Update(' +
+             routes.url('trakt_discovery', **movie_params, mode='search') + ')'),
+            ('Find related movies (Trakt)', 'Container.Update(' +
+             routes.url('trakt_discovery', **movie_params, mode='related') + ')'),
+            ('Open full list', 'Container.Update(' + target + ')')])
         self.assertNotIn('[B]', movie.label)
         self.assertEqual(movie.art['poster'], '/synthetic/art/poster.png')
         self.assertEqual(movie.art['icon'], '/synthetic/art/icon.png')

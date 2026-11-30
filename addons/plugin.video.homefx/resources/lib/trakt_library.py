@@ -500,6 +500,54 @@ class Library:
             self.clear()
             raise
 
+    def widget_discovery(self, ref, item_ref, mode):
+        """Search a selected title or find related movies, never playable sources."""
+        self._widget_reference(ref)
+        self._widget_reference(item_ref)
+        if type(mode) is not str or mode not in {'search', 'related'}:
+            raise ApiError('invalid_discovery')
+        try:
+            source = self.widget_details(ref, item_ref)
+            title = source['items'][0]
+            if mode == 'related' and title['kind'] != 'movie':
+                raise ApiError('invalid_discovery')
+            account, epoch, selected, refs, _, context_guard = self._widget_context()
+            key = next((key for key, candidate in zip(selected, refs)
+                        if hmac.compare_digest(ref, candidate)), None)
+            if key is None:
+                raise ApiError('unavailable_selection')
+            def guard():
+                source['guard']()
+                context_guard()
+            guard()
+            rows = (self.search_titles(title['title'], title['kind']) if mode == 'search'
+                    else self.related_movies(title['trakt_id']))
+            guard()
+            result_refs = self._preferences.widget_discovery_refs(account, key,
+                (title['kind'], title['trakt_id']), mode,
+                [(row['kind'], row['trakt_id']) for row in rows], expected_epoch=epoch)
+            result = [dict(row, result_ref=result_ref) for row, result_ref in zip(rows, result_refs)]
+            guard()
+            return {'items': result, 'unsupported_count': 0, 'guard': guard}
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
+    def widget_discovery_details(self, ref, item_ref, mode, result_ref):
+        """Recheck current result membership instead of accepting a raw media ID."""
+        self._widget_reference(result_ref)
+        try:
+            result = self.widget_discovery(ref, item_ref, mode)
+            matches = [row for row in result['items']
+                       if hmac.compare_digest(row['result_ref'], result_ref)]
+            if len(matches) != 1:
+                raise ApiError('unavailable_selection')
+            result['guard']()
+            return {'items': matches, 'unsupported_count': 0, 'guard': result['guard']}
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
     def _widget_show(self, ref, item_ref):
         result = self.widget_details(ref, item_ref)
         row = result['items'][0]

@@ -25,7 +25,7 @@ BASE_URL = "https://susanto-dev.github.io/homefx/repository/"
 MAX_PACKAGE = 16 * 1024 * 1024
 MAX_CONTENT = 32 * 1024 * 1024
 MAX_INVENTORY = 64 * 1024
-MAX_RETAINED = 32
+MAX_RETAINED = 48
 MAX_RETAINED_BYTES = 64 * 1024 * 1024
 # Published through 0.17.2 under the original Python 3.8 syntax contract.
 LEGACY_VIDEO_PYTHON_LAST_VERSION = (0, 17, 2)

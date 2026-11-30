@@ -11,7 +11,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'addons/plugin.video.homefx'))
@@ -324,6 +324,130 @@ class DevelopmentVideoTests(unittest.TestCase):
         before = len(self.service.requests)
         self.assertFalse(self.invoke('?' + urlsplit(feed).query)[0])
         self.assertEqual(len(self.service.requests), before)
+
+    def discovery_fixture(self):
+        self.invoke('?action=connect')
+        original = self.service.respond
+        state = {'result': 'content'}
+        results = [{'ids': {'trakt': 32}, 'title': 'Zulu synthetic result', 'year': 2020},
+                   {'ids': {'trakt': 31}, 'title': 'Alpha synthetic result', 'year': None}]
+        def respond(host, method, path, body, headers):
+            parsed = urlsplit(path)
+            if parsed.path in ('/search/movie', '/search/show', '/movies/10/related'):
+                fields = parse_qs(parsed.query)
+                self.assertEqual(fields.get('page'), ['1'])
+                self.assertEqual(fields.get('limit'), ['100'])
+                self.assertNotIn('personalized', fields)
+                if parsed.path.startswith('/search/'):
+                    kind = parsed.path.rsplit('/', 1)[-1]
+                    self.assertEqual(fields.get('fields'), ['title'])
+                    self.assertEqual(fields.get('query'),
+                        [r'Synthetic \+ movie' if kind == 'movie' else 'Synthetic show'])
+                    payload = [{'type': kind, 'score': 1, kind: row} for row in results]
+                else:
+                    self.assertEqual(set(fields), {'page', 'limit'})
+                    payload = results
+                if state['result'] == 'failed':
+                    return 403, {}
+                return 200, payload if state['result'] == 'content' else []
+            status, payload = original(host, method, path, body, headers)
+            if '/items?' in path:
+                payload[0]['movie']['title'] = 'Synthetic + movie'
+            return status, payload
+        self.service.respond = respond
+        self.assertTrue(self.invoke('?action=choose')[0])
+        success, sources = self.invoke('?route=trakt_sources')
+        self.assertTrue(success)
+        success, listing = self.invoke('?' + urlsplit(sources.rows[0][0]).query)
+        self.assertTrue(success)
+        return state, listing
+
+    def discovery_action(self, listing, kind, label):
+        item = next(item for _, item, _ in listing.rows
+                    if item.tag.values['type'] == ('tvshow' if kind == 'show' else kind))
+        command = next(command for name, command in item.actions if name == label)
+        self.assertTrue(command.startswith('Container.Update(') and command.endswith(')'))
+        target = command[len('Container.Update('):-1]
+        self.assertEqual(urlsplit(target).netloc, video.ADDON_ID)
+        self.assertNotIn('Synthetic', target)
+        self.assertNotIn('query=', target)
+        return target
+
+    def test_movie_discovery_contexts_reopen_preserve_order_and_recheck_details(self):
+        state, listing = self.discovery_fixture()
+        start = len(self.service.requests)
+        targets = []
+        for mode, label in [('search', 'Search this title (Trakt)'),
+                            ('related', 'Find related movies (Trakt)')]:
+            target = self.discovery_action(listing, 'movie', label)
+            targets.append(target)
+            self.assertEqual(routes.parse(urlsplit(target).query)[1]['mode'], mode)
+            for _ in range(2):
+                success, results = self.invoke('?' + urlsplit(target).query)
+                self.assertTrue(success)
+                self.assertEqual([item.label for _, item, _ in results.rows],
+                                 ['Zulu synthetic result', 'Alpha synthetic result'])
+                self.assertTrue(all(not folder for _, _, folder in results.rows))
+                self.assertTrue(all('playcount' not in item.tag.values for _, item, _ in results.rows))
+            detail = results.rows[0][0]
+            route, params = routes.parse(urlsplit(detail).query)
+            self.assertEqual(route, 'trakt_discovery_details')
+            self.assertEqual(set(params), {'ref', 'item', 'mode', 'result'})
+            self.assertNotIn('Synthetic', detail)
+            self.assertNotIn('query=', detail)
+            for field in ('ref', 'item', 'result'):
+                self.assertRegex(params[field], r'^[a-f0-9]{64}$')
+            success, screen = self.invoke('?' + urlsplit(detail).query)
+            self.assertTrue(success)
+            self.assertIn('Zulu synthetic result', screen.details[-1][0])
+            self.assertIn('Metadata only', screen.details[-1][1])
+            self.assertIn('unknown', screen.details[-1][1])
+            self.assertFalse(any(event[0] == 'confirm' for event in screen.events))
+            state['result'] = 'empty'
+            self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
+            success, empty = self.invoke('?' + urlsplit(target).query)
+            self.assertTrue(success)
+            self.assertEqual(empty.rows, [])
+            self.assertEqual(empty.ends[-1], (True, False))
+            state['result'] = 'failed'
+            success, failed = self.invoke('?' + urlsplit(target).query)
+            self.assertFalse(success)
+            self.assertEqual(failed.rows, [])
+            self.assertEqual(failed.ends[-1], (False, False))
+            state['result'] = 'content'
+        self.assertTrue(all(request[1] == 'GET' for request in self.service.requests[start:]))
+        self.assertFalse(any('/sync/' in request[2] or '/watched' in request[2]
+                             for request in self.service.requests[start:]))
+        self.invoke('?action=disconnect')
+        before = len(self.service.requests)
+        for target in targets:
+            self.assertFalse(self.invoke('?' + urlsplit(target).query)[0])
+        self.assertEqual(len(self.service.requests), before)
+
+    def test_show_title_search_is_metadata_only_and_deselection_invalidates_results(self):
+        _, listing = self.discovery_fixture()
+        show = next(item for _, item, _ in listing.rows if item.tag.values['type'] == 'tvshow')
+        self.assertNotIn('Find related movies (Trakt)', [label for label, _ in show.actions])
+        target = self.discovery_action(listing, 'show', 'Search this title (Trakt)')
+        success, results = self.invoke('?' + urlsplit(target).query)
+        self.assertTrue(success)
+        self.assertEqual([item.tag.values['type'] for _, item, _ in results.rows], ['tvshow', 'tvshow'])
+        self.assertTrue(all(not folder for _, _, folder in results.rows))
+        detail = results.rows[0][0]
+        self.assertTrue(self.invoke('?' + urlsplit(detail).query)[0])
+        _, params = routes.parse(urlsplit(target).query)
+        invalid = routes.url('trakt_discovery', addon_id=video.ADDON_ID,
+                             **dict(params, mode='related'))
+        before_related = len([request for request in self.service.requests if '/related' in request[2]])
+        self.assertFalse(self.invoke('?' + urlsplit(invalid).query)[0])
+        self.assertEqual(len([request for request in self.service.requests if '/related' in request[2]]), before_related)
+        with patch.object(VideoScreen, 'multiselect', return_value=[]):
+            self.assertTrue(self.invoke('?action=choose')[0])
+        before = len(self.service.requests)
+        self.assertFalse(self.invoke('?' + urlsplit(target).query)[0])
+        self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
+        self.assertFalse(any('/search/' in request[2] or '/related' in request[2]
+                             for request in self.service.requests[before:]))
 
     def test_movie_progress_route_runs_in_own_video_profile_without_playback(self):
         self.invoke('?action=connect')

@@ -18,6 +18,8 @@ _FIELDS = {
     'trakt_movie_sources': set(),
     'trakt_movie_views': {'ref'},
     'trakt_list': {'ref'},
+    'trakt_discovery': {'ref', 'item', 'mode'},
+    'trakt_discovery_details': {'ref', 'item', 'mode', 'result'},
     'trakt_seasons': {'ref', 'item'},
     'trakt_show_unwatched': {'ref', 'item'},
     'trakt_show_progress': {'ref', 'item', 'view'},
@@ -54,7 +56,9 @@ def _validate(route, params):
         raise ValueError('invalid_widget_route')
     if 'view' in params and (type(params['view']) is not str or params['view'] not in SHOW_PROGRESS_VIEWS):
         raise ValueError('invalid_widget_route')
-    for key in ('ref', 'item'):
+    if 'mode' in params and (type(params['mode']) is not str or params['mode'] not in {'search', 'related'}):
+        raise ValueError('invalid_widget_route')
+    for key in ('ref', 'item', 'result'):
         if key in params and (type(params[key]) is not str or
                               not re.fullmatch(r'[0-9a-f]{64}', params[key])):
             raise ValueError('invalid_widget_route')

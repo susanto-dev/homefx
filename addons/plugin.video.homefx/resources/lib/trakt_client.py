@@ -289,6 +289,7 @@ class Client:
 
     def _pages(self, path):
         rows = []
+        expected_count = None
         for page in range(1, self.max_pages + 1):
             separator = "&" if "?" in path else "?"
             response = self._get(path + separator + urlencode({"page": page, "limit": self.page_size}))
@@ -310,6 +311,10 @@ class Client:
                         raise ValueError()
             except (TypeError, ValueError):
                 raise ApiError("invalid_pagination") from None
+            if expected_count is not None and count != expected_count:
+                # Missing or changing totals cannot establish a complete snapshot.
+                raise ApiError("invalid_pagination")
+            expected_count = count
             if count is not None:
                 if count > self.max_pages:
                     raise ApiError("result_limit")

@@ -7,6 +7,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import tarfile
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
@@ -314,6 +315,58 @@ class RepositoryTests(unittest.TestCase):
                     r.build(root / 'too-many', retain_manifest=inventory)
             self.assertFalse((root / 'oversized').exists())
             self.assertFalse((root / 'too-many').exists())
+
+    def test_full_retention_capacity_fits_configured_site_and_rejects_next_release(self):
+        import build_site
+        import unpack_site
+        import verify_repository
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "repository-source"
+            shutil.copytree(r.REPOSITORY, source)
+            manifest = (source / "addon.xml").read_text()
+            current = r._manifest(manifest.encode()).get("version")
+            archives = root / "archives"
+            archives.mkdir()
+            retained = []
+            for index in range(1, r.MAX_RETAINED - 1):
+                version = "0.0." + str(index)
+                (source / "addon.xml").write_text(manifest.replace(
+                    'version="' + current + '"', 'version="' + version + '"', 1))
+                archive = r._repo_zip(source, archives, version)
+                retained.append((archive, "repository.homefx", version))
+            inventory = self.inventory(root, retained)
+            config = {"HOMEFX_TRAKT_ENVIRONMENT": "Development",
+                      "TRAKT_CLIENT_ID": "fabricated-public-id",
+                      "TRAKT_REDIRECT_URI": "urn:homefx:fabricated"}
+            site = build_site.build_site(root / "site", retain_manifest=inventory,
+                                         development_environment=config)
+            verified = verify_repository.verify(site / "repository", channel="preview")
+            self.assertEqual(verified["packages"], r.MAX_RETAINED)
+            self.assertEqual(verified["retained"], r.MAX_RETAINED - 2)
+            bundle = root / "site.tar"
+            with tarfile.open(bundle, "w") as stream:
+                stream.add(site, arcname=".")
+            with tarfile.open(bundle) as stream:
+                self.assertLessEqual(len(stream.getmembers()), unpack_site.MAX_MEMBERS)
+            staged = unpack_site.unpack(bundle, root / "unpacked")
+            self.assertEqual(build_site._tree_bytes(staged), build_site._tree_bytes(site))
+            # Reject the next total package without pruning or altering the full site.
+            before = build_site._tree_bytes(site)
+            extra = archives / "repository.homefx-0.0.99.zip"
+            extra.write_bytes(b"synthetic overflow entry")
+            target = site / "repository/repository.homefx" / extra.name
+            target.write_bytes(extra.read_bytes())
+            with self.assertRaisesRegex(ValueError, "release count bound"):
+                r._write_inventory(site / "repository")
+            target.unlink()
+            self.assertEqual(build_site._tree_bytes(site), before)
+            data = json.loads((site / "repository/release-inventory.json").read_bytes())
+            data["packages"].append({"id": "repository.homefx", "version": "0.0.99",
+                "path": "repository.homefx/" + extra.name, "sha256": "0" * 64})
+            with self.assertRaisesRegex(verify_repository.VerificationError, "inventory bounds"):
+                verify_repository._inventory(json.dumps(data).encode())
 
     def test_future_release_and_same_version_changed_bytes_are_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:
