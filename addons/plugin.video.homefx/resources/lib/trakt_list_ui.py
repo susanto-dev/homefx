@@ -23,6 +23,7 @@ _MESSAGES = {
     "selected_next_limit": "This combined view exceeds its workload limits. Use a per-show Next aired folder.",
     "unavailable": "This list or view is unavailable. Review your choices in HomeFX.",
     "failed": "The view could not be loaded safely. No new results are shown.",
+    "page_unavailable": "This page is no longer available. Open the first page of the list or search again.",
 }
 
 
@@ -45,6 +46,8 @@ def _error_state(error):
         return "changed"
     if kind in {"refresh_busy", "action_in_progress"}:
         return "busy"
+    if kind == "page_unavailable":
+        return "page_unavailable"
     if kind == "selected_next_limit":
         return "selected_next_limit"
     if kind in {"rate_limit", "account_limit"}:

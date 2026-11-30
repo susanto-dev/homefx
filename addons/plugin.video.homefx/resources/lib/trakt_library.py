@@ -556,6 +556,46 @@ class Library:
             self.clear()
             raise
 
+    @staticmethod
+    def _page_number(page):
+        if type(page) is not int or not 1 <= page <= 500:
+            raise ApiError('invalid_page')
+        return page
+
+    @staticmethod
+    def _page_result(result, page):
+        """Slice only a complete guarded result; this is not API pagination."""
+        result['guard']()
+        rows = result['items']
+        if len(rows) > 10000:
+            raise ApiError('result_limit')
+        page_count = max(1, (len(rows) + 19) // 20)
+        if page > page_count:
+            raise ApiError('page_unavailable')
+        start = (page - 1) * 20
+        paged = dict(result, items=rows[start:start + 20], page=page,
+                     page_count=page_count, total_items=len(rows), page_size=20)
+        result['guard']()
+        return paged
+
+    def widget_list_page(self, ref, page, movie_filter=None):
+        """Browse twenty titles at a time without changing existing widget rows."""
+        page = self._page_number(page)
+        try:
+            return self._page_result(self.widget_list(ref, movie_filter=movie_filter), page)
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
+    def widget_discovery_page(self, ref, item_ref, mode, page):
+        """Keep discovery relevance and opaque detail references across pages."""
+        page = self._page_number(page)
+        try:
+            return self._page_result(self.widget_discovery(ref, item_ref, mode), page)
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
     def widget_shows(self, ref):
         """Selected-list show folders only; no watched or playback reads."""
         result = self.widget_list(ref)
