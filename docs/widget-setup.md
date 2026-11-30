@@ -64,6 +64,11 @@ Inside **Widget folders**, choose the terminal folder appropriate for the row:
   **Next aired unwatched episode** and **Upcoming episodes** under that same show
   chooser. Enter a terminal view before **Use as widget**. These are separate
   per-show views, not global feeds or playback; see [rules and acceptance](show-progress.md).
+- **Next aired episodes (selected lists; reads history) → Next aired unwatched —
+  selected shows** combines the earliest eligible episode from each unique show
+  across all currently selected lists. Enter the terminal folder before **Use as
+  widget**. If the combined view exceeds its workload limits, use the per-show
+  **Next aired unwatched episode** folder. [Selected-list Next aired](selected-next-widget.md)
 
 The ordinary show click in an existing selected-list row still opens seasons.
 Existing saved routes remain valid; the new picker folders do not require remaking
@@ -94,9 +99,8 @@ the [personal calendar](calendar-contract.md) is not every selected show's sched
 
 ## Existing synthetic Preview widgets
 
-**HomeFX Preview** remains separate: repository **0.2.0**, video **0.17.15** in the
-existing published Preview. Its repository installation and updates do not install
-or update Development Video. Keep any working Preview widget routes.
+**HomeFX Preview** installs and updates through repository **0.2.0**. Development
+Video has its own ZIP and profile. Keep any working Preview widget routes.
 
 For that demo only, open **Select demo widget lists**, then browse **Widget
 sources**. In the same skin picker choose **HomeFX Preview → Widget sources →

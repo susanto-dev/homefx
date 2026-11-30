@@ -772,3 +772,31 @@ room for those files and both Development downloads. A regression builds and
 unpacks a complete configured site at the limit, including directory entries, and
 checks rejection of a 49th package. Further capacity growth requires another
 explicit review rather than silently discarding history or relaxing byte limits.
+
+## Combined selected-list Next aired proposal (0.17.20)
+
+Verified on 2026-11-30: PR #54 merged as
+`2aedfa2c3d3b2deb664accab0afea7bf94a53cec`.
+[Validation](https://github.com/susanto-dev/homefx/actions/runs/46330875387),
+[Security](https://github.com/susanto-dev/homefx/actions/runs/46330875415),
+[configuration](https://github.com/susanto-dev/homefx/actions/runs/46330875452),
+CodeQL and [publication](https://github.com/susanto-dev/homefx/actions/runs/46330875417)
+passed. The publication verifier compared 149 public files with its uploaded
+artifact. Fresh independent HTTPS reads confirmed video 0.17.19 / repository 0.2.0
+in the index and exact current indexed ZIP bytes against retained archives. A local
+attempt to download the published artifact returned HTTP 403; no additional local
+full-site comparison is claimed.
+
+Normal merge-triggered publication prepares video 0.17.20 and new content-addressed
+Development downloads after checks. All 33 prior archive records/bytes and repository
+0.2.0 remain unchanged. Public Preview stays synthetic. The combined Next aired row
+uses the existing Development account, selection storage and read-only endpoints;
+there is no schema migration, credential transfer or public/Production activation.
+No independent deployment or manual workflow dispatch is authorized.
+
+After merge and verified publication, update Development Video from the current ZIP
+at the existing HomeFX source and fully restart Kodi, retaining login and lists.
+Follow the [short selected-list Next check](selected-next-widget.md). Existing
+per-show routes remain available when the combined view exceeds its documented
+workload limits. Live result accuracy, remote navigation and performance remain
+TV acceptance items; dates and progress do not establish playable sources.
