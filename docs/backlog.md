@@ -1,18 +1,24 @@
 # Complete project backlog
 
-Status checked on 30 November 2026: published **video 0.17.23 / repository 0.2.0**.
-PR #58 merged as `30ec7ef4c893e5e7710714af68f07c553fcded95`. Post-merge
-Validation, Security, configuration, CodeQL and
-[publication](https://github.com/susanto-dev/homefx/actions/runs/46406200565)
-passed. The publication verifier compared 165 deployed files with its uploaded
-artifact. Fresh independent HTTPS reads confirmed the current index and both
-indexed ZIPs against retained archive bytes. This does not establish TV acceptance.
+Status checked on 10 December 2026: hosted **video 0.17.24 / repository 0.2.0**.
+PR #59 merged as `45e8bb857d34f202a3a8590a2c1f31b10743f067`. Post-merge
+Validation, Security, configuration and CodeQL passed. The
+[publication run](https://github.com/susanto-dev/homefx/actions/runs/46458774606)
+built and deployed successfully, but its final verifier failed on an HTTP 503 for
+`plugin.video.homefx-0.17.0.zip`. That run is not a verification pass. The original
+one-day Pages artifact has expired, so its full comparison cannot be repeated.
 
-Feed-to-show seasons, discovery-result seasons, paged browsing and the three
-progress/calendar feeds are published in Development Video; TV acceptance remains
-pending. Real saved-list selection and 100+ movie browsing previously passed on TV.
-Direct TMDB and public/Production activation remain deferred. Explicit title search
-below is a new candidate.
+Fresh read-only checks matched 157 hosted files (13,909,464 bytes): the complete
+81-file repository and all 76 root ZIP/checksum aliases, covering all 38 retained
+packages. This includes the formerly failing ZIP and current index/packages.
+It is a scoped current-host check, not the original full site-artifact verification
+or TV acceptance. The weekly dependency audit subsequently failed; see the
+[December maintenance record](security.md#december-2026-tooling-maintenance).
+
+Explicit title search, feed/discovery seasons, paged browsing and progress/calendar
+feeds are hosted in Development Video; their TV acceptance remains pending.
+Real saved-list selection and 100+ movie browsing previously passed on TV.
+Direct TMDB, playback and public/Production activation remain deferred.
 **Implemented** means source and automated checks exist; **published** means
 release bytes are hosted. Neither means tested on the TV or against a real account.
 **Mocked/inactive** means service/player code is not wired into Kodi. **Pending**
