@@ -283,3 +283,25 @@ packages are safe. Existing pip hash enforcement, advisory scans and manual upda
 triage remain necessary. GitHub's dependency graph already detects the declarations;
 see [inventory scope and settings](dependencies.md). No automatic update PRs are
 enabled by this batch.
+
+## December 2026 tooling maintenance
+
+The [7 December weekly scan](https://github.com/susanto-dev/homefx/actions/runs/47795355940)
+failed its final gate because the tooling audit reported 30 advisories for
+`filelock==4.2.10`. Bandit and the empty Kodi runtime dependency audit passed.
+The scan correctly failed; this was not a skipped scan or a flaky test.
+New advisories were published after the previously successful merge-time audit.
+
+The targeted update pins `filelock==4.3.0`, which addresses all 30 reported
+advisories (one lists 4.2.12 as its fix and the other 29 list 4.3.0). For example,
+[GHSA-69rv-9gxw-r2jh](https://github.com/advisories/GHSA-69rv-9gxw-r2jh)
+describes unsafe lock handling in shared writable directories. This does not
+establish that HomeFX was exploited. Filelock is a transitive audit-tool/cache
+dependency, not a Kodi runtime dependency, and is absent from add-on ZIPs.
+No advisory is ignored or scan gate relaxed.
+
+Both replacement wheel/source hashes were checked against downloaded PyPI release
+bytes. [Filelock 4.3.0](https://pypi.org/project/filelock/4.3.0/) retains the MIT
+licence and supports Python 3.11 or later. No new dependency, service subscription
+or paid scanner is introduced. Future scans must continue to query current
+advisories; a clean run is time-specific, not a guarantee of vulnerability absence.

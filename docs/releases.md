@@ -911,3 +911,31 @@ remain unchanged. After merge and verified publication, update Development Video
 from the existing source and restart Kodi, retaining login and saved lists. Follow
 the [short search check](title-search.md). Live relevance, remote dialog behavior
 and loading times remain TV checks; metadata establishes no playable availability.
+
+## December 2026 maintenance: retain 0.17.24
+
+PR #59 merged as `45e8bb857d34f202a3a8590a2c1f31b10743f067`.
+[Validation](https://github.com/susanto-dev/homefx/actions/runs/46458774089),
+merge-time Security, configuration and CodeQL passed. Its
+[publication run](https://github.com/susanto-dev/homefx/actions/runs/46458774606)
+built and deployed successfully, then failed published-byte verification on an
+HTTP 503 for the root `plugin.video.homefx-0.17.0.zip`. No byte mismatch was reported.
+The one-day uploaded Pages artifact is no longer available, so that full original
+comparison remains unverified; the failed run must not be described as green.
+
+On 10 December, fresh read-only requests matched 157 hosted files totaling
+13,909,464 bytes against the verified repository reconstructed from retained
+archives: all 81 repository files and 76 root ZIP/checksum aliases. All 38 packages,
+including current video 0.17.24, repository 0.2.0 and the formerly failing ZIP,
+matched exactly. This excludes landing/guide pages and Development downloads and
+does not replace full verification against the original deployed artifact.
+No reproducible verifier defect was found; strict checks and no-retry behavior stay.
+
+The maintenance change updates only a development-tool dependency and evidence
+records. No add-on version bump, new archive, runtime change or credential migration
+is needed. Normal merge-triggered publication rebuilds the site and runs its complete
+artifact-based verifier. Existing video 0.17.24 / repository 0.2.0 and all 38 archive
+records/bytes remain immutable. Development package bytes also remain unchanged
+when the existing public configuration is unchanged. No workflow dispatch or
+independent deployment is performed. A new publication failure must be investigated.
+There is no new TV test or add-on reinstall required solely for this maintenance.
