@@ -140,6 +140,11 @@ def check(site, fetch=None):
         files = _expected(site)
     except Exception:
         raise PublishedCheckError("local site verification failed") from None
+    return _compare(files, fetch, deadline)
+
+
+def _compare(files, fetch, deadline):
+    """Compare only locally validated public paths and bytes within the original budget."""
     fetch = _fetch if fetch is None else fetch
     for name, expected in sorted(files.items()):
         remaining = deadline - time.monotonic()

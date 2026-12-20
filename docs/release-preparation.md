@@ -42,3 +42,31 @@ unchanged. An unchanged repository bootstrap can therefore be reused byte-for-by
 when only the video add-on changes. Re-running against the same source into another
 fresh destination produces the same proposal bytes. Nothing in this process verifies
 Kodi installation, update, rollback, live accounts or playback on the TV.
+
+## Inspect hosted repository files after the Pages artifact expires
+
+For the same scope as the [December maintenance check](releases.md#december-2026-maintenance-retain-01724),
+use a clean checkout of the reviewed release commit with the
+[build dependencies](development.md) installed. Keep its source, inventory and
+archives unchanged during the check. Run this command only when you intend to
+contact the public HomeFX site.
+
+```sh
+python3 tools/check_retained.py
+```
+
+The command validates the current packages and retained archives against
+`releases/inventory.json`, rebuilds the Preview repository in temporary storage
+and verifies its contents before any request. It compares every expected file
+under `repository/` and every root ZIP and SHA-256 alias with the current HTTPS
+responses. It uses the publication verifier's fixed host, byte limits and time
+budget. Redirects, HTTP errors and differing bytes fail the check without retries.
+Investigate failures before manually rerunning. Record the checkout commit,
+check time and reported file and byte totals with the result.
+
+This diagnostic excludes the landing and installation pages, root licence,
+advanced folder and Development downloads. It cannot detect extra hosted files
+or establish what was deployed at an earlier time. A successful check leaves
+any failed publication run unresolved. The full postdeployment check still
+requires `python3 tools/check_published.py PATH_TO_EXTRACTED_SITE` with the exact
+uploaded artifact. Kodi installation and updates require separate device checks.
