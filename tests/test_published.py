@@ -1,4 +1,5 @@
 """Hosted verification exercises injected transports, never external networking."""
+from io import StringIO
 from pathlib import Path
 import shutil
 import sys
@@ -159,6 +160,46 @@ class PublishedTests(unittest.TestCase):
                          "category: request_unavailable; HTTP status: unavailable")
         self.assertTrue(raised.exception.__suppress_context__)
         fetch.assert_called_once()
+
+    def test_archive_503_fails_cli_and_manual_rerun_rechecks_earlier_alias(self):
+        archive = next(name for name in self.files
+                       if name.startswith("repository/plugin.video.homefx/") and name.endswith(".zip"))
+        alias = Path(archive).name
+        self.assertEqual(self.files[alias], self.files[archive])
+
+        def unavailable(url, limit, timeout):
+            data = self.fetch(url, limit, timeout)
+            if url == published.BASE_URL + archive:
+                raise HTTPError(url, 503, "private response", {"Retry-After": "1"}, None)
+            return data
+
+        with (
+            patch.object(sys, "argv", ["check_published.py", str(self.site)]),
+            patch.object(published, "_fetch", side_effect=unavailable),
+            patch.object(sys, "stdout", StringIO()) as output,
+            patch.object(sys, "stderr", StringIO()) as errors,
+        ):
+            with self.assertRaises(SystemExit) as failed:
+                published.main()
+        self.assertEqual(failed.exception.code, 1)
+        self.assertEqual(output.getvalue(), "")
+        self.assertEqual(errors.getvalue(), "Published check failed: published request failed; file: "
+                         + archive + "; category: http_status; HTTP status: 503\n")
+        urls = [url for url, _, _ in self.requests]
+        self.assertIn(published.BASE_URL + alias, urls)
+        self.assertEqual(urls.count(published.BASE_URL + archive), 1)
+        self.assertEqual(urls[-1], published.BASE_URL + archive)
+
+        # A previously passing alias can change while the archive recovers.
+        def recovered(url, limit, timeout):
+            data = self.fetch(url, limit, timeout)
+            if url == published.BASE_URL + alias:
+                return bytes([data[0] ^ 1]) + data[1:]
+            return data
+
+        with self.assertRaises(published.PublishedCheckError) as mismatch:
+            published.check(self.site, fetch=recovered)
+        self.assertEqual(str(mismatch.exception), "published content mismatch; file: " + alias)
 
     def test_request_diagnostics_identify_public_file_without_private_error_details(self):
         cases = (

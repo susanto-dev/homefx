@@ -145,6 +145,30 @@ class FeedSeriesUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.assertIn('trakt_feed_episode_details', routes.DETAIL_ROUTES)
 
+    def test_saved_calendar_links_expire_at_airtime_even_if_provider_keeps_entry(self):
+        seasons = self.season_target('calendar')
+        self.assertEqual(self.render(seasons, widget=True).state, 'ready')
+        episodes = self.rows[0][0]
+        self.assertEqual(self.render(episodes, widget=True).state, 'ready')
+        detail = self.rows[2][0]
+        self.assertEqual(self.render(detail).state, 'ready')
+        self.assertIn('Episode 3', self.details[-1][0])
+        self.details.clear()
+
+        airtime = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        with patch.object(trakt_views, '_now', return_value=airtime):
+            for target in (seasons, episodes, detail):
+                with self.subTest(route=routes.parse(urlsplit(target).query)[0]):
+                    self.library = self.reopen()
+                    self.calls.clear()
+                    directory = target != detail
+                    self.assertEqual(self.render(target, widget=directory).state, 'unavailable')
+                    self.assertEqual(self.rows, [])
+                    self.assertEqual(self.ends, [(False, False)] if directory else [])
+                    self.assertTrue(any('/calendars/my/shows/2026-12-01/' in path for path in self.calls))
+                    self.assertFalse(any(path.startswith('/shows/') for path in self.calls))
+        self.assertNotIn('Episode 3', repr(self.details))
+
     def test_successful_empty_filter_is_not_a_failed_directory(self):
         seasons = self.season_target('calendar')
         scope = routes.parse(urlsplit(seasons).query)[1]

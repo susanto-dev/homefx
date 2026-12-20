@@ -403,15 +403,26 @@ class WidgetDirectoryUI:
                 or count != max(1, (total + size - 1) // size) or not 1 <= page <= count
                 or len(payload['items']) != max(0, min(size, total - (page - 1) * size))):
             raise ValueError('invalid_page')
-        def link(label, number):
+        def target(number):
+            return self._url(route, **dict(params, page=number))
+
+        def link(label, step, end, end_label, jump_label):
             item = self._item(label=label)
             if self._art:
                 item.setArt(dict(self._art))
-            return self._url(route, **dict(params, page=number)), item, True
+            distance = abs(end - page)
+            actions = []
+            if distance > 5:
+                actions.append((jump_label, 'Container.Update(' + target(page + 5 * step) + ')'))
+            if distance > 1:
+                actions.append((end_label, 'Container.Update(' + target(end) + ')'))
+            if actions:
+                item.addContextMenuItems(actions)
+            return target(page + step), item, True
         if page > 1:
-            staged.insert(0, link('Previous page', page - 1))
+            staged.insert(0, link('Previous page', -1, 1, 'First page', 'Back 5 pages'))
         if page < count:
-            staged.append(link('Next page', page + 1))
+            staged.append(link('Next page', 1, count, 'Last page', 'Forward 5 pages'))
         return staged
 
     def render(self, library, handle, query, widget=False):

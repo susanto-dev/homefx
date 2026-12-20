@@ -969,6 +969,40 @@ class DevelopmentVideoTests(unittest.TestCase):
         return [row for row in screen.rows if routes.parse(urlsplit(row[0]).query)[0]
                 not in {'trakt_list_page', 'trakt_discovery_page'}]
 
+    def test_search_jump_to_last_match_uses_only_original_service_pages(self):
+        self.service = PagedFramedService(self)
+        self.assertTrue(self.invoke('?action=connect')[0])
+        before = len(self.service.requests)
+        success, screen = self.invoke('?action=search_movies', search_text='Synthetic query',
+                                      search_answers=[21, 5, 0, 2, 0, -1])
+        self.assertTrue(success)
+        self.assertEqual(screen.rows, [])
+        self.assertIn('Discovery synthetic 100', str(screen.details))
+        dialogs = [event for event in screen.events if event[0] == 'search_select']
+        self.assertEqual(dialogs[1][2][-1], 'Page 6 — 101–101')
+        self.assertEqual(dialogs[-1][2], dialogs[0][2])
+        paths = [urlsplit(req[2]) for req in self.service.requests[before:]]
+        self.assertEqual([parse_qs(path.query)['page'] for path in paths
+                          if path.path == '/search/movie'], [['1'], ['2']])
+        self.assertNotIn('Synthetic query', str(screen.events) + str(screen.details))
+
+    def test_last_page_shortcut_rechecks_current_list_and_can_return_to_first(self):
+        first = self.paged_fixture()
+        success, screen = self.invoke('?' + urlsplit(first).query)
+        self.assertTrue(success)
+        command = dict(screen.rows[-1][1].actions)['Last page']
+        last = command[len('Container.Update('):-1]
+        self.assertEqual(urlsplit(last).netloc, video.ADDON_ID)
+        success, screen = self.invoke('?' + urlsplit(last).query)
+        self.assertTrue(success)
+        self.assertEqual(self.paged_titles(screen)[0][1].label, 'Paged synthetic 100')
+        self.assertEqual(dict(screen.rows[0][1].actions)['First page'], 'Container.Update(' + first + ')')
+        self.service.list_rows.pop()
+        success, missing = self.invoke('?' + urlsplit(last).query)
+        self.assertFalse(success)
+        self.assertEqual(missing.rows, [])
+        self.assertEqual(missing.ends[-1], (False, False))
+
     def test_paged_saved_list_walks_all_titles_and_keeps_legacy_widget_complete(self):
         first = self.paged_fixture()
         start = len(self.service.requests)

@@ -114,6 +114,87 @@ class SearchUITests(unittest.TestCase):
         self.assertNotIn('Synthetic: title?', repr(self.events) + repr(result) + repr(self.ui))
         self.assertGreater(self.guard_calls, len(pages) * 2)
 
+    def test_repeating_search_after_back_reloads_rows_and_resets_focus(self):
+        self.rows = self.rows[:40]
+        self.answers = [20, 19, -1]
+        self.assertEqual(self.run_search().state, 'ready')
+        pages = [e[2] for e in self.events if e[0] == 'select']
+        self.assertEqual(pages[1][20:], ['Previous page'])
+        self.assertEqual(self.focus, [0, 0, 19])
+        self.assertIn('Synthetic 40', next(e[2] for e in self.events if e[0] == 'detail'))
+
+        self.events.clear()
+        self.rows, self.answers = [dict(self.row(99), title='Fresh result')], [0, -1]
+        result = self.run_search()
+        self.assertEqual(result.state, 'ready')
+        self.assertEqual(result.rows, ())
+        self.assertEqual(self.requests, [('Synthetic: title?', 'movie')] * 2)
+        self.assertEqual(self.focus[3:], [0, 0])
+        pages = [e[2] for e in self.events if e[0] == 'select']
+        self.assertEqual(pages, [['Fresh result (2099)']] * 2)
+
+    def test_abort_during_loaded_dialog_stops_navigation_and_discards_rows(self):
+        for stage, expected in [('on_select', ['select']), ('on_detail', ['select', 'detail'])]:
+            with self.subTest(stage=stage):
+                self.setUp()
+                self.answers = [0, -1]
+                setattr(self, stage, lambda: setattr(self, 'abort', True))
+                result = self.run_search()
+                self.assertEqual(result.state, 'cancelled')
+                self.assertEqual(result.rows, ())
+                self.assertEqual([e[0] for e in self.events if e[0] in {'select', 'detail'}], expected)
+                self.assertEqual(self.events.count(('close',)), 1)
+                self.assertNotIn(self.query.strip(), result.message + repr(self.events))
+
+    def test_jump_back_and_details_keep_page_focus_and_one_private_read(self):
+        self.rows = [self.row(i, 'show') for i in range(1, 64)]
+        self.answers = [20, 22, -1, 22, 3, 2, 4, 0, -1]
+        result = self.run_search('show')
+        self.assertEqual(result.state, 'ready')
+        self.assertEqual(self.requests, [(self.query.strip(), 'show')])
+        dialogs = [e[2] for e in self.events if e[0] == 'select']
+        self.assertEqual(dialogs[1][-3:], ['Previous page', 'Next page', 'Go to page…'])
+        self.assertEqual(dialogs[2], ['Page 1 — 1–20', 'Page 2 — 21–40',
+                                      'Page 3 — 41–60', 'Page 4 — 61–63'])
+        self.assertEqual(dialogs[3], dialogs[1])
+        self.assertEqual(dialogs[5][3:], ['Previous page', 'Go to page…'])
+        self.assertIn('Synthetic 63', next(e[2] for e in self.events if e[0] == 'detail'))
+        self.assertEqual(dialogs[-1], dialogs[0])
+        self.assertEqual(self.focus, [0, 0, 1, 22, 1, 0, 2, 3, 0])
+        self.assertNotIn(self.query.strip(), repr(self.events) + repr(result))
+
+    def test_page_picker_threshold_and_full_last_range(self):
+        self.rows = [self.row(i) for i in range(1, 61)]
+        self.assertEqual(self.run_search().state, 'ready')
+        self.assertEqual(self.events[-1][2][20:], ['Next page'])
+        self.rows.append(self.row(61))
+        self.answers = [21, 3, -1]
+        self.assertEqual(self.run_search().state, 'ready')
+        self.assertEqual(self.events[-1][2][1:], ['Previous page', 'Go to page…'])
+        self.rows = [self.row(i) for i in range(1, 2001)]
+        self.answers = [21, 99, 19, -1]
+        self.assertEqual(self.run_search().state, 'ready')
+        self.assertEqual(self.events[-4][2][-1], 'Page 100 — 1981–2000')
+        self.assertIn('Synthetic 2000', self.events[-2][2])
+
+    def test_page_picker_interruptions_and_invalid_indices_stop_display(self):
+        for flag, answer, state in [('abort', 2, 'cancelled'), ('changed', -1, 'changed'),
+                                    ('changed', 3, 'changed'), (None, True, 'failed'),
+                                    (None, None, 'failed'), (None, 4, 'failed'), (None, -2, 'failed')]:
+            with self.subTest(flag=flag, answer=answer):
+                self.setUp()
+                self.rows = [self.row(i) for i in range(1, 62)]
+                self.answers = [21, answer, -1]
+                def interrupt():
+                    if flag and len(self.focus) == 2:
+                        setattr(self, flag, True)
+                self.on_select = interrupt
+                result = self.run_search()
+                self.assertEqual(result.state, state)
+                self.assertEqual(self.answers, [-1])
+                self.assertFalse(any(e[0] == 'detail' for e in self.events))
+                self.assertNotIn(self.query.strip(), result.message + repr(self.events))
+
     def test_show_search_and_empty_are_explicit_metadata_outcomes(self):
         self.rows = [dict(self.row(1, 'show'), year=None)]
         self.answers = [0, -1]

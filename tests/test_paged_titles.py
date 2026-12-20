@@ -83,17 +83,33 @@ class PagedTitleTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_page_capacity_rejects_oversized_complete_payload(self):
-        guard_calls = []
-        rows = [{'trakt_id': number} for number in range(10000)]
-        result = {'items': rows, 'unsupported_count': 0, 'guard': lambda: guard_calls.append(True)}
-        with patch.object(self.library, 'widget_list', return_value=result):
+        rows = [{'kind': 'movie', 'trakt_id': n} for n in range(1, 10001)]
+        result = {'items': rows, 'unsupported_count': 0}
+        with patch.object(self.library, 'browse_list', return_value=result):
             page = self.library.widget_list_page(self.ref, 500)
-            self.assertEqual([row['trakt_id'] for row in page['items']], list(range(9980, 10000)))
+            self.assertEqual([row['trakt_id'] for row in page['items']], list(range(9981, 10001)))
             self.assertEqual((page['page_count'], page['total_items']), (500, 10000))
-            self.assertEqual(len(guard_calls), 2)
-            rows.append({'trakt_id': 10000})
+            rows.append({'kind': 'movie', 'trakt_id': 10001})
             with self.assertRaisesRegex(ApiError, '^Trakt request failed: result_limit$'):
                 self.library.widget_list_page(self.ref, 1)
+
+    def test_only_visible_identities_receive_links_after_complete_reads(self):
+        prefs = self.library._preferences
+        with patch.object(prefs, 'widget_item_refs', wraps=prefs.widget_item_refs) as issue:
+            last = self.library.widget_list_page(self.ref, 6)
+            self.assertEqual(issue.call_args.args[2], [('movie', 101)])
+            self.assertEqual(last['total_items'], 101)
+        with patch.object(prefs, 'widget_discovery_refs', wraps=prefs.widget_discovery_refs) as issue:
+            found = self.library.widget_discovery_page(self.ref, last['items'][0]['item_ref'], 'related', 2)
+            self.assertEqual(issue.call_args.args[4], [('movie', n) for n in range(380, 360, -1)])
+            self.assertEqual(found['total_items'], 101)
+
+    def test_duplicate_outside_visible_discovery_page_rejects_entire_response(self):
+        source = self.library.widget_list_page(self.ref, 1)['items'][0]
+        self.results[-1] = self.results[0]
+        with self.assertRaises(ApiError):
+            self.library.widget_discovery_page(self.ref, source['item_ref'], 'related', 1)
+        self.assertIsNone(self.library._generation)
 
     def test_filtering_and_unsupported_counts_apply_before_display_paging(self):
         self.watched = list(range(1, 61))
@@ -172,18 +188,13 @@ class PagedTitleTests(WidgetDirectoryFixture, unittest.TestCase):
                 self.assertIsNone(self.library._generation)
 
     def test_guard_after_slice_and_late_render_guard_reject_changed_selection(self):
-        original = self.library.widget_list
-        def changed(ref, movie_filter=None):
-            result = original(ref, movie_filter=movie_filter)
-            guard = result['guard']
-            calls = []
-            def guarded():
-                calls.append(True)
-                if len(calls) == 2:
-                    self.preferences.save('synthetic-a', [])
-                guard()
-            return dict(result, guard=guarded)
-        with patch.object(self.library, 'widget_list', side_effect=changed):
+        prefs = self.library._preferences
+        original = prefs.widget_item_refs
+        def changed(*args, **kwargs):
+            refs = original(*args, **kwargs)
+            self.preferences.save('synthetic-a', [])
+            return refs
+        with patch.object(prefs, 'widget_item_refs', side_effect=changed):
             with self.assertRaises((AuthError, ApiError)):
                 self.library.widget_list_page(self.ref, 1)
         self.preferences.save('synthetic-a', ['trakt-list:1'])

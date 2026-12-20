@@ -8,6 +8,13 @@ menus also open paged [Trakt title search and related movies](title-discovery.md
 On a search result for a show, the context menu also offers **Browse seasons
 (reads Trakt history)**. [Browse a show from search results](discovery-series.md)
 
+In the 0.17.25 candidate, open the context menu on **Next page** for **Last page** or
+**Forward 5 pages**. On **Previous page**, look for **First page** or **Back 5
+pages**. The menu skips destinations already reached by the ordinary folder click.
+When a five-page jump lands exactly on the first or last page, only the endpoint
+shortcut appears. These shortcuts keep the movie filter or the original discovery
+search or related-movie results. Opening the menu fetches no additional titles.
+
 For a skin row, use the terminal list or view under **Widget folders**. Use the
 paged route for folder browsing so the page links stay out of the row. Existing
 saved widget and unpaged list URLs still open. **Open paged list** starts on the
@@ -17,6 +24,8 @@ See [widget setup](widget-setup.md) and [movie progress](movie-progress.md).
 ## What a page reads
 
 HomeFX completes the existing bounded read before slicing the results into pages.
+The 0.17.25 candidate creates title links only for the displayed slice.
+Discovery still resolves the original title against its full selected list.
 A page can still require reading the full list or discovery result set. For a
 filtered movie-progress view, it can also require reading Trakt history. Each
 page is a fresh Kodi invocation, so returning to a page can repeat that work.
@@ -50,6 +59,10 @@ restart Kodi and keep the existing login and saved lists. [HomeFX source](https:
 3. Reach the last page and confirm the list ends there, with a previous-page
    link and no next-page link. Open an existing skin row and check that its
    saved list or view still opens.
+4. For lists with at least three pages, use the **Previous page** context menu
+   on the last page to reach **First page**. On lists of seven or more pages, try **Forward 5 pages** from page 1
+   and check that page 6 opens. Verify the current filter or discovery mode
+   stays selected when using shortcuts in those views.
 
 Report pass, fail or not run and approximate timings. Keep list names, titles,
 history, credentials and raw logs private. Use the existing login throughout.

@@ -25,6 +25,13 @@ release bytes are hosted. Neither means tested on the TV or against a real accou
 means work or external evidence is still required. **Decision** needs a product,
 provider or release choice. The current public add-on remains synthetic.
 
+## Local 0.17.25 candidate
+
+B02 and B07 add [long-list shortcuts](paged-browsing.md) and a
+[typed-search page picker](title-search.md) in Development Video. Complete
+provider reads still precede display paging. Existing widget paths stay valid.
+Publication and TV checks are pending. See the [release proposal](releases.md).
+
 ## Browsing and personal library
 
 | ID | Item | Status | Remaining work / acceptance |
@@ -35,7 +42,7 @@ provider or release choice. The current public add-on remains synthetic.
 | B04 | Continue watching, unfinished first, next aired unwatched | Published Development selected-list unfinished movie rows; per-show episode Continue/Next/Upcoming published; account-wide Continue published; personal calendar published; combined selected-list Next published | New movie-progress TV acceptance; later episode continuation, resume and performance |
 | B05 | Save movies including unreleased titles, upcoming view | Implemented locally; Trakt list-add mocked | Live owned-list selection/write outcomes; regional release semantics |
 | B06 | Manual mark watched | Implemented locally; remote add-history mocked | Explicit live writes and uncertain-result reconciliation; remote unwatched/history deletion needs separate semantics |
-| B07 | Title search | Selected-title movie/show search published in 0.17.19; public Preview synthetic | Live results, entitlement and context-menu TV acceptance; global keyboard search remains inactive |
+| B07 | Title search | Development Video added selected-title search alongside Preview 0.17.19 and [typed movie/show search](title-search.md) alongside Preview 0.17.24. Public Preview remains synthetic | Check live relevance, entitlement, context menus, keyboard cancellation, paging and Back on TV |
 | B08 | Similar movies | Selected-list movie related action published in 0.17.19 | Live relevance and TV acceptance; results establish neither watch state nor playable sources |
 | B09 | Release dates and sorting | Provisional rules implemented | Choose movie region/release type and confirm ordering; dates never prove source availability |
 | B10 | Skin and home layout | Existing skin retained | TV navigation/focus/widget headers; separate skin only if demonstrated necessary |
@@ -141,9 +148,10 @@ see the published 0.17.4 checkpoint below. No path, token or private account dat
 
 ## Next checkpoint: one real list in Development Video
 
-Video 0.17.8 and repository 0.2.0 are the published preview. Start with the
-[activation handoff checklist](activation-checklist.md), which separates demo TV
-evidence from the later, explicitly authorized Development account test.
+Real list selection and browsing more than 100 movies passed. Use the
+[widget checklist](widget-mvp.md) with the existing login and selections.
+The [offline widget benchmark](widget-mvp.md#offline-widget-workload) measures
+synthetic requests separately from device acceptance.
 Keep the existing functionality and skin. Prioritize selected-list widgets, distinct
 progress/next/upcoming views, remote navigation and repository-first installation.
 Do not add options or integrations for feature parity, or claim a smaller scope
@@ -152,10 +160,10 @@ before the [bounded TV checklist](testing-on-tv.md).
 
 | Priority | Backlog scope | Current status / next acceptance |
 |---|---|---|
-| 1 | B02–B03, T01–T03, T05 | Install the published Development video candidate, check its own storage, authorize fresh, select one real list and browse title/season details |
+| 1 | B02–B03, T01–T03, T05 | Open a saved list in Development Video and check title and season navigation on the existing account |
 | 2 | B02, B10, T03, T07 | Assign one skin row separately; verify focus/Back/return position and selection persistence after restart; measure cold/warm and then multiple-row loading |
 | 3 | R02–R03 | Verify repository-first installation and update behavior for public Preview; the experimental video candidate remains deliberate ZIP installation |
-| 4 | B04, B11, T04–T05 | After selected-list acceptance, choose one bounded read-only progress row; keep Continue Watching, Next aired and Upcoming distinct |
+| 4 | B04, B11, T04–T05 | Check the published Continue Watching, Next aired and Upcoming rows separately for live content, refresh and navigation |
 | Ongoing | Q01–Q02, R01–R03, G02–G03 | Preserve tests, security/manual triage, independent review, privacy and immutable publication |
 | Later | Q03, T07 | Official checker secure/offline input; persistent cache only after device measurements justify it |
 | Deferred | T06, D01–D06, P01–P06 | Remote writes, Real-Debrid, sources/playback and scrobbling require separate decisions and gates |
@@ -557,7 +565,7 @@ existing selected-list routes are unchanged.
 |---|---|---|
 | Personal Upcoming calendar | Published in 0.17.18; source contract rechecked | Live entitlement/data, dates, details/Back, skin row and timing |
 | Account-wide Continue Watching | Published in 0.17.17 | Mixed-feed correctness and TV behavior |
-| Global Next aired | Inactive | Bounded aggregation semantics and performance design |
+| Combined Next aired | Added later for selected lists in 0.17.20 | See [selected-list coverage](selected-next-widget.md) |
 | Playback / remote writes / public live release | Inactive | Existing source, service, consent and device gates |
 
 The source picker does not fetch calendar entries. The terminal view performs one
@@ -584,10 +592,10 @@ Kodi links. Public Preview remains synthetic.
 |---|---|---|
 | B07 selected-title search | Candidate implemented for movies/shows | Real results, remote context menu, details/Back and timing |
 | B08 related movies | Candidate implemented, default ranking | Service entitlement/results and TV navigation |
-| Global keyboard search | Inactive | Separate product need and bounded interaction design |
+| Keyboard search | Published in the Development Video ZIP alongside Preview 0.17.24 | See [typed search checks](title-search.md#smallest-tv-check) |
 | Selected-list and progress widgets | Published; real list browsing previously passed | Skin row, restart selections, cold/warm and multiple-row measurements |
 | Personal calendar | Published in 0.17.18 | Live scope/entitlement, dates and TV behavior |
-| Global Next aired | Inactive | Bounded aggregation semantics and performance design |
+| Combined Next aired | Added later for selected lists in 0.17.20 | See [selected-list coverage](selected-next-widget.md) |
 | Playback, Real-Debrid, writes and public live release | Inactive | Existing source, service, consent and device gates |
 
 No repeat login/storage checks are required solely for this candidate. Keep the
@@ -682,7 +690,7 @@ No persistent cache, background fetch, credential transfer or new provider is ad
 Completed account/storage checks remain valid; the next TV check concerns browsing
 and responsiveness, not another login test.
 
-## Explicit title-search candidate
+## Explicit title search in Development Video alongside Preview 0.17.24
 
 [Movie/show search dialogs](title-search.md) allow typed title lookup without a
 saved-list source. The explicit Development actions reuse the existing literal
@@ -692,7 +700,7 @@ plugin URL or persisted as search history.
 
 | Work item | Status | Remaining acceptance |
 |---|---|---|
-| Typed movie/show search and paged result chooser | Candidate implemented | Keyboard, live relevance/media kind, cancellation and Back/focus on TV |
+| Typed movie/show search and paged result chooser | Published in Development Video | Keyboard, live relevance/media kind, cancellation and Back/focus on TV |
 | Search privacy and account guard | Candidate implemented | Synthetic checks are not service or device privacy evidence |
 | Existing directory discovery, seasons and widgets | Preserved | These remain separate from the dialog-only search |
 | Playback, Real-Debrid, writes and public live release | Inactive | Existing source, service, consent and device gates |
