@@ -1,9 +1,11 @@
 # One real Trakt list in Development Video
 
-**Published Development candidate; selected-list browsing passed on TV, widget/restart acceptance pending.** This is an intentionally installed read-only
-Development video add-on for the app owner or invited Development users. It is not
-general public Trakt access and does not activate HomeFX Preview. No paid service,
-Production registration, server or Android app is introduced.
+HomeFX Development Video lets the app owner and invited Development users
+browse real Trakt lists and set up read-only widgets. It runs alongside the
+public demo. Use the [installation steps](install.md#optional-development-video-candidate)
+for a new installation or the [update steps](install.md#development-zip-updates)
+for a new build. Already connected? Keep your saved lists and go straight to
+the [one-row TV check](widget-mvp.md).
 
 ## Delivery and approval
 
@@ -13,37 +15,22 @@ shared runtime as HomeFX Preview, with a small video entry point. The program te
 add-on is not a dependency. Public configuration is downloadable; no secret or user
 token is embedded, requested by a build, or used in CI.
 
-The verified source is `https://susanto-dev.github.io/homefx/`. PR #37 merged as
-`a28ad740458a363e48fae0c6f4284cd179195bb5`. The normal publication deployed the
-candidate; its verification-only rerun compared all uploaded artifact files with
-the hosted bytes successfully. The initial verification request failure remains
-unexplained; see [publication evidence](releases.md#verified-development-video-delivery-after-pr-37).
+Find the current video ZIP on the [main download page](https://susanto-dev.github.io/homefx/).
+It follows the pattern `plugin.video.homefx.development-0.1.0-<SHA-256>.zip`.
+Version 0.1.0 identifies the test harness. Compare the complete filename and
+checksum to identify a build. The filename changes when the bytes change.
+A source commit alone does not establish that a new download is available.
 
-Current video test ZIPs use harness version 0.1.0 and the filename
-`plugin.video.homefx.development-0.1.0-<SHA-256>.zip`. The
-[landing page](https://susanto-dev.github.io/homefx/) and Kodi's main HomeFX source
-show the exact current filename and checksum. Use that video ZIP, not the program
-script or public Preview. The new icon produces a new digest filename only after
-normal publication; no new filename is claimed as hosted in advance.
+The **advanced/** folder is for manual Preview downloads and program diagnostics.
+Development Video stays outside the repository index and has no auto-updates.
+Older experimental download URLs may disappear. Keep the matching ZIP if you
+may need to disconnect that app identity later. The [release records](releases.md)
+track publication separately from device acceptance.
 
-Older experimental URLs may be retired, but their bytes are never overwritten.
-The program diagnostics and manual Preview download move into **advanced/**;
-Development Video remains on the main source. Existing indexed release archives and
-root release URLs remain available.
-
-The reviewed merge approved distribution of this explicitly labelled candidate.
-It does not initiate an account connection. Installing it is deliberate; the owner
-then separately consents to Connect and to reading/selecting lists on the TV.
-The previously confirmed Development ID/redirect needs reconfirmation only if the
-application or GitHub variables changed. No additional app values or private list
-names are needed in chat. Do not select Production or supply a client secret.
-
-Every candidate filename contains its SHA-256: different bytes have a different
-URL. Version 0.1.0 denotes the test harness, not an immutable repository release.
-This current experimental download is outside the retained release inventory;
-older candidate URLs may disappear but must never serve changed bytes. Retain the
-matching ZIP if needed to disconnect its app-identity scope later. Existing recorded
-Preview/repository archives and URLs remain immutable.
+Installation does not initiate login. Connect and read lists only with the
+account holder's consent. The Development ID and redirect need reconfirmation
+only if the application or GitHub variables changed. Do not supply a client
+secret, select Production or share private account information.
 
 ## Why a separate video ID
 
@@ -54,9 +41,9 @@ mixing package origin/account configuration; it is not used for this test.
 
 The existing runtime is shared at build time, not copied into a second implementation.
 The video candidate never reads the program test's profile or imports its tokens.
-It needs a fresh owner-authorized login. Production packaging and any future choice
-migration require separate review; this candidate does not permanently require a
-second program or an automatic credential migration.
+The first connection in the video profile requires its own authorization.
+An ordinary same-ID update with unchanged configuration keeps that profile.
+There is no automatic credential migration.
 
 ## Reported list result and remaining acceptance
 
@@ -65,25 +52,15 @@ movies from that saved list successfully. No private list contents were supplied
 This establishes that list journey only; widget navigation, restart persistence,
 season browsing and cold/warm timing have not been reported as passed.
 
-Trakt requests use pages of up to 100 items, combined into a bounded complete list
-before Kodi renders it. Displaying 20 items alone would not reduce those requests.
-No pagination or cache behavior changes are included with the source/icon update.
-Measure real widget and folder loading before choosing lazy pagination or caching;
-a shorter displayed list is not proof of faster network access.
-
-Existing Development Video users can install the new checksum-named ZIP after
-publication and fully restart Kodi. The add-on ID and profile/configuration remain
-unchanged; do not disconnect or reauthorize merely for the icon. Check that the
-existing saved list remains, then continue the uncompleted widget/restart steps
-below. No completed program test needs repeating.
+List reads use service pages of up to 100 items. The [20-title browser](paged-browsing.md)
+loads the complete bounded list before displaying a page. A shorter screen
+does not establish faster loading. Measure first-open and repeat times on TV.
 
 ## Smallest TV checklist
 
-For a new video installation, follow the setup steps below. Existing connected
-users keep their login and saved lists: skip completed setup and use the
-[widget MVP checklist](widget-mvp.md). Do not repeat passed account checks solely
-for an update. Skin-row and restart acceptance remain separate from successful
-list selection/browsing.
+For a new installation, start with step 1. If you already installed an update
+and restarted Kodi, open the saved list directly and continue at step 5.
+Repeat a setup step only if it is incomplete or requires troubleshooting.
 
 1. **Install the verified candidate.** In Kodi choose Add-ons → Install
    from zip file → HomeFX → the newly listed **plugin.video.homefx.development** ZIP.
@@ -94,8 +71,8 @@ list selection/browsing.
    **Test this video add-on's private storage**. Expect permissions, directory,
    SQLite and cleanup to pass. If it fails, stop and return fixed results only.
 3. **Connect Development Trakt.** Confirm the own-profile credential-storage notice,
-   then authorize privately using the trusted address/code on your TV. A fresh login
-   is necessary; the program test's credentials are not reused. No screenshot of a
+   then authorize privately using the trusted address/code on your TV. Tokens are
+   stored unencrypted. The program test's credentials are not reused. No screenshot of a
    code, account page, token, profile path or private list is needed.
 4. **Choose personal or liked lists.** Consent to read-only access and select one list
    privately. Expect the saved-choices message. Open **Selected lists / widget sources**,
@@ -118,8 +95,8 @@ outcomes use fixed directory status and do not silently substitute demo data.
 Cancellation through Kodi and actual skin behavior require this device acceptance.
 A widget read may refresh stored credentials automatically; it never initiates login.
 
-**Return only:** installed candidate filename/checksum or harness version, storage and
-cleanup results, connected/saved/restarted outcomes, whether the list was empty,
+**Return only:** installed ZIP filename/checksum, storage and cleanup results,
+connected/saved/restarted outcomes, whether the list was empty,
 fixed error states, navigation observations and timings. Keep titles/list contents,
 identity, tokens, codes, profile paths, raw logs and backups private. Stop after a
 failure; do not repeatedly reconnect/refresh to hide it.
@@ -128,9 +105,11 @@ failure; do not repeatedly reconnect/refresh to hide it.
 
 No playback, sources, remote list/history writes, Real-Debrid or scrobbling are enabled.
 The read-only library may read account settings/watch progress to bind and filter
-rows; metadata or an upcoming date never establishes playable availability. Continue
-Watching, Next aired and Upcoming remain separate future row integrations, not a
-claim that the personal calendar covers all selected shows.
+rows; metadata or an upcoming date never establishes playable availability. Choose
+[Continue Watching](continue-widget.md) for unfinished pauses,
+[Next aired](selected-next-widget.md) for eligible episodes across selected lists,
+or [Upcoming](calendar-widget.md) for the personal calendar. The calendar may
+not include every selected show.
 
 To update this candidate, deliberately install its new checksum-named ZIP from the
 same source and restart Kodi. Changes to the public app identity use a different
@@ -143,9 +122,7 @@ accessible to other code running as Kodi or to profile backups.
 
 ## Synopsis and Trakt rating candidate
 
-After the metadata candidate is merged and its current Development ZIP is verified,
-update from the HomeFX source and fully restart Kodi. Keep the existing login and
-saved choices. Open a saved list and a movie's details: available synopsis text and
+Open a saved list and a movie's details. Available synopsis text and
 `Trakt rating: …/10 (… votes)` should appear alongside the existing unknown/known
 watch state and date disclaimer. Missing optional data leaves the title browsable;
 no rating is invented. Posters remain placeholders pending provider setup.
@@ -157,9 +134,9 @@ are needed. This is a new metadata-display check, not a repeat authorization tes
 
 ## Movie progress views candidate
 
-The next version adds **Movie progress views / widgets (reads Trakt history)** to
-the Development video menu. Choose one of your already saved lists, then a movie
-view. Choosing a list in HomeFX and creating a skin row remain separate operations.
+Open **Movie progress views / widgets (reads Trakt history)** from the
+Development Video menu. Choose an existing saved list, then a movie view.
+Choosing a list in HomeFX and creating a skin row remain separate operations.
 The original **Selected lists / widget sources** route still includes movies/shows
 without implicitly adding history reads. See [scope, filters and short TV check](movie-progress.md).
 TMDB, Real-Debrid, playback and remote history/list writes remain inactive.
