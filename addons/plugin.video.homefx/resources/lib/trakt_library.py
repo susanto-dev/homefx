@@ -587,6 +587,9 @@ class Library:
 
     def widget_list(self, ref, movie_filter=None):
         """Resolve selected membership before reading; never accept a caller list ID."""
+        return self._widget_list(ref, movie_filter, page=None)
+
+    def _widget_list(self, ref, movie_filter, page):
         self._widget_reference(ref)
         if movie_filter is not None and (type(movie_filter) is not str or movie_filter not in
                 {"all", "unwatched", "released_unwatched", "unfinished", "upcoming"}):
@@ -599,14 +602,15 @@ class Library:
                 raise ApiError('unavailable_selection')
             result = (self.browse_list(key) if movie_filter is None else
                       {'items': self.movie_view(key, movie_filter=movie_filter), 'unsupported_count': 0})
-            guard()
+            # Validate the complete view, but issue locators only for visible titles.
+            result = self._page_result(dict(result, guard=guard), page)
             rows = result['items']
             item_refs = self._preferences.widget_item_refs(account, key,
                 [(row['kind'], row['trakt_id']) for row in rows], expected_epoch=epoch)
             for row, item_ref in zip(rows, item_refs):
                 row['item_ref'] = item_ref
             guard()
-            return dict(result, guard=guard)
+            return result
         except (AuthError, ApiError):
             self.clear()
             raise
@@ -621,6 +625,8 @@ class Library:
     def _page_result(result, page):
         """Slice only a complete guarded result; this is not API pagination."""
         result['guard']()
+        if page is None:
+            return result
         rows = result['items']
         if len(rows) > 10000:
             raise ApiError('result_limit')
@@ -628,28 +634,16 @@ class Library:
         if page > page_count:
             raise ApiError('page_unavailable')
         start = (page - 1) * 20
-        paged = dict(result, items=rows[start:start + 20], page=page,
-                     page_count=page_count, total_items=len(rows), page_size=20)
-        result['guard']()
-        return paged
+        return dict(result, items=rows[start:start + 20], page=page,
+                    page_count=page_count, total_items=len(rows), page_size=20)
 
     def widget_list_page(self, ref, page, movie_filter=None):
         """Browse twenty titles at a time without changing existing widget rows."""
-        page = self._page_number(page)
-        try:
-            return self._page_result(self.widget_list(ref, movie_filter=movie_filter), page)
-        except (AuthError, ApiError):
-            self.clear()
-            raise
+        return self._widget_list(ref, movie_filter, self._page_number(page))
 
     def widget_discovery_page(self, ref, item_ref, mode, page):
         """Keep discovery relevance and opaque detail references across pages."""
-        page = self._page_number(page)
-        try:
-            return self._page_result(self.widget_discovery(ref, item_ref, mode), page)
-        except (AuthError, ApiError):
-            self.clear()
-            raise
+        return self._widget_discovery(ref, item_ref, mode, self._page_number(page))
 
     def widget_shows(self, ref):
         """Selected-list show folders only; no watched or playback reads."""
@@ -674,6 +668,9 @@ class Library:
 
     def widget_discovery(self, ref, item_ref, mode):
         """Search a selected title or find related movies, never playable sources."""
+        return self._widget_discovery(ref, item_ref, mode, page=None)
+
+    def _widget_discovery(self, ref, item_ref, mode, page):
         self._widget_reference(ref)
         self._widget_reference(item_ref)
         if type(mode) is not str or mode not in {'search', 'related'}:
@@ -694,13 +691,14 @@ class Library:
             guard()
             rows = (self.search_titles(title['title'], title['kind']) if mode == 'search'
                     else self.related_movies(title['trakt_id']))
-            guard()
+            result = self._page_result({'items': rows, 'unsupported_count': 0, 'guard': guard}, page)
+            rows = result['items']
             result_refs = self._preferences.widget_discovery_refs(account, key,
                 (title['kind'], title['trakt_id']), mode,
                 [(row['kind'], row['trakt_id']) for row in rows], expected_epoch=epoch)
-            result = [dict(row, result_ref=result_ref) for row, result_ref in zip(rows, result_refs)]
+            result['items'] = [dict(row, result_ref=locator) for row, locator in zip(rows, result_refs)]
             guard()
-            return {'items': result, 'unsupported_count': 0, 'guard': guard}
+            return result
         except (AuthError, ApiError):
             self.clear()
             raise

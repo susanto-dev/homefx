@@ -54,20 +54,101 @@ class PagedTitleUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertIn('Page 1 of 6 — 101 supported titles.', self.categories[-1])
         next_page, navigation, folder = self.rows[-1]
         self.assertEqual(navigation.label, 'Next page')
+        self.assertEqual(navigation.actions, [('Last page', 'Container.Update(' + self.source_page(6) + ')')])
         self.assertTrue(folder)
         self.assertEqual(navigation.tag.values, {})
         self.assertEqual(self.render(next_page).state, 'ready')
         self.assertEqual(len(self.rows), 22)
         self.assertEqual(self.rows[0][1].label, 'Previous page')
+        self.assertEqual(self.rows[0][1].actions, [])
         self.assertEqual(self.rows[0][0], first)
         self.assertEqual(self.rows[1][1].label, 'Synthetic show')
         self.assertTrue(self.rows[1][2])
         self.assertEqual(routes.parse(urlsplit(self.rows[1][0]).query)[0], 'trakt_seasons')
         self.assertEqual(self.render(self.source_page(6)).state, 'ready')
         self.assertEqual([item.label for _, item, _ in self.rows], ['Previous page', 'Synthetic title 100'])
+        self.assertEqual(self.rows[0][1].actions, [('First page', 'Container.Update(' + first + ')')])
         self.assertEqual(self.render(self.source(), widget=True).state, 'ready')
         self.assertEqual(len(self.rows), 101)
         self.assertFalse(any(item.label in {'Previous page', 'Next page'} for _, item, _ in self.rows))
+        self.assertFalse(any('pages' in label or label in {'First page', 'Last page'}
+                             for _, item, _ in self.rows for label, _ in item.actions))
+
+    def test_long_filtered_list_shortcuts_preserve_filter_and_do_not_prefetch(self):
+        self.items = [{'type': 'movie', 'movie': {'ids': {'trakt': 1000 + i},
+                       'title': 'Movie ' + str(i)}} for i in range(261)]
+
+        def unwatched(path):
+            if path == '/users/me/watched/movies' or path.startswith('/sync/playback?'):
+                return Response(200, body=[])
+            return self.response(path)
+
+        self.intercept = unwatched
+        ref = self.library.widget_sources()['items'][0]['ref']
+        def page(number):
+            return routes.url('trakt_list_page', ref=ref, page=number, filter='unwatched')
+
+        self.calls.clear()
+        self.assertEqual(self.render(page(7)).state, 'ready')
+        self.assertEqual(self.calls.count('/users/me/watched/movies'), 1)
+        self.assertEqual(len(self.rows), 22)
+        previous, following = self.rows[0][1], self.rows[-1][1]
+        self.assertEqual(previous.actions, [('Back 5 pages', 'Container.Update(' + page(2) + ')'),
+                                            ('First page', 'Container.Update(' + page(1) + ')')])
+        self.assertEqual(following.actions, [('Forward 5 pages', 'Container.Update(' + page(12) + ')'),
+                                             ('Last page', 'Container.Update(' + page(14) + ')')])
+        saved = dict(following.actions)['Forward 5 pages'][len('Container.Update('):-1]
+        self.library = self.reopen()
+        self.assertEqual(self.render(saved).state, 'ready')
+        self.assertEqual(self.rows[1][1].label, 'Movie 220')
+        self.assertEqual(self.rows[-1][1].actions, [('Last page', 'Container.Update(' + page(14) + ')')])
+
+    def test_saved_last_page_tracks_position_but_details_follow_movie_identity(self):
+        last = self.source_page(6)
+        self.assertEqual(self.render(last).state, 'ready')
+        detail = self.rows[1][0]
+        self.assertEqual(self.rows[1][1].label, 'Synthetic title 100')
+
+        self.items.insert(0, self.items.pop())
+        self.library = self.reopen()
+        self.assertEqual(self.render(last).state, 'ready')
+        self.assertEqual(self.rows[1][1].label, 'Synthetic title 99')
+        self.assertEqual(self.render(detail).state, 'ready')
+        self.assertEqual(self.details[-1][0], 'Synthetic title 100')
+
+        self.items.pop(0)
+        self.library = self.reopen()
+        self.assertEqual(self.render(last).state, 'page_unavailable')
+        self.assertEqual(self.rows, [])
+        result = self.render(detail)
+        self.assertEqual(result.state, 'unavailable')
+        self.assertEqual(self.details[-1], ('HomeFX', result.message))
+
+    def test_saved_discovery_detail_rechecks_result_and_source_membership(self):
+        self.assertEqual(self.render(self.source_page()).state, 'ready')
+        action = dict(self.rows[0][1].actions)['Find related movies (Trakt)']
+        self.assertEqual(self.render(action[len('Container.Update('):-1]).state, 'ready')
+        second = self.rows[-1][0]
+        self.assertEqual(self.render(second).state, 'ready')
+        detail = self.rows[1][0]
+        self.assertEqual(self.rows[1][1].label, 'Result 20')
+
+        self.results.insert(0, self.results.pop(20))
+        self.library = self.reopen()
+        self.assertEqual(self.render(second).state, 'ready')
+        self.assertEqual(self.rows[1][1].label, 'Result 19')
+        self.assertEqual(self.render(detail).state, 'ready')
+        self.assertEqual(self.details[-1][0], 'Result 20')
+
+        moved = self.results.pop(0)
+        self.library = self.reopen()
+        self.assertEqual(self.render(detail).state, 'unavailable')
+        self.results.insert(0, moved)
+        self.items.pop(0)
+        self.library = self.reopen()
+        self.calls.clear()
+        self.assertEqual(self.render(detail).state, 'unavailable')
+        self.assertFalse(any('/related?' in path for path in self.calls))
 
     def test_paged_list_keeps_details_and_filter_context_scoped(self):
         _, params = routes.parse(urlsplit(self.source_page()).query)
@@ -100,9 +181,13 @@ class PagedTitleUITests(WidgetDirectoryFixture, unittest.TestCase):
             self.assertEqual(len(self.rows), 21)
             self.assertEqual([item.label for _, item, _ in self.rows[:20]],
                              ['Result ' + str(i) for i in range(20)])
+            last = routes.url(route, **dict(params, page=3))
+            self.assertEqual(self.rows[-1][1].actions, [('Last page', 'Container.Update(' + last + ')')])
             next_target = self.rows[-1][0]
             self.assertEqual(self.render(next_target).state, 'ready')
             self.assertEqual(self.rows[0][1].label, 'Previous page')
+            self.assertEqual(self.rows[0][1].actions, [])
+            self.assertEqual(self.rows[-1][1].actions, [])
             detail, item, folder = self.rows[1]
             self.assertEqual(item.label, 'Result 20')
             self.assertFalse(folder)

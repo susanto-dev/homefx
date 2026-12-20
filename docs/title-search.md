@@ -17,6 +17,12 @@ Use **Next page** and **Previous page** where available. Select a title to open
 basic metadata details, then close details to return to the chooser. Closing the
 chooser ends the interaction. Back/focus behavior still needs checking on the TV.
 
+In the 0.17.25 candidate, for 61 or more matches choose **Go to page…** after the navigation entries.
+Each page number shows the range of results it contains. Select a page to
+start at its first title, or press Back to return to the same page with
+**Go to page…** focused. The picker uses the results already loaded for this
+search and sends no additional search request.
+
 These results contain title, media kind and an optional year. Watched status and
 release date remain unknown; no source or playable availability is established.
 There is no artwork, synopsis or rating lookup in this search. Selecting a result
@@ -63,6 +69,9 @@ Completed authentication/storage checks do not need repeating.
    or change a saved list or watched status.
 3. If more than 20 results exist, check next/previous pages and opening details from
    a later page. Report this as not run when there are fewer results.
+4. With at least 61 results, open **Go to page…**, press Back and check focus.
+   Open it again, jump to the last page and open a title. Check that closing
+   details returns to that title. Skip this step for smaller result sets.
 
 Report **content / empty / failed / not run**, cancellation and Back behavior, and
 approximate first/repeat load times. Keep query text, titles, lists/history, tokens,

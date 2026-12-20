@@ -5,6 +5,9 @@ from .trakt_list_ui import ListResult, TraktListUI, _error_state
 from .trakt_widget_ui import _text
 
 
+_PAGE_SIZE = 20
+
+
 class TraktSearchUI(TraktListUI):
     """Reuse cancellation/progress ownership; never retain input or result rows.
 
@@ -87,13 +90,18 @@ class TraktSearchUI(TraktListUI):
         guard()
         if not rows:
             return ListResult('empty')
+        ranges = []
+        if len(labels) > 3 * _PAGE_SIZE:
+            for index, offset in enumerate(range(0, len(labels), _PAGE_SIZE), 1):
+                end = min(offset + _PAGE_SIZE, len(labels))
+                ranges.append(f'Page {index} — {offset + 1}–{end}')
         page, focus = 0, 0
         while True:
             if self.cancelled():
                 return ListResult('cancelled')
             guard()
-            start = page * 20
-            choices = labels[start:start + 20]
+            start = page * _PAGE_SIZE
+            choices = labels[start:start + _PAGE_SIZE]
             count = len(choices)
             previous = len(choices) if page else None
             if previous is not None:
@@ -101,6 +109,9 @@ class TraktSearchUI(TraktListUI):
             following = len(choices) if start + count < len(rows) else None
             if following is not None:
                 choices.append('Next page')
+            jump = len(choices) if ranges else None
+            if ranges:
+                choices.append('Go to page…')
             answer = self._dialog.select('Trakt title results — page ' + str(page + 1), choices,
                                          preselect=focus)
             if self.cancelled():
@@ -115,6 +126,18 @@ class TraktSearchUI(TraktListUI):
                 continue
             if answer == following:
                 page, focus = page + 1, 0
+                continue
+            if answer == jump:
+                destination = self._dialog.select('Go to page', ranges, preselect=page)
+                if self.cancelled():
+                    return ListResult('cancelled')
+                guard()
+                if type(destination) is not int or not -1 <= destination < len(ranges):
+                    raise ValueError('invalid_ui_result')
+                if destination == -1:
+                    focus = jump
+                else:
+                    page, focus = destination, 0
                 continue
             focus = answer
             guard()

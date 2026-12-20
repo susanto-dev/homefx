@@ -142,6 +142,44 @@ class SelectedNextUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertNotIn(self.render(target).state, {'ready', 'empty', 'partial'})
         self.assertEqual(self.rows, [])
 
+    def test_saved_feed_advances_once_across_overlapping_lists_after_restart(self):
+        def overlapping_lists(path):
+            if path.startswith('/users/me/lists?'):
+                return Response(200, body=[{'ids': {'trakt': number}, 'name': 'List ' + str(number)}
+                                           for number in (1, 2)])
+            return self.series(path)
+
+        self.intercept = overlapping_lists
+        self.library = self.reopen()
+        self.library.select_lists(['trakt-list:1', 'trakt-list:2'])
+        target = self.feed()
+        self.assertEqual(self.render(target).state, 'ready')
+        self.assertEqual(len(self.rows), 1)
+        previous, first, _ = self.rows[0]
+        self.assertEqual(first.tag.values['episode'], 1)
+
+        def first_completed(path):
+            if path.startswith('/shows/20/progress/watched?'):
+                return Response(200, body={'seasons': [{'number': 1, 'episodes': [
+                    {'number': 1, 'completed': True}, {'number': 2, 'completed': False}]}]})
+            return overlapping_lists(path)
+
+        self.intercept = first_completed
+        self.library = self.reopen()
+        self.calls.clear()
+        self.assertEqual(self.render(target).state, 'ready')
+        for number in (1, 2):
+            self.assertTrue(any('/lists/' + str(number) + '/items?' in path for path in self.calls))
+        self.assertEqual(self.calls.count('/shows/20/seasons?extended=full'), 1)
+        self.assertEqual(len(self.rows), 1)
+        current, second, _ = self.rows[0]
+        self.assertEqual(second.tag.values['episode'], 2)
+        self.assertNotEqual(previous, current)
+        self.assertEqual(self.render(previous, widget=False).state, 'unavailable')
+        self.assertNotIn('Synthetic episode', self.details[-1][1])
+        self.assertEqual(self.render(current, widget=False).state, 'ready')
+        self.assertEqual(self.details[-1][0], 'Synthetic show — S1E2 — Synthetic episode')
+
     def test_detail_rechecks_watched_membership(self):
         target = self.feed()
         self.assertEqual(self.render(target).state, 'ready')

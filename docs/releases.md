@@ -939,3 +939,21 @@ records/bytes remain immutable. Development package bytes also remain unchanged
 when the existing public configuration is unchanged. No workflow dispatch or
 independent deployment is performed. A new publication failure must be investigated.
 There is no new TV test or add-on reinstall required solely for this maintenance.
+
+## Long-list navigation proposal (0.17.25)
+
+The local candidate adds one video archive and keeps repository 0.2.0.
+Public Preview remains synthetic. The Development Video harness stays at
+0.1.0 and uses a new checksum-named ZIP when built with the existing public
+Development configuration. Keep existing profiles, accounts and saved widgets.
+
+- [Paged lists and discovery](paged-browsing.md) offer first, last and
+  five-page shortcuts on existing navigation folders. Only visible titles get
+  new links after complete results have been checked.
+- [Typed searches](title-search.md) with four or more pages offer a numbered
+  page picker. Selection stays within the original in-memory results.
+- Existing routes, list ordering, read limits and history permissions stay
+  unchanged. Neither change adds a provider request to populate the jump menu.
+
+Publication, remote focus, skin context menus and live service checks remain
+pending. Follow the [TV checklist](testing-on-tv.md) after verified publication.

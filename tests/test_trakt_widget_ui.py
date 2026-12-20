@@ -224,6 +224,52 @@ class WidgetDirectoryTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.events, [])
         self.assertEqual(self.ends, [(True, False)])
 
+    def test_two_saved_skin_rows_survive_reordering_and_deselection_is_isolated(self):
+        def replies(path):
+            if path.startswith('/users/me/lists?'):
+                return Response(200, body=[{'ids': {'trakt': i}, 'name': 'List ' + str(i)}
+                                           for i in (1, 2)])
+            if '/lists/1/items?' in path:
+                return Response(200, body=self.items[:1])
+            if '/lists/2/items?' in path:
+                return Response(200, body=self.items[1:])
+            return None
+
+        self.intercept = replies
+        self.library = self.reopen()
+        self.library.select_lists(['trakt-list:1', 'trakt-list:2'])
+        sources = routes.url('trakt_sources')
+        self.assertEqual(self.render(sources).state, 'ready')
+        first, second = [target for target, _, _ in self.rows]
+        self.assertNotEqual(first, second)
+        self.events.clear()
+
+        self.library.select_lists(['trakt-list:2', 'trakt-list:1'])
+        self.library = self.reopen()
+        self.assertEqual(self.render(sources, widget=True).state, 'ready')
+        self.assertEqual([(item.label, target) for target, item, _ in self.rows],
+                         [('List 2', second), ('List 1', first)])
+        for target, label, folder in [(first, '(B)Synthetic movie(/B)', False),
+                                      (second, 'Synthetic show', True)]:
+            self.library = self.reopen()
+            self.assertEqual(self.render(target, widget=True).state, 'ready')
+            self.assertEqual([(item.label, is_folder) for _, item, is_folder in self.rows],
+                             [(label, folder)])
+            self.assertEqual(self.ends, [(True, False)])
+
+        self.library.select_lists(['trakt-list:2'])
+        self.library = self.reopen()
+        self.calls.clear()
+        self.assertEqual(self.render(first, widget=True).state, 'unavailable')
+        self.assertEqual(self.rows, [])
+        self.assertEqual(self.ends, [(False, False)])
+        self.assertFalse(any('/items?' in path for path in self.calls))
+        self.assertEqual(self.render(second, widget=True).state, 'ready')
+        self.assertEqual([item.label for _, item, _ in self.rows], ['Synthetic show'])
+        self.assertEqual(self.ends, [(True, False)])
+        self.assertEqual(self.events, [])
+        self.assertEqual(self.details, [])
+
     def test_native_ids_preserve_namespaces_without_extra_reads(self):
         self.items[0]['movie']['ids']['tmdb'] = 310
         self.items[1]['show']['ids']['tmdb'] = 420

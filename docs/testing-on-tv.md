@@ -1,15 +1,39 @@
 # TV acceptance — next preview
 
-Status: **PARTIAL — storage check still did not pass on the 0.17.3 rerun**. Target: Kodi 21.2
-with the user’s existing home-screen layout. Navigation and live-service acceptance
-remain untested.
+## Development Video on Kodi 21.2
+
+For the new page shortcuts, wait for verified publication of Preview 0.17.25
+and use its [Development Video ZIP](development-video.md). The test add-on stays at 0.1.0 across builds. Identify the downloaded ZIP
+by its SHA-256 filename and install updates manually.
+
+The [recorded results](backlog.md) include a successful 0.17.4 synthetic storage
+check and real saved-list browsing with over 100 movies. Keep the existing login,
+skin and selections. Skip completed storage and account setup checks.
+
+1. Follow the [movie and show search check](title-search.md#smallest-tv-check).
+   After leaving a later page with Back, repeat the search. Check that the first
+   result has focus and the chooser starts on the first page.
+2. Open an existing saved-list widget, enter a show and return with Back.
+   Check focus and record first-open and immediate-reopen times. Restart Kodi
+   and confirm the same widget still opens without selecting the list again.
+3. Follow the [paged list checks](paged-browsing.md) on a long saved list.
+   Check that jumping preserves the selected filter and that Back returns control.
+4. For public Preview only, record whether Kodi updates through the repository.
+   Development Video is absent from the repository and never auto-updates.
+
+Report only versions, success or failure, focus behavior and approximate times.
+Keep queries, titles, account details and logs private. Public Preview uses demo
+data and cannot establish live search or widget acceptance.
+
+## Earlier Preview checks and device history
+
 Record device, embedded Python, skin and widget-configuration component versions,
 package SHA-256, steps, expected/observed behavior and elapsed load times.
 
 Use the [short activation handoff checklist](activation-checklist.md) to track the
 next evidence and owner input. It summarizes these gates without enabling live routes.
 
-## Start here: bounded read-only journey
+### Start here: bounded read-only journey
 
 1. **Published package first:** follow the repository installation/update steps below.
    Expected: Kodi reports the advertised video/repository versions; old widget
@@ -102,9 +126,8 @@ of a SQLite transaction failure. The owner also reported manually installing the
 video ZIP after an expected automatic update did not appear; repository-first
 upgrade and automatic update acceptance remain unverified.
 
-Version 0.17.3 is published. **0.17.4 remains a candidate until its merge and
-publication are verified.** After that verification, update through the HomeFX
-repository where available, fully restart Kodi and repeat the bounded checks:
+The 0.17.4 rerun passed, including cleanup, with no failure stage. The original
+procedure is preserved below for investigating a recurrence:
 
 1. Open **Device readiness**. Check that the remote can scroll through the complete
    report and Back returns to HomeFX. Record versions and fixed capability fields,
@@ -117,8 +140,8 @@ repository where available, fully restart Kodi and repeat the bounded checks:
    from the stage label alone.
 
 Do not change permissions, clear Kodi data, delete unfamiliar files or send paths,
-logs, tokens or backups. No new screenshot is required. Live Trakt, Real-Debrid,
-writes, playback and scrobbling remain inactive while this blocker is investigated.
+logs, tokens or backups. No new screenshot is required. This synthetic test does not establish account
+storage or live service behavior.
 
 ## Repository update checkpoint
 

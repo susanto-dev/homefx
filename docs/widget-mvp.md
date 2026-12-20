@@ -76,6 +76,30 @@ Return the fixed build identity, outcomes, approximate cold/warm/two-row times a
 any failed step. Keep credentials, codes, private list/history data, profile paths,
 full backups and raw logs private. Do not redo a completed grant to make a report.
 
+## Offline widget workload
+
+From the repository root run `python3 tools/benchmark_widgets.py`. It uses a
+temporary synthetic profile, two lists of 101 movies each, and a simulated Kodi
+directory. Each open creates a fresh library instance with the same saved
+selections. Setup and source selection are excluded from the counts.
+
+| Open | Movie tiles | Simulated GETs | List item GETs included |
+|---|---:|---:|---:|
+| One saved row | 101 | 5 | 2 |
+| Same row reopened | 101 | 5 | 2 |
+| Two different rows in sequence | 202 | 10 | 4 |
+| First folder page | 20 | 5 | 2 |
+| Last folder page | 1 | 5 | 2 |
+
+The benchmark also counts generated title links. On this workload the 0.17.25
+candidate generates 20 for the first page and one for the last, compared with
+101 per page in 0.17.24. Unpaged widgets still generate a link for every movie.
+
+The first page renders fewer titles but still fetches both list pages. The
+navigation tile is excluded. Seconds measure local execution with fabricated
+responses. Network latency, simultaneous skin loads, Kodi startup and time to
+usable tiles require the TV checks above.
+
 ## Movie and episode rows
 
 After the basic row works, use **Widget folders → Movie progress (reads Trakt
