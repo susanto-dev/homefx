@@ -1,5 +1,8 @@
 # Testing
 
+For progress feed request budgets, overlapping lists and recovery checks, see the
+[offline progress widget workload](progress-workloads.md).
+
 Install `tools/build-requirements.txt` first. Run from the repository root:
 
 ```sh

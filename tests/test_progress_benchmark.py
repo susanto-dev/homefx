@@ -1,0 +1,50 @@
+"""Regression budgets for the synthetic progress directory workload."""
+import unittest
+
+from tools import benchmark_progress
+
+
+class ProgressWorkloadTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.report = benchmark_progress.measure()
+
+    def test_reopen_respects_feed_scope_and_request_budgets(self):
+        for feed, rows, budget, lists, history, calendar in [
+                ('continue', 5, 12, 0, 5, 0), ('calendar', 12, 2, 0, 0, 1),
+                ('next', 10, 36, 2, 10, 0)]:
+            for phase in ('first', 'reopen'):
+                with self.subTest(feed=feed, phase=phase):
+                    sample = self.report[feed][phase]
+                    self.assertEqual(sample['rows'], rows)
+                    self.assertLessEqual(sample['gets'], budget)
+                    self.assertEqual(sample['list_reads'], lists)
+                    self.assertEqual(sample['history_reads'], history)
+                    self.assertEqual(sample['calendar_reads'], calendar)
+
+    def test_late_failure_discards_all_rows_and_retry_restores_feed(self):
+        self.assertEqual(self.report['offline']['history_reads'], 10)
+        self.assertEqual(self.report['offline']['rows'], 0)
+        self.assertEqual(self.report['retry'], self.report['next']['first'])
+
+    def test_selection_change_during_staging_blocks_old_view(self):
+        self.assertEqual(self.report['stale']['rows'], 0)
+        reduced = self.report['reselected']
+        self.assertEqual(reduced['list_reads'], 1)
+        self.assertEqual(reduced['history_reads'], 7)
+        self.assertEqual(reduced['rows'], 7)
+        self.assertLess(reduced['gets'], self.report['next']['first']['gets'])
+
+    def test_output_contains_only_known_aggregate_counts(self):
+        self.assertEqual(set(self.report), {'continue', 'calendar', 'next', 'offline',
+                                            'retry', 'stale', 'reselected'})
+        for name, entry in self.report.items():
+            if name in {'continue', 'calendar', 'next'}:
+                self.assertEqual(set(entry), {'first', 'reopen'})
+                samples = entry.values()
+            else:
+                samples = [entry]
+            for sample in samples:
+                self.assertEqual(set(sample), {'gets', 'rows', 'list_reads',
+                                               'history_reads', 'calendar_reads'})
+                self.assertTrue(all(type(value) is int and value >= 0 for value in sample.values()))
