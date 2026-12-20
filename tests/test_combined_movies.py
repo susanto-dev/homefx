@@ -1,0 +1,205 @@
+"""Combined movie views against synthetic snapshots and temporary preferences."""
+from datetime import datetime, timezone
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx'))
+from resources.lib import trakt_views
+from resources.lib.trakt_auth import AuthError
+from resources.lib.trakt_client import ApiError, ListRef
+from resources.lib.trakt_library import Library, MemoryCache
+from resources.lib.trakt_preferences import AccountPreferences, PreferencesError
+
+
+def movie(ident, released='2020-01-01'):
+    return {'type': 'movie', 'movie': {'ids': {'trakt': ident}, 'title': f'Movie {ident}',
+                                      'released': released}}
+
+
+class Session:
+    def __init__(self):
+        self.generation, self.data_revision = 1, 0
+        self.account = 'synthetic'
+        self.calls = []
+        self.hook = lambda operation: None
+        self.sources = {1: [movie(1), movie(2), movie(3, '2030-01-01')],
+                        2: [dict(movie(2), rank=3), movie(4, None), movie(5, '2021-01-01')]}
+        self.pauses = [{'type': 'movie', 'movie': {'ids': {'trakt': 2}},
+                        'progress': 42, 'paused_at': '2022-01-01T00:00:00Z'}]
+        self.watched = (1,)
+
+    def cache_key(self):
+        return self.generation
+
+    def assert_current(self, generation):
+        if generation != self.generation:
+            raise AuthError('session_changed')
+
+    def read(self, operation, *args):
+        self.calls.append(operation)
+        self.hook(operation)
+        if operation == 'settings':
+            return {'user': {'ids': {'uuid': self.account}}}
+        if operation == 'lists':
+            return [ListRef(i, 'me', f'List {i}', True) for i in self.sources]
+        if operation == 'list_items':
+            return self.sources[args[1]]
+        return {'paused': self.pauses, 'watched_movies': self.watched}[operation]
+
+
+class CombinedMoviesTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.preferences = AccountPreferences(temp.name)
+        self.session = Session()
+        self.choose(1, 2)
+        self.library = self.reopen()
+        self.ref = self.library.widget_combined_sources()['items'][0]['ref']
+        clock = patch.object(trakt_views, '_now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
+        clock.start()
+        self.addCleanup(clock.stop)
+
+    def reopen(self):
+        return Library(self.session, preferences=self.preferences, cache=MemoryCache(ttl=0))
+
+    def choose(self, *keys):
+        self.preferences.save(self.session.account, [f'trakt-list:{i}' for i in keys])
+
+    def view(self, mode='all'):
+        return self.library.widget_combined_movies(self.ref, mode)
+
+    def test_opaque_account_source_and_movie_only_domain(self):
+        self.assertEqual(self.session.calls, ['settings'])
+        self.assertRegex(self.ref, r'^[a-f0-9]{64}$')
+        self.assertEqual(self.reopen().widget_combined_sources()['items'][0]['ref'], self.ref)
+        epoch, other = self.preferences.widget_feed_snapshot('synthetic', 'continue')
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_combined_movies(other, 'all')
+        with self.assertRaises(PreferencesError):
+            self.preferences.widget_feed_item_refs('synthetic', 'combined_movies', [('episode', 2)], epoch)
+        other_item = self.preferences.widget_feed_item_refs('synthetic', 'continue', [('movie', 2)], epoch)[0]
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_combined_details(self.ref, 'all', other_item)
+        self.session.account = 'another'
+        self.session.generation += 1
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.view()
+
+    def test_filters_join_one_snapshot_across_overlapping_sources(self):
+        for mode, ids in [('all', [2, 5, 3, 4, 1]), ('unwatched', [2, 5, 3, 4]),
+                          ('released_unwatched', [2, 5]), ('unfinished', [2]), ('upcoming', [3])]:
+            with self.subTest(mode=mode):
+                self.session.calls.clear()
+                rows = self.view(mode)['items']
+                self.assertEqual([row['trakt_id'] for row in rows], ids)
+                self.assertTrue(all(not row['playable'] for row in rows))
+                self.assertEqual(self.session.calls, ['lists', 'list_items', 'list_items',
+                                                       'paused', 'watched_movies'])
+
+    def test_invalid_arguments_do_not_read_lists(self):
+        for mode in (None, True, 'watched', []):
+            with self.assertRaisesRegex(ApiError, 'invalid_filter'):
+                self.view(mode)
+        for page in (0, 501, True, None):
+            with self.assertRaisesRegex(ApiError, 'invalid_page'):
+                self.library.widget_combined_page(self.ref, 'all', page)
+        self.assertEqual(self.session.calls, ['settings'])
+
+    def test_mixed_sources_validate_all_entries_without_unneeded_history(self):
+        self.choose()
+        self.assertEqual(self.view()['items'], [])
+        self.choose(1)
+        self.session.sources[1] = [{'type': 'show', 'show': {'ids': {'trakt': 1}, 'title': 'Show'}},
+                                   {'type': 'person', 'person': {'ids': {'trakt': 1}}}]
+        result = self.view()
+        self.assertEqual(result['items'], [])
+        self.assertEqual(result['unsupported_count'], 1)
+        self.choose(1, 2)
+        self.session.sources[1][0]['show']['title'] = ''
+        with self.assertRaisesRegex(ApiError, 'invalid_metadata'):
+            self.view()
+        self.assertNotIn('paused', self.session.calls)
+        self.assertNotIn('watched_movies', self.session.calls)
+
+    def test_conflict_on_later_source_rejects_entire_page(self):
+        self.session.sources[1] = [movie(i) for i in range(1, 22)]
+        self.session.sources[2] = [movie(21, '2021-01-01')]
+        with self.assertRaisesRegex(ApiError, 'conflicting_metadata'):
+            self.library.widget_combined_page(self.ref, 'all', 1)
+        self.assertNotIn('paused', self.session.calls)
+
+    def test_exact_bounds_then_overflow_before_history(self):
+        self.session.sources.update({3: [], 4: [], 5: [], 6: []})
+        self.choose(1, 2, 3, 4, 5)
+        self.session.sources[1] = [movie(i) for i in range(1, 10001)]
+        self.session.sources[2] = [movie(1)]
+        self.assertEqual(len(self.view()['items']), 10000)
+        self.session.calls.clear()
+        self.session.sources[2].append(movie(10001))
+        with self.assertRaisesRegex(ApiError, 'combined_movies_limit'):
+            self.view('unfinished')
+        self.assertNotIn('paused', self.session.calls)
+        self.choose(1, 2, 3, 4, 5, 6)
+        self.session.calls.clear()
+        with self.assertRaisesRegex(ApiError, 'combined_movies_limit'):
+            self.view()
+        self.assertNotIn('list_items', self.session.calls)
+
+    def test_issue_only_visible_refs_and_saved_detail_rechecks_filtered_identity(self):
+        self.session.sources[1] = [movie(i) for i in range(1, 22)]
+        self.session.sources[2] = []
+        with patch.object(self.preferences, 'widget_feed_item_refs',
+                          wraps=self.preferences.widget_feed_item_refs) as refs:
+            page = self.library.widget_combined_page(self.ref, 'all', 2)
+            self.assertEqual(page['total_items'], 21)
+            self.assertEqual(refs.call_args.args[2], [('movie', 1)])
+        saved = page['items'][0]['item_ref']
+        self.session.watched = ()
+        self.library = self.reopen()
+        result = self.library.widget_combined_details(self.ref, 'unwatched', saved)
+        self.assertEqual(result['items'][0]['trakt_id'], 1)
+        self.session.watched = (1,)
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_combined_details(self.ref, 'unwatched', saved)
+        self.choose(2)
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_combined_details(self.ref, 'all', saved)
+
+    def test_partial_reads_and_invalid_progress_never_infer_unwatched(self):
+        for step in ('list_items', 'paused', 'watched_movies'):
+            def fail(operation):
+                if operation == step:
+                    raise ApiError('invalid_pagination')
+            self.session.hook = fail
+            with self.assertRaisesRegex(ApiError, 'invalid_pagination'):
+                self.view('unwatched')
+        self.session.hook = lambda operation: None
+        for malformed in (None, (1, True), (1, 1), ({},)):
+            self.session.watched = malformed
+            with self.assertRaisesRegex(ApiError, 'invalid_progress'):
+                self.view('unwatched')
+        self.session.watched = ()
+        self.session.pauses[0]['progress'] = 101
+        with self.assertRaisesRegex(ApiError, 'invalid_progress'):
+            self.view()
+
+    def test_guard_stops_changed_reads_and_staged_render(self):
+        for step in ('lists', 'list_items', 'paused', 'watched_movies'):
+            self.choose(1, 2)
+            self.session.hook = lambda op: self.choose(2) if op == step else None
+            with self.assertRaisesRegex(PreferencesError, 'preferences_changed'):
+                self.view()
+            self.assertEqual(self.session.calls[-1], step)
+        self.session.hook = lambda op: None
+        result = self.view()
+        self.choose(1)
+        with self.assertRaises(PreferencesError):
+            result['guard']()
+        result = self.view()
+        self.session.generation += 1
+        with self.assertRaises(AuthError):
+            result['guard']()

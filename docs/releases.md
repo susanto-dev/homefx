@@ -940,9 +940,11 @@ when the existing public configuration is unchanged. No workflow dispatch or
 independent deployment is performed. A new publication failure must be investigated.
 There is no new TV test or add-on reinstall required solely for this maintenance.
 
-## Long-list navigation proposal (0.17.25)
+## Long-list navigation (0.17.25)
 
-The local candidate adds one video archive and keeps repository 0.2.0.
+[PR #61](https://github.com/susanto-dev/homefx/pull/61) merged as
+`5a3e67af211b0c1def552a8950f4bd8eab9daebf` with one new video archive
+and repository 0.2.0 unchanged.
 Public Preview remains synthetic. The Development Video harness stays at
 0.1.0 and uses a new checksum-named ZIP when built with the existing public
 Development configuration. Keep existing profiles, accounts and saved widgets.
@@ -955,5 +957,20 @@ Development configuration. Keep existing profiles, accounts and saved widgets.
 - Existing routes, list ordering, read limits and history permissions stay
   unchanged. Neither change adds a provider request to populate the jump menu.
 
-Publication, remote focus, skin context menus and live service checks remain
-pending. Follow the [TV checklist](testing-on-tv.md) after verified publication.
+The merge record alone does not verify hosted files. After verified publication,
+follow the [TV checklist](testing-on-tv.md) for remote focus, skin context menus
+and live service checks.
+
+## Combined movie progress proposal (0.17.26)
+
+Development Video adds a read-only **Movies across selected lists** view
+that combines movies from up to five selected Trakt lists. If more than five
+lists are selected, the view stops without showing a partial collection.
+The five existing filters cover all movies, unwatched, released and unwatched,
+unfinished and upcoming movies. Paged browsing and metadata details use opaque
+links. Opening details does not start playback or change watch history.
+
+The proposal adds one Preview video archive and retains repository 0.2.0
+and all prior archives. Public Preview remains synthetic. When configured,
+Development Video stays at 0.1.0 with a new checksum-named ZIP. Publication,
+live account results and TV navigation remain unverified.

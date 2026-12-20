@@ -263,3 +263,16 @@ contract for video archives through 0.17.2 and use 3.11 for later releases. Do n
 change published bytes, the Kodi Python API dependency, live-activation gates or
 claim TV acceptance from cloud tests. [Evidence and check names](development.md)
 are recorded in ordinary development guidance.
+
+## Combined movie views in Development Video (0.17.26 candidate)
+
+Bind the [combined movie widget](combined-movies.md) to the account and filter.
+Recheck the current selection whenever the widget opens so that editing the
+selection does not require a new skin shortcut. A single movie can belong to
+multiple lists. Join by Trakt ID before applying account history and reject
+conflicting normalized metadata instead of picking whichever list came first.
+
+Limit this combined read to five selected lists and 10,000 unique movies.
+Use the existing per-list views for larger selections. Keep the existing movie
+ordering, watched and pause rules, request limits and single-list references.
+The public Preview remains synthetic.

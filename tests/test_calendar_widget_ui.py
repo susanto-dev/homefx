@@ -61,8 +61,8 @@ class CalendarWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
             def __getattribute__(self, name):
                 raise AssertionError('Static menu opened runtime')
         self.assertEqual(self.ui.render(Forbidden(), 1, '?route=trakt_widget_menu', widget=True).state, 'ready')
-        self.assertEqual(self.rows[-1][1].label, 'Upcoming episodes (personal calendar)')
-        self.assertEqual(routes.parse(urlsplit(self.rows[-1][0]).query), ('trakt_calendar_sources', {}))
+        self.assertEqual(self.rows[5][1].label, 'Upcoming episodes (personal calendar)')
+        self.assertEqual(routes.parse(urlsplit(self.rows[5][0]).query), ('trakt_calendar_sources', {}))
         self.assertEqual(self.calls, [])
         target = self.feed()
         self.assertEqual(routes.parse(urlsplit(target).query)[0], 'trakt_calendar')

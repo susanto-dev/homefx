@@ -5,6 +5,9 @@ using the existing Trakt account and saved lists. It does not activate public
 Preview/Production, TMDB, Real-Debrid, playback or remote list/history writes.
 The installed skin and existing mixed movie/show widget routes stay unchanged.
 
+For one movie row using all your saved lists, see the
+[combined movie views](combined-movies.md) in the 0.17.26 candidate.
+
 ## Where to find it
 
 Open **Movie progress views / widgets (reads Trakt history)**, choose a saved list,

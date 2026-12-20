@@ -25,12 +25,20 @@ release bytes are hosted. Neither means tested on the TV or against a real accou
 means work or external evidence is still required. **Decision** needs a product,
 provider or release choice. The current public add-on remains synthetic.
 
-## Local 0.17.25 candidate
+## Combined movie progress candidate (0.17.26)
+
+B02, B04 and T04 add [one movie widget across selected lists](combined-movies.md).
+The five movie filters share existing progress rules. Combined views deduplicate
+overlapping movies and recheck membership on each open. Publication, live
+entitlement, skin navigation, restart and timing checks remain pending.
+
+## Merged 0.17.25 navigation changes
 
 B02 and B07 add [long-list shortcuts](paged-browsing.md) and a
 [typed-search page picker](title-search.md) in Development Video. Complete
 provider reads still precede display paging. Existing widget paths stay valid.
-Publication and TV checks are pending. See the [release proposal](releases.md).
+[PR #61](https://github.com/susanto-dev/homefx/pull/61) merged. TV checks
+remain pending. See the [release record](releases.md).
 
 ## Browsing and personal library
 
