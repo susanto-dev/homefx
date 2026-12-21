@@ -25,12 +25,19 @@ release bytes are hosted. Neither means tested on the TV or against a real accou
 means work or external evidence is still required. **Decision** needs a product,
 provider or release choice. The current public add-on remains synthetic.
 
-## Selected episode views candidate (0.17.27)
+## Show progress candidate (0.17.28)
+
+B02, B03, B04 and T05 add [one progress tile per selected show](show-dashboard.md),
+with aired counts, next episode, filtered widgets and season browsing.
+Publication, live progress coverage, navigation and timing checks remain pending.
+
+## Merged selected episode views (0.17.27)
 
 B02, B03, B04 and T05 add [four episode views across selected lists](selected-series.md)
 with paging and season browsing. The existing Next aired row, account-wide
-Continue and personal calendar remain available. Publication, live coverage,
-navigation, restart and timing checks are pending.
+Continue and personal calendar remain available. [PR #67](https://github.com/susanto-dev/homefx/pull/67)
+merged after [release capacity tooling #66](https://github.com/susanto-dev/homefx/pull/66).
+Live coverage, navigation, restart and timing checks remain pending.
 
 ## Merged combined movie progress (0.17.26)
 

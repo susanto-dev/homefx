@@ -20,6 +20,9 @@ class PreferencesError(AuthError):
     """Fixed error categories with no account, list or filesystem details."""
 
 
+DASHBOARD_FEEDS = ('dashboard_all', 'dashboard_started', 'dashboard_new', 'dashboard_current')
+
+
 _MAX_INTEGER = 2 ** 63 - 1
 _MAX_FILE_BYTES = 1024 * 1024
 
@@ -214,7 +217,7 @@ class AccountPreferences:
     def _widget_feed(feed):
         if type(feed) is not str or feed not in {
                 'continue', 'calendar', 'next', 'combined_movies',
-                'selected_continue', 'selected_upcoming', 'selected_unwatched'}:
+                'selected_continue', 'selected_upcoming', 'selected_unwatched', *DASHBOARD_FEEDS}:
             raise PreferencesError('invalid_widget_reference')
         return feed
 
@@ -240,6 +243,7 @@ class AccountPreferences:
             'selected_unwatched': (5000, ('episode',)),
             'continue': (50, ('movie', 'episode')),
             'combined_movies': (10000, ('movie',)),
+            **{name: (10, ('show',)) for name in DASHBOARD_FEEDS},
         }[feed]
         if (not _integer(expected_epoch) or type(identities) not in (list, tuple)
                 or len(identities) > limit or any(
