@@ -1,4 +1,4 @@
-"""Render the reviewed installation Markdown as a bounded, static guide page."""
+"""Render reviewed Markdown as bounded, static guide pages."""
 from pathlib import Path
 import re
 import stat
@@ -10,10 +10,27 @@ MAX_SOURCE_BYTES = 64 * 1024
 MAX_PAGE_BYTES = 256 * 1024
 
 
-def render(source):
+GUIDES = {
+    'install': (
+        'Install HomeFX on Android and Google TV',
+        'Repository-first HomeFX preview installation, first-use checks and demo widgets for Kodi on Android and Google TV.',
+        '<a href="widgets.html">Widget setup</a>',
+    ),
+    'widgets': (
+        'Set up HomeFX widgets on your TV',
+        'Choose Kodi widget folders, assign home-screen rows in your existing skin and check navigation after restart.',
+        '<a href="install.html">Installation guide</a>',
+    ),
+}
+PAGES = tuple(name + '.html' for name in GUIDES)
+
+
+def render(source, *, guide='install'):
     """Render original documentation, with raw HTML and embedded images disabled."""
     if not isinstance(source, str) or not source.strip() or len(source.encode('utf-8')) > MAX_SOURCE_BYTES:
-        raise ValueError('Invalid installation guide')
+        raise ValueError('Invalid guide')
+    if guide not in GUIDES:
+        raise ValueError('Unknown guide')
     markdown = MarkdownIt('commonmark', {'html': False}).disable('image')
     tokens = markdown.parse(source)
     used = set()
@@ -28,10 +45,11 @@ def render(source):
             used.add(anchor)
             token.attrSet('id', anchor)
     body = markdown.renderer.render(tokens, markdown.options, {})
+    page_title, description, other_link = GUIDES[guide]
     page = '''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Install HomeFX on Android and Google TV</title>
-<meta name="description" content="Repository-first HomeFX preview installation, first-use checks and demo widgets for Kodi on Android and Google TV.">
+<title>''' + page_title + '''</title>
+<meta name="description" content="''' + description + '''">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#18263a;color:#eef5fa;font:18px/1.65 system-ui,sans-serif}
 .wrap{max-width:48rem;margin:auto;padding:1rem clamp(1rem,4vw,2rem) 3rem}a{color:#9ce3ef;overflow-wrap:anywhere}
@@ -42,24 +60,25 @@ ol,ul{padding-left:1.5rem}code{font-size:.92em;overflow-wrap:anywhere}pre{white-
 blockquote{margin:1.25rem 0;padding:.25rem 1rem;border-left:4px solid #9ce3ef;background:#22364f}
 footer{margin-top:2.5rem;border-top:1px solid #65788f;padding-top:1rem;font-size:.9rem}
 </style></head><body><div class="wrap">
-<nav aria-label="Guide navigation"><a href="index.html">HomeFX downloads</a><a href="https://github.com/susanto-dev/homefx/blob/main/docs/install.md">Read on GitHub</a></nav>
+<nav aria-label="Guide navigation"><a href="index.html">HomeFX downloads</a>''' + other_link + '''
+<a href="https://github.com/susanto-dev/homefx/blob/main/docs/''' + guide + '''.md">Read on GitHub</a></nav>
 <main>''' + body + '''</main>
 <footer>Original HomeFX documentation. <a href="LICENSE.txt">MIT licence</a>. No analytics, scripts, external fonts or account forms.</footer>
 </div></body></html>'''
     if len(page.encode('utf-8')) > MAX_PAGE_BYTES:
-        raise ValueError('Installation guide exceeds bounds')
+        raise ValueError('Guide exceeds bounds')
     return page
 
 
-def build(source):
+def build(source, *, guide='install'):
     """Read only the bounded regular guide file; source tree must be quiescent."""
     source = Path(source).absolute()
     if any(path.is_symlink() for path in (source,) + tuple(source.parents)):
-        raise ValueError('Unsafe installation guide source')
+        raise ValueError('Unsafe guide source')
     if not stat.S_ISREG(source.stat().st_mode):
-        raise ValueError('Unsafe installation guide source')
+        raise ValueError('Unsafe guide source')
     with source.open('rb') as stream:
         content = stream.read(MAX_SOURCE_BYTES + 1)
     if len(content) > MAX_SOURCE_BYTES:
-        raise ValueError('Installation guide exceeds bounds')
-    return render(content.decode('utf-8'))
+        raise ValueError('Guide exceeds bounds')
+    return render(content.decode('utf-8'), guide=guide)

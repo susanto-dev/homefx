@@ -50,10 +50,15 @@ class UnpackSiteTests(unittest.TestCase):
 
     def test_artifact_without_required_guide_is_not_promoted(self):
         site = build_site.build_site(self.root / 'source')
-        (site / 'install.html').unlink()
-        with tarfile.open(self.archive, 'w') as bundle:
-            bundle.add(site, arcname='.')
-        self.reject()
+        for name in ('install.html', 'widgets.html'):
+            with self.subTest(guide=name):
+                guide = site / name
+                original = guide.read_bytes()
+                guide.unlink()
+                with tarfile.open(self.archive, 'w') as bundle:
+                    bundle.add(site, arcname='.')
+                self.reject()
+                guide.write_bytes(original)
 
     def test_links_special_files_and_unsafe_paths_never_write_outside(self):
         entries = [(name, tarfile.REGTYPE, b'private') for name in

@@ -16,7 +16,8 @@ Keep your existing skin. Choose the add-on that matches your goal on the
 - **Browse your Trakt lists as an invited tester.** Install the checksum-named
   [HomeFX Development Video](docs/development-video.md) ZIP from the main source.
   It has a separate profile and requires manual updates. Already connected?
-  Keep your login and [assign a saved list to a skin row](docs/widget-mvp.md).
+  Keep your login and [assign a saved list to a skin row](docs/widgets.md).
+  On your phone, open the [TV widget guide](https://susanto-dev.github.io/homefx/widgets.html).
 - **Run account diagnostics only.** The [Development Test program](docs/development-device-test.md)
   lives under **advanced/**. Neither video add-on requires it.
 

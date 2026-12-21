@@ -46,6 +46,13 @@ class GuidePageTests(unittest.TestCase):
         self.assertIn('main', parsed.tags)
         self.assertNotIn('script', parsed.tags)
 
+    def test_widget_page_uses_its_own_metadata_and_only_known_guide_names(self):
+        page = guide_page.render('# Fixture', guide='widgets')
+        self.assertIn('<title>Set up HomeFX widgets on your TV</title>', page)
+        self.assertNotIn('Repository-first', page)
+        with self.assertRaises(ValueError):
+            guide_page.render('# Fixture', guide='../widgets')
+
     def test_raw_html_scripts_images_and_active_urls_are_not_embedded(self):
         page = guide_page.render('# Fixture\n\n<script>synthetic()</script>\n\n'
                                  '<iframe src="https://example.invalid/"></iframe>\n\n'
@@ -87,10 +94,13 @@ class GuidePageTests(unittest.TestCase):
                 guide_page.build(source)
 
     def test_canonical_guide_has_resolvable_fragments_and_no_external_embeds(self):
-        parsed = PageElements()
-        parsed.feed(guide_page.build(ROOT / 'docs/install.md'))
-        self.assertEqual(len(parsed.ids), len(set(parsed.ids)))
-        for target in parsed.links:
-            if target.startswith('#'):
-                self.assertIn(target[1:], parsed.ids)
-        self.assertFalse({'script', 'iframe', 'img', 'form'} & set(parsed.tags))
+        for name in ('install', 'widgets'):
+            with self.subTest(guide=name):
+                parsed = PageElements()
+                parsed.feed(guide_page.build(ROOT / 'docs' / (name + '.md'), guide=name))
+                self.assertEqual(parsed.metadata['viewport'], 'width=device-width,initial-scale=1')
+                self.assertEqual(len(parsed.ids), len(set(parsed.ids)))
+                for target in parsed.links:
+                    if target.startswith('#'):
+                        self.assertIn(target[1:], parsed.ids)
+                self.assertFalse({'script', 'iframe', 'img', 'form'} & set(parsed.tags))

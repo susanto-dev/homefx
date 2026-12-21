@@ -7,7 +7,7 @@ can use either. This supersedes the earlier conservative 3.8 policy. It does not
 establish device navigation, storage, TLS or performance acceptance.
 
 Build tools require defusedxml 0.7.1
-to reject unsafe XML, and pinned markdown-it-py/mdurl to render the installation guide. It is development-only; the Kodi add-on still uses no
+to reject unsafe XML, and pinned markdown-it-py/mdurl to render both guides. These dependencies are development-only; the Kodi add-on still uses no
 third-party Python packages. Ruff 0.17.4 provides a pinned, read-only correctness check; it is also development-only.
 
 ```sh
@@ -165,20 +165,21 @@ account belongs in CI. The dedicated main-only workflow selects Development by
 default and Production only by explicit manual choice. It does not change release
 bytes, add a client-secret requirement or enable provider access.
 
-## Installation guide and Pages
+## Installation and widget guides on Pages
 
-Edit the canonical [installation guide](install.md); the site builder renders it
-as `install.html` with local CSS and no copied screenshots or remote assets. The
-landing page links to it, and the public README links to both the repository source
-and Pages route. Do not maintain a separate HTML copy of the guide text.
+Edit the canonical [installation guide](install.md) or [widget setup guide](widgets.md).
+The site builder renders them as `install.html` and `widgets.html` with local CSS
+and no remote assets. The landing page links to both guides. Each guide links to
+the other, the downloads and its GitHub source. Keep the guide text in Markdown
+only. Neither guide ships in a Kodi ZIP.
 
-Use a fresh site output directory after changes. Check local links/anchors and
+Use a fresh site output directory after changes. Check local links, anchors and
 phone-width rendering, then run packaging, site topology, artifact-unpacking,
-published-byte and reproducibility tests. The site allowlist requires the guide;
-missing/corrupt hosted guide bytes fail publication verification. The guide is not
-included in any Kodi ZIP. Main merge publishes automatically through the existing
-Pages workflow; PR checks do not deploy. Verify the hosted guide after merge rather
-than dispatching publication separately. A browser layout test is not a Kodi/TV test.
+published-byte and reproducibility tests. The site allowlist requires both pages.
+After a main merge the existing Pages workflow publishes automatically and checks
+each hosted page against the deployed artifact byte for byte. PR checks do not
+deploy. Review the hosted guides after merge without dispatching another build.
+Kodi navigation still needs a separate TV test.
 
 ## Installation navigation checks
 
@@ -187,7 +188,7 @@ and heading anchors across the README and installation/account/widget handoff do
 plus backlog/release evidence, including project GitHub `blob/main` links mapped to
 this checkout. Heading checks use the guide renderer and the current plain ASCII
 linked headings; this is not a general GitHub Markdown/Unicode slug validator. It also checks
-README → Pages guide and landing page → guide → downloads navigation. The normal
+README → Pages guides and landing page → each guide → downloads navigation. The normal
 full suite includes these checks. External HTTP availability is checked separately
 after publication; offline link checks do not establish hosted or TV acceptance.
 

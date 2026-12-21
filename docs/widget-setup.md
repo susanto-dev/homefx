@@ -1,5 +1,8 @@
 # Widget setup with your existing skin
 
+For a quick walkthrough, [set up one row and troubleshoot it](widgets.md)
+or open the [phone-friendly widget guide](https://susanto-dev.github.io/homefx/widgets.html).
+
 Use **HomeFX Development Video** for your real saved Trakt lists. Keep Kodi 21.2
 and the installed Arctic: Zephyr - Reloaded 3.0.3 **Vertical Multi Widget Netflix**
 layout. HomeFX supplies folders; the skin chooses rows, headings, artwork layout

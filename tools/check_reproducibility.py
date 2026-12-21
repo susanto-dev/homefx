@@ -60,7 +60,7 @@ def _build(root, development_environment=None):
     archive = "plugin.video.homefx-" + verified["current"]["plugin.video.homefx"] + ".zip"
     bootstrap = "repository.homefx-" + verified["current"]["repository.homefx"] + ".zip"
     expected_files = {"repository/" + name for name in public_files}
-    expected_files.update({'LICENSE.txt', 'index.html', 'install.html', 'advanced/index.html',
+    expected_files.update({'LICENSE.txt', 'index.html', *build_site.guide_page.PAGES, 'advanced/index.html',
                            'advanced/' + archive, 'advanced/' + archive + '.sha256'})
     expected_files.update(name.split('/')[-1] for name in public_files
                           if name.count('/') == 1 and name.endswith(('.zip', '.zip.sha256')))
@@ -84,7 +84,8 @@ def _build(root, development_environment=None):
                 raise ReproducibilityError("inconsistent preview output")
     if (site_files["LICENSE.txt"] != (package.ROOT / "LICENSE").read_bytes()
             or not site_files["index.html"]
-            or not 0 < len(site_files["install.html"]) <= build_site.guide_page.MAX_PAGE_BYTES):
+            or any(not 0 < len(site_files[page]) <= build_site.guide_page.MAX_PAGE_BYTES
+                   for page in build_site.guide_page.PAGES)):
         raise ReproducibilityError("inconsistent preview output")
     check_published._expected(site)
     repository_files, repository_dirs = _snapshot(candidate)

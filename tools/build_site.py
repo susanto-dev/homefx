@@ -50,6 +50,7 @@ def _page(version, archive, bootstrap, digest, development_archive=None, video_a
 <p><strong>Experimental repository. Synthetic data only.</strong> No Trakt login, playable sources or playback. Watched changes affect local demo data only. Repository auto-updates and the new source-folder navigation still need TV verification.</p>
 <p><a href="install.html" class="download">Installation and first-use guide</a></p>
 <p>New to Kodi? Follow the phone-friendly guide for Android/Google TV installation, restart, safe checks and demo widget setup.</p>
+<p><a href="widgets.html" class="download">Set up home-screen widgets</a></p>
 <p>Download the repository ZIP:</p>
 <p><a href="{{BOOTSTRAP}}" class="download">{{BOOTSTRAP}}</a></p>
 <p><a href="{{BOOTSTRAP}}.sha256">Repository ZIP SHA-256 checksum</a></p>
@@ -170,7 +171,9 @@ def build_site(output=None, package_output=None, retain_manifest=None, developme
         (advanced / 'index.html').write_text(_advanced_page(archive.name, development_archive), encoding='utf-8')
         (staged / "index.html").write_text(
             _page(version, archive.name, bootstrap, digest, development_archive, video_archive), encoding="utf-8")
-        (staged / "install.html").write_text(guide_page.build(ROOT / "docs/install.md"), encoding="utf-8")
+        for guide in guide_page.GUIDES:
+            page = guide_page.build(ROOT / "docs" / (guide + ".md"), guide=guide)
+            (staged / (guide + ".html")).write_text(page, encoding="utf-8")
         if site.exists():
             if _tree_bytes(site) != _tree_bytes(staged):
                 raise ValueError("Site output differs; use a fresh output directory")
