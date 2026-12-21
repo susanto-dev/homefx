@@ -4,20 +4,22 @@ HomeFX adds folders and home-screen widget sources to Kodi. It runs alongside yo
 existing skin and add-ons; you do not need to replace them or install a separate
 server or Android app.
 
-**This is a preview with invented demo titles. It is not a complete live playback
-product.** Trakt login, real personal lists, Real-Debrid, playable sources and
-scrobbling are not enabled. Selecting a movie or episode shows demo information;
-it does not play a video. Local watched changes do not update Trakt.
+**Choose your path before installing.** Add the [HomeFX source](#2-add-the-homefx-source-in-kodi)
+once. Then use one of these paths.
 
-Installation and the skin steps below have **not been validated on a real TV**.
-Published-file checks establish that downloads are available and match the release
-inventory, not that Kodi installation or widgets work on your device.
+- **Demo titles, no account.** Install [HomeFX Preview from its repository](#3-install-the-repository-then-homefx-preview).
+  Follow the [first-use checks](#5-run-the-first-use-checks) and [demo widget setup](#6-put-a-demo-list-on-your-existing-home-screen).
+- **Real Trakt lists, invited testers only.** Install [HomeFX Development Video](#optional-development-video-candidate)
+  directly from the source. It has its own login and widgets.
+- **Account diagnostics only.** The [Development Test program](#optional-development-account-test)
+  is optional. Skip it for both video add-ons.
 
-Jump to [installation](#2-add-the-homefx-source-in-kodi),
-[first-use checks](#5-run-the-first-use-checks),
-[widgets](#6-put-a-demo-list-on-your-existing-home-screen),
-[updates and removal](#7-update-or-uninstall), or
-[troubleshooting](#8-if-something-goes-wrong).
+Neither video add-on starts playback, connects to Real-Debrid or writes to Trakt.
+Watched changes in Preview affect only local demo data.
+
+Already installed? See [updates and removal](#7-update-or-uninstall) or
+[troubleshooting](#8-if-something-goes-wrong). Repository updates and widget
+navigation still need TV checks.
 
 ## 1. Before you begin
 
@@ -36,22 +38,12 @@ The official **HomeFX project source** is:
 
 [https://susanto-dev.github.io/homefx/](https://susanto-dev.github.io/homefx/)
 
-Download snapshot checked on **14 November 2026**, after PR #41 merged: Preview
-**0.17.8**, repository **0.2.0** and both Development downloads were byte-verified.
-The new icon prepares **0.17.9**; it is not published until the reviewed merge and
-normal publication/hosted-byte verification succeed.
-
-- Repository installer: [repository.homefx-0.2.0.zip](https://susanto-dev.github.io/homefx/repository.homefx-0.2.0.zip).
-- Previously verified video: [plugin.video.homefx-0.17.8.zip](https://susanto-dev.github.io/homefx/plugin.video.homefx-0.17.8.zip).
-- After the source-layout update publishes, the main source offers only the repository
-  and current Development Video ZIP. Open **advanced/** for manual Preview installation
-  or program diagnostics. Older archives remain hosted but are not listed as install choices.
-
-Start with the **repository ZIP**, not the video ZIP. The repository is Kodi's
-installation and update source for HomeFX. Later releases may advertise a newer
-video version; check the [download page](https://susanto-dev.github.io/homefx/)
-for the current published version. HomeFX is a third-party project, not an official
-Kodi repository.
+The download page lists the published Preview version, the repository installer
+and SHA-256 checksums. Use the filename shown there for your chosen add-on.
+A file ending in `.sha256` is a checksum, not an installer. The
+[advanced folder](https://susanto-dev.github.io/homefx/advanced/) contains manual
+Preview downloads and program diagnostics when available. HomeFX is a third-party
+project outside Kodi's official repository.
 
 ## 2. Add the HomeFX source in Kodi
 
@@ -71,15 +63,14 @@ below. Do not replace HTTPS with HTTP or accept a certificate warning to continu
 1. Open **Add-ons** and its package-browser control, usually the open-box icon.
    You can also reach the add-on browser through **Settings → Add-ons**.
 2. Choose **Install from zip file**.
-3. Kodi may say that installing add-ons from unknown sources is disabled. This
-   warning means the ZIP is outside Kodi's official repository. Only continue if
-   you have checked the HomeFX address and trust the project and its code.
-4. If you choose to allow this installation, open **Settings → System → Add-ons →
-   Unknown sources** and read Kodi's warning before confirming. Then return to
-   **Install from zip file**. Do not enable the setting merely to dismiss an
-   unexpected warning from an unfamiliar source.
-5. Select **HomeFX**, then **repository.homefx-0.2.0.zip**. Wait for Kodi's
-   repository-installed notification. Do not select the similarly listed video ZIP.
+3. Kodi may block installation from unknown sources. Only continue if you
+   checked the HTTPS address and trust the project and its code.
+4. If you choose to proceed, review **Settings → System → Add-ons → Unknown sources**
+   and read Kodi's warning before confirming. Return to **Install from zip file**.
+   Apply the same trust checks to every manual ZIP installation.
+5. Select **HomeFX**, then the ZIP starting with `repository.homefx-`. Match the
+   complete filename to the download page. Wait for Kodi's repository-installed
+   notification.
 6. Choose **Install from repository → HomeFX Preview Repository → Video add-ons →
    HomeFX Preview → Install**. Review the add-on information and any installation
    confirmation Kodi presents. Wait for the installation notification.
@@ -92,42 +83,44 @@ preferred policy. A future manual ZIP installation may require reviewing and
 allowing it again.
 
 If Kodi's source listing does not show the repository ZIP, download that exact
-repository ZIP from the link above on a phone or computer and transfer it to the
-TV using a method you trust. In **Install from zip file**, browse to the transferred
-file. This is a fallback for the file listing, not a reason to install a different
+repository ZIP from the [download page](https://susanto-dev.github.io/homefx/)
+on a phone or computer and transfer it to the TV using a method you trust.
+In **Install from zip file**, browse to the transferred file. This is a fallback for the file listing, not a reason to install a different
 ZIP or bypass a validation error. Checksums are available on the download page;
 see [release and integrity details](https://github.com/susanto-dev/homefx/blob/main/docs/releases.md).
 
-## Optional Development account test
-
-HomeFX Preview remains synthetic. The separate **HomeFX Development Test** is only
-for the bounded account test after its readiness gates are met; it is not needed to
-install the preview or use demo widgets. The earlier source ZIP and installation path were verified; the new advanced/ folder still needs a TV navigation check. The owner
-reported authorization and refresh success in this separate test. These results
-do not activate real lists in the video preview.
-
-Choose **Add-ons → Install from zip file → HomeFX → advanced/ →
-script.homefx.development-0.1.0-<SHA-256>.zip**, then open **Program add-ons → HomeFX
-Development Test**. No download to a phone or transfer to the TV is required. Start
-with **Test this add-on's private storage**. Follow the
-[Development test guide](https://github.com/susanto-dev/homefx/blob/main/docs/development-device-test.md)
-for the exact current filename, privacy limits and remaining steps. This direct ZIP
-is separate from the repository index and does not receive repository auto-updates.
-Installing it does not start login or enable live features in HomeFX Preview.
-Already connected? Follow the [post-login checklist](https://github.com/susanto-dev/homefx/blob/main/docs/development-device-test.md#after-successful-authorization-and-refresh).
-The separate program is a temporary validation tool; the intended everyday
-list/widget experience belongs in the video add-on, with its own account storage.
-
 ## Optional Development video candidate
 
-The [Development video checklist](https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md)
-describes the published, separately identified read-only list/widget candidate.
-Its checksum-named `plugin.video.homefx.development` ZIP is verified and listed on
-the same source; the checklist links the exact current filename. It requires
-a fresh owner-authorized login and has its own profile; the program test is not a
-dependency. HomeFX Preview and existing demo widget URLs stay separate. No playback
-or remote list/history writes are enabled. Do not reinstall old tests to repeat
-already completed checks.
+For the app owner or invited Development users only. You can skip the Preview
+repository installation. Review the [ZIP safety steps](#3-install-the-repository-then-homefx-preview)
+before enabling Unknown sources.
+
+1. On the [download page](https://susanto-dev.github.io/homefx/), find the ZIP
+   starting with `plugin.video.homefx.development-`. Its filename includes a
+   SHA-256 digest that identifies this build, even if the version stays the same.
+2. Choose **Add-ons → Install from zip file → HomeFX** and select that exact ZIP
+   from the main folder. If it is missing, stop and check the download page.
+   Neither the manual Preview ZIP nor the diagnostics program can substitute.
+3. Wait for installation, [restart Kodi](#4-restart-kodi-fully) and open
+   **Video add-ons → HomeFX Development Video**.
+4. **First connection in this video profile:** follow the
+   [Development Video checklist](https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md#smallest-tv-checklist)
+   for private storage, consent, login and list selection. The program's account
+   does not transfer. Tokens are stored unencrypted in the video profile.
+5. **Already connected:** keep your login and saved lists. Go straight to
+   [real-list widgets](#real-list-widget-mvp-candidate) instead of repeating setup.
+
+## Optional Development account test
+
+For the owner or invited Development testers only. Use this program for a
+specific diagnostic or to disconnect its own profile.
+Review the [ZIP safety steps](#3-install-the-repository-then-homefx-preview).
+From **Add-ons → Install from zip file → HomeFX → advanced/**, choose the
+`script.homefx.development-` ZIP matching the [advanced download page](https://susanto-dev.github.io/homefx/advanced/).
+Restart Kodi, then open **Program add-ons → HomeFX Development Test**. Follow
+the [diagnostic guide](https://github.com/susanto-dev/homefx/blob/main/docs/development-device-test.md)
+or the [post-login checklist](https://github.com/susanto-dev/homefx/blob/main/docs/development-device-test.md#after-successful-authorization-and-refresh)
+if already connected. This program cannot open real-list widgets.
 
 ## 4. Restart Kodi fully
 
@@ -147,12 +140,9 @@ those actions can remove Kodi configuration and other add-ons' data.
 
 Open **Add-ons → Video add-ons → HomeFX Preview**. Its root menu contains both checks.
 
-The published 0.17.3 reports are scrollable. The TV result now identifies
-**directory permissions** as the failure stage, with cleanup passed and SQLite
-not run. The underlying filesystem cause is still unknown. **0.17.4 is a candidate,
-not yet a verified download**; use the published snapshot above until its merge
-and publication are verified. A screen showing only some fields is incomplete
-evidence; do not guess the hidden results.
+The reported Preview storage test passed on 0.17.4, including cleanup. Run the
+checks below on a new installation or to investigate a problem. Scroll to see
+every field. Development Video has its own separate storage test.
 
 1. Choose **Device readiness**. Record the displayed HomeFX/repository versions and
    the fixed capability results. **Unavailable** or **not installed** is useful
@@ -163,8 +153,8 @@ evidence; do not guess the hidden results.
    HomeFX profile, checks them and attempts cleanup. It does not read account files
    or log in. You can cancel the prompt; cancellation means the test was **not run**.
 4. If you run it, record every fixed result, especially **Temporary cleanup**.
-   Scroll through the report and include **Failure stage**. On 0.17.4, also
-   include **Directory check**, which describes the initial directory setup.
+   Scroll through the report and include **Failure stage**. Include
+   **Directory check** when available to describe the initial directory setup.
    The expected result is **passed** for private file permissions, SQLite
    commit/rollback and temporary cleanup, with **Overall: passed**.
 5. If any result is unavailable, failed, unsupported or not run, report it as shown.
@@ -177,8 +167,7 @@ Safe observations to return:
 - The displayed versions and fixed Device readiness capability labels/results.
 - **Private file permissions**, **SQLite commit/rollback**, **Temporary cleanup**
   and **Overall**, plus **Failure stage** and **Directory check** where available,
-  or that you cancelled
-  and did not run the test.
+  or that you cancelled and did not run the test.
 - Whether installation/update, opening HomeFX, Back and restart worked.
 - Approximate first-open and immediate-reopen times, if measured.
 
@@ -224,17 +213,27 @@ inside HomeFX, or assign that folder to a separate skin menu/submenu shortcut if
 supported. Do not assume selecting a list in HomeFX also creates this shortcut.
 
 For more detail, see [widget setup](https://github.com/susanto-dev/homefx/blob/main/docs/widget-setup.md).
-Future real Trakt lists require the separate
-[account activation steps](https://github.com/susanto-dev/homefx/blob/main/docs/account-setup.md);
-creating an application or passing the configuration preflight does not activate
-login in this preview.
+For real lists, use [Development Video](#optional-development-video-candidate).
 
 ## 7. Update or uninstall
 
-The repository and video add-on have independent versions. Repository **0.2.0**
-is still current; it does not need a new version or a fresh ZIP installation every
-time the video add-on changes. Keep **HomeFX Preview Repository** installed and
-enabled. Installing only a video ZIP does not install the repository.
+### Development ZIP updates
+
+Development Video and the diagnostics program require manual ZIP updates.
+Compare the full filename against the [download page](https://susanto-dev.github.io/homefx/)
+for video or the [advanced folder](https://susanto-dev.github.io/homefx/advanced/)
+for diagnostics. A different digest identifies different bytes even when the
+version number stays the same. Install the matching new ZIP over the same add-on
+and [restart Kodi](#4-restart-kodi-fully). Keep working credentials and selections for an ordinary same-ID update.
+Do not uninstall, clear storage or reconnect just to update. If the Trakt app
+identity changes, follow the [profile and disconnect instructions](https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md#limits-updates-and-removal)
+before replacing the old ZIP.
+
+### Preview repository updates
+
+The repository installer and Preview video add-on have independent versions.
+Keep **HomeFX Preview Repository** installed and enabled. A new Preview release
+normally needs only a video update.
 
 Automatic updates are not an immediate push from the download site. Kodi 21.2's
 [default repository recheck interval is 24 hours](https://github.com/xbmc/xbmc/blob/d1a1d48c3cb3722d39264ffdd8132f755ffecd27/xbmc/addons/Repository.cpp#L184).
@@ -275,6 +274,12 @@ Do not choose an arbitrary older ZIP: retained archives do not establish safe
 rollback of every stored-data format. If a new repository installer is advertised,
 follow that release's instructions.
 
+### Removal
+
+For a connected Development add-on, disconnect in that add-on first if you want
+to remove its local credentials. Revoke app access in Trakt separately if needed.
+Each Development profile is independent.
+
 To remove HomeFX, first remove any HomeFX widget/menu shortcuts you no longer want.
 Open its add-on information screen and choose **Uninstall**. Review Kodi's question
 about removing related data/settings before answering. If you no longer want the
@@ -293,14 +298,13 @@ and date/time. Open the HomeFX download page on your phone to help distinguish a
 site problem from a TV connection problem. If a certificate or security warning
 appears, stop and investigate it; do not disable certificate checking.
 
-**The ZIP is missing or cannot be installed:** confirm that it is
-`repository.homefx-0.2.0.zip`, not the video ZIP or a renamed web page. Check free
-storage and the download page. For a failed/partial download, download the same
-verified file again. If Kodi reports a dependency, integrity or compatibility
-failure, retain the fixed error category and stop; do not edit the ZIP or suppress
-the check. The manual transfer fallback is described in step 3.
+**The ZIP is missing or cannot be installed:** match the full filename and
+source folder to the download page. Check free storage. If a download was
+interrupted, download the same verified file again. If Kodi reports a dependency,
+integrity or compatibility error, stop and record the fixed error category.
+Do not edit the ZIP or suppress a validation failure.
 
-**The repository is installed but HomeFX is absent:** use **Install from repository**
+**The repository is installed but Preview is absent:** use **Install from repository**
 and open **HomeFX Preview Repository → Video add-ons**. Confirm you completed the
 video add-on installation and that the repository is enabled. A stale listing or
 network failure may require refreshing Kodi's add-on listing or reopening Kodi;
@@ -309,8 +313,9 @@ record what you observed instead of assuming installation succeeded.
 **A widget is missing or empty:** first open the list inside HomeFX. Check both
 HomeFX list selection and the skin's row assignment. A filtered or empty local
 movie list can legitimately have no titles. Refresh the row or restart Kodi if
-needed, and note whether the skin retains stale content. No real Trakt list is
-expected in this preview.
+needed, and note whether the skin retains stale content. Real lists appear only in
+Development Video. If that add-on reports an account or network failure,
+resolve it before treating the row as empty.
 
 **A storage check fails or a local edit reports failure:** report the fixed result,
 including cleanup, and whether the issue persists after a full restart. Do not
@@ -337,11 +342,12 @@ images are not embedded. No third-party walkthrough images or text have been cop
 
 ## Real-list widget MVP candidate
 
-For **HomeFX Development Video**, use the [real-list widget setup guide](https://github.com/susanto-dev/homefx/blob/main/docs/widget-setup.md)
-and [short MVP acceptance checklist](https://github.com/susanto-dev/homefx/blob/main/docs/widget-mvp.md).
-These distinguish the current Development account/list journey from the public
-Preview demo instructions above. After the candidate is merged and its publication
-verified, update the Development ZIP from the HomeFX source and restart Kodi.
-Keep an existing working login and saved lists. In the skin picker, open the final
-content folder before choosing **Use as widget**; selecting a list in HomeFX alone
-does not create a row. The guide marks source-verified and actual-TV evidence separately.
+In **HomeFX Development Video**, open **Widget folders → Selected lists**
+and enter the saved list. In the skin's widget picker, follow that same path
+and choose **Use as widget** inside the final list folder. The paged browser is
+for browsing titles and would include navigation links in a skin row.
+Check focus and Back, then restart Kodi and reopen the saved row. Keep private
+list names and history out of any report.
+
+See the [skin setup guide](https://github.com/susanto-dev/homefx/blob/main/docs/widget-setup.md#real-lists-in-development-video)
+and [one-row TV checklist](https://github.com/susanto-dev/homefx/blob/main/docs/widget-mvp.md).
