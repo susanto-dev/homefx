@@ -17,8 +17,8 @@ picker calls are excluded from the counts.
 ## Reading the JSON
 
 Each sample reports total GET attempts, submitted media rows, list item requests,
-per-show watched progress requests and personal calendar requests. The last
-three counters are subsets of total GETs. Totals also include account and
+per-show watched progress requests, personal calendar requests and pause
+snapshot requests (`pause_reads`). The last four counters are subsets of total GETs. Totals also include account and
 metadata reads. These are local regression budgets for this fixture only.
 
 | Feed | Fabricated input | Expected rows per open | GET ceiling per open |
@@ -32,12 +32,20 @@ metadata reads. These are local regression budgets for this fixture only.
 | Selected Aired unwatched | Eleven aired episodes per show after excluding the watched premiere | 110 | 36 |
 | Aired unwatched, first page | Direct open of page 1 | 20 | 36 |
 | Aired unwatched, last page | Direct open of page 6 | 10 | 36 |
+| Dashboard, all shows | Seven started, two caught up and one untouched | 10 | 36 |
+| Dashboard, started shows | Same ten shows filtered by progress | 7 | 36 |
 
 The two seven-show lists overlap on four shows. Each selected feed reads both
-lists and requests watched progress once per distinct show. Both opens check
-parent identities and terminal media rows. Only the personal calendar reads
+lists and requests watched progress once per distinct show. Episode widgets check
+parent identities and terminal media rows on both opens. Only the personal calendar reads
 the calendar endpoint. Account-wide Continue Watching and the personal calendar
 request no list items.
+
+The dashboard fixture gives seven shows a watched premiere, marks all aired
+episodes watched for two more and leaves one untouched. Five of the started
+shows also have paused episodes. Each open checks all ten shows individually
+and shares one pause snapshot across them. The started filter changes which
+shows appear while keeping the full history read budget.
 
 The workload also opens two pages directly, once each. It checks the episode
 order against the corresponding slice of the full widget and excludes the

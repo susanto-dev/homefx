@@ -20,6 +20,11 @@ The 0.17.27 candidate extends season browsing to the four
 own current membership before reopening a show. The selected-list Continue
 and Upcoming folders use different sources from the account feeds below.
 
+The [show dashboard](show-dashboard.md) also offers season browsing in the
+0.17.28 candidate. Here the link belongs to a show in a progress view. If the
+show changes views, find it again under **All**. **Open show progress** returns
+to the original filtered row while the show still qualifies.
+
 ## Three distinct source rows
 
 - [Continue Watching](continue-widget.md) contains eligible unfinished pauses.

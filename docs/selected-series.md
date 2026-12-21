@@ -5,6 +5,9 @@ lists (reads Trakt history)**. Choose one of the four folders below. In the
 skin picker, enter the chosen folder and use **Use as widget**. Existing rows
 and saved list choices can stay in place.
 
+To see a single tile per show with watched counts and the next episode,
+use [Show progress across selected lists](show-dashboard.md) in the 0.17.28 candidate.
+
 ## Which row to use
 
 | Folder | Episodes shown | Order |

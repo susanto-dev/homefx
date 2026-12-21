@@ -35,6 +35,7 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
         super().setUp()
         self.intercept = self.responses
         self.fail_progress = False
+        self.dashboard_history = False
         self.library = self.reopen()
         self.library.select_lists(SELECTION)
         self.ui = WidgetDirectoryUI(self, self.item, lambda: self, self, dialog=self,
@@ -69,8 +70,12 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
             if '/progress/watched?' in path:
                 if self.fail_progress and ident == 10:
                     raise ApiError('transport')
+                completed = 1
+                if self.dashboard_history:
+                    # Seven started, two caught up, one untouched.
+                    completed = 1 if ident <= 7 else 12 if ident <= 9 else 0
                 return Response(200, body={'seasons': [{'number': 1, 'episodes': [
-                    {'number': n, 'completed': n == 1} for n in range(1, 13)]}]})
+                    {'number': n, 'completed': n <= completed} for n in range(1, 13)]}]})
         raise AssertionError('Unexpected synthetic read')
 
     def sample(self, target, state, count, *, paged=False, expected=None):
@@ -89,7 +94,11 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
             self.assertEqual(sorted(parents), list(range(1, count + 1)))
         else:
             self.assertEqual(list(zip(parents, [tag['episode'] for tag in episodes])), expected)
-        return {'gets': len(self.calls), 'rows': len(episodes),
+        return self.counts(len(episodes))
+
+    def counts(self, rows):
+        return {'gets': len(self.calls), 'rows': rows,
+                'pause_reads': sum(path.startswith('/sync/playback?') for path in self.calls),
                 'list_reads': sum('/items?' in path for path in self.calls),
                 'history_reads': sum('/progress/watched?' in path for path in self.calls),
                 'calendar_reads': sum(path.startswith('/calendars/') for path in self.calls)}
@@ -118,6 +127,32 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
             link = routes.url('trakt_selected_page', addon_id=target.netloc, page=page, **params)
             report[name] = self.sample(link, 'ready', len(expected), paged=True, expected=expected)
 
+    def dashboard(self, report):
+        self.dashboard_history = True
+        self.library = self.reopen()
+        self.assertEqual(self.render(routes.url('trakt_dashboard_sources'), widget=True).state, 'ready')
+        feeds = {}
+        for target, _, folder in self.rows:
+            self.assertTrue(folder)
+            route, params = routes.parse(urlsplit(target).query)
+            self.assertEqual(route, 'trakt_dashboard_shows')
+            feeds[params['feed']] = target
+        for feed, count in [('dashboard_all', 10), ('dashboard_started', 7)]:
+            report[feed] = {}
+            for phase in ('first', 'reopen'):
+                self.library = self.reopen()
+                self.calls.clear()
+                self.assertEqual(self.render(feeds[feed], widget=True).state, 'ready')
+                self.assertEqual(self.ends, [(True, False)])
+                self.assertFalse(self.events or self.details)
+                self.assertFalse(any(folder for _, _, folder in self.rows))
+                shows = [int(item.tag.values['ids'][0]['trakt']) for _, item, _ in self.rows]
+                self.assertEqual(sorted(shows), list(range(1, count + 1)))
+                history = [int(path.split('/')[2]) for path in self.calls if '/progress/watched?' in path]
+                self.assertEqual(sorted(history), list(range(1, 11)))
+                report[feed][phase] = self.counts(len(shows))
+        self.dashboard_history = False
+
     def exercise(self):
         report, targets = {}, {}
         for feed, count in [('continue', 5), ('calendar', 12), ('next', 10)]:
@@ -129,6 +164,7 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
             report[feed] = {'first': self.sample(target, 'ready', count),
                             'reopen': self.sample(target, 'ready', count)}
         self.selected(report)
+        self.dashboard(report)
         target = targets['next']
         self.fail_progress = True
         report['offline'] = self.sample(target, 'offline', 0)

@@ -288,3 +288,15 @@ before paging so a missing history response cannot produce a partial success.
 Keep the calendar and account-wide Continue separate. A selected show's future
 release metadata can extend beyond the calendar window. A paused movie can
 appear in account-wide Continue and never belongs in an episode-only row.
+
+## Show progress across selected lists (0.17.28 candidate)
+
+Use the same bounded, deduplicated regular-season data as the selected episode
+views. A [show progress tile](show-dashboard.md) counts watched episodes
+against episodes known to have aired. Unknown watch evidence does not prove
+that a show is unstarted or caught up. Require at least one aired episode for
+either classification and keep uncertain shows available under All.
+
+Bind season links to the current show and progress filter. A show that moves
+between filters can invalidate a saved detail link. Reuse the selected-show
+data within each season open and keep no persistent progress snapshot.

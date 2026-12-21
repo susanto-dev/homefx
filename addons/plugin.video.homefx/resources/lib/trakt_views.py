@@ -250,6 +250,42 @@ def show_progress(rows, selection):
     return sorted(unfinished, key=lambda row: row["last_played"], reverse=True)
 
 
+def partial_episode_ids(pauses):
+    """An undated partial pause signals progress but cannot order Continue Watching."""
+    partial = set()
+    for row in pauses:
+        if not isinstance(row, dict) or row.get('type') != 'episode':
+            continue
+        show, episode = _id(row.get('show')), _id(row.get('episode'))
+        progress = row.get('progress')
+        if show and episode and type(progress) in (int, float) and 0 < progress < 100:
+            partial.add((show, episode))
+    return partial
+
+
+def show_dashboard(rows, partial_ids=()):
+    """Summarize regular episodes without inferring missing watch evidence."""
+    paused = len(show_progress(rows, 'continue'))
+    upcoming = len(show_progress(rows, 'upcoming'))
+    candidate = show_progress(rows, 'next')
+    next_code = f"S{candidate[0]['season']:02d}E{candidate[0]['episode']:02d}" if candidate else ''
+    aired = [row for row in rows if row['season'] > 0 and row['release_status'] == 'aired']
+    watched = sum(row['watched'] is True for row in aired)
+    remaining = sum(row['watched'] is False for row in aired)
+    partial = any(0 < row['progress'] < 100 or (row['show_id'], row['trakt_id']) in partial_ids
+                  for row in aired)
+    if remaining and (watched or partial):
+        state = 'started'
+    elif remaining and remaining == len(aired):
+        state = 'new'
+    elif aired and watched == len(aired):
+        state = 'current'
+    else:
+        state = 'unknown'
+    return dict(aired_count=len(aired), watched_count=watched, remaining_count=remaining,
+                paused_count=paused, upcoming_count=upcoming, next_code=next_code, progress_state=state)
+
+
 def season_summaries(rows):
     """Count actual normalized rows, preserving unknown watched/date evidence."""
     seasons = {}

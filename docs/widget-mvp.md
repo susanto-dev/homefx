@@ -110,6 +110,11 @@ To combine movies from up to five saved lists, choose **Widget folders → Movie
 across selected lists (reads Trakt history) → view** in the 0.17.26 candidate.
 See [combined movie widgets](combined-movies.md) for filter and paging checks.
 
+For one tile per show, use **Widget folders → Show progress across selected
+lists (reads Trakt history)** in the 0.17.28 candidate. Choose All, In progress,
+Not started or Caught up. See [show progress](show-dashboard.md) for counts
+and season browsing.
+
 For one episode row across saved lists, open **Widget folders → Episodes across
 selected lists (reads Trakt history)** in the 0.17.27 candidate. Pick Continue,
 Next, Upcoming or Aired unwatched. See [selected episode rows](selected-series.md)

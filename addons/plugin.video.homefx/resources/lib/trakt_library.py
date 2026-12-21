@@ -10,7 +10,7 @@ import time
 from .trakt_auth import AuthError, _number
 from .trakt_client import ApiError, ListRef, search_arguments, metadata_id, metadata_rows, season_arguments, episode_arguments, calendar_arguments
 from . import trakt_views, trakt_calendar
-from .trakt_preferences import PreferencesError, account_uuid
+from .trakt_preferences import DASHBOARD_FEEDS, PreferencesError, account_uuid
 
 
 _SELECTED_FEEDS = ('selected_continue', 'next', 'selected_upcoming', 'selected_unwatched')
@@ -522,11 +522,17 @@ class Library:
         return self.widget_selected_episodes('next', ref)
 
     def widget_selected_sources(self):
+        return self._selected_sources(_SELECTED_FEEDS)
+
+    def widget_dashboard_sources(self):
+        return self._selected_sources(DASHBOARD_FEEDS)
+
+    def _selected_sources(self, feeds):
         """Resolve account-bound folders without reading saved lists or progress."""
         try:
-            account, epoch, ref, guard = self._account_widget_context(_SELECTED_FEEDS[0])
-            items = [{'feed': _SELECTED_FEEDS[0], 'ref': ref}]
-            for feed in _SELECTED_FEEDS[1:]:
+            account, epoch, ref, guard = self._account_widget_context(feeds[0])
+            items = [{'feed': feeds[0], 'ref': ref}]
+            for feed in feeds[1:]:
                 current, ref = self._preferences.widget_feed_snapshot(account, feed)
                 if current != epoch:
                     raise PreferencesError('preferences_changed')
@@ -538,13 +544,14 @@ class Library:
             raise
 
     def widget_selected_episodes(self, feed, ref):
-        return self._selected_episodes(feed, ref, None)
+        return self._selected_view(feed, ref, None)
 
     def widget_selected_page(self, feed, ref, page):
-        return self._selected_episodes(feed, ref, self._page_number(page))
+        return self._selected_view(feed, ref, self._page_number(page))
 
-    def _selected_episodes(self, feed, ref, page):
-        if type(feed) is not str or feed not in _SELECTED_FEEDS:
+    def _selected_view(self, feed, ref, page, series_by_show=None):
+        """Join selected shows once. Nested dashboard requests reuse the same evidence."""
+        if type(feed) is not str or feed not in _SELECTED_FEEDS + DASHBOARD_FEEDS:
             raise ApiError('invalid_feed')
         self._widget_reference(ref)
         limit_error = 'selected_next_limit' if feed == 'next' else 'selected_series_limit'
@@ -590,6 +597,7 @@ class Library:
             pauses = read('paused') if shows else []
             if not isinstance(pauses, list):
                 raise ApiError('invalid_progress')
+            partial_ids = trakt_views.partial_episode_ids(pauses) if feed in DASHBOARD_FEEDS else ()
             for ident, show in shows.items():
                 guard()
                 series = self._series_view(ident, now=now, _budget=budget, _pauses=pauses, _guard=guard)
@@ -599,13 +607,22 @@ class Library:
                     if episode_id in seen:
                         raise ApiError('duplicate_metadata')
                     seen.add(episode_id)
-                if feed == 'selected_unwatched':
-                    visible = trakt_views.episode_filter(series, 'aired_unwatched')
+                if feed in DASHBOARD_FEEDS:
+                    summary = trakt_views.show_dashboard(series, partial_ids)
+                    if feed == 'dashboard_all' or feed == 'dashboard_' + summary['progress_state']:
+                        rows.append(dict(show, **summary))
+                        if series_by_show is not None:
+                            series_by_show[ident] = series
                 else:
-                    visible = trakt_views.show_progress(series, feed.removeprefix('selected_'))
-                rows.extend(self._with_show_identity(visible, show))
+                    if feed == 'selected_unwatched':
+                        visible = trakt_views.episode_filter(series, 'aired_unwatched')
+                    else:
+                        visible = trakt_views.show_progress(series, feed.removeprefix('selected_'))
+                    rows.extend(self._with_show_identity(visible, show))
                 guard()
-            if feed == 'selected_continue':
+            if feed in DASHBOARD_FEEDS:
+                rows.sort(key=lambda row: (row['title'].casefold(), row['trakt_id']))
+            elif feed == 'selected_continue':
                 rows.sort(key=lambda row: (-row['last_played'].timestamp(), row['show_trakt_id'],
                                            row['season'], row['episode']))
             elif feed == 'selected_upcoming':
@@ -617,7 +634,7 @@ class Library:
             result = self._page_result({'items': rows, 'unsupported_count': unsupported,
                                         'guard': guard}, page)
             item_refs = self._preferences.widget_feed_item_refs(account, feed,
-                [('episode', row['trakt_id']) for row in result['items']], expected_epoch=epoch)
+                [(row['kind'], row['trakt_id']) for row in result['items']], expected_epoch=epoch)
             for row, item_ref in zip(result['items'], item_refs, strict=True):
                 row.update(item_ref=item_ref, playable=False)
             guard()
@@ -631,9 +648,12 @@ class Library:
         return self.widget_selected_details('next', ref, item_ref)
 
     def widget_selected_details(self, feed, ref, item_ref):
+        return self._selected_details(feed, ref, item_ref, None)
+
+    def _selected_details(self, feed, ref, item_ref, series_by_show):
         self._widget_reference(item_ref)
         try:
-            result = self.widget_selected_episodes(feed, ref)
+            result = self._selected_view(feed, ref, None, series_by_show)
             matches = [row for row in result['items'] if hmac.compare_digest(row['item_ref'], item_ref)]
             if len(matches) != 1:
                 raise ApiError('unavailable_selection')
@@ -721,8 +741,25 @@ class Library:
         result['guard']()
         return show, result['guard']
 
+    def _dashboard_directory(self, feed, ref, item_ref, season=None, episode_filter='all'):
+        series_by_show = {}
+        result = self._selected_details(feed, ref, item_ref, series_by_show)
+        show = result['items'][0]
+        episodes = series_by_show[show['trakt_id']]
+        if season is None:
+            rows = trakt_views.season_summaries(episodes)
+        else:
+            members = [row for row in episodes if row['season'] == season]
+            if not members:
+                raise ApiError('unavailable_selection')
+            rows = [dict(row, playable=False) for row in trakt_views.episode_filter(members, episode_filter)]
+        result['guard']()
+        return dict(result, items=self._with_show_identity(rows, show), unsupported_count=0)
+
     def widget_feed_seasons(self, feed, ref, item_ref):
         try:
+            if type(feed) is str and feed in DASHBOARD_FEEDS:
+                return self._dashboard_directory(feed, ref, item_ref)
             show, guard = self._widget_feed_show(feed, ref, item_ref)
             return self._scoped_seasons(show, guard)
         except (AuthError, ApiError):
@@ -733,6 +770,8 @@ class Library:
         self._regular_season_filter(season, episode_filter)
         now = trakt_views._now(None)
         try:
+            if type(feed) is str and feed in DASHBOARD_FEEDS:
+                return self._dashboard_directory(feed, ref, item_ref, season, episode_filter)
             show, guard = self._widget_feed_show(feed, ref, item_ref)
             return self._scoped_episodes(show, guard, season, episode_filter, now)
         except (AuthError, ApiError):

@@ -979,7 +979,12 @@ and all prior archives. Public Preview remains synthetic. When configured,
 Development Video stays at 0.1.0 with a new checksum-named ZIP. Publication,
 live account results and TV navigation remain unverified.
 
-## Episodes across selected lists proposal (0.17.27)
+## Episodes across selected lists (0.17.27)
+
+[PR #67](https://github.com/susanto-dev/homefx/pull/67) merged as
+`edc25aa7ae7ab449efcffa700392664ea40584e2` after the
+[release capacity tooling](https://github.com/susanto-dev/homefx/pull/66)
+merged as `1e55a12a70769f2eff8d1540f1d734bc821d55d4`.
 
 Development Video adds **Episodes across selected lists** under Widget folders.
 Choose Continue watching, Next aired, Upcoming or Aired unwatched episodes.
@@ -991,7 +996,21 @@ The combined view supports up to five lists, ten distinct shows, fifty regular
 seasons and 5,000 episodes in total. See the [offline workload](progress-workloads.md)
 for read counts and paging coverage.
 
-This proposal adds one video archive, retaining repository 0.2.0 and all prior
+This change adds one video archive, retaining repository 0.2.0 and all prior
 archives. Public Preview remains synthetic. Configured Development Video builds
 keep version 0.1.0 and use a new checksum-named ZIP. Hosted verification, live
 service results and Kodi device checks remain pending.
+
+## Selected show progress proposal (0.17.28)
+
+Development Video adds a read-only dashboard for shows across selected lists.
+Open all shows or filter by progress. Shows shared by several lists appear once.
+The dashboard reads watched history and paused episodes to summarize progress.
+See the [offline workload](progress-workloads.md) for request counts on
+overlapping lists.
+
+The proposal adds one video archive and preserves all earlier packages.
+Repository 0.2.0 and Development Video 0.1.0 keep their versions. Public
+Preview remains synthetic. Configured Development Video builds use a new
+checksum-named ZIP. Publication, live account results and TV navigation
+remain unverified.

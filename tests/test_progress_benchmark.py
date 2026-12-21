@@ -24,6 +24,18 @@ class ProgressWorkloadTests(unittest.TestCase):
                     self.assertEqual(sample['history_reads'], history)
                     self.assertEqual(sample['calendar_reads'], calendar)
 
+    def test_dashboard_filter_reuses_pause_snapshot_and_checks_all_ten_shows(self):
+        for feed, count in [('dashboard_all', 10), ('dashboard_started', 7)]:
+            for phase in ('first', 'reopen'):
+                with self.subTest(feed=feed, phase=phase):
+                    sample = self.report[feed][phase]
+                    self.assertLessEqual(sample['gets'], 36)
+                    self.assertEqual(sample['list_reads'], 2)
+                    self.assertEqual(sample['history_reads'], 10)
+                    self.assertEqual(sample['pause_reads'], 1)
+                    self.assertEqual(sample['calendar_reads'], 0)
+                    self.assertEqual(sample['rows'], count)
+
     def test_direct_pages_keep_full_join_and_exclude_navigation_rows(self):
         self.assertEqual(self.report['selected_next'], self.report['next'])
         for page, count in [('first_page', 20), ('last_page', 10)]:
@@ -45,7 +57,7 @@ class ProgressWorkloadTests(unittest.TestCase):
 
     def test_output_contains_only_known_aggregate_counts(self):
         folders = {'continue', 'calendar', 'next', 'selected_continue', 'selected_next',
-                   'selected_upcoming', 'selected_unwatched'}
+                   'selected_upcoming', 'selected_unwatched', 'dashboard_all', 'dashboard_started'}
         self.assertEqual(set(self.report), folders | {'offline', 'retry', 'stale', 'reselected',
                                                      'first_page', 'last_page'})
         for name, entry in self.report.items():
@@ -56,5 +68,5 @@ class ProgressWorkloadTests(unittest.TestCase):
                 samples = [entry]
             for sample in samples:
                 self.assertEqual(set(sample), {'gets', 'rows', 'list_reads',
-                                               'history_reads', 'calendar_reads'})
+                                               'history_reads', 'calendar_reads', 'pause_reads'})
                 self.assertTrue(all(type(value) is int and value >= 0 for value in sample.values()))
