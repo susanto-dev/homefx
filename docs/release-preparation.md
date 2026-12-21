@@ -4,6 +4,41 @@
 in a new local staging directory. It does not edit tracked releases, publish files,
 update GitHub settings or create a commit. No dependency or paid service is added.
 
+## Check available capacity
+
+Before changing runtime sources, use a clean checkout of the current release
+with the [build dependencies](development.md) installed. Run either command
+from the repository root.
+
+```sh
+python3 tools/release_capacity.py
+python3 tools/release_capacity.py --json
+```
+
+This offline report verifies the local inventory, ZIP hashes, archive contracts
+and both current packages against fresh temporary builds. Keep inputs unchanged
+during verification. Each inventoried ZIP counts once, including both current
+versions. The archive total excludes sidecars and site aliases. Inventory bytes
+include the file's actual whitespace.
+
+At commit `9426ec7c9f1baeea512a683c2f64147be96e4d1b` (video 0.17.26,
+repository 0.2.0), the counts were as follows.
+
+| Resource | Used | Limit | Remaining |
+|---|---:|---:|---:|
+| Package records | 40 | 48 | 8 |
+| ZIP bytes | 7,471,490 | 67,108,864 | 59,637,374 |
+| Inventory bytes | 8,662 | 65,536 | 56,874 |
+
+A valid report exits successfully even when a limit is reached. JSON lists
+such limits in `exhausted` and gives `used`, `limit` and `remaining` for each
+resource under `usage`. Invalid inputs or exceeded limits exit with status 1
+and no report. Remaining slots do not predict the number of future releases.
+A proposal may need multiple records or exceed a byte limit. If capacity runs
+out, stop and seek a retention decision. Do not prune or rewrite old packages.
+
+## Prepare and check a proposal
+
 After final runtime changes, update the add-on version and run:
 
 ```sh
@@ -28,6 +63,16 @@ package builds before the temporary stage is renamed into place. Failures remove
 temporary staging and leave inputs and the requested output untouched. Inventory,
 package-count and aggregate-byte limits are the same as the release validators.
 This is local integrity evidence, not source approval, signatures or device testing.
+
+To measure the staged proposal before copying it, use the checkout that
+produced it. The proposal must preserve every record in the checkout's
+`releases/inventory.json` and match the updated runtime sources.
+
+```sh
+python3 tools/release_capacity.py --proposal /tmp/homefx-release-proposal/inventory.json --json
+```
+
+Neither capacity command compares against a Git base or changes the release gates.
 
 Review the proposal and its difference from `releases/inventory.json`. Integrate only
 new archive files and the reviewed inventory update. Do not replace the whole
