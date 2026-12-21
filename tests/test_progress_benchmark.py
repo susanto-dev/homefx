@@ -12,7 +12,9 @@ class ProgressWorkloadTests(unittest.TestCase):
     def test_reopen_respects_feed_scope_and_request_budgets(self):
         for feed, rows, budget, lists, history, calendar in [
                 ('continue', 5, 12, 0, 5, 0), ('calendar', 12, 2, 0, 0, 1),
-                ('next', 10, 36, 2, 10, 0)]:
+                ('next', 10, 36, 2, 10, 0), ('selected_next', 10, 36, 2, 10, 0),
+                ('selected_continue', 5, 36, 2, 10, 0), ('selected_upcoming', 10, 36, 2, 10, 0),
+                ('selected_unwatched', 110, 36, 2, 10, 0)]:
             for phase in ('first', 'reopen'):
                 with self.subTest(feed=feed, phase=phase):
                     sample = self.report[feed][phase]
@@ -21,6 +23,12 @@ class ProgressWorkloadTests(unittest.TestCase):
                     self.assertEqual(sample['list_reads'], lists)
                     self.assertEqual(sample['history_reads'], history)
                     self.assertEqual(sample['calendar_reads'], calendar)
+
+    def test_direct_pages_keep_full_join_and_exclude_navigation_rows(self):
+        self.assertEqual(self.report['selected_next'], self.report['next'])
+        for page, count in [('first_page', 20), ('last_page', 10)]:
+            with self.subTest(page=page):
+                self.assertEqual(self.report[page], dict(self.report['selected_unwatched']['first'], rows=count))
 
     def test_late_failure_discards_all_rows_and_retry_restores_feed(self):
         self.assertEqual(self.report['offline']['history_reads'], 10)
@@ -36,10 +44,12 @@ class ProgressWorkloadTests(unittest.TestCase):
         self.assertLess(reduced['gets'], self.report['next']['first']['gets'])
 
     def test_output_contains_only_known_aggregate_counts(self):
-        self.assertEqual(set(self.report), {'continue', 'calendar', 'next', 'offline',
-                                            'retry', 'stale', 'reselected'})
+        folders = {'continue', 'calendar', 'next', 'selected_continue', 'selected_next',
+                   'selected_upcoming', 'selected_unwatched'}
+        self.assertEqual(set(self.report), folders | {'offline', 'retry', 'stale', 'reselected',
+                                                     'first_page', 'last_page'})
         for name, entry in self.report.items():
-            if name in {'continue', 'calendar', 'next'}:
+            if name in folders:
                 self.assertEqual(set(entry), {'first', 'reopen'})
                 samples = entry.values()
             else:

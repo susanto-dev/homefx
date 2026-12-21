@@ -37,7 +37,7 @@ class CombinedMoviesUITests(WidgetDirectoryFixture, unittest.TestCase):
     def choices(self):
         menu = routes.url('trakt_widget_menu', addon_id=self.addon)
         self.assertEqual(self.render(menu, widget=True).state, 'ready')
-        target, item, folder = self.rows[-1]
+        target, item, folder = self.rows[6]
         self.assertEqual(item.label, 'Movies across selected lists (reads Trakt history)')
         self.assertTrue(folder)
         self.assertEqual(target, routes.url('trakt_combined_sources', addon_id=self.addon))

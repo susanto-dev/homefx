@@ -961,7 +961,11 @@ The merge record alone does not verify hosted files. After verified publication,
 follow the [TV checklist](testing-on-tv.md) for remote focus, skin context menus
 and live service checks.
 
-## Combined movie progress proposal (0.17.26)
+## Combined movie progress (0.17.26)
+
+[PR #64](https://github.com/susanto-dev/homefx/pull/64) merged as
+`72079935b838f4738252c15a56fc2a2beac1171d`. The [installation guide update](https://github.com/susanto-dev/homefx/pull/65)
+followed at `9426ec7c9f1baeea512a683c2f64147be96e4d1b`.
 
 Development Video adds a read-only **Movies across selected lists** view
 that combines movies from up to five selected Trakt lists. If more than five
@@ -970,7 +974,24 @@ The five existing filters cover all movies, unwatched, released and unwatched,
 unfinished and upcoming movies. Paged browsing and metadata details use opaque
 links. Opening details does not start playback or change watch history.
 
-The proposal adds one Preview video archive and retains repository 0.2.0
+The change adds one Preview video archive and retains repository 0.2.0
 and all prior archives. Public Preview remains synthetic. When configured,
 Development Video stays at 0.1.0 with a new checksum-named ZIP. Publication,
 live account results and TV navigation remain unverified.
+
+## Episodes across selected lists proposal (0.17.27)
+
+Development Video adds **Episodes across selected lists** under Widget folders.
+Choose Continue watching, Next aired, Upcoming or Aired unwatched episodes.
+Open the feed as a widget or browse it in pages. Episode details and season
+browsing stay read-only. Account-wide Continue Watching and the personal
+calendar remain separate.
+
+The combined view supports up to five lists, ten distinct shows, fifty regular
+seasons and 5,000 episodes in total. See the [offline workload](progress-workloads.md)
+for read counts and paging coverage.
+
+This proposal adds one video archive, retaining repository 0.2.0 and all prior
+archives. Public Preview remains synthetic. Configured Development Video builds
+keep version 0.1.0 and use a new checksum-named ZIP. Hosted verification, live
+service results and Kodi device checks remain pending.

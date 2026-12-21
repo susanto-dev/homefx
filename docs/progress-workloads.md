@@ -16,7 +16,7 @@ picker calls are excluded from the counts.
 
 ## Reading the JSON
 
-Each sample reports total GET attempts, submitted rows, list item requests,
+Each sample reports total GET attempts, submitted media rows, list item requests,
 per-show watched progress requests and personal calendar requests. The last
 three counters are subsets of total GETs. Totals also include account and
 metadata reads. These are local regression budgets for this fixture only.
@@ -26,10 +26,23 @@ metadata reads. These are local regression budgets for this fixture only.
 | Continue Watching | Five paused episodes in different shows | 5 | 12 |
 | Upcoming (`calendar`) | Twelve future episodes in the personal calendar | 12 | 2 |
 | Next aired | Two seven-show lists with four shows in common, twelve aired episodes per show | 10 | 36 |
+| Selected Continue watching | Five paused episodes across ten shows | 5 | 36 |
+| Selected Next aired | Same shows as the existing Next aired widget | 10 | 36 |
+| Selected Upcoming | One future episode per selected show | 10 | 36 |
+| Selected Aired unwatched | Eleven aired episodes per show after excluding the watched premiere | 110 | 36 |
+| Aired unwatched, first page | Direct open of page 1 | 20 | 36 |
+| Aired unwatched, last page | Direct open of page 6 | 10 | 36 |
 
-Both opens check the identity of every parent show and require terminal rows.
-The overlapping lists should require ten watched progress reads in total per
-Next aired open. Continue Watching and Upcoming should request no list items.
+The two seven-show lists overlap on four shows. Each selected feed reads both
+lists and requests watched progress once per distinct show. Both opens check
+parent identities and terminal media rows. Only the personal calendar reads
+the calendar endpoint. Account-wide Continue Watching and the personal calendar
+request no list items.
+
+The workload also opens two pages directly, once each. It checks the episode
+order against the corresponding slice of the full widget and excludes the
+navigation folder from the row count. Both pages still read the full selection.
+The JSON contains only aggregate counts.
 
 ## Recovery cases
 
@@ -41,7 +54,8 @@ Next aired open. Continue Watching and Upcoming should request no list items.
   that link must show only the seven remaining shows. The stale sample
   includes the selection change's own list enumeration requests.
 
-Every sample checks directory completion and rejects modal UI. The workload
+Every sample checks directory completion. Widgets stay silent and direct pages
+show only the loading indicator. The workload
 uses no live account or service. Request counts cannot establish provider
 latency, Kodi startup, skin responsiveness or device acceptance. Keep the
 [TV checks](testing-on-tv.md) separate.

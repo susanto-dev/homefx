@@ -251,7 +251,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         (self.install / 'resources/development.json').unlink()
         success, menu = self.invoke('?route=trakt_widget_menu')
         self.assertTrue(success)
-        self.assertEqual(len(menu.rows), 7)
+        self.assertEqual(len(menu.rows), 8)
         self.assertTrue(all(folder for _, _, folder in menu.rows))
         self.assertEqual(menu.details, [])
         self.assertTrue(self.invoke('?action=widget_help')[0])
@@ -472,7 +472,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertFalse(self.invoke('?' + urlsplit(feed).query)[0])
         self.assertEqual(len(self.service.requests), before)
 
-    def next_fixture(self):
+    def next_fixture(self, second_show_episodes=1):
         self.assertTrue(self.invoke('?action=connect')[0])
         original = self.service.respond
         state = {'failed': False, 'remove': False, 'paused': False}
@@ -489,7 +489,7 @@ class DevelopmentVideoTests(unittest.TestCase):
                     'show': shows[0]['show']}] if state['paused'] else [])
             for ident in (20, 30):
                 prefix = '/shows/' + str(ident)
-                count = 3 if ident == 20 else 1
+                count = 3 if ident == 20 else second_show_episodes
                 if path == prefix + '/seasons?extended=full':
                     return 200, [{'number': 1, 'ids': {'trakt': ident * 10}, 'episode_count': count}]
                 if path == prefix + '/seasons/1?extended=full':
@@ -508,6 +508,119 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.service.respond = respond
         self.assertTrue(self.invoke('?action=choose')[0])
         return state
+
+    def selected_episode_views(self):
+        before = len(self.service.requests)
+        success, menu = self.invoke('?route=trakt_widget_menu')
+        self.assertTrue(success)
+        source = next(url for url, item, folder in menu.rows
+                      if folder and item.label == 'Episodes across selected lists (reads Trakt history)')
+        self.assertEqual(routes.parse(urlsplit(source).query), ('trakt_selected_sources', {}))
+        success, choices = self.invoke('?' + urlsplit(source).query)
+        self.assertTrue(success)
+        self.assertEqual([item.label for _, item, _ in choices.rows],
+                         ['Continue watching episodes', 'Next aired unwatched episode',
+                          'Upcoming episodes', 'Aired unwatched episodes'])
+        views = {}
+        for target, item, folder in choices.rows:
+            self.assertTrue(folder)
+            self.assertEqual(urlsplit(target).netloc, video.ADDON_ID)
+            route, params = routes.parse(urlsplit(target).query)
+            self.assertEqual(route, 'trakt_selected_episodes')
+            self.assertEqual(set(params), {'feed', 'ref'})
+            self.assertRegex(params['ref'], r'^[a-f0-9]{64}$')
+            command = dict(item.actions)['Open paged list']
+            page = command[len('Container.Update('):-1]
+            self.assertEqual(urlsplit(page).netloc, video.ADDON_ID)
+            self.assertEqual(routes.parse(urlsplit(page).query), ('trakt_selected_page', dict(params, page=1)))
+            views[params['feed']] = (target, page)
+        self.assertEqual(list(views), ['selected_continue', 'next', 'selected_upcoming', 'selected_unwatched'])
+        self.assertTrue(all(req[2] == '/users/settings' for req in self.service.requests[before:]))
+        return views
+
+    def test_selected_episode_rows_join_overlapping_lists_once_and_revalidate_nested_links(self):
+        state = self.next_fixture()
+        state['paused'] = True
+        views = self.selected_episode_views()
+        for feed, expected in [('selected_continue', ['202']), ('next', ['202', '301']),
+                               ('selected_upcoming', ['203']), ('selected_unwatched', ['202', '301'])]:
+            with self.subTest(feed=feed):
+                start = len(self.service.requests)
+                target, page = views[feed]
+                success, listing = self.invoke('?' + urlsplit(target).query)
+                self.assertTrue(success)
+                self.assertEqual([item.tag.values['ids'][0]['trakt'] for _, item, _ in listing.rows], expected)
+                self.assertFalse(any(event[0] in {'confirm', 'open'} for event in listing.events))
+                paths = [urlsplit(req[2]).path for req in self.service.requests[start:]]
+                self.assertEqual(paths.count('/sync/playback'), 1)
+                for show in (20, 30):
+                    self.assertEqual(paths.count(f'/shows/{show}/progress/watched'), 1)
+                    self.assertEqual(paths.count(f'/shows/{show}/seasons/1'), 1)
+                self.assertFalse(any(path.startswith('/calendars/') for path in paths))
+                detail, item, folder = listing.rows[0]
+                self.assertFalse(folder)
+                route, params = routes.parse(urlsplit(detail).query)
+                self.assertEqual(route, 'trakt_selected_details')
+                self.assertEqual(params['feed'], feed)
+                self.assertEqual(dict(item.actions)['Open paged list'], 'Container.Update(' + page + ')')
+                if feed == 'selected_continue':
+                    continued = detail
+                    command = dict(item.actions)['Browse seasons (reads Trakt history)']
+                    seasons = command[len('Container.Update('):-1]
+                    self.assertEqual(routes.parse(urlsplit(seasons).query), ('trakt_feed_seasons', params))
+
+        success, info = self.invoke('?' + urlsplit(continued).query)
+        self.assertTrue(success)
+        self.assertIn('Synthetic episode 202', info.details[-1][0])
+        success, listing = self.invoke('?' + urlsplit(seasons).query)
+        self.assertTrue(success)
+        episodes = listing.rows[0][0]
+        success, listing = self.invoke('?' + urlsplit(episodes).query)
+        self.assertTrue(success)
+        self.assertEqual([item.tag.values['episode'] for _, item, _ in listing.rows], [1, 2, 3])
+        self.assertIn('Container.Update(' + views['selected_continue'][0] + ')',
+                      dict(listing.rows[0][1].actions).values())
+        # The show is still selected but the pause no longer exists.
+        state['paused'] = False
+        for saved in (continued, seasons, episodes):
+            success, stale = self.invoke('?' + urlsplit(saved).query)
+            self.assertFalse(success)
+            self.assertEqual(stale.rows, [])
+            self.assertNotIn('Synthetic episode 202', str(stale.details))
+        success, empty = self.invoke('?' + urlsplit(views['selected_continue'][0]).query)
+        self.assertTrue(success)
+        self.assertEqual(empty.rows, [])
+        self.assertEqual(empty.ends, [(True, False)])
+
+    def test_selected_episode_direct_page_fails_on_late_history_error_and_recovers(self):
+        # One future episode per show, leaving 21 aired unwatched episodes.
+        state = self.next_fixture(second_show_episodes=21)
+        target, page = self.selected_episode_views()['selected_unwatched']
+        start = len(self.service.requests)
+        state['failed'] = True
+        success, failed = self.invoke('?' + urlsplit(page).query)
+        self.assertFalse(success)
+        self.assertEqual(failed.rows, [])
+        self.assertEqual(failed.ends, [(False, False)])
+        self.assertEqual([urlsplit(req[2]).path for req in self.service.requests[start:] if '/progress/' in req[2]],
+                         ['/shows/20/progress/watched', '/shows/30/progress/watched'])
+        state['failed'] = False
+        success, recovered = self.invoke('?' + urlsplit(page).query)
+        self.assertTrue(success)
+        self.assertEqual(len(recovered.rows), 21)
+        following, next_item, folder = recovered.rows[-1]
+        self.assertTrue(folder)
+        self.assertEqual(next_item.label, 'Next page')
+        success, last = self.invoke('?' + urlsplit(following).query)
+        self.assertTrue(success)
+        self.assertEqual(last.rows[0][0], page)
+        self.assertEqual(last.rows[1][1].tag.values['ids'][0]['trakt'], '202')
+        success, widget = self.invoke('?' + urlsplit(target).query)
+        self.assertTrue(success)
+        self.assertEqual(len(widget.rows), 21)
+        self.assertEqual([row[0] for row in recovered.rows[:-1] + last.rows[1:]],
+                         [row[0] for row in widget.rows])
+        self.assertTrue(all(req[1] == 'GET' for req in self.service.requests[start:]))
 
     def test_selected_next_widget_reopens_deduplicates_and_orders_current_episodes(self):
         state = self.next_fixture()

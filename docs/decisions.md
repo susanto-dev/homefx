@@ -276,3 +276,15 @@ Limit this combined read to five selected lists and 10,000 unique movies.
 Use the existing per-list views for larger selections. Keep the existing movie
 ordering, watched and pause rules, request limits and single-list references.
 The public Preview remains synthetic.
+
+## Selected episode views in Development Video (0.17.27 candidate)
+
+Apply the [selected episode views](selected-series.md) to the current selection
+on each open. Reuse the existing Next feed's identity and limits, with separate
+account-bound references for each new view. Join regular seasons once per
+distinct show and use one set of pauses for the whole view. Validate all shows
+before paging so a missing history response cannot produce a partial success.
+
+Keep the calendar and account-wide Continue separate. A selected show's future
+release metadata can extend beyond the calendar window. A paused movie can
+appear in account-wide Continue and never belongs in an episode-only row.

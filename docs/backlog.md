@@ -25,12 +25,21 @@ release bytes are hosted. Neither means tested on the TV or against a real accou
 means work or external evidence is still required. **Decision** needs a product,
 provider or release choice. The current public add-on remains synthetic.
 
-## Combined movie progress candidate (0.17.26)
+## Selected episode views candidate (0.17.27)
+
+B02, B03, B04 and T05 add [four episode views across selected lists](selected-series.md)
+with paging and season browsing. The existing Next aired row, account-wide
+Continue and personal calendar remain available. Publication, live coverage,
+navigation, restart and timing checks are pending.
+
+## Merged combined movie progress (0.17.26)
 
 B02, B04 and T04 add [one movie widget across selected lists](combined-movies.md).
 The five movie filters share existing progress rules. Combined views deduplicate
-overlapping movies and recheck membership on each open. Publication, live
-entitlement, skin navigation, restart and timing checks remain pending.
+overlapping movies and recheck membership on each open.
+[PR #64](https://github.com/susanto-dev/homefx/pull/64) merged, followed by
+[installation guidance #65](https://github.com/susanto-dev/homefx/pull/65).
+Live entitlement, skin navigation, restart and timing checks remain pending.
 
 ## Merged 0.17.25 navigation changes
 

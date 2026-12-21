@@ -212,7 +212,9 @@ class AccountPreferences:
 
     @staticmethod
     def _widget_feed(feed):
-        if type(feed) is not str or feed not in {'continue', 'calendar', 'next', 'combined_movies'}:
+        if type(feed) is not str or feed not in {
+                'continue', 'calendar', 'next', 'combined_movies',
+                'selected_continue', 'selected_upcoming', 'selected_unwatched'}:
             raise PreferencesError('invalid_widget_reference')
         return feed
 
@@ -233,6 +235,9 @@ class AccountPreferences:
         limit, kinds = {
             'calendar': (1000, ('episode',)),
             'next': (10, ('episode',)),
+            'selected_continue': (5000, ('episode',)),
+            'selected_upcoming': (5000, ('episode',)),
+            'selected_unwatched': (5000, ('episode',)),
             'continue': (50, ('movie', 'episode')),
             'combined_movies': (10000, ('movie',)),
         }[feed]

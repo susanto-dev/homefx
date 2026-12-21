@@ -22,6 +22,8 @@ _MESSAGES = {
     "limited": "Service or account limit reached. Try again later.",
     "combined_movies_limit": "The combined view supports up to 5 selected lists and 10,000 unique movies. "
                              "Use Movie progress for one list instead.",
+    "selected_series_limit": "The combined view supports up to 5 selected lists, 10 shows, 50 seasons and "
+                             "5,000 episodes. Use a per-show folder instead.",
     "selected_next_limit": "This combined view exceeds its workload limits. Use a per-show Next aired folder.",
     "unavailable": "This list or view is unavailable. Review your choices in HomeFX.",
     "failed": "The view could not be loaded safely. No new results are shown.",
@@ -50,7 +52,7 @@ def _error_state(error):
         return "busy"
     if kind == "page_unavailable":
         return "page_unavailable"
-    if kind in {"selected_next_limit", "combined_movies_limit"}:
+    if kind in {"selected_next_limit", "combined_movies_limit", "selected_series_limit"}:
         return kind
     if kind in {"rate_limit", "account_limit"}:
         return "limited"
