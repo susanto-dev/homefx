@@ -14,6 +14,10 @@ root. For skin rows, keep using terminal lists and views under **Widget folders*
 so the page links stay out of the row. See the [paged browsing guide and TV
 check](paged-browsing.md).
 
+For one row spanning several lists, use [Titles across selected lists](selected-catalogue.md)
+in the 0.17.29 candidate. Choose All, Movies, Shows or Shared. These views
+read list metadata without watch history.
+
 The reported real-list selection/save and browsing of more than 100 movies passed.
 Program diagnostics authorization, refresh, stored credentials after restart,
 disconnect, code-dialog cancellation and responsive offline recovery also passed.

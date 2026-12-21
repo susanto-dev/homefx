@@ -55,6 +55,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Browse selected lists (20 per page)', 'browse_sources'),
                 ('Search movies (Trakt metadata)', 'search_movies'),
                 ('Search shows (Trakt metadata)', 'search_shows'),
+                ('Search selected lists (local match)', 'search_catalogue'),
                 ('Selected lists / widget sources', 'sources'),
                 ('Movie progress views / widgets (reads Trakt history)', 'movie_sources'),
                 ('Disconnect this video add-on locally', 'disconnect')):

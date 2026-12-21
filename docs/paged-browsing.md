@@ -1,5 +1,10 @@
 # Browse selected lists and discovery results by page
 
+To page through [all selected lists together](selected-catalogue.md) in the
+0.17.29 candidate, open **Widget folders → Titles across selected lists**.
+Use **Open paged list** on a view folder or title. These pages use title order
+and include each movie or show once.
+
 In **HomeFX Development Video**, open **Browse selected lists (20 per page)** and
 choose an existing saved list. The first page shows up to 20 title entries. Use
 **Next page** and **Previous page** to browse more titles in the service's current

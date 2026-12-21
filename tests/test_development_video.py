@@ -156,10 +156,11 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
-        self.assertEqual(len(screen.rows), 13)
+        self.assertEqual(len(screen.rows), 14)
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
         for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1',
+                      '?action=search_catalogue&query=synthetic-private',
                       '?action=search_movies&query=synthetic-private', '?action=search_shows&route=trakt_sources'):
             self.assertFalse(self.invoke(query)[0])
         self.assertFalse(self.invoke('?action=connect', addon_id='plugin.video.homefx')[0])
@@ -177,8 +178,9 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual(actions, {
             'Search movies (Trakt metadata)': ('plugin://' + video.ADDON_ID + '/?action=search_movies', False),
             'Search shows (Trakt metadata)': ('plugin://' + video.ADDON_ID + '/?action=search_shows', False),
+            'Search selected lists (local match)': ('plugin://' + video.ADDON_ID + '/?action=search_catalogue', False),
         })
-        for action in ('search_movies', 'search_shows'):
+        for action in ('search_movies', 'search_shows', 'search_catalogue'):
             for text in ('', '   ', 'x' * 129, 'synthetic\x00query'):
                 with self.subTest(action=action, valid=not text.strip()):
                     success, screen = self.invoke('?action=' + action, search_text=text)
@@ -192,6 +194,133 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual(self.paths, [])
         self.assertEqual(self.service.requests, [])
         self.assertFalse(self.profile.exists())
+
+    def catalogue_fixture(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        self.assertTrue(self.invoke('?action=choose')[0])
+        # Same number in different media namespaces, with two copies of the show.
+        movie = {'type': 'movie', 'movie': {'ids': {'trakt': 20}, 'title': 'Twin + Moon', 'year': 2001}}
+        show = {'type': 'show', 'show': {'ids': {'trakt': 20}, 'title': 'Twin + Moon', 'year': 2002}}
+        personal = [movie, show]
+        liked = [show, {'type': 'movie', 'movie': {'ids': {'trakt': 31}, 'title': 'Another movie'}}]
+        def respond(host, method, path):
+            if path.startswith('/users/me/lists/1/items?'):
+                return 200, personal
+            if path.startswith('/users/synthetic-owner/lists/2/items?'):
+                return 200, liked
+            return None
+        self.service.hook = respond
+        return personal
+
+    def assert_catalogue_reads(self, start):
+        expected = {'/users/settings', '/users/me/lists', '/users/likes/lists',
+                    '/users/me/lists/1/items', '/users/synthetic-owner/lists/2/items'}
+        for host, method, path, body in self.service.requests[start:]:
+            self.assertEqual((host, method, body), ('api.trakt.tv', 'GET', None))
+            self.assertIn(urlsplit(path).path, expected)
+            fields = parse_qs(urlsplit(path).query, keep_blank_values=True)
+            if urlsplit(path).path.endswith('/items'):
+                self.assertEqual(fields.pop('extended'), ['full'])
+            if fields:
+                self.assertEqual(fields.pop('limit'), ['100'])
+                self.assertIn(fields, [{'page': ['1']}, {'page': ['2']}])
+
+    def test_catalogue_search_matches_locally_without_sending_or_saving_the_query(self):
+        self.catalogue_fixture()
+        start = len(self.service.requests)
+        query = '  WiN + mOO  '
+        success, screen = self.invoke('?action=search_catalogue', search_text=query, search_answers=[1, -1])
+        self.assertTrue(success)
+        self.assertEqual(screen.rows, [])
+        self.assertEqual(screen.ends, [])
+        dialogs = [event for event in screen.events if event[0] == 'search_select']
+        self.assertEqual(dialogs[0][2], ('Movie — Twin + Moon (2001) — Selected lists: 1',
+                                        'Show — Twin + Moon (2002) — Selected lists: 2'))
+        self.assertEqual(dialogs[-1][-1], 1)
+        self.assertIn('Show — Twin + Moon (2002)', str(screen.details))
+        self.assert_catalogue_reads(start)
+        reads = [req[2] for req in self.service.requests[start:] if '/items?' in req[2]]
+        self.assertEqual(len(reads), 2)
+        self.assertNotIn(query.strip(), repr(screen.events) + repr(screen.details) + repr(reads))
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(query.strip().encode(), path.read_bytes())
+
+    def test_catalogue_shared_title_and_representative_links_recheck_distinct_memberships(self):
+        personal = self.catalogue_fixture()
+        start = len(self.service.requests)
+        success, menu = self.invoke('?route=trakt_widget_menu')
+        self.assertTrue(success)
+        source = next(url for url, item, folder in menu.rows if folder and item.label == 'Titles across selected lists')
+        self.assertEqual(routes.parse(urlsplit(source).query), ('trakt_catalogue_sources', {}))
+        success, choices = self.invoke('?' + urlsplit(source).query)
+        self.assertTrue(success)
+        self.assertEqual([item.label for _, item, _ in choices.rows],
+                         ['All', 'Movies', 'Shows', 'Shared (in 2 or more lists)'])
+        views = {}
+        for target, item, folder in choices.rows:
+            self.assertTrue(folder)
+            route, params = routes.parse(urlsplit(target).query)
+            self.assertEqual(route, 'trakt_catalogue')
+            command = dict(item.actions)['Open paged list']
+            page = command[len('Container.Update('):-1]
+            self.assertEqual(routes.parse(urlsplit(page).query), ('trakt_catalogue_page', dict(params, page=1)))
+            views[params['feed']] = '?' + urlsplit(target).query
+        self.assertTrue(all(req[2] == '/users/settings' for req in self.service.requests[start:]))
+        success, titles = self.invoke(views['catalogue_all'])
+        self.assertTrue(success)
+        self.assertEqual([(item.tag.values['type'], item.tag.values['ids'][0]['trakt'])
+                          for _, item, _ in titles.rows], [('movie', '31'), ('movie', '20'), ('tvshow', '20')])
+        all_detail = titles.rows[-1][0]
+        success, shared = self.invoke(views['catalogue_shared'])
+        self.assertTrue(success)
+        [(shared_detail, _, folder)] = shared.rows
+        self.assertFalse(folder)
+        self.assertEqual(routes.parse(urlsplit(shared_detail).query)[0], 'trakt_catalogue_details')
+        success, info = self.invoke('?' + urlsplit(shared_detail).query)
+        self.assertTrue(success)
+        self.assertIn('Selected lists: 2', info.details[-1][1])
+        self.assert_catalogue_reads(start)
+        seasons = self.discovery_action(titles, 'show', 'Browse seasons (reads Trakt history)')
+        self.assertTrue(self.invoke('?' + urlsplit(seasons).query)[0])
+
+        # The second list still contains the show. Old source links must not switch lists.
+        personal.pop()
+        self.assertFalse(self.invoke('?' + urlsplit(seasons).query)[0])
+        self.assertFalse(self.invoke('?' + urlsplit(shared_detail).query)[0])
+        success, info = self.invoke('?' + urlsplit(all_detail).query)
+        self.assertTrue(success)
+        self.assertIn('Selected lists: 1', info.details[-1][1])
+        success, refreshed = self.invoke(views['catalogue_all'])
+        self.assertTrue(success)
+        fresh = self.discovery_action(refreshed, 'show', 'Browse seasons (reads Trakt history)')
+        self.assertNotEqual(seasons, fresh)
+        self.assertTrue(self.invoke('?' + urlsplit(fresh).query)[0])
+
+    def test_catalogue_requires_later_provider_pages_even_for_first_page_and_early_match(self):
+        self.service = PagedFramedService(self)
+        self.assertTrue(self.invoke('?action=connect')[0])
+        self.assertTrue(self.invoke('?action=choose')[0])
+        start = len(self.service.requests)
+        success, choices = self.invoke('?route=trakt_catalogue_sources')
+        self.assertTrue(success)
+        command = dict(choices.rows[0][1].actions)['Open paged list']
+        query = '?' + urlsplit(command[len('Container.Update('):-1]).query
+        self.service.fail_later_page = True
+        success, failed = self.invoke(query)
+        self.assertFalse(success)
+        self.assertEqual(failed.rows, [])
+        self.assertEqual(failed.ends, [(False, False)])
+        success, search = self.invoke('?action=search_catalogue', search_text='synthetic 000')
+        self.assertFalse(success)
+        self.assertFalse(any(event[0] == 'search_select' for event in search.events))
+        self.assertNotIn('Paged synthetic 000', str(search.details))
+        self.service.fail_later_page = False
+        success, recovered = self.invoke(query)
+        self.assertTrue(success)
+        self.assertEqual(len(recovered.rows), 21)
+        self.assertEqual(recovered.rows[-1][1].label, 'Next page')
+        self.assert_catalogue_reads(start)
 
     def test_explicit_movie_show_search_uses_literal_authenticated_get_without_directory_or_history(self):
         self.assertTrue(self.invoke('?action=connect')[0])
@@ -251,7 +380,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         (self.install / 'resources/development.json').unlink()
         success, menu = self.invoke('?route=trakt_widget_menu')
         self.assertTrue(success)
-        self.assertEqual(len(menu.rows), 9)
+        self.assertEqual(len(menu.rows), 10)
         self.assertTrue(all(folder for _, _, folder in menu.rows))
         self.assertEqual(menu.details, [])
         self.assertTrue(self.invoke('?action=widget_help')[0])
@@ -1554,7 +1683,7 @@ sys.modules['xbmcvfs'] = types.SimpleNamespace(translatePath=forbidden)
 sys.path.insert(0, str(root))
 sys.argv = ['plugin://' + ident + '/', '1', '']
 exec(compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec'), {'__name__': '__main__'})
-assert len(rows) == 13 and ends == [(True, False)]
+assert len(rows) == 14 and ends == [(True, False)]
 assert all(url.startswith('plugin://' + ident + '/?') for url, _ in rows)
 assert {url for url, folder in rows if folder} == {
     'plugin://' + ident + '/?route=trakt_sources',

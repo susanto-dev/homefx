@@ -20,6 +20,8 @@ _MESSAGES = {
     "changed": "Account or list choices changed. Reopen the view before continuing.",
     "busy": "A request or refresh is already in progress. Try again later.",
     "limited": "Service or account limit reached. Try again later.",
+    "catalogue_limit": "The catalogue supports up to 5 selected lists and 10,000 unique titles. "
+                       "Open one selected list instead.",
     "combined_movies_limit": "The combined view supports up to 5 selected lists and 10,000 unique movies. "
                              "Use Movie progress for one list instead.",
     "selected_series_limit": "The combined view supports up to 5 selected lists, 10 shows, 50 seasons and "
@@ -52,7 +54,7 @@ def _error_state(error):
         return "busy"
     if kind == "page_unavailable":
         return "page_unavailable"
-    if kind in {"selected_next_limit", "combined_movies_limit", "selected_series_limit"}:
+    if kind in {"selected_next_limit", "combined_movies_limit", "selected_series_limit", "catalogue_limit"}:
         return kind
     if kind in {"rate_limit", "account_limit"}:
         return "limited"

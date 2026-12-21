@@ -1,5 +1,9 @@
 # Search for a movie or show
 
+To search only your [selected lists](selected-catalogue.md) in the 0.17.29
+candidate, choose **Search selected lists (local match)**. HomeFX fetches titles
+from Trakt and keeps the query local. The two searches below send it to Trakt.
+
 In **HomeFX Development Video**, choose **Search movies (Trakt metadata)** or **Search shows
 (Trakt metadata)** from the main menu. Enter a title using Kodi's keyboard. The title does
 not need to be in a saved list. HomeFX uses your existing Development Trakt

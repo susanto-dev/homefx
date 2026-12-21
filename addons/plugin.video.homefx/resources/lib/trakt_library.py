@@ -10,7 +10,7 @@ import time
 from .trakt_auth import AuthError, _number
 from .trakt_client import ApiError, ListRef, search_arguments, metadata_id, metadata_rows, season_arguments, episode_arguments, calendar_arguments
 from . import trakt_views, trakt_calendar
-from .trakt_preferences import DASHBOARD_FEEDS, PreferencesError, account_uuid
+from .trakt_preferences import CATALOGUE_FEEDS, DASHBOARD_FEEDS, PreferencesError, account_uuid
 
 
 _SELECTED_FEEDS = ('selected_continue', 'next', 'selected_upcoming', 'selected_unwatched')
@@ -404,6 +404,113 @@ class Library:
         except (AuthError, ApiError):
             self.clear()
             raise
+
+    def widget_catalogue_sources(self):
+        return self._selected_sources(CATALOGUE_FEEDS)
+
+    def widget_catalogue(self, feed, ref):
+        return self._catalogue(feed, ref)
+
+    def widget_catalogue_page(self, feed, ref, page):
+        return self._catalogue(feed, ref, page=self._page_number(page))
+
+    def widget_catalogue_details(self, feed, ref, item_ref):
+        self._widget_reference(item_ref)
+        return self._catalogue(feed, ref, item_ref=item_ref)
+
+    def search_catalogue(self, query):
+        """Search locally after validating input. Only list reads reach the service."""
+        text, _ = search_arguments(query)
+        return self._catalogue('catalogue_all', None, query=text.casefold())
+
+    def _catalogue(self, feed, ref, *, page=None, item_ref=None, query=None):
+        if type(feed) is not str or feed not in CATALOGUE_FEEDS:
+            raise ApiError('invalid_feed')
+        if query is None:
+            self._widget_reference(ref)
+        try:
+            account, epoch, current, feed_guard = self._account_widget_context(feed)
+            if query is None and not hmac.compare_digest(ref, current):
+                raise ApiError('unavailable_selection')
+            generation, revision = self._generation, self._revision
+            _, keys = self._preferences.snapshot(account)
+            if len(keys) > 5:
+                raise ApiError('catalogue_limit')
+            feed_guard()
+            _, _, selected, refs, available, selection_guard = self._widget_context()
+            if tuple(keys) != selected:
+                raise PreferencesError('preferences_changed')
+
+            def guard():
+                feed_guard()
+                selection_guard()
+
+            now = trakt_views._now(None)
+            titles, first, counts = {}, {}, {}
+            unsupported = 0
+            for key in selected:
+                guard()
+                source = available[key]
+                entries = self._read('list_items', source.owner, source.trakt_id,
+                                     expected_generation=generation, expected_revision=revision)
+                guard()
+                view = trakt_views.browse_list(entries, now)
+                unsupported += view['unsupported_count']
+                # browse_list rejects duplicates within a list before we count membership.
+                for row in view['items']:
+                    identity = (row['kind'], row['trakt_id'])
+                    if identity in titles:
+                        if titles[identity] != row:
+                            raise ApiError('conflicting_metadata')
+                        counts[identity] += 1
+                    else:
+                        if len(titles) >= 10000:
+                            raise ApiError('catalogue_limit')
+                        titles[identity], first[identity], counts[identity] = row, key, 1
+
+            kind = {'catalogue_movies': 'movie', 'catalogue_shows': 'show'}.get(feed)
+            visible = [dict(row, list_count=counts[identity]) for identity, row in titles.items()
+                       if (kind is None or row['kind'] == kind)
+                       and (feed != 'catalogue_shared' or counts[identity] >= 2)
+                       and (query is None or query in row['title'].casefold())]
+            visible.sort(key=lambda row: (row['title'].casefold(), row['year'] or 10000,
+                                          row['kind'], row['trakt_id']))
+            result = self._page_result({'items': visible, 'guard': guard,
+                                        'unsupported_count': unsupported}, page)
+            # The in-memory search chooser never produces saved links.
+            if query is not None:
+                return result
+            sources = dict(zip(selected, refs, strict=True))
+            result['items'] = self._catalogue_links(account, epoch, feed, result['items'],
+                                                    item_ref, first, sources, guard)
+            guard()
+            return result
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
+    def _catalogue_links(self, account, epoch, feed, rows, item_ref, first, sources, guard):
+        """Bind visible titles to the first selected list currently containing them."""
+        identities = [(row['kind'], row['trakt_id']) for row in rows]
+        locators = self._preferences.widget_feed_item_refs(account, feed, identities, epoch)
+        # Detail lookup compares current feed membership before binding any list action.
+        groups = {}
+        matched = []
+        for row, identity, locator in zip(rows, identities, locators, strict=True):
+            if item_ref is not None and not hmac.compare_digest(item_ref, locator):
+                continue
+            row['item_ref'] = locator
+            matched.append(row)
+            groups.setdefault(first[identity], []).append(row)
+        if item_ref is not None and len(matched) != 1:
+            raise ApiError('unavailable_selection')
+        for key, group in groups.items():
+            guard()
+            items = self._preferences.widget_item_refs(account, key,
+                [(row['kind'], row['trakt_id']) for row in group], expected_epoch=epoch)
+            for row, source_item in zip(group, items, strict=True):
+                row.update(source_ref=sources[key], source_item=source_item)
+        return matched
 
     def widget_combined_sources(self):
         """Offer a stable account folder without fetching list or history data."""

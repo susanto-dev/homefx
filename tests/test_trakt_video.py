@@ -92,7 +92,7 @@ class TraktVideoTests(unittest.TestCase):
     def test_search_widget_or_inline_input_rejected_before_dialog_or_factory(self):
         app, screen = self.app()
         screen.input = lambda heading: self.fail('Invalid action opened keyboard')
-        for action in ('search_movies', 'search_shows'):
+        for action in ('search_movies', 'search_shows', 'search_catalogue'):
             for options in ({'widget': True}, {'query': 'synthetic-private-query'}, {'handle': 1}):
                 with self.subTest(action=action, options=options):
                     self.assertEqual(app.dispatch(action, **options).state, 'failed')
@@ -127,6 +127,7 @@ class TraktVideoTests(unittest.TestCase):
             'trakt_continue_details': selected,
             'trakt_calendar_details': selected,
             'trakt_next_details': selected,
+            'trakt_catalogue_details': dict(selected, feed='catalogue_all'),
             'trakt_dashboard_details': dict(selected, feed='dashboard_all'),
             'trakt_selected_details': dict(selected, feed='selected_continue'),
             'trakt_combined_details': dict(selected, filter='unfinished'),

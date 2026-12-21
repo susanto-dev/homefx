@@ -300,3 +300,14 @@ either classification and keep uncertain shows available under All.
 Bind season links to the current show and progress filter. A show that moves
 between filters can invalidate a saved detail link. Reuse the selected-show
 data within each season open and keep no persistent progress snapshot.
+
+## Selected title catalogue (0.17.29 candidate)
+
+Use one [catalogue](selected-catalogue.md) for the four widget views and local
+search. Count membership by media kind and Trakt ID before filtering or paging.
+This requires complete list reads even for a narrow query. Keep the query in
+the dialog session and leave watch history out of catalogue requests.
+
+Bind details to the view and title so a change to the first matching list can
+preserve a valid detail. Reuse single-list discovery and season links for the
+first matching list. Existing links must still validate their original source.

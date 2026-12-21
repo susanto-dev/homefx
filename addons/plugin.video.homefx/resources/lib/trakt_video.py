@@ -14,7 +14,7 @@ from .trakt_search_ui import TraktSearchUI
 from . import trakt_widget_routes
 
 
-SEARCH_ACTIONS = {'search_movies': 'movie', 'search_shows': 'show'}
+SEARCH_ACTIONS = {'search_movies': 'movie', 'search_shows': 'show', 'search_catalogue': 'catalogue'}
 
 
 class TraktVideo:
