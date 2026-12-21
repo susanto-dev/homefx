@@ -251,7 +251,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         (self.install / 'resources/development.json').unlink()
         success, menu = self.invoke('?route=trakt_widget_menu')
         self.assertTrue(success)
-        self.assertEqual(len(menu.rows), 6)
+        self.assertEqual(len(menu.rows), 7)
         self.assertTrue(all(folder for _, _, folder in menu.rows))
         self.assertEqual(menu.details, [])
         self.assertTrue(self.invoke('?action=widget_help')[0])
@@ -1135,6 +1135,112 @@ class DevelopmentVideoTests(unittest.TestCase):
         success, new_sources = self.invoke('?route=trakt_browse_sources')
         self.assertTrue(success)
         self.assertNotEqual(new_sources.rows[0][0], first)
+
+    def combined_movie_views(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        self.assertTrue(self.invoke('?action=choose')[0])
+        start = len(self.service.requests)
+        success, menu = self.invoke('?route=trakt_widget_menu')
+        self.assertTrue(success)
+        source = next(url for url, item, folder in menu.rows
+                      if folder and item.label == 'Movies across selected lists (reads Trakt history)')
+        self.assertEqual(urlsplit(source).netloc, video.ADDON_ID)
+        self.assertEqual(routes.parse(urlsplit(source).query), ('trakt_combined_sources', {}))
+        success, choices = self.invoke('?' + urlsplit(source).query)
+        self.assertTrue(success)
+        views, pages = {}, {}
+        refs = set()
+        for target, item, folder in choices.rows:
+            self.assertTrue(folder)
+            route, params = routes.parse(urlsplit(target).query)
+            self.assertEqual(route, 'trakt_combined_movies')
+            self.assertEqual(set(params), {'ref', 'filter'})
+            self.assertRegex(params['ref'], r'^[a-f0-9]{64}$')
+            refs.add(params['ref'])
+            views[params['filter']] = '?' + urlsplit(target).query
+            command = dict(item.actions)['Open paged list']
+            page = command[len('Container.Update('):-1]
+            self.assertEqual(urlsplit(page).netloc, video.ADDON_ID)
+            self.assertEqual(routes.parse(urlsplit(page).query), ('trakt_combined_page', dict(params, page=1)))
+            pages[params['filter']] = page
+        self.assertEqual(set(views), {'all', 'unwatched', 'released_unwatched', 'unfinished', 'upcoming'})
+        self.assertEqual(len(refs), 1)
+        self.assertTrue(all(request[2] == '/users/settings' for request in self.service.requests[start:]))
+        return views, pages
+
+    def test_combined_movies_share_one_history_read_and_recheck_saved_details(self):
+        views, _ = self.combined_movie_views()
+        watched = [10]
+        def respond(host, method, path):
+            if path.startswith('/users/synthetic-owner/lists/2/items?'):
+                return 200, [{'type': 'movie', 'movie': {'ids': {'trakt': 10}, 'title': 'Synthetic movie'}},
+                             {'type': 'movie', 'movie': {'ids': {'trakt': 12}, 'title': 'Liked only',
+                                                        'released': '2020-01-01'}}]
+            if path.startswith('/sync/playback?'):
+                return 200, [{'type': 'movie', 'movie': {'ids': {'trakt': 12}}, 'progress': 42,
+                              'paused_at': '2021-05-01T00:00:00Z'}]
+            if path == '/users/me/watched/movies':
+                return 200, [{'movie': {'ids': {'trakt': ident}}, 'plays': 1} for ident in watched]
+            return None
+        self.service.hook = respond
+        start = len(self.service.requests)
+        success, movies = self.invoke(views['all'])
+        self.assertTrue(success)
+        paths = [urlsplit(req[2]).path for req in self.service.requests[start:]]
+        for path in ('/users/me/lists/1/items', '/users/synthetic-owner/lists/2/items',
+                     '/sync/playback', '/users/me/watched/movies'):
+            self.assertEqual(paths.count(path), 1)
+        self.assertEqual([(item.tag.values['ids'][0]['trakt'], item.tag.values['playcount'], folder)
+                          for _, item, folder in movies.rows], [('12', 0, False), ('10', 1, False)])
+        self.assertFalse(any(event[0] in {'confirm', 'open'} for event in movies.events))
+        success, unfinished = self.invoke(views['unfinished'])
+        self.assertTrue(success)
+        [(detail, item, _)] = unfinished.rows
+        self.assertIn('42%', item.tag.values['plot'])
+        route, params = routes.parse(urlsplit(detail).query)
+        self.assertEqual(route, 'trakt_combined_details')
+        self.assertEqual(params['filter'], 'unfinished')
+        self.assertNotIn('Liked', detail)
+        success, info = self.invoke('?' + urlsplit(detail).query)
+        self.assertTrue(success)
+        self.assertIn('42%', info.details[-1][1])
+        watched.append(12)
+        success, stale = self.invoke('?' + urlsplit(detail).query)
+        self.assertFalse(success)
+        self.assertNotIn('Liked only', str(stale.details))
+        success, empty = self.invoke(views['unfinished'])
+        self.assertTrue(success)
+        self.assertEqual(empty.rows, [])
+        self.assertEqual(empty.ends, [(True, False)])
+        self.assertTrue(all(req[1] == 'GET' for req in self.service.requests[start:]))
+
+    def test_combined_movie_page_requires_complete_lists_and_recovers_after_failure(self):
+        self.service = PagedFramedService(self)
+        views, pages = self.combined_movie_views()
+        page = pages['released_unwatched']
+        success, first = self.invoke('?' + urlsplit(page).query)
+        self.assertTrue(success)
+        self.assertEqual(len(first.rows), 21)
+        success, movies = self.invoke(views['released_unwatched'])
+        self.assertTrue(success)
+        self.assertEqual(len(movies.rows), 100)
+        command = dict(movies.rows[0][1].actions)['Open paged list']
+        self.assertEqual(command, 'Container.Update(' + page + ')')
+        self.service.fail_later_page = True
+        before = len(self.service.requests)
+        success, failed = self.invoke('?' + urlsplit(page).query)
+        self.assertFalse(success)
+        self.assertEqual(failed.rows, [])
+        self.assertEqual(failed.ends, [(False, False)])
+        self.assertFalse(any('/watched/' in req[2] or '/sync/' in req[2]
+                             for req in self.service.requests[before:]))
+        self.service.fail_later_page = False
+        self.service.elapsed += 120
+        success, recovered = self.invoke('?' + urlsplit(page).query)
+        self.assertTrue(success)
+        self.assertEqual([url for url, _, _ in recovered.rows[:-1]],
+                         [url for url, _, _ in movies.rows[:20]])
+        self.assertEqual(recovered.rows[-1][1].label, 'Next page')
 
     def test_movie_progress_route_runs_in_own_video_profile_without_playback(self):
         self.invoke('?action=connect')

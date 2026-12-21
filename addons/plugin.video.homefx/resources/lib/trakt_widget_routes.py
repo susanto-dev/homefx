@@ -21,6 +21,10 @@ _FIELDS = {
     'trakt_browse_sources': set(),
     'trakt_list_page': {'ref', 'page'},
     'trakt_discovery_page': {'ref', 'item', 'mode', 'page'},
+    'trakt_combined_sources': set(),
+    'trakt_combined_movies': {'ref', 'filter'},
+    'trakt_combined_page': {'ref', 'filter', 'page'},
+    'trakt_combined_details': {'ref', 'filter', 'item'},
     'trakt_movie_sources': set(),
     'trakt_movie_views': {'ref'},
     'trakt_list': {'ref'},
@@ -44,7 +48,7 @@ _FIELDS = {
 DETAIL_ROUTES = frozenset({
     'trakt_details', 'trakt_episode_details', 'trakt_continue_details',
     'trakt_calendar_details', 'trakt_discovery_details', 'trakt_next_details',
-    'trakt_discovery_episode_details', 'trakt_feed_episode_details',
+    'trakt_discovery_episode_details', 'trakt_feed_episode_details', 'trakt_combined_details',
 })
 
 MOVIE_FILTERS = {

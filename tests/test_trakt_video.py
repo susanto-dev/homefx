@@ -127,6 +127,7 @@ class TraktVideoTests(unittest.TestCase):
             'trakt_continue_details': selected,
             'trakt_calendar_details': selected,
             'trakt_next_details': selected,
+            'trakt_combined_details': dict(selected, filter='unfinished'),
             'trakt_discovery_details': discovery,
             'trakt_discovery_episode_details': dict(discovery, season=1, episode=2),
             'trakt_feed_episode_details': dict(selected, feed='continue', season=1, episode=2),

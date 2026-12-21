@@ -106,6 +106,10 @@ After the basic row works, use **Widget folders → Movie progress (reads Trakt
 history) → saved list → view** for [movie progress](movie-progress.md). The source
 and view-choice folders are navigation; save the chosen terminal view as the row.
 
+To combine movies from up to five saved lists, choose **Widget folders → Movies
+across selected lists (reads Trakt history) → view** in the 0.17.26 candidate.
+See [combined movie widgets](combined-movies.md) for filter and paging checks.
+
 For episodes use **Widget folders → Shows and episodes (progress views read Trakt
 history) → saved list → show → Aired unwatched episodes — all regular seasons**,
 then **Use as widget**. Alternatively enter **Seasons and episodes (reads Trakt

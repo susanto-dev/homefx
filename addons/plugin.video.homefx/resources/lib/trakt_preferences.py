@@ -212,7 +212,7 @@ class AccountPreferences:
 
     @staticmethod
     def _widget_feed(feed):
-        if type(feed) is not str or feed not in {'continue', 'calendar', 'next'}:
+        if type(feed) is not str or feed not in {'continue', 'calendar', 'next', 'combined_movies'}:
             raise PreferencesError('invalid_widget_reference')
         return feed
 
@@ -230,8 +230,12 @@ class AccountPreferences:
         """Derive bounded locators; callers must recheck current feed membership."""
         account = _account_key(uuid)
         feed = self._widget_feed(feed)
-        limit = 1000 if feed == 'calendar' else 10 if feed == 'next' else 50
-        kinds = ('episode',) if feed in {'calendar', 'next'} else ('movie', 'episode')
+        limit, kinds = {
+            'calendar': (1000, ('episode',)),
+            'next': (10, ('episode',)),
+            'continue': (50, ('movie', 'episode')),
+            'combined_movies': (10000, ('movie',)),
+        }[feed]
         if (not _integer(expected_epoch) or type(identities) not in (list, tuple)
                 or len(identities) > limit or any(
                     type(pair) not in (list, tuple) or len(pair) != 2

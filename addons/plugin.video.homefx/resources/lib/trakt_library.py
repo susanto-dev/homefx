@@ -402,6 +402,108 @@ class Library:
             self.clear()
             raise
 
+    def widget_combined_sources(self):
+        """Offer a stable account folder without fetching list or history data."""
+        try:
+            _, _, ref, guard = self._account_widget_context('combined_movies')
+            return {'items': [{'name': 'Movies across selected lists', 'ref': ref}],
+                    'unsupported_count': 0, 'guard': guard}
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
+    def widget_combined_movies(self, ref, movie_filter):
+        return self._combined_movies(ref, movie_filter, None)
+
+    def widget_combined_page(self, ref, movie_filter, page):
+        return self._combined_movies(ref, movie_filter, self._page_number(page))
+
+    def _combined_movies(self, ref, movie_filter, page):
+        self._widget_reference(ref)
+        if type(movie_filter) is not str or movie_filter not in {
+                'all', 'unwatched', 'released_unwatched', 'unfinished', 'upcoming'}:
+            raise ApiError('invalid_filter')
+        try:
+            account, epoch, current_ref, feed_guard = self._account_widget_context('combined_movies')
+            if not hmac.compare_digest(ref, current_ref):
+                raise ApiError('unavailable_selection')
+            generation, revision = self._generation, self._revision
+            # Pin the selection before enumerating available lists, including the first GET.
+            _, keys = self._preferences.snapshot(account)
+            if len(keys) > 5:
+                raise ApiError('combined_movies_limit')
+            feed_guard()
+            _, _, selected, _, available, selection_guard = self._widget_context()
+            if tuple(keys) != selected:
+                raise PreferencesError('preferences_changed')
+
+            def guard():
+                feed_guard()
+                selection_guard()
+
+            def read(operation, *args):
+                guard()
+                value = self._read(operation, *args, expected_generation=generation,
+                                   expected_revision=revision)
+                guard()
+                return value
+
+            now = trakt_views._now(None)
+            normalized, metadata, unsupported = {}, [], 0
+            for key in selected:
+                source = available[key]
+                entries = read('list_items', source.owner, source.trakt_id)
+                view = trakt_views.browse_list(entries, now)
+                unsupported += view['unsupported_count']
+                # Compare only normalized movie fields, ignoring per-list rank and notes.
+                raw = (entry['movie'] for entry in entries if entry['type'] == 'movie')
+                movies = (row for row in view['items'] if row['kind'] == 'movie')
+                for media, row in zip(raw, movies, strict=True):
+                    ident = row['trakt_id']
+                    if ident in normalized:
+                        if normalized[ident] != row:
+                            raise ApiError('conflicting_metadata')
+                        continue
+                    if len(metadata) >= 10000:
+                        raise ApiError('combined_movies_limit')
+                    normalized[ident] = row
+                    metadata.append(media)
+
+            rows = []
+            if metadata:
+                pauses = read('paused')
+                watched = read('watched_movies')
+                if (not isinstance(pauses, list) or not isinstance(watched, (list, tuple))
+                        or any(type(i) is not int or not 1 <= i < 2**63 for i in watched)
+                        or len(set(watched)) != len(watched)):
+                    raise ApiError('invalid_progress')
+                rows = trakt_views.movie_filter(trakt_views.movies(
+                    metadata, frozenset(watched), pauses, now, strict_pauses=True), movie_filter)
+            result = self._page_result({'items': rows, 'unsupported_count': unsupported,
+                                        'guard': guard}, page)
+            refs = self._preferences.widget_feed_item_refs(account, 'combined_movies',
+                [('movie', row['trakt_id']) for row in result['items']], expected_epoch=epoch)
+            for row, item_ref in zip(result['items'], refs, strict=True):
+                row['item_ref'] = item_ref
+            guard()
+            return result
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
+    def widget_combined_details(self, ref, movie_filter, item_ref):
+        self._widget_reference(item_ref)
+        try:
+            result = self.widget_combined_movies(ref, movie_filter)
+            matches = [row for row in result['items'] if hmac.compare_digest(row['item_ref'], item_ref)]
+            if len(matches) != 1:
+                raise ApiError('unavailable_selection')
+            result['guard']()
+            return {'items': matches, 'unsupported_count': 0, 'guard': result['guard']}
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
     def widget_next_sources(self):
         """Expose a stable selected-show feed without reading watched progress."""
         try:
