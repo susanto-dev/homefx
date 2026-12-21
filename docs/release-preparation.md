@@ -115,3 +115,34 @@ or establish what was deployed at an earlier time. A successful check leaves
 any failed publication run unresolved. The full postdeployment check still
 requires `python3 tools/check_published.py PATH_TO_EXTRACTED_SITE` with the exact
 uploaded artifact. Kodi installation and updates require separate device checks.
+
+## Compare retained packages offline
+
+Use a clean checkout with the [build dependencies](development.md) installed.
+Choose one add-on ID and two distinct versions from
+[`releases/inventory.json`](../releases/inventory.json). Give the installed
+version first and the proposed version second. Reversing them shows the
+opposite direction.
+
+```sh
+python3 tools/compare_packages.py plugin.video.homefx 0.17.26 0.17.27
+python3 tools/compare_packages.py plugin.video.homefx 0.17.27 0.17.26 --json
+```
+
+The same command accepts `repository.homefx` when two versions are retained.
+Only inventoried packages are eligible. Keep sources and release inputs
+unchanged while the command checks the complete local history, including
+fresh builds of both current packages. It reads ZIP members in memory without
+extracting or running them. An invalid comparison exits nonzero without a
+partial report.
+
+The report includes ZIP sizes and SHA-256 hashes. Under `members`, files are
+grouped as `added`, `changed`, `removed` or `unchanged` by relative path and
+uncompressed content. Each group is sorted by path. The JSON fields `before`
+and `after` give byte counts and SHA-256 hashes, with `null` for an absent
+file. ZIP timestamps and compression can affect the archive hash without
+changing any member.
+
+Use the changed paths to review code and data migrations. A byte comparison
+cannot establish safe rollback, profile compatibility, or which build is on
+a device. Continue to check release history against the reviewed Git base.
