@@ -6,6 +6,10 @@ BASE = 'plugin://plugin.video.homefx/'
 _FIELDS = {
     'trakt_widget_menu': set(),
     'trakt_show_sources': set(),
+    'trakt_selected_sources': set(),
+    'trakt_selected_episodes': {'feed', 'ref'},
+    'trakt_selected_page': {'feed', 'ref', 'page'},
+    'trakt_selected_details': {'feed', 'ref', 'item'},
     'trakt_next_sources': set(),
     'trakt_next': {'ref'},
     'trakt_next_details': {'ref', 'item'},
@@ -46,7 +50,7 @@ _FIELDS = {
 
 
 DETAIL_ROUTES = frozenset({
-    'trakt_details', 'trakt_episode_details', 'trakt_continue_details',
+    'trakt_selected_details', 'trakt_details', 'trakt_episode_details', 'trakt_continue_details',
     'trakt_calendar_details', 'trakt_discovery_details', 'trakt_next_details',
     'trakt_discovery_episode_details', 'trakt_feed_episode_details', 'trakt_combined_details',
 })
@@ -57,6 +61,13 @@ MOVIE_FILTERS = {
     'released_unwatched': 'Released unwatched movies',
     'unfinished': 'Unfinished released movies',
     'upcoming': 'Upcoming movies',
+}
+
+SELECTED_FEEDS = {
+    'selected_continue': 'Continue watching episodes',
+    'next': 'Next aired unwatched episode',
+    'selected_upcoming': 'Upcoming episodes',
+    'selected_unwatched': 'Aired unwatched episodes',
 }
 
 SHOW_PROGRESS_VIEWS = {
@@ -80,8 +91,12 @@ def _validate(route, params):
         raise ValueError('invalid_widget_route')
     if 'mode' in params and (type(params['mode']) is not str or params['mode'] not in {'search', 'related'}):
         raise ValueError('invalid_widget_route')
-    if 'feed' in params and (type(params['feed']) is not str or params['feed'] not in {'continue', 'next', 'calendar'}):
-        raise ValueError('invalid_widget_route')
+    if 'feed' in params:
+        feeds = SELECTED_FEEDS.keys()
+        if route in {'trakt_feed_seasons', 'trakt_feed_episodes', 'trakt_feed_episode_details'}:
+            feeds = feeds | {'continue', 'calendar'}
+        if type(params['feed']) is not str or params['feed'] not in feeds:
+            raise ValueError('invalid_widget_route')
     for key in ('ref', 'item', 'result'):
         if key in params and (type(params[key]) is not str or
                               not re.fullmatch(r'[0-9a-f]{64}', params[key])):

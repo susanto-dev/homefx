@@ -154,7 +154,16 @@ class WidgetDirectoryUI:
                 {'name': 'Next aired episodes (selected lists; reads history)', 'route': 'trakt_next_sources'},
                 {'name': 'Upcoming episodes (personal calendar)', 'route': 'trakt_calendar_sources'},
                 {'name': 'Movies across selected lists (reads Trakt history)', 'route': 'trakt_combined_sources'},
+                {'name': 'Episodes across selected lists (reads Trakt history)', 'route': 'trakt_selected_sources'},
             ], 'unsupported_count': 0, 'guard': lambda: None}
+        if route == 'trakt_selected_sources':
+            return library.widget_selected_sources()
+        if route == 'trakt_selected_episodes':
+            return library.widget_selected_episodes(params['feed'], params['ref'])
+        if route == 'trakt_selected_page':
+            return library.widget_selected_page(params['feed'], params['ref'], params['page'])
+        if route == 'trakt_selected_details':
+            return library.widget_selected_details(params['feed'], params['ref'], params['item'])
         if route == 'trakt_combined_sources':
             result = library.widget_combined_sources()
             source, = result['items']
@@ -247,7 +256,8 @@ class WidgetDirectoryUI:
 
     def _stage(self, route, params, rows):
         route = {'trakt_list_page': 'trakt_list', 'trakt_discovery_page': 'trakt_discovery',
-                 'trakt_combined_page': 'trakt_combined_movies'}.get(route, route)
+                 'trakt_combined_page': 'trakt_combined_movies',
+                 'trakt_selected_page': 'trakt_selected_episodes'}.get(route, route)
         staged = []
         for row in rows:
             target, folder = '', False
@@ -269,6 +279,9 @@ class WidgetDirectoryUI:
                                'trakt_show_sources': 'trakt_shows', 'trakt_browse_sources': 'trakt_list_page'}.get(route, 'trakt_list')
                 target, folder = self._url(destination, ref=row['ref'],
                     **({'page': 1} if route == 'trakt_browse_sources' else {})), True
+            elif route == 'trakt_selected_sources':
+                label = routes.SELECTED_FEEDS[row['feed']]
+                target, folder = self._url('trakt_selected_episodes', feed=row['feed'], ref=row['ref']), True
             elif route == 'trakt_combined_sources':
                 label = _text(row['name'])
                 target, folder = self._url('trakt_combined_movies', ref=row['ref'], filter=row['filter']), True
@@ -291,6 +304,12 @@ class WidgetDirectoryUI:
                 if route == 'trakt_discovery':
                     target = self._url('trakt_discovery_details', ref=params['ref'], item=params['item'],
                                        mode=params['mode'], result=row['result_ref'])
+                elif route == 'trakt_selected_episodes':
+                    if row['kind'] != 'episode':
+                        raise ValueError('invalid_episode')
+                    label = _calendar_title(row)
+                    target = self._url('trakt_selected_details', feed=params['feed'], ref=params['ref'],
+                                       item=row['item_ref'])
                 elif route in {'trakt_calendar', 'trakt_next'}:
                     label = _calendar_title(row)
                     destination = 'trakt_next_details' if route == 'trakt_next' else 'trakt_calendar_details'
@@ -336,7 +355,7 @@ class WidgetDirectoryUI:
                 tag.setPlot(_season_plot(row))
                 item.addContextMenuItems(_episode_actions(params, row['season'], self._addon_id,
                     discovery=route == 'trakt_discovery_seasons'))
-            if route not in {'trakt_widget_menu', 'trakt_combined_sources', 'trakt_sources', 'trakt_browse_sources', 'trakt_movie_sources', 'trakt_movie_views',
+            if route not in {'trakt_widget_menu', 'trakt_selected_sources', 'trakt_combined_sources', 'trakt_sources', 'trakt_browse_sources', 'trakt_movie_sources', 'trakt_movie_views',
                              'trakt_show_sources', 'trakt_show_views', 'trakt_seasons', 'trakt_discovery_seasons', 'trakt_feed_seasons', 'trakt_continue_sources', 'trakt_calendar_sources', 'trakt_next_sources'}:
                 tag = item.getVideoInfoTag()
                 tag.setTitle(label)
@@ -360,11 +379,11 @@ class WidgetDirectoryUI:
                 if row['kind'] == 'episode':
                     tag.setSeason(row['season'])
                     tag.setEpisode(row['episode'])
-                    if route not in {'trakt_continue', 'trakt_calendar', 'trakt_next'}:
+                    if route not in {'trakt_continue', 'trakt_calendar', 'trakt_next', 'trakt_selected_episodes'}:
                         item.addContextMenuItems(_episode_actions(params, row['season'], self._addon_id,
                             discovery=route == 'trakt_discovery_episodes'))
-            if route in {'trakt_continue', 'trakt_next', 'trakt_calendar'} and row.get('kind') == 'episode':
-                seasons = self._url('trakt_feed_seasons', feed=route.removeprefix('trakt_'),
+            if route in {'trakt_continue', 'trakt_next', 'trakt_calendar', 'trakt_selected_episodes'} and row.get('kind') == 'episode':
+                seasons = self._url('trakt_feed_seasons', feed=params.get('feed', route.removeprefix('trakt_')),
                                     ref=params['ref'], item=row['item_ref'])
                 item.addContextMenuItems([('Browse seasons (reads Trakt history)', 'Container.Update(' + seasons + ')')])
             if route == 'trakt_discovery' and row.get('kind') == 'show':
@@ -391,9 +410,13 @@ class WidgetDirectoryUI:
                                           'Container.Update(' + show_view + ')')])
             if route in {'trakt_feed_seasons', 'trakt_feed_episodes'}:
                 feed = params['feed']
-                label = {'continue': 'Open Continue watching', 'next': 'Open Next aired',
-                         'calendar': 'Open personal calendar'}[feed]
-                full_feed = self._url('trakt_' + feed, ref=params['ref'])
+                if feed in {'continue', 'next', 'calendar'}:
+                    label = {'continue': 'Open Continue watching', 'next': 'Open Next aired',
+                             'calendar': 'Open personal calendar'}[feed]
+                    full_feed = self._url('trakt_' + feed, ref=params['ref'])
+                else:
+                    label = 'Open ' + routes.SELECTED_FEEDS[feed] + ' across selected lists'
+                    full_feed = self._url('trakt_selected_episodes', feed=feed, ref=params['ref'])
                 item.addContextMenuItems([(label, 'Container.Update(' + full_feed + ')')])
             elif route in {'trakt_discovery_seasons', 'trakt_discovery_episodes'}:
                 search = self._url('trakt_discovery_page', ref=params['ref'], item=params['item'],
@@ -408,6 +431,10 @@ class WidgetDirectoryUI:
             elif route == 'trakt_continue':
                 full_feed = self._url('trakt_continue', ref=params['ref'])
                 item.addContextMenuItems([('Open Continue watching', 'Container.Update(' + full_feed + ')')])
+            elif route in {'trakt_selected_sources', 'trakt_selected_episodes'}:
+                scope = row if route == 'trakt_selected_sources' else params
+                paged = self._url('trakt_selected_page', feed=scope['feed'], ref=scope['ref'], page=1)
+                item.addContextMenuItems([('Open paged list', 'Container.Update(' + paged + ')')])
             elif route in {'trakt_combined_sources', 'trakt_combined_movies'}:
                 scope = row if route == 'trakt_combined_sources' else params
                 paged = self._url('trakt_combined_page', ref=scope['ref'], filter=scope['filter'], page=1)
@@ -481,7 +508,7 @@ class WidgetDirectoryUI:
                         detail_rows = rows
                     else:
                         staged = self._stage(route, params, rows)
-                        if route in {'trakt_list_page', 'trakt_discovery_page', 'trakt_combined_page'}:
+                        if route in {'trakt_list_page', 'trakt_discovery_page', 'trakt_combined_page', 'trakt_selected_page'}:
                             staged = self._page_navigation(route, params, payload, staged)
                     result = ListResult('partial' if unsupported else 'ready' if rows else 'empty',
                                         unsupported_count=unsupported)
@@ -515,7 +542,7 @@ class WidgetDirectoryUI:
                     title = _text(row['title'])
                     if route == 'trakt_feed_episode_details':
                         title = _calendar_title(dict(row, show_title=row.get('show_title', 'Show title unavailable')))
-                    elif route in {'trakt_calendar_details', 'trakt_next_details', 'trakt_discovery_episode_details'}:
+                    elif route in {'trakt_calendar_details', 'trakt_next_details', 'trakt_selected_details', 'trakt_discovery_episode_details'}:
                         title = _calendar_title(row)
                     elif route == 'trakt_continue_details' and row['kind'] == 'episode':
                         title = 'S' + str(row['season']) + 'E' + str(row['episode']) + ' — ' + title
@@ -539,6 +566,8 @@ class WidgetDirectoryUI:
             category = result.message
             if successful and route in {'trakt_list', 'trakt_list_page'} and 'filter' in params:
                 category = routes.MOVIE_FILTERS[params['filter']] + ' — this selected list only. ' + category
+            if successful and route in {'trakt_selected_episodes', 'trakt_selected_page'}:
+                category = routes.SELECTED_FEEDS[params['feed']] + ' — across selected lists. ' + category
             if successful and route in {'trakt_combined_movies', 'trakt_combined_page'}:
                 category = routes.MOVIE_FILTERS[params['filter']] + ' — across selected lists. ' + category
             if successful and route in {'trakt_discovery', 'trakt_discovery_page'}:
@@ -570,7 +599,7 @@ class WidgetDirectoryUI:
                             'Watched status unknown; dates do not establish playable availability. ' + category)
                 if route == 'trakt_calendar':
                     category += ' UTC dates: ' + _calendar_window(payload) + '.'
-            if successful and route in {'trakt_list_page', 'trakt_discovery_page', 'trakt_combined_page'}:
+            if successful and route in {'trakt_list_page', 'trakt_discovery_page', 'trakt_combined_page', 'trakt_selected_page'}:
                 category = ('Page ' + str(payload['page']) + ' of ' + str(payload['page_count']) +
                             ' — ' + str(payload['total_items']) + ' supported titles. ' + category)
             self._plugin.setPluginCategory(handle, category)

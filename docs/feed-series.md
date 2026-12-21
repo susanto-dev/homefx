@@ -15,6 +15,11 @@ row's presence. If Continue Watching supplies no show title, the new episode
 details use **Show title unavailable** rather than treating the episode title as
 the show's name.
 
+The 0.17.27 candidate extends season browsing to the four
+[episode views across selected lists](selected-series.md). Each view checks its
+own current membership before reopening a show. The selected-list Continue
+and Upcoming folders use different sources from the account feeds below.
+
 ## Three distinct source rows
 
 - [Continue Watching](continue-widget.md) contains eligible unfinished pauses.

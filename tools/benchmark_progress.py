@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tests'))
 from widget_fixtures import WidgetDirectoryFixture
@@ -59,9 +60,10 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
             ident = int(path.split('/')[2])
             if path.endswith('/seasons?extended=full'):
                 return Response(200, body=[{'number': 1, 'ids': {'trakt': ident + 500},
-                                            'episode_count': 12}])
+                                            'episode_count': 13}])
             if path.endswith('/seasons/1?extended=full'):
-                return Response(200, body=[episode(ident, n) for n in range(1, 13)])
+                aired = [episode(ident, n) for n in range(1, 13)]
+                return Response(200, body=aired + [episode(ident, 13, '2026-11-16T10:00:00Z')])
             if path.endswith('/seasons/1/episodes/2?extended=full'):
                 return Response(200, body=episode(ident, 2))
             if '/progress/watched?' in path:
@@ -71,20 +73,50 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
                     {'number': n, 'completed': n == 1} for n in range(1, 13)]}]})
         raise AssertionError('Unexpected synthetic read')
 
-    def sample(self, target, state, count):
+    def sample(self, target, state, count, *, paged=False, expected=None):
         self.library = self.reopen()
         self.calls.clear()
-        self.assertEqual(self.render(target, widget=True).state, state)
+        self.assertEqual(self.render(target, widget=not paged).state, state)
         self.assertEqual(self.ends, [(state == 'ready', False)])
-        self.assertEqual(len(self.rows), count)
-        self.assertFalse(self.events or self.details)
-        parents = [int(item.tag.values['ids'][0]['tvshow.trakt']) for _, item, _ in self.rows]
-        self.assertEqual(sorted(parents), list(range(1, count + 1)))
-        self.assertFalse(any(folder for _, _, folder in self.rows))
-        return {'gets': len(self.calls), 'rows': len(self.rows),
+        episodes = [item.tag.values for _, item, folder in self.rows if not folder]
+        self.assertEqual(len(episodes), count)
+        self.assertEqual(len(self.rows), count + int(paged))
+        self.assertFalse(self.details)
+        self.assertEqual([event[0] for event in self.events], ['loading', 'update', 'close'] if paged else [])
+        self.events.clear()
+        parents = [int(tag['ids'][0]['tvshow.trakt']) for tag in episodes]
+        if expected is None:
+            self.assertEqual(sorted(parents), list(range(1, count + 1)))
+        else:
+            self.assertEqual(list(zip(parents, [tag['episode'] for tag in episodes])), expected)
+        return {'gets': len(self.calls), 'rows': len(episodes),
                 'list_reads': sum('/items?' in path for path in self.calls),
                 'history_reads': sum('/progress/watched?' in path for path in self.calls),
                 'calendar_reads': sum(path.startswith('/calendars/') for path in self.calls)}
+
+    def selected(self, report):
+        self.library = self.reopen()
+        self.assertEqual(self.render(routes.url('trakt_selected_sources'), widget=True).state, 'ready')
+        feeds = {}
+        for target, _, folder in self.rows:
+            self.assertTrue(folder)
+            route, params = routes.parse(urlsplit(target).query)
+            self.assertEqual(route, 'trakt_selected_episodes')
+            feeds[params['feed']] = target
+        self.assertEqual(len(feeds), 4)
+        paused = [(i, 2) for i in range(1, 6)]
+        unwatched = paused + [(i, n) for i in range(1, 11) for n in range(2, 13) if (i, n) not in paused]
+        for feed, expected in [('selected_continue', paused), ('next', [(i, 2) for i in range(1, 11)]),
+                               ('selected_upcoming', [(i, 13) for i in range(1, 11)]),
+                               ('selected_unwatched', unwatched)]:
+            report['selected_next' if feed == 'next' else feed] = {
+                phase: self.sample(feeds[feed], 'ready', len(expected), expected=expected)
+                for phase in ('first', 'reopen')}
+        target = urlsplit(feeds['selected_unwatched'])
+        _, params = routes.parse(target.query)
+        for name, page, expected in [('first_page', 1, unwatched[:20]), ('last_page', 6, unwatched[100:])]:
+            link = routes.url('trakt_selected_page', addon_id=target.netloc, page=page, **params)
+            report[name] = self.sample(link, 'ready', len(expected), paged=True, expected=expected)
 
     def exercise(self):
         report, targets = {}, {}
@@ -96,6 +128,7 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
             targets[feed] = target
             report[feed] = {'first': self.sample(target, 'ready', count),
                             'reopen': self.sample(target, 'ready', count)}
+        self.selected(report)
         target = targets['next']
         self.fail_progress = True
         report['offline'] = self.sample(target, 'offline', 0)

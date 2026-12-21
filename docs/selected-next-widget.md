@@ -4,6 +4,10 @@ This Development Video candidate adds one episode row drawn from all currently
 selected Trakt lists. A show that appears in more than one selected list is
 included once by its Trakt ID. Public Preview remains synthetic.
 
+The 0.17.27 candidate also offers this view alongside Continue, Upcoming and
+Aired unwatched under [Episodes across selected lists](selected-series.md).
+Existing Next widget links keep working.
+
 ## How episodes are chosen
 
 For each show, HomeFX chooses the earliest season and episode number with a

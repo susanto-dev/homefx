@@ -110,7 +110,12 @@ To combine movies from up to five saved lists, choose **Widget folders → Movie
 across selected lists (reads Trakt history) → view** in the 0.17.26 candidate.
 See [combined movie widgets](combined-movies.md) for filter and paging checks.
 
-For episodes use **Widget folders → Shows and episodes (progress views read Trakt
+For one episode row across saved lists, open **Widget folders → Episodes across
+selected lists (reads Trakt history)** in the 0.17.27 candidate. Pick Continue,
+Next, Upcoming or Aired unwatched. See [selected episode rows](selected-series.md)
+for limits and direct paging.
+
+For one show use **Widget folders → Shows and episodes (progress views read Trakt
 history) → saved list → show → Aired unwatched episodes — all regular seasons**,
 then **Use as widget**. Alternatively enter **Seasons and episodes (reads Trakt
 history)** and a season for that season's episode folder. This makes the cross-season
