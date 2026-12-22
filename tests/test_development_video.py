@@ -1808,10 +1808,57 @@ class DevelopmentVideoTests(unittest.TestCase):
             self.assertEqual(urlsplit(page).netloc, video.ADDON_ID)
             self.assertEqual(routes.parse(urlsplit(page).query), ('trakt_combined_page', dict(params, page=1)))
             pages[params['filter']] = page
-        self.assertEqual(set(views), {'all', 'unwatched', 'released_unwatched', 'unfinished', 'upcoming'})
+        self.assertEqual(set(views), {'all', 'unwatched', 'released_unwatched', 'unfinished', 'upcoming',
+                                      'watched', 'released_no_pause', 'undated_unwatched'})
         self.assertEqual(len(refs), 1)
         self.assertTrue(all(request[2] == '/users/settings' for request in self.service.requests[start:]))
         return views, pages
+
+    def test_progress_filters_match_on_single_and_combined_pages_and_recheck_details(self):
+        views, pages = self.combined_movie_views()
+        _, sources = self.invoke('?route=trakt_movie_sources')
+        _, choices = self.invoke('?' + urlsplit(sources.rows[0][0]).query)
+        single = {routes.parse(urlsplit(url).query)[1]['filter']: (url, item) for url, item, _ in choices.rows}
+        watched, pauses = [1], []
+        entries = [{'type': 'movie', 'movie': {'ids': {'trakt': i}, 'title': f'Movie {i}',
+                                                'released': None if i == 3 else '2020-01-01'}}
+                   for i in (1, 2, 3)]
+        def respond(host, method, path):
+            if '/items?' in path:
+                return 200, entries
+            if path.startswith('/sync/playback?'):
+                return 200, pauses
+            if path == '/users/me/watched/movies':
+                return 200, [{'movie': {'ids': {'trakt': ident}}, 'plays': 1} for ident in watched]
+        self.service.hook = respond
+        start = len(self.service.requests)
+        saved = []
+        for mode, ident in [('watched', 1), ('released_no_pause', 2), ('undated_unwatched', 3)]:
+            url, item = single[mode]
+            page = dict(item.actions)['Open paged list'][len('Container.Update('):-1]
+            for scope in [(url, page), (views[mode], pages[mode])]:
+                links = []
+                for target in scope:
+                    success, movies = self.invoke('?' + urlsplit(target).query)
+                    self.assertTrue(success)
+                    [(detail, tile, folder)] = movies.rows
+                    self.assertFalse(folder)
+                    self.assertEqual(tile.label, f'Movie {ident}')
+                    self.assertEqual(tile.tag.values['playcount'], int(ident == 1))
+                    self.assertEqual(routes.parse(urlsplit(detail).query)[1]['filter'], mode)
+                    links.append(detail)
+                self.assertEqual(links[0], links[1])
+                saved.append(links[0])
+                self.assertTrue(self.invoke('?' + urlsplit(links[0]).query)[0])
+        watched.clear()
+        pauses.append({'type': 'movie', 'movie': {'ids': {'trakt': 2}}, 'progress': 40,
+                       'paused_at': '2021-01-01T00:00:00Z'})
+        entries[2]['movie']['released'] = '2020-01-01'
+        for detail in saved:
+            success, screen = self.invoke('?' + urlsplit(detail).query)
+            self.assertFalse(success)
+            self.assertNotIn('Movie ', repr(screen.details))
+        self.assertTrue(all(method == 'GET' for _, method, _, _ in self.service.requests[start:]))
 
     def test_combined_movies_share_one_history_read_and_recheck_saved_details(self):
         views, _ = self.combined_movie_views()
@@ -1901,7 +1948,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertTrue(success)
         success, choices = self.invoke('?' + urlsplit(sources.rows[0][0]).query)
         self.assertTrue(success)
-        self.assertEqual(len(choices.rows), 5)
+        self.assertEqual(len(choices.rows), 8)
         self.assertFalse(any('/watched/' in row[2] or '/sync/playback' in row[2]
                              for row in self.service.requests[start:]))
         success, movies = self.invoke('?' + urlsplit(choices.rows[0][0]).query)

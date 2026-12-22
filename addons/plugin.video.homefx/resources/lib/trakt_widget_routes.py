@@ -70,6 +70,9 @@ MOVIE_FILTERS = {
     'released_unwatched': 'Released unwatched movies',
     'unfinished': 'Unfinished released movies',
     'upcoming': 'Upcoming movies',
+    'watched': 'Watched movies',
+    'released_no_pause': 'Released unwatched without a partial pause',
+    'undated_unwatched': 'Undated unwatched movies',
 }
 
 CATALOGUE_FEEDS = {

@@ -1015,3 +1015,12 @@ matches and open containing lists or a show's seasons. Only the season action
 reads watched progress. Public Preview stays synthetic. The proposal adds one
 Preview archive and retains previous versions and repository 0.2.0. Live
 service results, publication and TV navigation remain unverified.
+
+## Three movie progress views (0.17.33 candidate)
+
+Development Video adds watched movies, released unwatched movies without a
+partial pause and undated unwatched movies for [one list](movie-progress.md)
+and [across selected lists](combined-movies.md). Both pickers offer paged
+browsing. These views read Trakt history. Public Preview stays synthetic.
+The proposal adds one Preview archive and retains earlier versions and
+repository 0.2.0. Publication and TV verification remain pending.

@@ -583,8 +583,7 @@ class Library:
 
     def _combined_movies(self, ref, movie_filter, page):
         self._widget_reference(ref)
-        if type(movie_filter) is not str or movie_filter not in {
-                'all', 'unwatched', 'released_unwatched', 'unfinished', 'upcoming'}:
+        if type(movie_filter) is not str or movie_filter not in trakt_views.MOVIE_FILTERS:
             raise ApiError('invalid_filter')
         try:
             account, epoch, current_ref, feed_guard = self._account_widget_context('combined_movies')
@@ -636,12 +635,7 @@ class Library:
             if metadata:
                 pauses = read('paused')
                 watched = read('watched_movies')
-                if (not isinstance(pauses, list) or not isinstance(watched, (list, tuple))
-                        or any(type(i) is not int or not 1 <= i < 2**63 for i in watched)
-                        or len(set(watched)) != len(watched)):
-                    raise ApiError('invalid_progress')
-                rows = trakt_views.movie_filter(trakt_views.movies(
-                    metadata, frozenset(watched), pauses, now, strict_pauses=True), movie_filter)
+                rows = self._movie_rows(metadata, watched, pauses, now, movie_filter)
             result = self._page_result({'items': rows, 'unsupported_count': unsupported,
                                         'guard': guard}, page)
             refs = self._preferences.widget_feed_item_refs(account, 'combined_movies',
@@ -959,8 +953,7 @@ class Library:
 
     def _widget_list(self, ref, movie_filter, page):
         self._widget_reference(ref)
-        if movie_filter is not None and (type(movie_filter) is not str or movie_filter not in
-                {"all", "unwatched", "released_unwatched", "unfinished", "upcoming"}):
+        if movie_filter is not None and (type(movie_filter) is not str or movie_filter not in trakt_views.MOVIE_FILTERS):
             raise ApiError("invalid_filter")
         try:
             account, epoch, selected, refs, _, guard = self._widget_context()
@@ -969,7 +962,7 @@ class Library:
             if key is None:
                 raise ApiError('unavailable_selection')
             result = (self.browse_list(key) if movie_filter is None else
-                      {'items': self.movie_view(key, movie_filter=movie_filter), 'unsupported_count': 0})
+                      {'items': self.movie_view(key, movie_filter=movie_filter, _guard=guard), 'unsupported_count': 0})
             # Validate the complete view, but issue locators only for visible titles.
             result = self._page_result(dict(result, guard=guard), page)
             rows = result['items']
@@ -1422,13 +1415,22 @@ class Library:
             self.clear()
             raise
 
-    def movie_view(self, key, now=None, movie_filter="all"):
+    @staticmethod
+    def _movie_rows(metadata, watched, pauses, now, movie_filter):
+        if (not isinstance(watched, (list, tuple))
+                or any(type(i) is not int or not 1 <= i < 2**63 for i in watched)
+                or len(set(watched)) != len(watched)):
+            raise ApiError("invalid_progress")
+        rows = trakt_views.movies(metadata, frozenset(watched), pauses, now, strict_pauses=True)
+        return trakt_views.movie_filter(rows, movie_filter)
+
+    def movie_view(self, key, now=None, movie_filter="all", *, _guard=None):
         """Join list metadata, complete watched IDs and pauses for one account.
 
         Snapshot failures propagate; absence means unwatched only after a complete
         authenticated response. These are metadata views, not playable catalogues.
         """
-        if not isinstance(movie_filter, str) or movie_filter not in {"all", "unwatched", "released_unwatched", "unfinished", "upcoming"}:
+        if type(movie_filter) is not str or movie_filter not in trakt_views.MOVIE_FILTERS:
             raise ApiError("invalid_filter")
         try:
             generation = self._session.cache_key()
@@ -1445,12 +1447,17 @@ class Library:
             if not metadata:
                 self._assert_view(generation, revision)
                 return []
+            if _guard is not None:
+                _guard()
             pauses = self._read("paused", expected_generation=generation,
                                 expected_revision=revision)
+            if _guard is not None:
+                _guard()
             watched = self._read("watched_movies", expected_generation=generation,
                                  expected_revision=revision)
-            rows = trakt_views.movie_filter(
-                trakt_views.movies(metadata, frozenset(watched), pauses, now, strict_pauses=True), movie_filter)
+            if _guard is not None:
+                _guard()
+            rows = self._movie_rows(metadata, watched, pauses, now, movie_filter)
             self._assert_view(generation, revision)
             return rows
         except (AuthError, ApiError):

@@ -361,3 +361,12 @@ selection guard. Containing lists rechecks the title in All. Seasons uses
 the first matching selected list and warns that it reads Trakt history.
 The Development Video entry point passes only a validated HomeFX folder URL
 to Kodi. Neither the query nor a result label becomes a command argument.
+
+## Movie progress groups (0.17.33 candidate)
+
+Use the same filters for one saved list and across selected lists. Keep
+Watched ordered by release date because the watched snapshot supplies
+membership without a viewing timeline. Treat unknown dates separately.
+Require a complete pause read before reporting a released unwatched title
+without a partial pause. Playback may have started without a saved pause.
+Keep filter identity through paging and recheck details on each open.

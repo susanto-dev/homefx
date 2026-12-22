@@ -6,7 +6,7 @@ Preview/Production, TMDB, Real-Debrid, playback or remote list/history writes.
 The installed skin and existing mixed movie/show widget routes stay unchanged.
 
 For one movie row using all your saved lists, see the
-[combined movie views](combined-movies.md) in the 0.17.26 candidate.
+[combined movie views](combined-movies.md).
 
 ## Where to find it
 
@@ -24,6 +24,17 @@ A widget never initiates login or silently falls back to demo data.
 | Released unwatched movies | Unwatched with a known release date at or before now |
 | Unfinished released movies | Released, unwatched, with a latest paused percentage strictly between 0 and 100 |
 | Upcoming movies | Known future release dates in this list, with watch status shown |
+| Watched movies | Watched titles ordered by release date, newest first, with undated titles last |
+| Released unwatched without a partial pause | Released, unwatched titles with no current pause strictly between 0% and 100% |
+| Undated unwatched movies | Unwatched titles without a known release date, even if a pause exists |
+
+The two released groups **Unfinished** and **without a partial pause** together
+cover **Released unwatched movies**. A missing partial pause cannot tell you
+whether someone started a movie. A newer 0% or 100% record replaces an older
+partial pause. Failed or incomplete history reads stop the view.
+
+On a view folder, choose **Open paged list** from its context menu to browse
+20 results at a time. Save the ordinary view folder for a skin row.
 
 Shows and other list entry types are intentionally outside these movie-only views.
 Upcoming movies are not the personal episode calendar. Unfinished movies here are
@@ -75,7 +86,8 @@ use the existing fixed error states, with no raw response/credential reporting.
    authentication/storage checks do not need repeating solely for this update.
 2. Open **Movie progress views / widgets (reads Trakt history)** and a previously
    selected list. Check a few entries privately against what you know in Trakt.
-   Known watched movies should be excluded from unwatched/unfinished views.
+   Compare **Watched movies** and **Undated unwatched movies**. Check that
+   the two released groups have no overlap and open a filtered page.
 3. Check that future/unknown dates are excluded from released/unfinished views,
    and that movie details show the same watch status and unfinished percentage.
    An empty unfinished row can be correct: it depends on Trakt's paused records.

@@ -127,7 +127,7 @@ class ViewTests(unittest.TestCase):
         metadata = [{"ids": {"trakt": n}, "title": "Synthetic", "released": day}
                     for n, day in [(1, "2026-11-01"), (2, "2026-12-01"), (3, None)]]
         unknown = views.movies(metadata, now=NOW)
-        for mode in ("unwatched", "released_unwatched"):
+        for mode in ("unwatched", "released_unwatched", "watched", "released_no_pause", "undated_unwatched"):
             with self.assertRaisesRegex(ApiError, "watched_status_unavailable"):
                 views.movie_filter(unknown, mode)
         known = views.movies(metadata, {1}, now=NOW)
@@ -138,6 +138,18 @@ class ViewTests(unittest.TestCase):
             with self.assertRaisesRegex(ApiError, "invalid_filter"):
                 views.movie_filter(unknown, mode)
 
+    def test_movie_progress_filters_partition_released_and_leave_undated_separate(self):
+        metadata = [{'ids': {'trakt': i}, 'title': 'Synthetic', 'released': day}
+                    for i, day in [(1, '2026-11-01'), (2, '2026-11-02'), (3, None), (4, 'bad'),
+                                   (5, '2030-01-01'), (6, '2025-12-20'), (7, '2026-11-03')]]
+        with self.assertRaisesRegex(ApiError, 'invalid_progress'):
+            views.movie_filter(views.movies(metadata, {4, 6}, now=NOW), 'released_no_pause')
+        pauses = [pause(i, kind='movie', progress=40, when='2026-11-10T12:00:00Z') for i in (1, 3, 6)]
+        rows = views.movies(metadata, {4, 6}, pauses, NOW, strict_pauses=True)
+        for mode, expected in [('watched', [6, 4]), ('released_no_pause', [7, 2]),
+                               ('undated_unwatched', [3]), ('unfinished', [1])]:
+            self.assertEqual([row['trakt_id'] for row in views.movie_filter(rows, mode)], expected)
+
     def test_strict_movie_progress_supersedes_old_pauses_and_watched_wins(self):
         movie = {'ids': {'trakt': 1}, 'title': 'Synthetic', 'released': '2026-01-01'}
         older = pause(1, kind='movie', progress=40, when='2026-11-10T12:00:00Z')
@@ -145,6 +157,7 @@ class ViewTests(unittest.TestCase):
             newer = dict(older, progress=progress, paused_at='2026-11-11T12:00:00Z')
             rows = views.movies([movie], set(), [older, newer], NOW, strict_pauses=True)
             self.assertEqual(views.movie_filter(rows, 'unfinished'), [])
+            self.assertEqual(views.movie_filter(rows, 'released_no_pause'), rows)
         rows = views.movies([movie], {1}, [older], NOW, strict_pauses=True)
         self.assertEqual(rows[0]['progress'], 0)
         self.assertEqual(views.movie_filter(rows, 'unfinished'), [])

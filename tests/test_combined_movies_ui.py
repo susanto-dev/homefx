@@ -50,11 +50,14 @@ class CombinedMoviesUITests(WidgetDirectoryFixture, unittest.TestCase):
             self.assertEqual(item.actions, [('Open paged list', 'Container.Update(' + page + ')')])
         return dict(zip(routes.MOVIE_FILTERS, (url for url, _, _ in self.rows), strict=True))
 
-    def test_one_account_picker_then_five_nonmodal_filtered_movie_widgets(self):
+    def test_one_account_picker_then_eight_nonmodal_filtered_movie_widgets(self):
         choices = self.choices()
         self.assertTrue(all(path == '/users/settings' for path in self.calls))
-        expected = {'all': [10, 11, 13, 12], 'unwatched': [10, 11, 13],
-                    'released_unwatched': [10], 'unfinished': [10], 'upcoming': [11]}
+        self.items.append({'type': 'movie', 'movie': {'ids': {'trakt': 14}, 'title': 'Movie 14',
+                                                        'released': '2020-01-02'}})
+        expected = {'all': [10, 14, 11, 13, 12], 'unwatched': [10, 14, 11, 13],
+                    'released_unwatched': [10, 14], 'unfinished': [10], 'upcoming': [11],
+                    'watched': [12], 'released_no_pause': [14], 'undated_unwatched': [13]}
         refs = set()
         for mode, target in choices.items():
             with self.subTest(mode=mode):
@@ -70,6 +73,22 @@ class CombinedMoviesUITests(WidgetDirectoryFixture, unittest.TestCase):
                 self.assertEqual(self.ends, [(True, False)])
         self.assertEqual(len(refs), 1)
         self.assertEqual(self.events, [])
+
+    def test_no_partial_pause_requires_complete_read_then_recovers_in_both_scopes(self):
+        combined = self.choices()['released_no_pause']
+        ref = self.library.widget_sources()['items'][0]['ref']
+        single = routes.url('trakt_list', ref=ref, filter='released_no_pause', addon_id=self.addon)
+        for target in (single, combined):
+            for response in (Response(503), Response(200, headers={'x-pagination-page': '2'}, body=[])):
+                self.intercept = lambda path: response if path.startswith('/sync/playback?') else self.reply(path)
+                self.library = self.reopen()
+                self.assertNotIn(self.render(target, widget=True).state, ('ready', 'empty'))
+                self.assertEqual(self.rows, [])
+                self.assertEqual(self.ends, [(False, False)])
+            self.intercept = lambda path: Response(200, body=[]) if path.startswith('/sync/playback?') else self.reply(path)
+            self.library = self.reopen()
+            self.assertEqual(self.render(target, widget=True).state, 'ready')
+            self.assertEqual([item.label for _, item, _ in self.rows], ['Movie 10'])
 
     def test_details_are_filter_scoped_and_never_open_during_widget_rendering(self):
         target = self.choices()['unfinished']
