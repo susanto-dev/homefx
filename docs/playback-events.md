@@ -74,3 +74,23 @@ Kodi callback, playback, subtitle, resume or scrobbling tests.
 A future adapter still needs real Kodi callback correlation and TV validation.
 Resume persistence, completion thresholds, scrobbling ownership and automatic next
 playback remain separate decisions. No observer result initiates those operations.
+
+## Dispatch and observation in one offline journey
+
+The [provider journey tests](../tests/test_playback_journey.py) pass the
+reopened session's generation guard to both the attempt and the observer.
+The tests assign the attempt ID and supply each event. Kodi callback routing
+remains unimplemented.
+
+- An accepted dispatch leaves the observer waiting. A separate simulated
+  `av_started` allows samples. After pause, resume, a 100% sample and `ended`,
+  watched status is still unknown.
+- A simulated AV start can arrive inside dispatch before the player loses its
+  acknowledgement. Dispatch remains uncertain, the observer records playing
+  and repeating the same attempt cannot start a second player.
+- Disconnecting from another session while paused makes the generation
+  unavailable. The next resume event cannot restore progress. This says
+  nothing about whether a real player has stopped.
+
+See the [acceptance matrix](playback-plan.md#offline-evidence-for-the-direct-path)
+for the remaining account, source and device checks.
