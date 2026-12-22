@@ -48,6 +48,13 @@ provider responses are simulated.
 - The first and last browsing pages match the widget. After disconnect and a
   replacement login, old widget, page and detail links cannot expose the new
   account's list items even when the provider IDs match.
+- The [show dashboard](show-dashboard.md) reads two overlapping lists and
+  checks watched progress once per distinct show. A failed history read for
+  the second show leaves the whole row empty. Reopening the same URL restores
+  both shows. The test follows a saved season link through to episode details.
+  Removing the show's only list makes those links unavailable without reading
+  that show's history. Replacing the account stops the old links at the account
+  check, even when the new account has the same show IDs.
 - The personal calendar shows three episodes. Its selected-shows row shows
   two, then one after saving a different list selection. The same saved row
   follows that change. Removed episodes lose their selected detail and season
