@@ -44,12 +44,23 @@ def _close(resource):
 class _Deadline:
     def __init__(self, timeout, total, clock, cancelled):
         self.timeout, self.clock, self.cancelled = timeout, clock, cancelled
-        self.expires = clock() + total
+        self.last = 0
+        self.expires = self._now() + total
+
+    def _now(self):
+        now = self.clock()
+        if type(now) not in (int, float) or not self.last <= now <= 10 ** 12:
+            raise TransportError("transport_failed")
+        self.last = now
+        return now
 
     def remaining(self):
-        if self.cancelled():
+        cancelled = self.cancelled()
+        if type(cancelled) is not bool:
+            raise TransportError("transport_failed")
+        if cancelled:
             raise TransportError("cancelled")
-        remaining = self.expires - self.clock()
+        remaining = self.expires - self._now()
         if remaining <= 0:
             raise TransportError("timeout")
         return min(self.timeout, remaining)
@@ -306,12 +317,16 @@ class Transport:
                 wait = self._rate_limits.reserve()
                 if type(wait) is not int or not 0 <= wait <= 3600:
                     raise TransportError("transport_failed")
+                if wait and host == "auth.trakt.tv" and path == "/oauth/token":
+                    # A known local refusal leaves the pair unused even if reserve
+                    # took the whole budget. A transport failure consumes the claim.
+                    return LocalRefreshLimit(wait)
+                deadline.remaining()
                 if wait:
-                    if host == "auth.trakt.tv" and path == "/oauth/token":
-                        return LocalRefreshLimit(wait)
                     return Response(429, {"retry-after": str(wait)}, None)
             context = ssl.create_default_context()
             connection = self._factory(host, port=443, timeout=deadline.remaining(), context=context)
+            connection.timeout = deadline.remaining()
             connection.connect()
             deadline.remaining()
             connection.sock = _DeadlineSocket(connection.sock, deadline)
@@ -347,6 +362,7 @@ class Transport:
                         safe[key] = value
             if self._rate_limits is not None:
                 self._rate_limits.observe(response.status, safe)
+            deadline.remaining()
             if 300 <= response.status < 400:
                 raise TransportError("redirect_refused")
             if response.status not in success_statuses:

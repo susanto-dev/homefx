@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons/plugin.video.homefx"))
-from resources.lib.trakt_auth import DeviceLogin
+from resources.lib.trakt_auth import DeviceLogin, LocalRefreshLimit
 from resources.lib.trakt_client import Client, ApiError
 from resources.lib.trakt_transport import Transport, TransportError
 
@@ -434,6 +434,113 @@ class TransportTests(unittest.TestCase):
                 with self.assertRaisesRegex(TransportError, "^invalid_response$"):
                     Transport(connection_factory=factory).api_request("GET", "/users/settings", HEADERS)
                 self.assertTrue(factory.sockets[0].closed)
+
+    def test_invalid_initial_clock_or_cancellation_signal_never_opens_connection(self):
+        for reading, signal in [(bad, False) for bad in (True, -1, float("nan"), float("inf"), 10 ** 12 + 1)] + [
+                (1, None), (1, 0), (1, 1)]:
+            with self.subTest(reading=reading, signal=signal):
+                factory = Connections([wire()])
+                transport = Transport(connection_factory=factory, clock=lambda: reading, cancelled=lambda: signal)
+                with self.assertRaisesRegex(TransportError, "^transport_failed$"):
+                    transport.api_request("GET", "/users/settings", HEADERS)
+                self.assertEqual(factory.calls, [])
+
+    def test_receive_rejects_regression_even_above_start_and_invalid_probe(self):
+        for reading, signal in ((3, False), (float("nan"), False), (6, None)):
+            with self.subTest(reading=reading, signal=signal):
+                now, stop = [1], [False]
+
+                def connect():
+                    now[0] = 5
+
+                def receive():
+                    now[0], stop[0] = reading, signal
+
+                factory = Connections([wire()], tick=receive, connect_hook=connect)
+                transport = Transport(connection_factory=factory, clock=lambda: now[0], cancelled=lambda: stop[0])
+                with self.assertRaisesRegex(TransportError, "^transport_failed$"):
+                    transport.api_request("GET", "/users/settings", HEADERS)
+                self.assertEqual(len(factory.calls), 1)
+                self.assertTrue(factory.sockets[0].closed)
+
+    def test_factory_time_and_cancellation_are_checked_before_connect(self):
+        for spend, cancel, error in ((30, False, "timeout"), (1, True, "cancelled"), (28, False, None)):
+            with self.subTest(spend=spend, cancel=cancel):
+                now, stop, connects = [0], [False], []
+                fixtures = Connections([wire()])
+
+                def factory(*args, **kwargs):
+                    connection = fixtures(*args, **kwargs)
+                    original = connection.connect
+
+                    def connect():
+                        connects.append(connection.timeout)
+                        original()
+
+                    connection.connect = connect
+                    now[0], stop[0] = spend, cancel
+                    return connection
+
+                transport = Transport(connection_factory=factory, clock=lambda: now[0], cancelled=lambda: stop[0])
+                if error:
+                    with self.assertRaisesRegex(TransportError, "^" + error + "$"):
+                        transport.api_request("GET", "/users/settings", HEADERS)
+                    self.assertEqual(connects, [])
+                else:
+                    self.assertEqual(transport.api_request("GET", "/users/settings", HEADERS).status, 200)
+                    self.assertEqual(connects, [2])
+
+    def test_limiter_callbacks_count_toward_deadline_including_error_responses(self):
+        now = [0]
+
+        class Limits:
+            def reserve(self):
+                if local:
+                    now[0] += 30
+                    return 7
+                return 0
+
+            def observe(self, status, headers):
+                now[0] += 30
+
+        for local, status in ((True, 429), (False, 403), (False, 429)):
+            with self.subTest(local=local, status=status):
+                factory = Connections([wire(status=status)])
+                transport = Transport(connection_factory=factory, rate_limits=Limits(), clock=lambda: now[0])
+                with self.assertRaisesRegex(TransportError, "^timeout$"):
+                    transport.api_request("GET", "/users/settings", HEADERS)
+                self.assertEqual(len(factory.calls), 0 if local else 1)
+                if not local:
+                    self.assertTrue(factory.sockets[0].closed)
+                body = {"client_id": "client", "refresh_token": "synthetic", "redirect_uri": "urn:test",
+                        "grant_type": "refresh_token"}
+                if local:
+                    deferred = transport.oauth_request("POST", "/oauth/token", body)
+                    self.assertIs(type(deferred), LocalRefreshLimit)
+                    self.assertEqual(factory.calls, [])
+                else:
+                    factory.responses.append(wire(status=status))
+                    with self.assertRaisesRegex(TransportError, "^timeout$"):
+                        transport.oauth_request("POST", "/oauth/token", body)
+                    self.assertEqual(len(factory.calls), 2)
+                    self.assertTrue(factory.sockets[1].closed)
+
+    def test_cancellation_while_recording_cooldown_blocks_remote_error_result(self):
+        observed = []
+
+        class Limits:
+            def reserve(self):
+                return 0
+
+            def observe(self, status, headers):
+                observed.append((status, headers))
+
+        factory = Connections([wire(status=429, headers=[("Retry-After", "7"), ("Content-Length", "0")])])
+        transport = Transport(connection_factory=factory, rate_limits=Limits(), cancelled=lambda: bool(observed))
+        with self.assertRaisesRegex(TransportError, "^cancelled$"):
+            transport.api_request("GET", "/users/settings", HEADERS)
+        self.assertEqual(observed, [(429, {"retry-after": "7"})])
+        self.assertTrue(factory.sockets[0].closed)
 
     def test_elapsed_deadline_applies_during_slow_header_receives(self):
         now = [0.0]
