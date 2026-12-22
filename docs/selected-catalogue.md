@@ -1,0 +1,64 @@
+# Find titles across selected lists
+
+In **HomeFX Development Video**, use your existing Trakt connection and selected
+personal or liked lists. The 0.17.29 candidate adds two ways to find a movie or
+show without reading watch history.
+
+## Browse or save a widget
+
+Open **Widget folders → Titles across selected lists**. Choose **All**, **Movies**,
+**Shows** or **Shared (in 2 or more lists)**. A movie or show gets one tile even
+if it appears on several lists. Select a tile to see how many selected lists
+contain it. With one selected list, Shared will be empty.
+
+For a home-screen row, enter the desired view in the [skin picker](widget-mvp.md)
+and choose **Use as widget**. For browsing, open the context menu on a view or
+a title and choose **Open paged list**. This starts at page one with up to
+20 titles. You can go straight to paging from the view's folder.
+
+## Search with the keyboard
+
+From the main menu, choose **Search selected lists (local match)**. Enter part
+of a title, up to 128 characters including spaces. HomeFX trims surrounding
+spaces and ignores case. Punctuation is literal. Cancel or submit blank text
+to leave without a request.
+
+Local matching still needs a network connection. HomeFX fetches the list
+contents from Trakt and keeps your typed query on the device. It saves no
+search history or query links. Results show the kind, title, year when known
+and list count. Select a result for details, then return to the same selection.
+The dialog shows 20 matches per page and offers **Go to page…** above 60 matches.
+
+The separate [Trakt title searches](title-search.md) send the query to Trakt.
+A tile's **Search this title (Trakt)** and **Find related movies (Trakt)**
+also request discovery results. **Browse seasons (reads Trakt history)** on a
+show requests progress.
+
+## Updates and limits
+
+Both views sort by title ignoring case, then year (missing years last), media
+kind and Trakt ID. Movies and shows with the same numeric ID stay separate.
+Each new search or catalogue open, including a page or detail, can read all
+selected lists again. Limits are **5 selected lists and 10,000 distinct titles**
+before filtering. For larger selections, browse a single list. Unsupported
+entries are skipped. A failed list read or conflicting details for the same
+title identity stop the result, even on page one.
+
+Catalogue details recheck membership. If a show drops from two lists to one,
+its old Shared detail stops working and All can still show it. Discovery and
+season links refer to the first selected list containing that title when the
+link was created. If it leaves that list, reopen the catalogue for a fresh link.
+
+## TV check after publication
+
+1. Install the verified [Development Video package](development-video.md).
+   Keep existing widget rows. Compare All and Shared for two overlapping lists.
+2. Save a view, restart Kodi and confirm the row returns without page links.
+   Try paging separately and record the time to first display and refresh.
+3. Search for part of a known title in mixed case. Check the count against the
+   tile, return from details, cancel another search and try an absent title.
+4. Check offline failure and retry after reconnecting. Record timing and
+   outcomes without sharing private titles, queries, URLs or account data.
+
+Live account and TV checks remain pending. This read-only feature adds no
+playback or public activation.

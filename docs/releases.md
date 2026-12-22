@@ -1001,7 +1001,12 @@ archives. Public Preview remains synthetic. Configured Development Video builds
 keep version 0.1.0 and use a new checksum-named ZIP. Hosted verification, live
 service results and Kodi device checks remain pending.
 
-## Selected show progress proposal (0.17.28)
+## Selected show progress (0.17.28)
+
+[PR #69](https://github.com/susanto-dev/homefx/pull/69) merged as
+`a896b9931161eb8cd7c7743f7608c25131294d2c` after the
+[package comparison tooling](https://github.com/susanto-dev/homefx/pull/68)
+merged as `0c3ca298f067b33672d97707e6a33e3bdb51a900`.
 
 Development Video adds a read-only dashboard for shows across selected lists.
 Open all shows or filter by progress. Shows shared by several lists appear once.
@@ -1009,8 +1014,22 @@ The dashboard reads watched history and paused episodes to summarize progress.
 See the [offline workload](progress-workloads.md) for request counts on
 overlapping lists.
 
-The proposal adds one video archive and preserves all earlier packages.
+This change adds one video archive and preserves all earlier packages.
 Repository 0.2.0 and Development Video 0.1.0 keep their versions. Public
 Preview remains synthetic. Configured Development Video builds use a new
 checksum-named ZIP. Publication, live account results and TV navigation
 remain unverified.
+
+## Selected list catalogue proposal (0.17.29)
+
+Development Video combines movies and shows from up to five selected lists
+and 10,000 distinct titles. Browse all titles, movies, shows or titles shared
+by several lists. **Search selected lists (local match)** fetches the selected
+lists from Trakt and matches titles on the device. HomeFX keeps this query
+out of service requests, plugin links and saved history. The separate Trakt
+movie and show searches still send their queries to Trakt.
+
+The proposal adds one Preview archive, preserving earlier packages and
+repository 0.2.0. Public Preview remains synthetic. Configured Development
+Video builds stay at 0.1.0 with a new checksum-named ZIP. Publication, live
+account results and TV navigation remain unverified.

@@ -20,6 +20,7 @@ class PreferencesError(AuthError):
     """Fixed error categories with no account, list or filesystem details."""
 
 
+CATALOGUE_FEEDS = ('catalogue_all', 'catalogue_movies', 'catalogue_shows', 'catalogue_shared')
 DASHBOARD_FEEDS = ('dashboard_all', 'dashboard_started', 'dashboard_new', 'dashboard_current')
 
 
@@ -217,7 +218,7 @@ class AccountPreferences:
     def _widget_feed(feed):
         if type(feed) is not str or feed not in {
                 'continue', 'calendar', 'next', 'combined_movies',
-                'selected_continue', 'selected_upcoming', 'selected_unwatched', *DASHBOARD_FEEDS}:
+                'selected_continue', 'selected_upcoming', 'selected_unwatched', *DASHBOARD_FEEDS, *CATALOGUE_FEEDS}:
             raise PreferencesError('invalid_widget_reference')
         return feed
 
@@ -243,6 +244,10 @@ class AccountPreferences:
             'selected_unwatched': (5000, ('episode',)),
             'continue': (50, ('movie', 'episode')),
             'combined_movies': (10000, ('movie',)),
+            'catalogue_all': (10000, ('movie', 'show')),
+            'catalogue_movies': (10000, ('movie',)),
+            'catalogue_shows': (10000, ('show',)),
+            'catalogue_shared': (10000, ('movie', 'show')),
             **{name: (10, ('show',)) for name in DASHBOARD_FEEDS},
         }[feed]
         if (not _integer(expected_epoch) or type(identities) not in (list, tuple)

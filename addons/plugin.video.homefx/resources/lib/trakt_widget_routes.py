@@ -6,6 +6,10 @@ BASE = 'plugin://plugin.video.homefx/'
 _FIELDS = {
     'trakt_widget_menu': set(),
     'trakt_show_sources': set(),
+    'trakt_catalogue_sources': set(),
+    'trakt_catalogue': {'feed', 'ref'},
+    'trakt_catalogue_page': {'feed', 'ref', 'page'},
+    'trakt_catalogue_details': {'feed', 'ref', 'item'},
     'trakt_dashboard_sources': set(),
     'trakt_dashboard_shows': {'feed', 'ref'},
     'trakt_dashboard_details': {'feed', 'ref', 'item'},
@@ -53,6 +57,7 @@ _FIELDS = {
 
 
 DETAIL_ROUTES = frozenset({
+    'trakt_catalogue_details',
     'trakt_dashboard_details', 'trakt_selected_details', 'trakt_details', 'trakt_episode_details', 'trakt_continue_details',
     'trakt_calendar_details', 'trakt_discovery_details', 'trakt_next_details',
     'trakt_discovery_episode_details', 'trakt_feed_episode_details', 'trakt_combined_details',
@@ -64,6 +69,13 @@ MOVIE_FILTERS = {
     'released_unwatched': 'Released unwatched movies',
     'unfinished': 'Unfinished released movies',
     'upcoming': 'Upcoming movies',
+}
+
+CATALOGUE_FEEDS = {
+    'catalogue_all': 'All',
+    'catalogue_movies': 'Movies',
+    'catalogue_shows': 'Shows',
+    'catalogue_shared': 'Shared (in 2 or more lists)',
 }
 
 DASHBOARD_FEEDS = {
@@ -102,7 +114,9 @@ def _validate(route, params):
     if 'mode' in params and (type(params['mode']) is not str or params['mode'] not in {'search', 'related'}):
         raise ValueError('invalid_widget_route')
     if 'feed' in params:
-        if route in {'trakt_dashboard_shows', 'trakt_dashboard_details'}:
+        if route in {'trakt_catalogue', 'trakt_catalogue_page', 'trakt_catalogue_details'}:
+            feeds = CATALOGUE_FEEDS
+        elif route in {'trakt_dashboard_shows', 'trakt_dashboard_details'}:
             feeds = DASHBOARD_FEEDS
         elif route in {'trakt_feed_seasons', 'trakt_feed_episodes', 'trakt_feed_episode_details'}:
             feeds = SELECTED_FEEDS.keys() | DASHBOARD_FEEDS.keys() | {'continue', 'calendar'}

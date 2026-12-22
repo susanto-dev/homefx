@@ -25,11 +25,20 @@ release bytes are hosted. Neither means tested on the TV or against a real accou
 means work or external evidence is still required. **Decision** needs a product,
 provider or release choice. The current public add-on remains synthetic.
 
-## Show progress candidate (0.17.28)
+## Selected title catalogue candidate (0.17.29)
+
+B02 and B07 add [selected title widgets and local matching](selected-catalogue.md).
+The four views and typed search fetch list metadata without watch history.
+Publication, live list coverage, navigation and device timing remain pending.
+
+## Merged show progress (0.17.28)
 
 B02, B03, B04 and T05 add [one progress tile per selected show](show-dashboard.md),
 with aired counts, next episode, filtered widgets and season browsing.
-Publication, live progress coverage, navigation and timing checks remain pending.
+[PR #69](https://github.com/susanto-dev/homefx/pull/69) merged after
+[package comparison tooling #68](https://github.com/susanto-dev/homefx/pull/68).
+Publication verification, live progress coverage, navigation and timing checks
+remain pending.
 
 ## Merged selected episode views (0.17.27)
 
