@@ -102,7 +102,7 @@ def _tokens(body, issued):
 
 def _cancelled(callback):
     try:
-        return bool(callback())
+        return callback() is not False
     except Exception:
         return True
 
@@ -164,8 +164,12 @@ class DeviceLogin:
         requested = _cancelled(cancelled)
         if self.state == "cancelled" or requested:
             return self._finish("cancelled")
-        if self.prompt is not None and self._now() >= self.prompt.expires_at:
-            return self._finish("expired")
+        if self.prompt is not None:
+            now = self._now()
+            if self.state == "cancelled":  # A clock callback may have cleared the prompt.
+                return self.state
+            if now >= self.prompt.expires_at:
+                return self._finish("expired")
         return None
 
     def begin(self, cancelled=lambda: False):
@@ -191,7 +195,7 @@ class DeviceLogin:
             self.prompt = Prompt(body["user_code"], VERIFY_URL, started + body["expires_in"])
             if self._stopped(cancelled):
                 return None
-            self.next_poll = self._now() + self._interval
+            self.next_poll = self._last + self._interval
             self.state = "pending"
             return self.prompt
         except AuthError:
@@ -208,9 +212,10 @@ class DeviceLogin:
             if self.state != "pending":
                 return self.state
             try:
-                if self._stopped(cancelled):
-                    return self.state
-                if self._now() < self.next_poll:
+                # Check expiry after sampling the schedule. The clock callback
+                # can reach the deadline or pump a cancellation while running.
+                now = self._now()
+                if self._stopped(cancelled) or now < self.next_poll:
                     return self.state
                 # Reentrant calls during either request cannot initiate another exchange.
                 self.state = "checking"
@@ -229,7 +234,7 @@ class DeviceLogin:
                         return self.state
                     if pending:
                         self.state = "pending"
-                        self.next_poll = self._now() + self._interval
+                        self.next_poll = self._last + self._interval
                         return self.state
                     raise AuthError(_failure(status))
                 credentials = Credentials(body.get("client_id"), body.get("client_secret"))
@@ -265,6 +270,8 @@ def refresh(request, credentials, refresh_token, clock=time.time, cancelled=lamb
     if _cancelled(cancelled):
         raise AuthError("cancelled")
     issued = _wall(clock)
+    if _cancelled(cancelled):
+        raise AuthError("cancelled")
     response, status, body = _response(request, "POST", "/oauth/v2/token", {
         "client_id": credentials.client_id, "client_secret": credentials.client_secret,
         "code": refresh_token, "grant_type": GRANT_TYPE})

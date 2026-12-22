@@ -102,7 +102,7 @@ class Session:
 
             def aborted():
                 try:
-                    requested = cancelled is not None and bool(cancelled())
+                    requested = cancelled is not None and cancelled() is not False
                     return requested or not self._owns_login(login, generation)
                 except Exception:
                     return True
@@ -177,10 +177,16 @@ class Session:
         self.data_revision += 1
         return True
 
-    def _current(self, generation):
+    def _ready_generation(self, generation):
         snapshot = self._store.snapshot()
-        if (snapshot.state != "ready" or snapshot.generation != generation
-                or snapshot.tokens.expires_at <= _wall(self._clock)):
+        if snapshot.state != "ready" or snapshot.generation != generation:
+            raise AuthError("session_changed")
+        return snapshot
+
+    def _current(self, generation):
+        now = _wall(self._clock)
+        snapshot = self._ready_generation(generation)
+        if snapshot.tokens.expires_at <= now:
             raise AuthError("session_changed")
         return snapshot
 
@@ -259,6 +265,9 @@ class Session:
                 nonlocal attempted
                 if method == "POST":
                     self._resolution_snapshot(generation)
+                    # The margin clock can pump a disconnect, replacement or
+                    # refresh. Read durable ownership last before dispatch.
+                    self._ready_generation(generation)
                     attempted = True
                     self.data_revision += 1
                 else:

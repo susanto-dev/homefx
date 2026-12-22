@@ -19,6 +19,13 @@ Callback errors produce fixed outcomes without including request bodies, credent
 filesystem paths or user codes. Both providers' explicit `session_changed` errors
 preserve that outcome. Invalid or unknown failures remain failures.
 
+The monotonic time budget includes replacement confirmation, account generation
+and timing reads, and cancellation checks. If confirmation runs late or the clock
+regresses or fails before `begin_login`, the flow sends no login request and
+leaves the existing local grant intact. Starting a confirmed replacement removes
+the previous grant. The flow checks the deadline before showing the code, while
+waiting and during poll cancellation checks.
+
 ## Provider-specific meaning
 
 A Real-Debrid success means the user-bound grant was installed locally. It does not
@@ -37,6 +44,17 @@ Cancellation and replacement reject late installs. Cleanup is tied to the attemp
 generation so it cannot erase a newer account. A prompt failure attempts UI cleanup;
 a close failure cannot undo an already committed authorization. Code display is an
 intentional private UI action, never diagnostics or persistence.
+
+## Inactive Real-Debrid session checks
+
+A supplied cancellation probe must explicitly return `False` to continue.
+The session checks device code expiry after reading the polling schedule.
+Refresh checks claim ownership again after the issue clock runs. Link resolution
+checks durable account ownership after the final expiry margin check, before
+calling the injected provider adapter. A replacement account survives an old
+attempt's failure. These local checks cannot make network dispatch atomic with
+account changes. A lost resolution response still leaves the result uncertain,
+and HomeFX never retries automatically.
 
 Tests use real temporary private stores and sessions with fabricated OAuth responses.
 They cover polling, refusal, cancellation, replacement, stale disconnects and cleanup.
