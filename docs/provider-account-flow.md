@@ -56,6 +56,13 @@ attempt's failure. These local checks cannot make network dispatch atomic with
 account changes. A lost resolution response still leaves the result uncertain,
 and HomeFX never retries automatically.
 
+The inactive transport checks cancellation and elapsed time after reserving
+quota, before connecting and after recording response headers. This covers
+errors without a JSON body. Only a boolean cancellation signal is accepted.
+A local token cooldown still proves that no refresh was sent, even if the
+reservation consumed the time budget. That distinction lets the session keep
+the existing grant. A timeout after dispatch cannot provide the same assurance.
+
 Tests use real temporary private stores and sessions with fabricated OAuth responses.
 They cover polling, refusal, cancellation, replacement, stale disconnects and cleanup.
 No live credentials, Real-Debrid traffic, Kodi UI or TV acceptance is involved.
