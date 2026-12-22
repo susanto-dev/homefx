@@ -101,6 +101,15 @@ fixed error states, navigation observations and timings. Keep titles/list conten
 identity, tokens, codes, profile paths, raw logs and backups private. Stop after a
 failure; do not repeatedly reconnect/refresh to hide it.
 
+## Optional catalogue timing
+
+Choose **Time one catalogue load (reads Trakt lists)** on the main menu to
+measure a single load with your current connection. Confirm each run separately.
+This reads selected list metadata without watch history. Cancel during loading
+to suppress the report. The [timing guide](catalogue-workloads.md#optional-timing-check-on-the-tv)
+explains how to compare first and repeat readings and measure normal widget
+navigation separately. The check never runs during a widget refresh.
+
 ## Limits, updates and removal
 
 No playback, sources, remote list/history writes, Real-Debrid or scrobbling are enabled.

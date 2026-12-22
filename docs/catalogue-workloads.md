@@ -38,3 +38,35 @@ Direct catalogue pages still require complete list reads. Moving through the
 loaded search dialogs makes no additional requests. These counts apply to the
 fabricated inputs. Live service latency, skin navigation and restart behavior
 remain [TV checks](testing-on-tv.md).
+
+## Optional timing check on the TV
+
+Use the **HomeFX Development Video** main menu with your existing Trakt connection
+and saved lists. **Time one catalogue load (reads Trakt lists)** is a manual
+diagnostic. The offline benchmark above needs no account and provides no TV timing.
+
+1. After restarting Kodi, choose the timing action. Confirm only if you want
+   HomeFX to fetch your selected lists from Trakt. Declining leaves the profile
+   unopened. The action never starts login. You can cancel while loading.
+2. Record the first elapsed time and outcome privately. A successful read shows
+   the total distinct titles, movie and show counts and skipped unsupported
+   entries. A title present in two lists counts once. Empty results have a
+   separate message. Stop on failure and keep the fixed message.
+3. For an immediate repeat, leave the selection unchanged and choose the action
+   again. Each run needs separate confirmation. HomeFX saves no timing results.
+4. Check normal browsing separately under **Widget folders → Titles across
+   selected lists → All**. Measure time until the row appears in the skin and
+   you can move focus. Keep existing widgets and login in place.
+
+The timer starts before account setup for this read and stops once the library
+has checked the complete catalogue against the account and selection. One run
+can make several requests for settings, list indexes and list contents, including
+multiple pages. It may refresh existing credentials. It reads no watch history.
+The same [catalogue limits](selected-catalogue.md) apply, up to five lists and
+10,000 distinct titles.
+
+The elapsed seconds exclude menu navigation, confirmation, result display,
+directory submission and skin drawing. Other widgets can run before the first
+sample or compete for network time. A repeat can be faster or slower. Share only
+the outcome, first and repeat times, and aggregate counts if comfortable. Keep
+titles, list names, credentials, profile paths, screenshots and logs private.

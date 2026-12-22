@@ -323,3 +323,16 @@ Recheck date membership on each detail open. Sort the complete view by instant
 before paging and keep the existing catalogue order for ties. Preserve original
 folder and action links. This uses only selected-list metadata and leaves
 regional release choices and provider availability unresolved.
+
+## Manual Development Video catalogue timing
+
+Use an explicit, confirmed main menu action for T07 and Q04. Time one complete
+All catalogue load with a monotonic clock, including runtime construction and
+the account and selection checks. Recheck the result after progress closes.
+Show aggregate counts and elapsed time only for a valid result. Keep no
+measurement history and never trigger a repeat or login. Leave ordinary widget
+refreshes silent. Measure rendering and skin navigation separately on the TV.
+
+Only the Development Video harness changes. Its version remains 0.1.0 and the
+checksum-named ZIP identifies the build. Preview and repository packages stay
+unchanged.
