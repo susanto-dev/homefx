@@ -1,4 +1,5 @@
 """Fabricated provider-to-player workflow; no network or Kodi player is created."""
+from functools import partial
 from pathlib import Path
 import sys
 import unittest
@@ -119,7 +120,7 @@ class DurableProviderWorkflowTests(unittest.TestCase):
                 accepted.append((url, identity, resume))
                 return True
 
-            attempt = PlaybackAttempt(session.unrestrict, player, lambda: False,
+            attempt = PlaybackAttempt(partial(session.unrestrict, expected_generation=generation), player, lambda: False,
                                       session.current_generation, generation)
             self.assertEqual(attempt.run({'kind': 'movie', 'trakt_id': 10},
                                         'https://host.example/authorized-source'),

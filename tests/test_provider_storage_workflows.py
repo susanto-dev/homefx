@@ -2,6 +2,7 @@
 import hashlib
 import importlib
 import json
+from functools import partial
 from pathlib import Path
 import sqlite3
 import sys
@@ -87,6 +88,31 @@ class ProviderStorageWorkflowTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(database.read_bytes()).digest(), before)
         self.assertEqual(self.network.calls, [])
 
+    def test_account_replacement_after_player_guard_cannot_receive_the_source(self):
+        _, store = self.seed()
+        session = self.build("realdebrid").session
+        generation = session.current_generation()
+        dispatched = []
+
+        def resolve(link):
+            # Simulate another invocation replacing the account between the
+            # attempt guard and the resolver taking its credential snapshot.
+            store.install(Credentials("replacement-id", "replacement-secret"),
+                          Tokens("replacement-access", "replacement-refresh", 5000))
+            return session.unrestrict(link, expected_generation=generation)
+
+        attempt = PlaybackAttempt(resolve, lambda *args: dispatched.append(args),
+                                  lambda: False, session.current_generation, generation)
+        movie = {"kind": "movie", "trakt_id": 10}
+        link = "https://host.example/synthetic-source"
+        self.assertEqual(attempt.run(movie, link), PlaybackResult.RESOLVE_FAILED)
+        self.assertEqual(attempt.run(movie, link), PlaybackResult.ALREADY_ATTEMPTED)
+        self.assertNotEqual(session.current_generation(), generation)
+        self.assertEqual(store.snapshot().tokens.access_token, "replacement-access")
+        self.assertEqual(self.network.calls, [])
+        self.assertEqual(dispatched, [])
+        self.assertEqual(session.data_revision, 0)
+
     def test_deleted_shared_limits_block_existing_sessions_and_player_without_recreation(self):
         self.seed()
         trakt, debrid = self.build("trakt"), self.build("realdebrid")
@@ -94,7 +120,7 @@ class ProviderStorageWorkflowTests(unittest.TestCase):
         database = self.profile / "limits" / "requests.sqlite3"
         database.unlink()
         dispatched = []
-        attempt = PlaybackAttempt(debrid.session.unrestrict,
+        attempt = PlaybackAttempt(partial(debrid.session.unrestrict, expected_generation=generation),
             lambda *args: dispatched.append(args), lambda: False,
             debrid.session.current_generation, generation, clock=lambda: 0)
         self.assertEqual(attempt.run({"kind": "movie", "trakt_id": 10},
@@ -114,7 +140,7 @@ class ProviderStorageWorkflowTests(unittest.TestCase):
         database = self.profile / "realdebrid" / "credentials.sqlite3"
         database.unlink()
         dispatched = []
-        attempt = PlaybackAttempt(bundle.session.unrestrict,
+        attempt = PlaybackAttempt(partial(bundle.session.unrestrict, expected_generation=generation),
             lambda *args: dispatched.append(args), lambda: False,
             bundle.session.current_generation, generation, clock=lambda: 0)
         self.assertEqual(attempt.run({"kind": "movie", "trakt_id": 10},

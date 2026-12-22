@@ -231,21 +231,32 @@ class Session:
             raise
         return self._current(claim.generation + 1)
 
-    def _execute(self, operation, link=None):
+    def _resolution_snapshot(self, generation):
+        if type(generation) is not int or not 0 <= generation < 2 ** 63:
+            raise AuthError("session_changed")
+        snapshot = self._current(generation)
+        if snapshot.tokens.expires_at <= _wall(self._clock) + self._margin:
+            raise AuthError("refresh_required")
+        return snapshot
+
+    def _execute(self, operation, link=None, *, expected_generation=None):
         if not self._operation_lock.acquire(blocking=False):
             raise AuthError("action_in_progress")
         attempted = False
         generation = None
         try:
-            snapshot = self._ready()
+            snapshot = (self._resolution_snapshot(expected_generation)
+                        if operation == "unrestrict" else self._ready())
             generation = snapshot.generation
 
             def guarded_request(method, path, headers, body=None):
                 nonlocal attempted
-                self._current(generation)
                 if method == "POST":
+                    self._resolution_snapshot(generation)
                     attempted = True
                     self.data_revision += 1
+                else:
+                    self._current(generation)
                 response = self._api(method, path, headers, body)
                 self._current(generation)
                 return response
@@ -285,6 +296,11 @@ class Session:
     def downloads(self):
         return self._execute("downloads")
 
-    def unrestrict(self, link):
-        """One explicit resolution; validate before any credential/network access."""
-        return self._execute("unrestrict", validate_url(link))
+    def unrestrict(self, link, *, expected_generation):
+        """Resolve once under the confirmed generation, without implicit refresh.
+
+        Prepare with account() before capturing the generation for playback.
+        A stale or near-expiry session needs a new explicit attempt.
+        """
+        return self._execute("unrestrict", validate_url(link),
+                             expected_generation=expected_generation)
