@@ -21,7 +21,7 @@ during verification. Each inventoried ZIP counts once, including both current
 versions. The archive total excludes sidecars and site aliases. Inventory bytes
 include the file's actual whitespace.
 
-At commit `9426ec7c9f1baeea512a683c2f64147be96e4d1b` (video 0.17.26,
+Under the previous 48-record limit at commit `9426ec7c9f1baeea512a683c2f64147be96e4d1b` (video 0.17.26,
 repository 0.2.0), the counts were as follows.
 
 | Resource | Used | Limit | Remaining |
@@ -36,6 +36,34 @@ resource under `usage`. Invalid inputs or exceeded limits exit with status 1
 and no report. Remaining slots do not predict the number of future releases.
 A proposal may need multiple records or exceed a byte limit. If capacity runs
 out, stop and seek a retention decision. Do not prune or rewrite old packages.
+
+## Package limit and rollback
+
+The limit is **56 package records** across both add-ons, including the two
+current packages. Only this count changes. The inventory, archive, site, tar
+and per-file byte limits remain unchanged, as do the 256 site-file and 256
+artifact-member limits. Every existing ZIP, checksum, indexed path and root
+download URL stays in place.
+
+At `842a65d` (video 0.17.30, repository 0.2.0), applying this limit leaves
+12 records free with 44 used. The same inventory uses 8,719,951 ZIP bytes
+and 9,530 inventory bytes. With fabricated Development settings, the old
+and new limits produced the same 194 files byte for byte.
+
+Keeping 48 would leave four records at that checkpoint. Deleting old versions
+would break pinned history and downloads. The extra eight records cost 32
+artifact members at full capacity because each ZIP and its checksum appear
+in the repository and again at the site root. Choosing 56 leaves seven members
+for site changes. At 57 only three members would remain, and 58 would
+require 257 members with this layout.
+Rehearse again when adding files or directories. If any limit blocks a build,
+stop for a separate retention or layout decision.
+
+Older tooling rejects inventories above 48. Once record 49 is added, keep
+tools that can read the complete history when preparing a rollback. Preserve
+every published record and package a source revert under a new version.
+Budget a slot for each changed add-on. The offline comparison and rehearsal
+do not verify upgrades or rollback on a TV.
 
 ## Rehearse a full preview offline
 
@@ -69,7 +97,20 @@ records filled all 48 slots. The writer rejected record 49.
 | Tar members including directories | 217 | 256 | 39 |
 | Tar bytes including headers and padding | 21,821,440 | 134,217,728 | 112,396,288 |
 
-These figures describe this synthetic build only. Download sizes, tar metadata
+With the 56-record limit applied to `842a65d`, 44 original packages and 12
+synthetic video packages passed the configured preview and artifact round trip.
+The writer rejected record 57.
+
+| Synthetic full preview | Used | Limit | Remaining |
+|---|---:|---:|---:|
+| ZIP bytes | 12,485,056 | 67,108,864 | 54,623,808 |
+| Repository inventory bytes | 12,706 | 65,536 | 52,830 |
+| Site files | 242 | 256 | 14 |
+| Site file bytes | 26,440,786 | 134,217,728 | 107,776,942 |
+| Tar members including directories | 249 | 256 | 7 |
+| Tar bytes including headers and padding | 26,910,720 | 134,217,728 | 107,307,008 |
+
+These figures describe the synthetic builds only. Download sizes, tar metadata
 and future packages can vary. The rehearsal does not compare against a Git base,
 authorize a release or change retention limits. Use the capacity report above
 for the actual number of available slots.
