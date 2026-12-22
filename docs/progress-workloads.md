@@ -31,6 +31,7 @@ budgets apply only to the fabricated inputs.
 |---|---|---:|---:|
 | Continue Watching baseline (`continue`) | Five paused episodes in different shows | 5 | 12 |
 | Upcoming (`calendar`) | Twelve future episodes in the personal calendar | 12 | 2 |
+| Personal calendar filtered to selected shows (`calendar_selected`) | Same twelve future episodes, ten matching shows | 10 | 6 |
 | Next aired | Two seven-show lists with four shows in common, twelve aired episodes per show | 10 | 36 |
 | Selected Continue watching | Five paused episodes across ten shows | 5 | 36 |
 | Selected Next aired | Same shows as the existing Next aired widget | 10 | 36 |
@@ -41,11 +42,11 @@ budgets apply only to the fabricated inputs.
 | Dashboard, all shows | Seven started, two caught up and one untouched | 10 | 36 |
 | Dashboard, started shows | Same ten shows filtered by progress | 7 | 36 |
 
-The two seven-show lists overlap on four shows. Each selected feed reads both
-lists and requests watched progress once per distinct show. Episode widgets check
-parent identities and terminal media rows on both opens. Only the personal calendar reads
-the calendar endpoint. Account-wide Continue Watching and the personal calendar
-request no list items.
+The two seven-show lists overlap on four shows. Selected episode progress
+feeds read both lists and request watched progress once per distinct show.
+Episode widgets check parent identities and terminal media rows on both opens.
+Account-wide Continue Watching and the unfiltered personal calendar request
+no list items.
 
 The dashboard fixture gives seven shows a watched premiere, marks all aired
 episodes watched for two more and leaves one untouched. Five of the started
@@ -57,6 +58,28 @@ The workload also opens two pages directly, once each. It checks the episode
 order against the corresponding slice of the full widget and excludes the
 navigation folder from the row count. Both pages still read the full selection.
 The JSON contains only aggregate counts.
+
+## Personal calendar choices
+
+Both [calendar rows](calendar-widget.md) read settings and the same seven UTC
+dates from the personal calendar. Filtering to selected shows adds four GETs
+here. HomeFX enumerates owned and liked lists, then reads both selected lists.
+The calendar fixture adds two movies and an eleventh distinct show to the
+overlapping lists. The movies share numeric IDs with two unselected calendar
+shows. Neither movie admits an episode, and the extra show has no calendar
+entry. The four shows in both lists contribute one episode each.
+
+Use the filtered calendar to narrow personal results. A selected show missing
+from Trakt’s personal calendar can still have upcoming episodes. The separate
+[Selected Upcoming](selected-series.md) workload reads season metadata, history
+and pauses without a seven-day cutoff. Neither calendar row makes those requests.
+
+The workload checks the exact GET sequence on each fresh open. A failure on
+the second list (`list_offline`) stops the filtered row before the calendar
+request and submits zero tiles. The unfiltered row still returns twelve.
+A failed calendar request (`calendar_offline`) leaves both rows empty.
+Reopening each saved link after recovery (`retry`) restores its original
+counts and episode order.
 
 ## Local work during rendering
 
@@ -70,7 +93,7 @@ made inside the session. These measure calls, not elapsed time or disk I/O.
 | Separate feed and selection checks | 195 | 534 | 36 |
 | One snapshot per guard | 99 | 346 | 36 |
 
-These counts apply to each selected episode and dashboard sample above,
+These counts apply to each selected episode progress and dashboard sample above,
 including both direct pages and fresh reopens. Every guard reads the ordered
 selection, list references, clear epoch and account feed reference together.
 Session generation and data revision checks surround that read. The same

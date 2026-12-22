@@ -1,18 +1,17 @@
 # Complete project backlog
 
-## Source checkpoint after PR #87
+## Source checkpoint after PR #94
 
-[PR #87](https://github.com/susanto-dev/homefx/pull/87) merged at `dcf9fb7`.
-The [release log](releases.md) separates publication checks from device evidence.
-[Concurrent widget load tests](widget-load.md) use simulated responses.
-[PR #85](https://github.com/susanto-dev/homefx/pull/85) added three
-[movie progress views](combined-movies.md) alongside Preview 0.17.33.
-The inventory at this revision uses 47 of 56 records.
+[PR #94](https://github.com/susanto-dev/homefx/pull/94) merged at `3edfca5`.
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51155987325)
+matched all 222 public files (23,353,754 bytes) for synthetic Preview 0.17.37
+and repository 0.2.0. The inventory used **51 of 56** package records.
+[Recent changes](#recent-development-video-changes) still need device checks.
 
 Jump to the [next TV checks](#next-checks-in-order), [41 active items](#how-to-read-the-backlog)
 or [milestone archive](milestone-archive.md).
 
-## Readiness after PR #83
+## Readiness after PR #94
 
 **Next milestone — one saved Trakt row returns after a full Kodi restart.**
 The owner selected and saved a real list and browsed more than 100 movies in
@@ -25,7 +24,7 @@ selections and Arctic Zephyr Reloaded 3.0.3 layout.
 | One list on TV | Owner confirmed list selection, saving and browsing. The separate Development program passed its own account lifecycle. | A saved row loads in Development Video after restart without setup. Record focus, Back and both load times. |
 | Shared titles and search | Merged catalogue features and [offline workloads](catalogue-workloads.md) cover overlap, paging and filtering. | Compare two known lists, open a containing list and return from details without losing position. |
 | Watch progress | Read-only movie and episode views have [synthetic workload coverage](progress-workloads.md). | With permission, compare one movie and one show with known progress. Distinguish unavailable history from an empty result. |
-| Preview distribution | Publication verified 202 public files for 0.17.32. Synthetic private storage passed on TV in 0.17.4 after earlier failures. | Verify repository installation, update origin and saved demo URLs in a separate profile. Observe automatic update separately. |
+| Preview distribution | Publication verified 222 public files for 0.17.37. Synthetic private storage passed on TV in 0.17.4 after earlier failures. | Verify repository installation, update origin and saved demo URLs in a separate profile. Observe automatic update separately. |
 | Sources and playback | Fabricated sessions, dispatch and player events run offline. Live playback stays disabled. | Choose a supported, authorized source path and one owner for resume and watch history before live testing. |
 
 ### Next checks in order
@@ -67,7 +66,7 @@ at `88b75a5` with 194 files for 0.17.30.
 The [release record](releases.md) retains the earlier 0.17.24 verifier failure
 and subsequent scoped checks. See also [tooling maintenance](security.md#december-2026-tooling-maintenance).
 
-**Release capacity.** The 0.17.32 inventory uses 46 of
+**Release capacity.** The 0.17.37 inventory uses 51 of
 [56 package records](release-preparation.md#package-limit-and-rollback).
 At 0.17.30 it used 44. Changing both add-ons takes two records. The
 [full rehearsal](release-preparation.md#rehearse-a-full-preview-offline) on
@@ -89,6 +88,21 @@ supports read-only Trakt journeys. Public live access, remote writes, direct
 TMDB, sources and playback remain separate decisions.
 
 ## Recent Development Video changes
+
+### Progress and recovery (0.17.33 through 0.17.37)
+
+Development Video added [movie progress filters](combined-movies.md),
+[show availability and pause views](show-dashboard.md), four
+[episode date windows](selected-series.md) and separate movie and episode
+[Continue watching rows](continue-widget.md). [Personal calendar](calendar-widget.md)
+tiles and details show UTC air times.
+
+The [offline ten-show workload](progress-workloads.md#local-work-during-rendering)
+used 99 preference transactions per render, down from 195, with the same
+36 simulated GETs. The [restart tests](testing-on-tv.md#what-the-offline-restart-tests-cover)
+distinguish a local cooldown before token refresh from a server rejection
+after dispatch. Neither test measures TV performance. [Playback guards](playback-plan.md)
+and Trakt writes remain offline only.
 
 ### Filtered local search and saved widgets (0.17.32)
 

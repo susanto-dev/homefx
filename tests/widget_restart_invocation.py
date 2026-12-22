@@ -1,4 +1,5 @@
 """Run one extracted Development Video invocation in an isolated interpreter."""
+from datetime import datetime, timezone
 from functools import partial
 import json
 from pathlib import Path
@@ -25,6 +26,19 @@ def main():
     import test_trakt_journey_integration as fixture
     from test_trakt_transport import wire
 
+    if options['calendar']:
+        from resources.lib import trakt_views
+
+        class CalendarTime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 31, 12, tzinfo=timezone.utc).astimezone(tz)
+
+        trakt_views.datetime = CalendarTime
+
+    def show(ident):
+        return {'ids': {'trakt': ident}, 'title': f'Private show {ident}', 'year': 2026}
+
     class Plugin(fixture.Screen):
         def addDirectoryItem(self, handle, target, item, folder):
             self.rows.append((target, item, folder))
@@ -34,9 +48,18 @@ def main():
         def respond(self, host, method, path, body, headers):
             if path == options['limit_path']:
                 return 429, {'error': 'synthetic-private-limit'}
+            if options['calendar'] and path == '/calendars/my/shows/2026-12-31/7?extended=full':
+                check.assertEqual((host, method, body), ('api.trakt.tv', 'GET', None))
+                check.assertEqual(headers['Authorization'], f'Bearer synthetic-access-{self.serial}')
+                return 200, [{'first_aired': f'2027-01-0{day}T08:00:00Z', 'show': show(ident),
+                              'episode': {'ids': {'trakt': ident + 1}, 'season': 1, 'number': 1,
+                                          'title': f'Private episode {self.account} {ident}'}}
+                             for day, ident in enumerate((20, 30, 40), 1)]
             status, response = super().respond(host, method, path, body, headers)
             if not urlsplit(path).path.endswith('/items'):
                 return status, response
+            if options['calendar']:
+                return 200, [{'type': 'show', 'show': show(20 if path.startswith('/users/me/') else 30)}]
             fields = parse_qs(urlsplit(path).query)
             page = int(fields['page'][0])
             check.assertEqual(fields['limit'], ['100'])
@@ -60,7 +83,7 @@ def main():
         path = urlsplit(service.requests[-1][2])
         if status == 429:
             return wire(body, status, [('Retry-After', '150'), ('Content-Length', str(len(body)))])
-        if not path.path.endswith('/items'):
+        if not path.path.endswith('/items') or options['calendar']:
             return wire(body, status)
         return wire(body, status, [('Content-Type', 'application/json'),
             ('Content-Length', str(len(body))), ('X-Pagination-Page-Count', '3'),
@@ -68,6 +91,8 @@ def main():
 
     fixture.wire = framed
     screen = Plugin(service)
+    if options['choice'] is not None:
+        screen.answer = options['choice']
 
     class Addon:
         def getAddonInfo(self, key):

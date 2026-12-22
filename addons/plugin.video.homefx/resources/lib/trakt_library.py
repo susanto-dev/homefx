@@ -11,7 +11,7 @@ import time
 from .trakt_auth import AuthError, _number
 from .trakt_client import ApiError, ListRef, search_arguments, metadata_id, metadata_rows, season_arguments, episode_arguments, calendar_arguments
 from . import trakt_views, trakt_calendar
-from .trakt_preferences import CATALOGUE_FEEDS, CONTINUE_KINDS, DASHBOARD_FEEDS, EPISODE_WINDOWS, SELECTED_FEEDS, PreferencesError, account_uuid
+from .trakt_preferences import CALENDAR_KINDS, CATALOGUE_FEEDS, CONTINUE_KINDS, DASHBOARD_FEEDS, EPISODE_WINDOWS, SELECTED_FEEDS, PreferencesError, account_uuid
 
 
 class MemoryCache:
@@ -392,6 +392,18 @@ class Library:
             raise ApiError('unavailable_selection')
         return account, epoch, current, selected, refs, available, guard
 
+    def _guarded_reader(self, guard):
+        """Pin the session and recheck the selection around each list or progress read."""
+        generation, revision = self._generation, self._revision
+
+        def read(operation, *args):
+            guard()
+            value = self._read(operation, *args, expected_generation=generation,
+                               expected_revision=revision)
+            guard()
+            return value
+        return read
+
     def widget_continue_sources(self):
         """The original mixed feed keeps its saved URL and item namespace."""
         result = self._selected_sources(tuple(CONTINUE_KINDS))
@@ -606,15 +618,7 @@ class Library:
         try:
             account, epoch, _, selected, _, available, guard = self._selected_feed_context(
                 'combined_movies', ref, early_limit='combined_movies_limit')
-            generation, revision = self._generation, self._revision
-
-            def read(operation, *args):
-                guard()
-                value = self._read(operation, *args, expected_generation=generation,
-                                   expected_revision=revision)
-                guard()
-                return value
-
+            read = self._guarded_reader(guard)
             now = trakt_views._now(None)
             normalized, metadata, unsupported = {}, [], 0
             for key in selected:
@@ -708,6 +712,27 @@ class Library:
     def widget_selected_page(self, feed, ref, page):
         return self._selected_view(feed, ref, self._page_number(page))
 
+    @staticmethod
+    def _selected_shows(selected, available, read, now, max_shows, limit_error):
+        """Keep one validated show per Trakt ID across the complete selected lists."""
+        if len(selected) > 5:
+            raise ApiError(limit_error)
+        shows, unsupported = {}, 0
+        for key in selected:
+            source = available[key]
+            result = trakt_views.browse_list(read('list_items', source.owner, source.trakt_id), now)
+            unsupported += result['unsupported_count']
+            for row in result['items']:
+                if row['kind'] != 'show':
+                    continue
+                ident = row['trakt_id']
+                if ident in shows and shows[ident] != row:
+                    raise ApiError('conflicting_metadata')
+                shows[ident] = row
+                if len(shows) > max_shows:
+                    raise ApiError(limit_error)
+        return shows, unsupported
+
     def _selected_view(self, feed, ref, page, series_by_show=None):
         """Join selected shows once. Nested season requests reuse the same evidence."""
         if type(feed) is not str or feed not in SELECTED_FEEDS + DASHBOARD_FEEDS:
@@ -718,30 +743,8 @@ class Library:
         try:
             account, epoch, _, selected, _, available, guard = self._selected_feed_context(
                 feed, ref)
-            generation, revision = self._generation, self._revision
-
-            def read(operation, *args):
-                guard()
-                value = self._read(operation, *args, expected_generation=generation,
-                                   expected_revision=revision)
-                guard()
-                return value
-            if len(selected) > 5:
-                raise ApiError(limit_error)
-            shows, unsupported = {}, 0
-            for key in selected:
-                source = available[key]
-                result = trakt_views.browse_list(read('list_items', source.owner, source.trakt_id), now)
-                unsupported += result['unsupported_count']
-                for row in result['items']:
-                    if row['kind'] != 'show':
-                        continue
-                    ident = row['trakt_id']
-                    if ident in shows and shows[ident] != row:
-                        raise ApiError('conflicting_metadata')
-                    shows[ident] = row
-                    if len(shows) > 10:
-                        raise ApiError(limit_error)
+            read = self._guarded_reader(guard)
+            shows, unsupported = self._selected_shows(selected, available, read, now, 10, limit_error)
             rows, seen = [], set()
             budget = {'seasons': 0, 'episodes': 0, 'limit_error': limit_error}
             pauses = read('paused') if shows else []
@@ -823,19 +826,18 @@ class Library:
             raise
 
     def widget_calendar_sources(self):
-        """Expose a personal-calendar folder without reading calendar entries."""
-        try:
-            _, _, ref, guard = self._account_widget_context('calendar')
-            guard()
-            return {'items': [{'name': 'Upcoming episodes — personal calendar, next 7 UTC dates', 'ref': ref}],
-                    'unsupported_count': 0, 'guard': guard}
-        except (AuthError, ApiError):
-            self.clear()
-            raise
+        """Keep the unfiltered folder's saved URL, without reading lists or dates."""
+        result = self._selected_sources(CALENDAR_KINDS)
+        personal = result['items'][0]
+        personal['name'] = 'Upcoming episodes — personal calendar, next 7 UTC dates'
+        del personal['feed']
+        return result
 
-    def widget_calendar(self, ref, now=None):
-        """Future personal-calendar metadata, not every show in selected lists."""
+    def widget_calendar(self, ref, now=None, feed='calendar'):
+        """Future personal-calendar metadata, optionally narrowed to selected shows."""
         self._widget_reference(ref)
+        if type(feed) is not str or feed not in CALENDAR_KINDS:
+            raise ApiError('invalid_feed')
         # Fix and validate the UTC window before account activation or refresh.
         try:
             current = trakt_views._now(now)
@@ -843,27 +845,37 @@ class Library:
             raise ApiError('invalid_clock') from None
         start, days = calendar_arguments(current.date().isoformat(), 7)
         try:
-            account, epoch, current_ref, guard = self._account_widget_context('calendar')
-            if not hmac.compare_digest(ref, current_ref):
-                raise ApiError('unavailable_selection')
-            rows = trakt_calendar.upcoming(self._session, start, days, now=current)
+            allowed, unsupported = None, 0
+            if feed == 'calendar_selected':
+                account, epoch, _, selected, _, available, guard = self._selected_feed_context(
+                    feed, ref, early_limit='selected_calendar_limit')
+                read = self._guarded_reader(guard)
+                shows, unsupported = self._selected_shows(
+                    selected, available, read, current, 100, 'selected_calendar_limit')
+                allowed = set(shows)
+                guard()
+            else:
+                account, epoch, current_ref, guard = self._account_widget_context(feed)
+                if not hmac.compare_digest(ref, current_ref):
+                    raise ApiError('unavailable_selection')
+            rows = trakt_calendar.upcoming(self._session, start, days, now=current, allowed_show_ids=allowed)
             guard()
-            refs = self._preferences.widget_feed_item_refs(account, 'calendar',
+            refs = self._preferences.widget_feed_item_refs(account, feed,
                 [('episode', row['trakt_id']) for row in rows], expected_epoch=epoch)
             rows = [dict(row, item_ref=item_ref, show_trakt_id=row['show_id'])
                     for row, item_ref in zip(rows, refs)]
             guard()
-            return {'items': rows, 'unsupported_count': 0, 'guard': guard,
+            return {'items': rows, 'unsupported_count': unsupported, 'guard': guard,
                     'start_date': start, 'days': days}
         except (AuthError, ApiError):
             self.clear()
             raise
 
-    def widget_calendar_details(self, ref, item_ref, now=None):
+    def widget_calendar_details(self, ref, item_ref, now=None, feed='calendar'):
         """Recheck current future-window membership, including across midnight."""
         self._widget_reference(item_ref)
         try:
-            result = self.widget_calendar(ref, now=now)
+            result = self.widget_calendar(ref, now=now, feed=feed)
             matches = [row for row in result['items'] if hmac.compare_digest(row['item_ref'], item_ref)]
             if len(matches) != 1:
                 raise ApiError('unavailable_selection')
@@ -881,8 +893,8 @@ class Library:
             raise ApiError('invalid_feed')
         if feed in ('continue', 'continue_episodes'):
             result = self.widget_continue_details(ref, item_ref, feed)
-        elif feed == 'calendar':
-            result = self.widget_calendar_details(ref, item_ref)
+        elif feed in CALENDAR_KINDS:
+            result = self.widget_calendar_details(ref, item_ref, feed=feed)
         else:
             raise ApiError('invalid_feed')
         row = result['items'][0]

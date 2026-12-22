@@ -263,9 +263,9 @@ class WidgetDirectoryUI:
         if route == 'trakt_calendar_sources':
             return library.widget_calendar_sources()
         if route == 'trakt_calendar':
-            return library.widget_calendar(params['ref'])
+            return library.widget_calendar(**params)
         if route == 'trakt_calendar_details':
-            return library.widget_calendar_details(params['ref'], params['item'])
+            return library.widget_calendar_details(params['ref'], params['item'], feed=params.get('feed', 'calendar'))
         if route == 'trakt_continue_sources':
             return library.widget_continue_sources()
         if route == 'trakt_continue':
@@ -346,11 +346,11 @@ class WidgetDirectoryUI:
                 target, folder = self._url(row['route'], ref=params['ref'], item=params['item'],
                     **({'view': row['view']} if 'view' in row else {})), True
             elif route in {'trakt_continue_sources', 'trakt_calendar_sources', 'trakt_next_sources'}:
-                label = (routes.CONTINUE_FEEDS[row['feed']] if route == 'trakt_continue_sources' and 'feed' in row
-                         else _text(row['name']))
+                labels = routes.CALENDAR_FEEDS if route == 'trakt_calendar_sources' else routes.CONTINUE_FEEDS
+                label = labels[row['feed']] if 'feed' in row else _text(row['name'])
                 destination = {'trakt_calendar_sources': 'trakt_calendar', 'trakt_next_sources': 'trakt_next',
                                'trakt_continue_sources': 'trakt_continue'}[route]
-                scope = {'feed': row['feed']} if route == 'trakt_continue_sources' and 'feed' in row else {}
+                scope = {'feed': row['feed']} if 'feed' in row else {}
                 target, folder = self._url(destination, ref=row['ref'], **scope), True
             elif route in {'trakt_sources', 'trakt_browse_sources', 'trakt_movie_sources', 'trakt_show_sources'}:
                 label = _text(row['name'])
@@ -413,7 +413,7 @@ class WidgetDirectoryUI:
                 elif route in {'trakt_calendar', 'trakt_next'}:
                     label = _personal_calendar_title(row) if route == 'trakt_calendar' else _calendar_title(row)
                     destination = 'trakt_next_details' if route == 'trakt_next' else 'trakt_calendar_details'
-                    target = self._url(destination, ref=params['ref'], item=row['item_ref'])
+                    target = self._url(destination, **params, item=row['item_ref'])
                 elif route == 'trakt_continue':
                     target = self._url('trakt_continue_details', **params, item=row['item_ref'])
                     if row['kind'] == 'episode':
@@ -528,6 +528,9 @@ class WidgetDirectoryUI:
                     label = {'continue': 'Open Continue watching', 'next': 'Open Next aired',
                              'calendar': 'Open personal calendar'}[feed]
                     full_feed = self._url('trakt_' + feed, ref=params['ref'])
+                elif feed in routes.CALENDAR_FEEDS:
+                    label = 'Open ' + routes.CALENDAR_FEEDS[feed]
+                    full_feed = self._url('trakt_calendar', ref=params['ref'], feed=feed)
                 elif feed == 'continue_episodes':
                     label = 'Open ' + routes.CONTINUE_FEEDS[feed]
                     full_feed = self._url('trakt_continue', ref=params['ref'], feed=feed)
@@ -546,8 +549,9 @@ class WidgetDirectoryUI:
                 full_feed = self._url('trakt_next', ref=params['ref'])
                 item.addContextMenuItems([('Open Next aired', 'Container.Update(' + full_feed + ')')])
             elif route == 'trakt_calendar':
-                full_feed = self._url('trakt_calendar', ref=params['ref'])
-                item.addContextMenuItems([('Open personal calendar', 'Container.Update(' + full_feed + ')')])
+                full_feed = self._url('trakt_calendar', **params)
+                label = 'Open ' + routes.CALENDAR_FEEDS.get(params.get('feed'), 'personal calendar')
+                item.addContextMenuItems([(label, 'Container.Update(' + full_feed + ')')])
             elif route == 'trakt_continue':
                 full_feed = self._url('trakt_continue', **params)
                 label = 'Open ' + routes.CONTINUE_FEEDS.get(params.get('feed'), 'Continue watching')
@@ -754,7 +758,8 @@ class WidgetDirectoryUI:
                 category = (scope + ', not limited to selected lists. '
                             'Reads paused titles, details and watched history; unknown watched status remains unknown. ' + category)
             if successful and route in {'trakt_calendar_sources', 'trakt_calendar'}:
-                category = ('Upcoming episodes — personal calendar, next 7 UTC dates. '
+                scope = routes.CALENDAR_FEEDS.get(params.get('feed'), 'Upcoming episodes — personal calendar')
+                category = (scope + ', next 7 UTC dates. '
                             'Watched/collected/watchlisted scope; not every selected-list show. '
                             'Watched status unknown; dates do not establish playable availability. ' + category)
                 if route == 'trakt_calendar':

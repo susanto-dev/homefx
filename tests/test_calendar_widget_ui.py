@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 import unittest
 from unittest.mock import patch
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from widget_fixtures import WidgetDirectoryFixture
 from resources.lib.trakt_auth import TokenSet
@@ -52,7 +52,7 @@ class CalendarWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
 
     def feed(self):
         self.assertEqual(self.render(self.url('trakt_calendar_sources')).state, 'ready')
-        self.assertEqual(len(self.rows), 1)
+        self.assertEqual(len(self.rows), 2)
         self.assertTrue(self.rows[0][2])
         return self.rows[0][0]
 
@@ -68,6 +68,53 @@ class CalendarWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(routes.parse(urlsplit(target).query)[0], 'trakt_calendar')
         self.assertFalse(any('/calendars/' in path for path in self.calls))
         self.assertEqual(self.events, [])
+
+    def test_selected_folder_preserves_scope_and_rejects_removed_show(self):
+        self.feed()
+        target, folder, is_folder = self.rows[1]
+        self.assertTrue(is_folder)
+        self.assertEqual(folder.label, 'Personal calendar — selected shows only')
+        self.assertEqual(routes.parse(urlsplit(target).query)[1]['feed'], 'calendar_selected')
+        self.intercept = lambda path: None if path.startswith('/users/') else self.responses(path)
+        self.library.select_lists(['trakt-list:1'])
+        self.items = [{'type': 'show', 'show': {'ids': {'trakt': 20}, 'title': 'Show'}}]
+        self.library = self.reopen()
+        self.assertEqual(self.render(target).state, 'ready')
+        self.assertEqual(len(self.rows), 1)
+        detail, item, _ = self.rows[0]
+        self.assertIn('2026-11-14 13:00 UTC', item.label)
+        self.assertIn('selected shows only', self.categories[-1])
+        self.assertNotIn('playcount', item.tag.values)
+        self.assertEqual(dict(item.actions)['Open ' + folder.label], 'Container.Update(' + target + ')')
+        self.assertEqual(self.render(detail, widget=False).state, 'ready')
+        self.items = []
+        self.library = self.reopen()
+        self.calls.clear()
+        self.assertEqual(self.render(detail, widget=False).state, 'unavailable')
+        self.assertEqual(self.render(target).state, 'empty')
+        self.assertFalse(any(path.startswith('/calendars/') for path in self.calls))
+
+    def test_selected_limit_is_actionable_and_silent_without_partial_rows(self):
+        self.feed()
+        target = self.rows[1][0]
+        def page(path):
+            if '/lists/1/items?' in path:
+                number = int(parse_qs(urlsplit(path).query)['page'][0])
+                return Response(200, headers={'x-pagination-page-count': '2'},
+                                body=self.items[(number - 1) * 100:number * 100])
+            if not path.startswith('/users/'):
+                return self.responses(path)
+        self.intercept = page
+        self.library.select_lists(['trakt-list:1'])
+        self.items = [{'type': 'show', 'show': {'ids': {'trakt': i}, 'title': 'Show'}} for i in range(1, 102)]
+        self.library = self.reopen()
+        self.assertEqual(self.render(target).state, 'selected_calendar_limit')
+        self.assertIn('5 selected lists and 100 unique shows', self.categories[-1])
+        self.assertIn('unfiltered personal calendar', self.categories[-1])
+        self.assertEqual(self.rows, [])
+        self.assertEqual(self.ends, [(False, False)])
+        self.assertEqual(self.events, [])
+        self.assertFalse(any(path.startswith('/calendars/') for path in self.calls))
 
     def test_future_rows_show_parent_identity_unknown_watch_and_calendar_only_actions(self):
         target = self.feed()
@@ -113,6 +160,8 @@ class CalendarWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
                       '?route=trakt_calendar&ref=' + ref + '&days=7',
                       '?route=trakt_calendar&ref=' + ref + '&ref=' + ref,
                       '?route=trakt_calendar_sources&ref=' + ref,
+                      '?route=trakt_calendar&ref=' + ref + '&feed=calendar',
+                      '?route=trakt_calendar_details&ref=' + ref + '&item=' + item + '&feed=continue_movies',
                       '?route=trakt_calendar_details&ref=' + ref + '&item=' + item + '&season=2']:
             self.assertEqual(self.render(query).state, 'failed')
         self.assertEqual(self.calls, [])
