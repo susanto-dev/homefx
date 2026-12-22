@@ -73,7 +73,13 @@ class Session:
                 raise AuthError("session_changed")
             self.cancel_login()
             generation = previous.generation + 1
-            login = DeviceLogin(self._oauth, self._client_id, self._monotonic,
+
+            def guarded_oauth(method, path, body):
+                # The expiry clock may have pumped another session's disconnect.
+                self._assert_login(generation)
+                return self._oauth(method, path, body)
+
+            login = DeviceLogin(guarded_oauth, self._client_id, self._monotonic,
                                 self._clock, self._pending_response)
             self._login, self._login_generation = login, generation
             try:
@@ -134,7 +140,9 @@ class Session:
             return state
         except AuthError:
             if login is not None and self._login is login:
-                self.cancel_login(expected_generation=generation)
+                if not self.cancel_login(expected_generation=generation):
+                    # Ownership was already lost. Match the normal poll cancellation path.
+                    return "cancelled"
             raise
         finally:
             self._login_lock.release()

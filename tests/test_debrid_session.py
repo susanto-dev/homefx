@@ -132,6 +132,32 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.session.poll_login(), 'cancelled')
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
 
+    def test_other_session_disconnect_during_final_poll_clock_blocks_oauth_dispatch(self):
+        other = self.make_session(CredentialStore(self.directory, clock=lambda: self.now[0]))
+        for step, last_tick in [('credentials', 2), ('token', 4)]:
+            with self.subTest(step=step):
+                self.oauth_calls.clear()
+                self.session.begin_login()
+                generation = self.store.snapshot().generation
+                ticks = []
+
+                def clock():
+                    ticks.append(5)
+                    if len(ticks) == last_tick:
+                        other.disconnect(expected_generation=generation)
+                    return 5
+
+                self.session._login._clock = clock
+                self.assertEqual(self.session.poll_login(expected_generation=generation), 'cancelled')
+                expected = ['/oauth/v2/device/code']
+                if step == 'token':
+                    expected.append('/oauth/v2/device/credentials')
+                self.assertEqual([path for _, path, _ in self.oauth_calls], expected)
+                self.assertEqual(self.store.snapshot().state, 'disconnected')
+                self.assertEqual(self.store.snapshot().generation, generation + 1)
+                self.assertIsNone(self.store.snapshot().tokens)
+                self.assertEqual(self.session.login_timing()['state'], 'idle')
+
     def test_login_callbacks_cannot_reenter_and_poll_replacement(self):
         self.session.begin_login()
         self.tick[0] = 5
