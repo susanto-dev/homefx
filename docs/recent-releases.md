@@ -172,3 +172,20 @@ The inactive Real-Debrid adapter also rechecks ownership before dispatch.
 Preview stays synthetic and Development stays read-only. Playback and remote
 writes remain disabled. Earlier archives and repository 0.2.0 are unchanged.
 Publication, live service behavior and TV acceptance remain unverified.
+
+## Separate movie releases and show premieres (0.17.40 candidate)
+
+Development Video adds four [catalogue date rows](selected-catalogue.md#browse-by-date-01730).
+Pin released or upcoming movies separately from shows that have premiered
+or will premiere. Each row reads selected lists without watch history. Existing
+mixed rows and saved links keep their original scope. A rollback to 0.17.39
+removes the four new folder choices.
+
+The [widget picker](widgets.md) now derives a whole set of folder references
+in one SQLite snapshot. It still checks the account before returning the choices.
+[Offline workloads](catalogue-workloads.md) cover both kinds of title across
+a UTC date change, including recovery after an interrupted list read.
+
+Preview stays synthetic and Development stays read-only. Earlier archives and
+repository 0.2.0 remain unchanged. Publication, live service behavior and TV
+performance remain unverified.
