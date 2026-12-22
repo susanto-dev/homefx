@@ -129,6 +129,44 @@ class DeviceGrantTests(unittest.TestCase):
         self.assertIsNone(flow.credentials)
         self.assertIsNone(flow.tokens)
 
+    def test_poll_rechecks_expiry_before_credentials_request(self):
+        ticks = iter((29, 30))
+        flow = self.login()
+        flow.begin()
+        flow._clock = lambda: next(ticks, 30)
+        self.assertEqual(flow.poll(), 'expired')
+        self.assertEqual(len(self.calls), 1)
+        self.assertIsNone(flow.prompt)
+        self.assertIsNone(flow.tokens)
+
+    def test_clock_cancellation_during_expiry_check_drops_prompt(self):
+        flow = self.login()
+        flow.begin()
+        cancel = iter((False, True))
+
+        def clock():
+            if next(cancel, False):
+                flow.cancel()
+            return 5
+
+        flow._clock = clock
+        self.assertEqual(flow.poll(), 'cancelled')
+        self.assertEqual(len(self.calls), 1)
+        self.assertIsNone(flow.prompt)
+        self.assertIsNone(flow.next_poll)
+
+    def test_invalid_cancellation_never_dispatches_grant_or_refresh(self):
+        for value in (None, 0, '', []):
+            with self.subTest(value=value):
+                self.setUp()
+                flow = self.login()
+                self.assertIsNone(flow.begin(cancelled=lambda: value))
+                self.assertEqual(flow.state, 'cancelled')
+                with self.assertRaisesRegex(AuthError, '^cancelled$'):
+                    refresh(self.request, Credentials(**self.credentials), 'synthetic-refresh',
+                            clock=lambda: 1000, cancelled=lambda: value)
+                self.assertEqual(self.calls, [])
+
     def test_cancellation_during_each_request_discards_all_sensitive_results(self):
         for index in (0, 1, 2):
             with self.subTest(index=index):

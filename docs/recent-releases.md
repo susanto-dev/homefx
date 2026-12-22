@@ -157,3 +157,18 @@ Saved links for the new folder stop working on rollback to 0.17.37.
 
 Public Preview stays synthetic. Earlier archives and repository 0.2.0 remain
 unchanged. Publication, live Trakt and TV acceptance remain pending.
+
+## Account replacement and login deadlines (0.17.39 candidate)
+
+If [account replacement](provider-account-flow.md) times out during confirmation,
+HomeFX keeps the existing login and sends no device code request. Starting a
+confirmed replacement within the deadline still removes the previous login.
+
+[Trakt sign-in](trakt-authentication.md) rechecks account ownership and device
+deadlines around clock and cancellation callbacks. Offline tests cover account
+changes during a request, invalid cancellation signals and late responses.
+The inactive Real-Debrid adapter also rechecks ownership before dispatch.
+
+Preview stays synthetic and Development stays read-only. Playback and remote
+writes remain disabled. Earlier archives and repository 0.2.0 are unchanged.
+Publication, live service behavior and TV acceptance remain unverified.

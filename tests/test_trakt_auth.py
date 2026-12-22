@@ -50,6 +50,50 @@ class DeviceLoginTests(unittest.TestCase):
         login.begin()
         return login, request
 
+    def test_invalid_monotonic_time_never_exposes_prompt(self):
+        for value in (False, -1, float('nan'), float('inf')):
+            request = FakeRequest(response(body=device_body()))
+            login = DeviceLogin(request, 'synthetic-client', lambda value=value: value)
+            with self.assertRaisesRegex(AuthError, '^device_code_failed$'):
+                login.begin()
+            self.assertEqual(login.state, 'failed')
+            self.assertIsNone(login.prompt)
+
+    def test_bad_poll_clocks_block_early_requests_and_late_credentials(self):
+        for ticks, requests in (((10, float('nan')), 1), ((10, 9), 1), ((10, 15, 14), 2),
+                                ((10, 15, float('nan')), 2), ((10,), 1)):
+            with self.subTest(ticks=ticks):
+                request = FakeRequest(response(body=device_body()), response(body=token_body()))
+                login = DeviceLogin(request, 'synthetic-client', iter(ticks).__next__)
+                login.begin()
+                self.assertEqual(login.poll(), 'failed')
+                self.assertEqual(login.poll(), 'failed')
+                self.assertEqual(len(request.calls), requests)
+                self.assertIsNone(login.tokens)
+                self.assertIsNone(login.prompt)
+
+    def test_cancellation_inside_clock_is_terminal_during_issuance_and_poll(self):
+        def check(stage):
+            request = FakeRequest(response(body=device_body()), response(body=token_body()))
+            ticks = []
+            def clock():
+                ticks.append(1)
+                if len(ticks) == stage:
+                    login.cancel()
+                return len(ticks) * 5
+            login = DeviceLogin(request, 'synthetic-client', clock)
+            prompt = login.begin()
+            if stage == 1:
+                self.assertIsNone(prompt)
+            self.assertEqual(login.poll(), 'cancelled')
+            self.assertEqual(len(request.calls), 2 if stage == 3 else 1)
+            self.assertIsNone(login.tokens)
+            self.assertIsNone(login.prompt)
+
+        for stage in (1, 2, 3):
+            with self.subTest(stage=stage):
+                check(stage)
+
     def test_pending_obeys_interval_then_authorizes(self):
         login, request = self.login(response(400), response(body=token_body()))
         self.assertEqual(login.poll(), "pending")

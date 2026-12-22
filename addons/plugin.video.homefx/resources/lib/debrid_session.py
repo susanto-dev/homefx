@@ -73,7 +73,13 @@ class Session:
                 raise AuthError("session_changed")
             self.cancel_login()
             generation = previous.generation + 1
-            login = DeviceLogin(self._oauth, self._client_id, self._monotonic,
+
+            def guarded_oauth(method, path, body):
+                # The expiry clock may have pumped another session's disconnect.
+                self._assert_login(generation)
+                return self._oauth(method, path, body)
+
+            login = DeviceLogin(guarded_oauth, self._client_id, self._monotonic,
                                 self._clock, self._pending_response)
             self._login, self._login_generation = login, generation
             try:
@@ -102,7 +108,7 @@ class Session:
 
             def aborted():
                 try:
-                    requested = cancelled is not None and bool(cancelled())
+                    requested = cancelled is not None and cancelled() is not False
                     return requested or not self._owns_login(login, generation)
                 except Exception:
                     return True
@@ -134,7 +140,9 @@ class Session:
             return state
         except AuthError:
             if login is not None and self._login is login:
-                self.cancel_login(expected_generation=generation)
+                if not self.cancel_login(expected_generation=generation):
+                    # Ownership was already lost. Match the normal poll cancellation path.
+                    return "cancelled"
             raise
         finally:
             self._login_lock.release()
@@ -177,10 +185,16 @@ class Session:
         self.data_revision += 1
         return True
 
-    def _current(self, generation):
+    def _ready_generation(self, generation):
         snapshot = self._store.snapshot()
-        if (snapshot.state != "ready" or snapshot.generation != generation
-                or snapshot.tokens.expires_at <= _wall(self._clock)):
+        if snapshot.state != "ready" or snapshot.generation != generation:
+            raise AuthError("session_changed")
+        return snapshot
+
+    def _current(self, generation):
+        now = _wall(self._clock)
+        snapshot = self._ready_generation(generation)
+        if snapshot.tokens.expires_at <= now:
             raise AuthError("session_changed")
         return snapshot
 
@@ -259,6 +273,9 @@ class Session:
                 nonlocal attempted
                 if method == "POST":
                     self._resolution_snapshot(generation)
+                    # The margin clock can pump a disconnect, replacement or
+                    # refresh. Read durable ownership last before dispatch.
+                    self._ready_generation(generation)
                     attempted = True
                     self.data_revision += 1
                 else:

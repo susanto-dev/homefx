@@ -97,6 +97,14 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.session.login_timing(), timing)
         self.assertEqual(len(self.oauth_calls), 1)
 
+    def test_invalid_cancellation_probe_cannot_authorize_or_install(self):
+        self.session.begin_login()
+        self.tick[0] = 5
+        self.assertEqual(self.session.poll_login(cancelled=lambda: None), 'cancelled')
+        self.assertEqual(len(self.oauth_calls), 1)
+        self.assertEqual(self.store.snapshot().state, 'disconnected')
+        self.assertIsNone(self.store.snapshot().tokens)
+
     def test_cancellation_after_token_response_cannot_install(self):
         self.session.begin_login()
         self.tick[0] = 5
@@ -123,6 +131,32 @@ class SessionTests(unittest.TestCase):
         self.oauth_hook = hook
         self.assertEqual(self.session.poll_login(), 'cancelled')
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
+
+    def test_other_session_disconnect_during_final_poll_clock_blocks_oauth_dispatch(self):
+        other = self.make_session(CredentialStore(self.directory, clock=lambda: self.now[0]))
+        for step, last_tick in [('credentials', 2), ('token', 4)]:
+            with self.subTest(step=step):
+                self.oauth_calls.clear()
+                self.session.begin_login()
+                generation = self.store.snapshot().generation
+                ticks = []
+
+                def clock():
+                    ticks.append(5)
+                    if len(ticks) == last_tick:
+                        other.disconnect(expected_generation=generation)
+                    return 5
+
+                self.session._login._clock = clock
+                self.assertEqual(self.session.poll_login(expected_generation=generation), 'cancelled')
+                expected = ['/oauth/v2/device/code']
+                if step == 'token':
+                    expected.append('/oauth/v2/device/credentials')
+                self.assertEqual([path for _, path, _ in self.oauth_calls], expected)
+                self.assertEqual(self.store.snapshot().state, 'disconnected')
+                self.assertEqual(self.store.snapshot().generation, generation + 1)
+                self.assertIsNone(self.store.snapshot().tokens)
+                self.assertEqual(self.session.login_timing()['state'], 'idle')
 
     def test_login_callbacks_cannot_reenter_and_poll_replacement(self):
         self.session.begin_login()
@@ -159,6 +193,20 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(snapshot.generation, 2)
         self.session.downloads()
         self.assertEqual(len(self.oauth_calls), 1)
+
+    def test_claim_replaced_during_issue_clock_prevents_refresh_post(self):
+        self.install(expires=1050)
+
+        def clock():
+            if self.store.snapshot().state == 'refreshing':
+                self.install(suffix='replacement')
+            return self.now[0]
+
+        self.session._clock = clock
+        with self.assertRaisesRegex(AuthError, '^cancelled$'):
+            self.session.account()
+        self.assertEqual(self.oauth_calls + self.api_calls, [])
+        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
 
     def test_competing_session_cannot_replay_inflight_refresh(self):
         self.install(expires=1050)
@@ -258,6 +306,22 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(len(self.oauth_calls), 1)
         self.assertEqual([call[0] for call in self.api_calls], ['GET', 'POST'])
         self.assertEqual(self.api_calls[-1][2]['Authorization'], 'Bearer synthetic-new-access')
+
+    def test_replacement_during_final_resolution_margin_check_blocks_dispatch(self):
+        self.install()
+        readings = iter((False, False, False, True))
+
+        def clock():
+            if next(readings, False):
+                self.install(suffix='replacement')
+            return self.now[0]
+
+        self.session._clock = clock
+        with self.assertRaisesRegex(AuthError, '^session_changed$'):
+            self.session.unrestrict('https://host.example/source', expected_generation=1)
+        self.assertEqual(self.oauth_calls + self.api_calls, [])
+        self.assertEqual(self.session.data_revision, 0)
+        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
 
     def test_resolution_reentry_blocked_and_uncertain_result_not_retried(self):
         self.install()

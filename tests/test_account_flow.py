@@ -87,6 +87,110 @@ class AccountFlowTests(unittest.TestCase):
         self.assertEqual(self.store.snapshot(), before)
         self.assertEqual(self.calls, [])
 
+    def test_late_or_invalid_confirmation_clock_preserves_working_account(self):
+        for reading, outcome in ((610, FlowResult.TIMEOUT), (611, FlowResult.TIMEOUT),
+                                 (9, FlowResult.FAILED), (True, FlowResult.FAILED),
+                                 (float('nan'), FlowResult.FAILED), (float('inf'), FlowResult.FAILED)):
+            with self.subTest(reading=reading):
+                self.calls.clear()
+                self.tick = 10
+                self.install()
+                before = self.store.snapshot()
+                def confirm():
+                    self.tick = reading
+                    return True
+                self.ui.confirm_replace = confirm
+                self.assertEqual(self.flow.connect(), outcome)
+                self.assertEqual(self.store.snapshot(), before)
+                self.assertEqual(self.calls, [])
+                self.assertEqual(self.ui.codes, [])
+
+    def test_bad_initial_clock_never_begins_replacement(self):
+        self.install()
+        before = self.store.snapshot()
+        for reading in (-1, False, None, '0', 10 ** 12 + 1, float('nan')):
+            with self.subTest(reading=reading):
+                self.tick = reading
+                self.assertEqual(self.flow.connect(), FlowResult.FAILED)
+                self.assertEqual(self.store.snapshot(), before)
+                self.assertEqual(self.calls, [])
+
+    def test_replacement_deadline_includes_final_generation_read(self):
+        self.install()
+        before = self.store.snapshot()
+        status = self.session.status
+        def check():
+            self.tick += 300
+            return status()
+        self.session.status = check
+        self.assertEqual(self.flow.connect(), FlowResult.TIMEOUT)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.store.snapshot(), before)
+
+    def test_replacement_within_budget_still_succeeds(self):
+        self.install()
+        def confirm():
+            self.tick = 594
+            return True
+        self.ui.confirm_replace = confirm
+        self.assertEqual(self.flow.connect(), FlowResult.AUTHORIZED)
+        self.assertEqual(self.calls, [('/oauth/device/code', 594), ('/oauth/device/token', 599)])
+        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access')
+
+    def test_timing_read_cannot_display_a_late_or_expired_code(self):
+        timing = self.session.login_timing
+        for expiry, outcome in ((1000, FlowResult.TIMEOUT), (60, FlowResult.EXPIRED)):
+            with self.subTest(expiry=expiry):
+                self.tick = 0
+                self.expires = expiry
+                def slow(**kwargs):
+                    result = timing(**kwargs)
+                    self.tick = min(self.expires, 600)
+                    return result
+                self.session.login_timing = slow
+                self.assertEqual(self.flow.connect(), outcome)
+                self.assertEqual(self.ui.codes, [])
+                self.assertEqual(self.session.status()['login'], 'idle')
+                self.assertEqual(self.waits, [])
+
+    def test_invalid_cancel_probe_cannot_start_replacement_or_disconnect(self):
+        self.install()
+        before = self.store.snapshot()
+        self.flow.cancelled = lambda: None
+        self.assertEqual(self.flow.connect(), FlowResult.FAILED)
+        self.assertEqual(self.flow.disconnect(), FlowResult.FAILED)
+        self.assertEqual(self.store.snapshot(), before)
+        self.assertEqual(self.calls, [])
+
+    def test_nonboolean_confirmation_is_not_permission_to_remove_an_account(self):
+        self.install()
+        before = self.store.snapshot()
+        self.ui.replace = self.ui.disconnect = 'no'
+        self.assertEqual(self.flow.connect(), FlowResult.FAILED)
+        self.assertEqual(self.flow.disconnect(), FlowResult.FAILED)
+        self.assertEqual(self.store.snapshot(), before)
+        self.assertEqual(self.calls, [])
+
+    def test_invalid_wait_result_stops_before_poll(self):
+        def wait(seconds):
+            self.tick += seconds
+        self.flow.wait = wait
+        self.assertEqual(self.flow.connect(), FlowResult.FAILED)
+        self.assertEqual(self.calls, [('/oauth/device/code', 0)])
+        self.assertEqual(self.ui.closed, 1)
+        self.assertEqual(self.session.status()['login'], 'idle')
+
+    def test_invalid_clock_during_token_request_cannot_install(self):
+        success = self.responses[0]
+        for reading in (4, float('nan'), False):
+            with self.subTest(reading=reading):
+                self.tick = 0
+                self.responses = [success]
+                self.token_hook = lambda: setattr(self, 'tick', reading)
+                self.assertEqual(self.flow.connect(), FlowResult.FAILED)
+                self.assertEqual(self.store.snapshot().state, 'disconnected')
+                self.assertEqual(self.session.status()['login'], 'idle')
+
     def test_replacement_during_confirmation_is_preserved(self):
         self.install()
         def confirm():
@@ -203,6 +307,7 @@ class AccountFlowTests(unittest.TestCase):
             return False
         self.flow.wait = backwards
         self.assertEqual(self.flow.connect(), FlowResult.FAILED)
+        self.tick = 0
         def failed(seconds):
             raise OSError('synthetic-private-error')
         self.flow.wait = failed

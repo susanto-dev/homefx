@@ -132,6 +132,96 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.store.snapshot().state, "disconnected")
         self.assertEqual(self.session.login_timing()["state"], "idle")
 
+    def test_only_explicit_false_allows_poll_or_install(self):
+        for signal in (None, 0, '', []):
+            for after in (False, True):
+                with self.subTest(signal=signal, after=after):
+                    self.oauth_calls.clear()
+                    self.session.begin_login()
+                    self.tick[0] += 5
+                    answers = iter([False, signal] if after else [signal])
+                    state = self.session.poll_login(cancelled=answers.__next__)
+                    self.assertEqual(state, 'cancelled')
+                    self.assertEqual(len(self.oauth_calls), 2 if after else 1)
+                    self.assertEqual(self.store.snapshot().state, 'disconnected')
+                    self.assertEqual(self.session.login_timing()['state'], 'idle')
+
+    def test_generation_change_inside_poll_clock_stops_device_token_request(self):
+        def tick():
+            if self.tick[0]:
+                self.install()
+            return self.tick[0]
+        self.session._monotonic = tick
+        self.session.begin_login()
+        attempt = self.store.snapshot().generation
+        self.tick[0] = 5
+        with self.assertRaisesRegex(AuthError, '^session_changed$'):
+            self.session.poll_login(expected_generation=attempt)
+        self.assertEqual([call[1] for call in self.oauth_calls], ['/oauth/device/code'])
+        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-old')
+
+    def test_device_deadline_includes_final_cancellation_check(self):
+        self.session.begin_login()
+        self.tick[0] = 5
+        def abort():
+            if len(self.oauth_calls) == 2:
+                self.tick[0] = 600
+            return False
+        self.assertEqual(self.session.poll_login(cancelled=abort), 'expired')
+        self.assertEqual(self.store.snapshot().state, 'disconnected')
+        self.assertEqual(self.session.login_timing()['state'], 'idle')
+
+    def test_wall_clock_cannot_install_cancelled_token_or_erase_new_attempt(self):
+        for replace in (False, True):
+            with self.subTest(replace=replace):
+                self.session.begin_login()
+                self.tick[0] += 5
+                def cancel(replace=replace):
+                    if replace:
+                        self.session.begin_login()
+                    else:
+                        self.session.cancel_login()
+                    return 1000
+                self.session._clock = cancel
+                self.assertEqual(self.session.poll_login(), 'cancelled')
+                self.assertEqual(self.store.snapshot().state, 'disconnected')
+                self.assertEqual(self.session.login_timing()['state'], 'pending' if replace else 'idle')
+
+    def test_bad_wall_clock_blocks_status_read_and_login_without_leaking_errors(self):
+        def broken():
+            raise RuntimeError('private clock detail')
+        for clock in (lambda: float('nan'), lambda: False, broken):
+            self.session._clock = clock
+            self.install(expires=900)
+            for check in (self.session.status, self.session.cache_key, lambda: self.session.read('settings')):
+                with self.assertRaisesRegex(AuthError, '^invalid_session_clock$'):
+                    check()
+            self.assertEqual(self.api_calls + self.oauth_calls, [])
+            self.session.begin_login()
+            self.tick[0] += 5
+            with self.assertRaisesRegex(AuthError, '^invalid_session_clock$'):
+                self.session.poll_login()
+            self.assertEqual(self.store.snapshot().state, 'disconnected')
+            self.assertEqual(self.session.login_timing()['state'], 'idle')
+            self.oauth_calls.clear()
+
+    def test_clock_replacement_cannot_return_stale_generation_dispatch_or_read_result(self):
+        for stage, action in ((1, self.session.status), (1, self.session.cache_key),
+                              (2, lambda: self.session.read('settings')), (4, lambda: self.session.read('settings'))):
+            with self.subTest(stage=stage, action=action):
+                self.install()
+                self.api_calls.clear()
+                ticks = []
+                def clock(ticks=ticks, stage=stage):
+                    ticks.append(1)
+                    if len(ticks) == stage:
+                        self.install()
+                    return 1000
+                self.session._clock = clock
+                with self.assertRaisesRegex(AuthError, '^session_changed$'):
+                    action()
+                self.assertEqual(len(self.api_calls), int(stage == 4))
+
     def test_pinned_poll_rechecks_after_cancellation_callback(self):
         self.session.begin_login()
         attempt = self.store.snapshot().generation
@@ -312,6 +402,20 @@ class SessionMutationTests(unittest.TestCase):
         return self.session.mutate('mark_watched', 'movie', 11,
                                    datetime(2026, 11, 12, tzinfo=timezone.utc),
                                    expected_generation=self.store.snapshot().generation)
+
+    def test_account_change_in_pre_dispatch_clock_prevents_offline_write(self):
+        self.install()
+        ticks = []
+        def clock():
+            ticks.append(1)
+            if len(ticks) == 2:
+                self.install()
+            return 1000
+        self.session._clock = clock
+        result = self.mark()
+        self.assertEqual((result.outcome, result.reason), ('failed', 'session_changed'))
+        self.assertEqual(self.writes, [])
+        self.assertEqual(self.session.data_revision, 0)
 
     def test_disabled_and_invalid_actions_do_not_refresh_or_write(self):
         from resources.lib.trakt_client import ListRef

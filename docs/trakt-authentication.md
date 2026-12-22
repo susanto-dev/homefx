@@ -94,6 +94,18 @@ preconfigured. There is no client-secret parameter. A fixed-host HTTPS transport
 is used by the separate Development test; the public video setup menu still provides
 information only. Tests never supply a real application identity or contact Trakt.
 
+When a cancellation callback is supplied, only an explicit boolean false
+allows a poll or token installation. A failed callback or an ambiguous answer
+stops the attempt. The session checks that the login still owns its account
+generation before sending a device request. Device timing must stay finite,
+nonnegative and monotonic. A response cannot complete login at or after the
+device deadline, including time spent checking cancellation before installation.
+
+Session status, cache keys and API requests also check the account generation
+after reading the local clock. An invalid wall clock blocks these operations.
+An account change during a request discards its result. These boundaries
+protect local state and cannot retract a request already sent.
+
 Token state uses a dedicated SQLite file below a supplied private profile directory.
 The refresh claim removes the token pair from the active row. Another
 invocation sees a busy session. When the shared Trakt cooldown blocks a
