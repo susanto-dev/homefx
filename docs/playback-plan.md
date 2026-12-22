@@ -164,6 +164,13 @@ events directly. No Kodi adapter or service connection is involved.
 | Dispatch (P03) | Deliver one resolved URL with explicit identity and resume seconds. Exercise rejection and lost acknowledgement without repeating the attempt | Bind dispatch atomically to the active account and cancellation state |
 | [AV observations](playback-events.md) (P04) | Inject AV start, duplicate start, samples, pause, resume, end and account loss | Verify actual Kodi correlation, picture and sound, failure, seek, stop, subtitles and return navigation |
 
+Cancellation probes must return a boolean. A missing or malformed result or
+a clock reading earlier than the previous reading blocks the next step with
+`STATE_UNAVAILABLE`. If the player has already accepted dispatch, either fault
+instead yields `START_UNCERTAIN`. Neither result permits replay of the attempt.
+The journey tests verify that an unknown cancellation state prevents a provider
+request and that losing the state during dispatch invalidates observed progress.
+
 **Account boundary at revision `842a65d`.** A separate synthetic check replaced
 the account after the attempt's first generation check and before resolution.
 At that revision the resolver could send the link using the replacement

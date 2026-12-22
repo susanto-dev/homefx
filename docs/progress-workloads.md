@@ -58,6 +58,25 @@ order against the corresponding slice of the full widget and excludes the
 navigation folder from the row count. Both pages still read the full selection.
 The JSON contains only aggregate counts.
 
+## Local work during rendering
+
+`preference_transactions` counts calls to the preference store's SQLite
+transaction helper during a render, including any selection changes.
+`session_checks` counts calls to `Session.assert_current`, including checks
+made inside the session. These measure calls, not elapsed time or disk I/O.
+
+| Ten-show render | Preference transactions | Session checks | GETs |
+|---|---:|---:|---:|
+| Separate feed and selection checks | 195 | 534 | 36 |
+| One snapshot per guard | 99 | 346 | 36 |
+
+These counts apply to each selected episode and dashboard sample above,
+including both direct pages and fresh reopens. Every guard reads the ordered
+selection, list references, clear epoch and account feed reference together.
+Session generation and data revision checks surround that read. The same
+guard protects combined movies and the catalogue. No preference snapshot
+is reused across guards. A change during staging still discards the result.
+
 ## Account-wide Continue Watching
 
 The original five-episode baseline stays in the report. A second workload

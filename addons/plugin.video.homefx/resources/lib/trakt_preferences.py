@@ -162,6 +162,13 @@ class AccountPreferences:
 
     def widget_snapshot(self, uuid):
         """Read current selections, clear epoch and opaque refs in one transaction."""
+        return self._widget_snapshot(uuid, None)[:3]
+
+    def widget_selection_snapshot(self, uuid, feed):
+        """Bind a feed and its ordered list references to the same SQLite read."""
+        return self._widget_snapshot(uuid, self._widget_feed(feed))
+
+    def _widget_snapshot(self, uuid, feed):
         account = _account_key(uuid)
         def read(conn):
             epoch = self._epoch(conn)
@@ -169,7 +176,9 @@ class AccountPreferences:
             secret = self._widget_key(conn)
             refs = [self._reference(secret, 'homefx-widget-list-v1', account, epoch, key)
                     for key in selected]
-            return epoch, selected, refs
+            feed_ref = None if feed is None else self._reference(
+                secret, 'homefx-widget-feed-v1', account, epoch, feed)
+            return epoch, selected, refs, feed_ref
         return self._transaction(read)
 
     def widget_item_refs(self, uuid, key, identities, expected_epoch):

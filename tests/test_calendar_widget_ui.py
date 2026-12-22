@@ -74,7 +74,7 @@ class CalendarWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.render(target).state, 'ready')
         self.assertEqual(len(self.rows), 2)
         first = self.rows[0][1]
-        self.assertEqual(first.label, '(B)Synthetic show 20(/B) — S2E1 — Synthetic episode')
+        self.assertEqual(first.label, '2026-11-14 13:00 UTC — (B)Synthetic show 20(/B) — S2E1 — Synthetic episode')
         self.assertEqual(first.tag.values['ids'], ({'trakt': '201', 'tvshow.trakt': '20'}, 'trakt'))
         self.assertEqual(first.tag.values['show_title'], '(B)Synthetic show 20(/B)')
         self.assertEqual((first.tag.values['season'], first.tag.values['episode']), (2, 1))
@@ -99,7 +99,7 @@ class CalendarWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.render(self.feed()).state, 'ready')
         target = self.rows[0][0]
         self.assertEqual(self.render(target, widget=False).state, 'ready')
-        self.assertEqual(self.details[-1][0], '(B)Synthetic show 20(/B) — S2E1 — Synthetic episode')
+        self.assertEqual(self.details[-1][0], '2026-11-14 13:00 UTC — (B)Synthetic show 20(/B) — S2E1 — Synthetic episode')
         self.assertIn('Watch status: unknown', self.details[-1][1])
         self.assertIn('No playable source or playback action', self.details[-1][1])
         self.assertNotIn('Unfinished progress', self.details[-1][1])
@@ -174,3 +174,27 @@ class CalendarWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertNotIn('Synthetic episode', self.details[-1][1])
         self.assertEqual(self.render(target).state, 'empty')
         self.assertIn('2026-11-15 through 2026-11-21', self.categories[-1])
+
+    def test_air_times_cross_utc_year_boundary_and_recheck_schedule_on_return(self):
+        self.current = datetime(2026, 12, 31, 23, 50, tzinfo=timezone.utc)
+        self.entries = [airing(202, 2, '2026-12-31T19:00:00-05:00', title=None),
+                        airing(201, 1, '2027-01-01T01:59:59+02:00')]
+        target = self.feed()
+        self.assertEqual(self.render(target).state, 'ready')
+        self.assertIn('2026-12-31 through 2027-01-06', self.categories[-1])
+        self.assertTrue(self.rows[0][1].label.startswith('2026-12-31 23:59 UTC — '))
+        detail, item, _ = self.rows[1]
+        self.assertEqual(item.label, '2027-01-01 00:00 UTC — (B)Synthetic show 20(/B) — S2E2 — Episode S02E02')
+        self.assertNotIn('2027-01-01', detail)
+        self.assertEqual(dict(item.actions)['Open personal calendar'], 'Container.Update(' + target + ')')
+        self.assertEqual(self.render(detail, widget=False).state, 'ready')
+        self.assertEqual(self.details[-1][0], item.label)
+        self.assertIn('2027-01-01T00:00:00+00:00', self.details[-1][1])
+        self.current = datetime(2027, 1, 1, tzinfo=timezone.utc)
+        self.entries = [airing(202, 2, '2027-01-01T00:45:00Z', title=None)]
+        self.library = self.reopen()
+        self.assertEqual(self.render(detail, widget=False).state, 'ready')
+        self.assertTrue(self.details[-1][0].startswith('2027-01-01 00:45 UTC — '))
+        self.assertEqual(self.render(target).state, 'ready')
+        self.assertEqual(self.rows[0][0], detail)
+        self.assertEqual(self.rows[0][1].label, self.details[-1][0])

@@ -140,6 +140,24 @@ class PlaybackJourneyTests(unittest.TestCase):
         self.assertIn(b'POST /rest/1.0/unrestrict/link', b''.join(self.connections.sockets[-1].sent))
         self.player.assert_not_called()
 
+    def test_unknown_cancellation_blocks_resolution_and_invalidates_dispatch_confirmation(self):
+        self.cancelled = None
+        self.connections.responses.append(RESOLVED)
+        self.run_once(self.attempt(), PlaybackResult.STATE_UNAVAILABLE, calls=3)
+        self.player.assert_not_called()
+
+        self.cancelled = False
+        events = self.observer()
+        def dispatch(url, metadata, resume):
+            events.observe(17, self.generation, 1, 'av_started')
+            events.observe(17, self.generation, 2, 'sample', 20, 100)
+            self.cancelled = None
+            return True
+        self.player.side_effect = dispatch
+        self.run_once(self.attempt(), PlaybackResult.START_UNCERTAIN)
+        self.player.assert_called_once_with(MEDIA, EPISODE, 12.5)
+        self.assertEqual(events.snapshot(), Observation('unavailable'))
+
     def test_other_runtime_disconnects_during_resolution(self):
         other = self.runtime()
         self.connections.responses.append(RESOLVED)

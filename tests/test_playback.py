@@ -142,6 +142,35 @@ class PlaybackTests(unittest.TestCase):
             self.assertEqual(self.attempt().run(MOVIE, SOURCE), Result.STATE_UNAVAILABLE)
         self.assertEqual(self.started, [])
 
+    def test_invalid_cancellation_report_never_authorizes_the_next_step(self):
+        for values, outcome, resolves, starts in [
+                ([None], Result.STATE_UNAVAILABLE, 0, 0),
+                ([1], Result.STATE_UNAVAILABLE, 0, 0),
+                ([False, 0], Result.STATE_UNAVAILABLE, 1, 0),
+                ([False, False, ''], Result.START_UNCERTAIN, 1, 1)]:
+            with self.subTest(values=values):
+                self.resolved.clear()
+                self.started.clear()
+                attempt = PlaybackAttempt(self.resolver, self.player, iter(values).__next__,
+                                          lambda: 3, 3)
+                self.assertEqual(attempt.run(MOVIE, SOURCE), outcome)
+                self.assertEqual(attempt.run(MOVIE, SOURCE), Result.ALREADY_ATTEMPTED)
+                self.assertEqual((len(self.resolved), len(self.started)), (resolves, starts))
+
+    def test_clock_rollback_above_start_time_invalidates_resolution_or_dispatch(self):
+        for times, outcome, starts in [
+                ([1, 10, 2, 2], Result.STATE_UNAVAILABLE, 0),
+                ([1, 10, 12, 11], Result.START_UNCERTAIN, 1)]:
+            with self.subTest(times=times):
+                self.resolved.clear()
+                self.started.clear()
+                attempt = PlaybackAttempt(self.resolver, self.player, lambda: False,
+                                          lambda: 3, 3, clock=iter(times).__next__)
+                self.assertEqual(attempt.run(MOVIE, SOURCE), outcome)
+                self.assertEqual(attempt.run(MOVIE, SOURCE), Result.ALREADY_ATTEMPTED)
+                self.assertEqual(self.resolved, [SOURCE])
+                self.assertEqual(len(self.started), starts)
+
     def test_private_data_is_absent_from_repr_outcomes(self):
         attempt = self.attempt()
         result = attempt.run(MOVIE, SOURCE)

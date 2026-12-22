@@ -22,8 +22,12 @@ future dates. See [show progress](show-progress.md).
 
 All calendar rows retain **unknown watched status**. Calendar membership does not
 establish unwatched status, unfinished progress or playable availability. No history
-join or resume percentage is invented. Rows show the show title, season/episode
-numbers and episode title; unknown episode titles use a numbered fallback.
+join or resume percentage is invented. Each tile and detail heading starts with the scheduled air time in UTC,
+followed by the show, episode number and title. For example,
+**2027-01-01 00:00 UTC — Example show — S2E2 — Episode S02E02** uses the
+numbered fallback for a missing title. The UTC date may differ from your
+local date. Opening details checks the current schedule again, so a revised
+time can appear without changing the saved link.
 
 ## Configure one existing-skin row
 

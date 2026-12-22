@@ -90,14 +90,18 @@ class PlaybackAttempt:
 
     def _guard(self, started):
         try:
-            if self._cancelled():
+            cancelled = self._cancelled()
+            if type(cancelled) is not bool:
+                return PlaybackResult.STATE_UNAVAILABLE
+            if cancelled:
                 return PlaybackResult.CANCELLED
             generation = self._generation()
             if type(generation) is not int or generation != self._expected:
                 return PlaybackResult.SESSION_CHANGED
             now = self._clock()
-            if not _seconds(now, float("inf")) or now < started:
+            if not _seconds(now, float("inf")) or now < self._last_time:
                 return PlaybackResult.STATE_UNAVAILABLE
+            self._last_time = now
             if now - started >= self._max_seconds:
                 return PlaybackResult.EXPIRED
         except Exception:
@@ -115,7 +119,7 @@ class PlaybackAttempt:
                 identity = _metadata(metadata)
                 if not _seconds(resume, 7 * 24 * 60 * 60):
                     return PlaybackResult.INVALID_INPUT
-                started = self._clock()
+                started = self._last_time = self._clock()
                 if not _seconds(started, float("inf")):
                     return PlaybackResult.STATE_UNAVAILABLE
                 if source_link is None or source_link == "":
