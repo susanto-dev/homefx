@@ -109,3 +109,14 @@ writes remain disabled.
 Public Preview remains synthetic. This candidate adds one Preview archive
 and retains previous versions and repository 0.2.0. Publication and TV
 verification remain pending.
+
+## Account-wide Continue watching folders (0.17.36 candidate)
+
+Development Video adds [movies-only and episodes-only rows](continue-widget.md)
+alongside the existing mixed folder. Opening either row checks all account
+pauses, then reads only matching details and watched history. Episode season
+links return to the original row. The rollback audit tracks both new choices.
+
+Public Preview stays synthetic. The package adds one Preview archive and
+retains previous versions and repository 0.2.0. Publication, live service
+behavior and TV acceptance remain unverified.

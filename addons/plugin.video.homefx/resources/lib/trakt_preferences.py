@@ -22,6 +22,7 @@ class PreferencesError(AuthError):
 
 CATALOGUE_DATE_FEEDS = ('catalogue_released', 'catalogue_upcoming', 'catalogue_next_30', 'catalogue_undated')
 CATALOGUE_FEEDS = ('catalogue_all', 'catalogue_movies', 'catalogue_shows', 'catalogue_shared') + CATALOGUE_DATE_FEEDS + ('catalogue_single',)
+CONTINUE_KINDS = {'continue': ('movie', 'episode'), 'continue_movies': ('movie',), 'continue_episodes': ('episode',)}
 EPISODE_WINDOWS = ('selected_recent_7', 'selected_recent_30', 'selected_upcoming_7', 'selected_today')
 SELECTED_FEEDS = ('selected_continue', 'next', 'selected_upcoming', 'selected_unwatched') + EPISODE_WINDOWS
 DASHBOARD_FEEDS = ('dashboard_all', 'dashboard_started', 'dashboard_new', 'dashboard_current',
@@ -221,7 +222,7 @@ class AccountPreferences:
     @staticmethod
     def _widget_feed(feed):
         if type(feed) is not str or feed not in {
-                'continue', 'calendar', 'combined_movies', *SELECTED_FEEDS, *DASHBOARD_FEEDS, *CATALOGUE_FEEDS}:
+                *CONTINUE_KINDS, 'calendar', 'combined_movies', *SELECTED_FEEDS, *DASHBOARD_FEEDS, *CATALOGUE_FEEDS}:
             raise PreferencesError('invalid_widget_reference')
         return feed
 
@@ -242,7 +243,7 @@ class AccountPreferences:
         limit, kinds = {
             'calendar': (1000, ('episode',)),
             **{name: (10 if name == 'next' else 5000, ('episode',)) for name in SELECTED_FEEDS},
-            'continue': (50, ('movie', 'episode')),
+            **{name: (50, kinds) for name, kinds in CONTINUE_KINDS.items()},
             'combined_movies': (10000, ('movie',)),
             'catalogue_all': (10000, ('movie', 'show')),
             'catalogue_movies': (10000, ('movie',)),

@@ -32,12 +32,12 @@ class WidgetRestartTests(unittest.TestCase):
         self.sources = next(row['url'] for row in menu['rows'] if row['label'] == 'Selected lists')
         self.saved = self.directory(self.sources)['rows'][0]['url']
 
-    def invoke(self, target, fail=False):
+    def invoke(self, target, fail=False, *, limit_path=None):
         self.elapsed += 10
         child = subprocess.run([sys.executable, '-I', str(ROOT / 'tests/widget_restart_invocation.py'),
                                 str(self.install)], text=True, capture_output=True, timeout=20,
                                input=json.dumps(dict(target=target, account=self.account,
-                                   serial=self.serial, elapsed=self.elapsed, fail=fail)))
+                                   serial=self.serial, elapsed=self.elapsed, fail=fail, limit_path=limit_path)))
         self.assertEqual(child.returncode, 0, child.stderr)
         self.assertEqual(child.stderr, '')
         result = json.loads(child.stdout)
@@ -56,8 +56,8 @@ class WidgetRestartTests(unittest.TestCase):
         chosen = self.invoke(BASE + '?action=choose')
         self.assertIn('select', chosen['events'])
 
-    def directory(self, target, *, success=True, fail=False):
-        result = self.invoke(target, fail)
+    def directory(self, target, *, success=True, fail=False, limit_path=None):
+        result = self.invoke(target, fail, limit_path=limit_path)
         self.assertEqual(result['ends'], [[success, False]])
         self.assertEqual(result['details'], [])
         self.assertLessEqual(set(result['events']), {'category', 'content'})
@@ -89,6 +89,56 @@ class WidgetRestartTests(unittest.TestCase):
         for path in (self.install.parent / 'profile').rglob('*'):
             if path.is_file():
                 self.assertNotIn(b'Private fixture', path.read_bytes())
+
+    def assert_local_status(self, expected):
+        result = self.invoke(BASE + '?action=status')
+        self.assertEqual(result['connections'], 0)
+        self.assertEqual(result['requests'], [])
+        self.assertIn('Local status: ' + expected + '.', str(result['details']))
+
+    def test_shared_cooldown_spans_expiry_then_saved_widget_recovers_without_login(self):
+        initial = self.directory(self.saved)
+        self.assertEqual(len(initial['rows']), 237)
+        original = self.serial
+
+        # Each invocation advances ten seconds. The settings read at 3500
+        # starts a 150-second cooldown while the access token is still usable.
+        self.elapsed = 3490
+        limited = self.directory(self.saved, success=False, limit_path='/users/settings')
+        self.assertEqual(limited['requests'], [['GET', '/users/settings']])
+        self.assertEqual(limited['connections'], 1)
+
+        # One fresh process inside the refresh margin, one after actual expiry.
+        # Neither may open a connection or extend the original cooldown.
+        for elapsed in (3580, 3630):
+            with self.subTest(elapsed=elapsed):
+                self.elapsed = elapsed - 10
+                blocked = self.directory(self.saved, success=False)
+                self.assertEqual(blocked['connections'], 0)
+                self.assertEqual(blocked['requests'], [])
+                self.assertEqual(self.serial, original)
+                self.assert_local_status('credentials stored')
+
+        recovered = self.directory(self.saved)
+        self.assertEqual(self.elapsed, 3650)
+        self.assertEqual(self.serial, original + 1)
+        self.assertEqual(recovered['requests'], [['POST', '/oauth/token']] + initial['requests'])
+        self.assertEqual(recovered['rows'], initial['rows'])
+        reopened = self.directory(self.saved)
+        self.assertEqual(reopened['requests'], initial['requests'])
+        self.assertEqual(reopened['rows'], initial['rows'])
+
+    def test_server_refresh_limit_requires_login_even_after_cooldown(self):
+        self.elapsed = 3580
+        rejected = self.directory(self.saved, success=False, limit_path='/oauth/token')
+        self.assertEqual(rejected['connections'], 1)
+        self.assertEqual(rejected['requests'], [['POST', '/oauth/token']])
+        self.assert_local_status('login required')
+        self.elapsed += 150
+        stale = self.directory(self.saved, success=False)
+        self.assertEqual(stale['connections'], 0)
+        self.assertEqual(stale['requests'], [])
+        self.assert_local_status('login required')
 
     def test_last_page_and_detail_are_rejected_after_account_replacement(self):
         rows = self.directory(self.saved)['rows']

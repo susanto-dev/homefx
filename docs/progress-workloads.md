@@ -20,14 +20,16 @@ how rows recover from a shared Trakt cooldown.
 
 ## Reading the JSON
 
-Each sample reports total GET attempts, submitted media rows, list item requests,
-per-show watched progress requests, personal calendar requests and pause
-snapshot requests (`pause_reads`). The last four counters are subsets of total GETs. Totals also include account and
-metadata reads. These are local regression budgets for this fixture only.
+Each sample reports total GET attempts and submitted media rows. Separate counters
+cover list items, personal calendar, pauses, per-show watched progress
+(`history_reads`), movie watch history (`movie_history_reads`) and individual
+movie and episode details (`movie_detail_reads` and `episode_detail_reads`).
+The total also includes account settings and other metadata requests. These
+budgets apply only to the fabricated inputs.
 
 | Feed | Fabricated input | Expected rows per open | GET ceiling per open |
 |---|---|---:|---:|
-| Continue Watching | Five paused episodes in different shows | 5 | 12 |
+| Continue Watching baseline (`continue`) | Five paused episodes in different shows | 5 | 12 |
 | Upcoming (`calendar`) | Twelve future episodes in the personal calendar | 12 | 2 |
 | Next aired | Two seven-show lists with four shows in common, twelve aired episodes per show | 10 | 36 |
 | Selected Continue watching | Five paused episodes across ten shows | 5 | 36 |
@@ -55,6 +57,33 @@ The workload also opens two pages directly, once each. It checks the episode
 order against the corresponding slice of the full widget and excludes the
 navigation folder from the row count. Both pages still read the full selection.
 The JSON contains only aggregate counts.
+
+## Account-wide Continue Watching
+
+The original five-episode baseline stays in the report. A second workload
+opens all three folders against the same twelve pause records. Each open
+reads settings and one complete pause snapshot. The combined row checks
+movies and episodes separately even when they share a numeric Trakt ID.
+
+| Folder | Movie history | Movie details | Show progress | Episode details | Total GETs | Tiles |
+|---|---:|---:|---:|---:|---:|---:|
+| Both (`continue_mixed`) | 1 | 3 | 5 | 6 | 17 | 8 |
+| Movies only (`continue_movies`) | 1 | 3 | 0 | 0 | 6 | 2 |
+| Episodes only (`continue_episodes`) | 0 | 0 | 5 | 6 | 13 | 6 |
+
+A repeated movie pause results in one detail read. A more recent completed
+record removes another movie before enrichment. Three movies need details and
+one is already watched, leaving two tiles. Six paused episodes span five shows,
+so two episodes share a progress read. Each widget preserves latest-pause order.
+
+Opening **both separate rows** takes 19 GETs here because each reads its own
+settings and pauses. A single mixed row takes 17. Choosing just one media type
+avoids the other type's metadata and history requests.
+
+The `movie_offline` and `episode_offline` samples interrupt one detail read.
+The mixed row and the affected single-media row fail silently with zero tiles.
+The unaffected row still loads within its normal budget. Reopening each saved
+URL after recovery (`retry`) restores the same counts as `first` and `reopen`.
 
 ## Recovery cases
 

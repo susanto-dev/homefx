@@ -4,6 +4,9 @@ import unittest
 from tools import benchmark_progress
 
 
+ACCOUNT_CONTINUE = {'continue_mixed', 'continue_movies', 'continue_episodes'}
+
+
 class ProgressWorkloadTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -23,6 +26,31 @@ class ProgressWorkloadTests(unittest.TestCase):
                     self.assertEqual(sample['list_reads'], lists)
                     self.assertEqual(sample['history_reads'], history)
                     self.assertEqual(sample['calendar_reads'], calendar)
+
+    def test_continue_views_fetch_only_matching_details_and_history(self):
+        for feed, rows, total, movies, episodes, shows in [
+                ('continue_mixed', 8, 17, 3, 6, 5),
+                ('continue_movies', 2, 6, 3, 0, 0),
+                ('continue_episodes', 6, 13, 0, 6, 5)]:
+            expected = dict(rows=rows, gets=total, movie_detail_reads=movies,
+                            episode_detail_reads=episodes, movie_history_reads=int(movies > 0),
+                            history_reads=shows, pause_reads=1, calendar_reads=0, list_reads=0)
+            for phase in ('first', 'reopen', 'retry'):
+                with self.subTest(feed=feed, phase=phase):
+                    self.assertEqual(self.report[feed][phase], expected)
+
+    def test_continue_outage_is_isolated_to_views_using_the_failed_metadata(self):
+        for kind, unaffected in [('movie', 'continue_episodes'), ('episode', 'continue_movies')]:
+            for feed in ACCOUNT_CONTINUE:
+                with self.subTest(kind=kind, feed=feed):
+                    baseline = self.report[feed]['first']
+                    sample = self.report[feed][kind + '_offline']
+                    if feed == unaffected:
+                        self.assertEqual(sample, baseline)
+                    else:
+                        self.assertEqual(sample['rows'], 0)
+                        self.assertGreater(sample[kind + '_detail_reads'], 0)
+                        self.assertLessEqual(sample['gets'], baseline['gets'])
 
     def test_dashboard_filter_reuses_pause_snapshot_and_checks_all_ten_shows(self):
         for feed, count in [('dashboard_all', 10), ('dashboard_started', 7)]:
@@ -58,15 +86,19 @@ class ProgressWorkloadTests(unittest.TestCase):
     def test_output_contains_only_known_aggregate_counts(self):
         folders = {'continue', 'calendar', 'next', 'selected_continue', 'selected_next',
                    'selected_upcoming', 'selected_unwatched', 'dashboard_all', 'dashboard_started'}
-        self.assertEqual(set(self.report), folders | {'offline', 'retry', 'stale', 'reselected',
+        self.assertEqual(set(self.report), folders | ACCOUNT_CONTINUE | {'offline', 'retry', 'stale', 'reselected',
                                                      'first_page', 'last_page'})
         for name, entry in self.report.items():
-            if name in folders:
-                self.assertEqual(set(entry), {'first', 'reopen'})
+            if name in folders | ACCOUNT_CONTINUE:
+                phases = {'first', 'reopen'}
+                if name in ACCOUNT_CONTINUE:
+                    phases.update({'movie_offline', 'episode_offline', 'retry'})
+                self.assertEqual(set(entry), phases)
                 samples = entry.values()
             else:
                 samples = [entry]
             for sample in samples:
-                self.assertEqual(set(sample), {'gets', 'rows', 'list_reads',
+                self.assertEqual(set(sample), {'gets', 'rows', 'list_reads', 'movie_history_reads',
+                                               'movie_detail_reads', 'episode_detail_reads',
                                                'history_reads', 'calendar_reads', 'pause_reads'})
                 self.assertTrue(all(type(value) is int and value >= 0 for value in sample.values()))

@@ -752,6 +752,77 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual((self.program / 'sentinel').read_bytes(), b'synthetic unrelated profile')
         self.assertEqual(routes.url('trakt_sources'), 'plugin://plugin.video.homefx/?route=trakt_sources')
 
+    def test_account_continue_split_feeds_scope_history_and_recheck_nested_links(self):
+        self.invoke('?action=connect')
+        original = self.service.respond
+        episode = {'ids': {'trakt': 201}, 'season': 1, 'number': 1, 'title': 'Synthetic episode',
+                   'first_aired': '2019-01-01T00:00:00Z'}
+        paused = [{'type': 'episode', 'show': {'ids': {'trakt': 20}}, 'episode': episode,
+                   'paused_at': '2020-02-01T00:00:00Z', 'progress': 35},
+                  {'type': 'movie', 'movie': {'ids': {'trakt': 201}},
+                   'paused_at': '2020-01-01T00:00:00Z', 'progress': 50}]
+        def respond(host, method, path, body, headers):
+            if path.startswith('/sync/playback?'):
+                return 200, paused
+            if path == '/users/me/watched/movies':
+                return 200, []
+            if path == '/movies/201?extended=full':
+                return 200, {'ids': {'trakt': 201}, 'title': 'Synthetic movie', 'released': '2019-01-01'}
+            if path.startswith('/shows/20/progress/watched?'):
+                return 200, {'seasons': []}
+            if path == '/shows/20/seasons?extended=full':
+                return 200, [{'number': 1, 'ids': {'trakt': 100}, 'episode_count': 1}]
+            if path == '/shows/20/seasons/1?extended=full':
+                return 200, [episode]
+            if path == '/shows/20/seasons/1/episodes/1?extended=full':
+                return 200, episode
+            return original(host, method, path, body, headers)
+        self.service.respond = respond
+        start = len(self.service.requests)
+        success, sources = self.invoke('?route=trakt_continue_sources')
+        self.assertTrue(success)
+        self.assertEqual(len(sources.rows), 3)
+        self.assertTrue(all(req[2] == '/users/settings' for req in self.service.requests[start:]))
+        for (target, _, folder), kind in zip(sources.rows[1:], ('movie', 'episode'), strict=True):
+            self.assertTrue(folder)
+            route, params = routes.parse(urlsplit(target).query)
+            self.assertEqual(route, 'trakt_continue')
+            self.assertEqual(params['feed'], 'continue_' + kind + 's')
+            before = len(self.service.requests)
+            success, listing = self.invoke('?' + urlsplit(target).query)
+            self.assertTrue(success)
+            [(detail, item, folder)] = listing.rows
+            self.assertFalse(folder)
+            self.assertEqual(item.tag.values['type'], kind)
+            self.assertIn('Container.Update(' + target + ')', dict(item.actions).values())
+            success, info = self.invoke('?' + urlsplit(detail).query)
+            self.assertTrue(success)
+            self.assertIn('Synthetic ' + kind, info.details[-1][0])
+            paths = [req[2] for req in self.service.requests[before:]]
+            self.assertEqual(sum(path.startswith('/sync/playback?') for path in paths), 2)
+            if kind == 'movie':
+                self.assertFalse(any(path.startswith('/shows/') for path in paths))
+                self.assertEqual(len(item.actions), 1)
+                continue
+            self.assertFalse(any('/movies' in path for path in paths))
+            command = dict(item.actions)['Browse seasons (reads Trakt history)']
+            seasons = command[len('Container.Update('):-1]
+            success, listing = self.invoke('?' + urlsplit(seasons).query)
+            self.assertTrue(success)
+            episodes = listing.rows[0][0]
+            success, listing = self.invoke('?' + urlsplit(episodes).query)
+            self.assertTrue(success)
+            terminal, tile, _ = listing.rows[0]
+            self.assertIn('Container.Update(' + target + ')', dict(tile.actions).values())
+            self.assertTrue(self.invoke('?' + urlsplit(terminal).query)[0])
+            paused.pop(0)
+            for saved in (detail, seasons, episodes, terminal):
+                success, stale = self.invoke('?' + urlsplit(saved).query)
+                self.assertFalse(success)
+                self.assertEqual(stale.rows, [])
+                self.assertNotIn('Synthetic', str(stale.details))
+        self.assertTrue(all(req[1] == 'GET' and '/lists' not in req[2] for req in self.service.requests[start:]))
+
     def test_account_continue_route_needs_no_saved_list_and_revalidates_details(self):
         self.invoke('?action=connect')
         original = self.service.respond
@@ -770,7 +841,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         start = len(self.service.requests)
         success, sources = self.invoke('?route=trakt_continue_sources')
         self.assertTrue(success)
-        self.assertEqual(len(sources.rows), 1)
+        self.assertEqual(len(sources.rows), 3)
         self.assertFalse(any('/sync/' in r[2] or '/watched/' in r[2] for r in self.service.requests[start:]))
         feed = sources.rows[0][0]
         for _ in range(2):

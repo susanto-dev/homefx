@@ -1,6 +1,6 @@
 # Enriched continue-watching contract
 
-`Library.enriched_continue_view(now=None)` is an explicit read operation, used by the
+`Library.enriched_continue_view(now=None, feed='continue')` is an explicit read operation, used by the
 [Development account-wide widget candidate](continue-widget.md). Public Preview
 does not activate it.
 It supplements paused-playback metadata with authenticated title details and watched
@@ -35,7 +35,13 @@ seconds. Every returned row has `playable=False`.
 ## Bounds and failure behavior
 
 At most 100 pause rows and 50 distinct unfinished candidates are accepted, without
-silent truncation. Enrichment reads details once per candidate and watched progress
+silent truncation. The mixed feed retains its original reference domain and URL.
+The optional feed values `continue_movies` and `continue_episodes` use independent
+account-bound folder and item references. Filtering follows full pause validation
+and bound checks. Only episodes can lead to season navigation. Each nested open
+rechecks current membership in the originating feed.
+
+Enrichment reads details once per matching candidate and watched progress
 once per applicable account/show. This caps the operation at 101 logical data reads
 (pauses, details and history), before underlying bounded pagination, optional saved
 preference identity checks and credential refresh. No sleeps, background jobs or

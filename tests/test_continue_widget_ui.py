@@ -55,8 +55,8 @@ class ContinueWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
 
     def feed(self):
         self.assertEqual(self.render(self.url('trakt_continue_sources')).state, 'ready')
-        self.assertEqual(len(self.rows), 1)
-        self.assertTrue(self.rows[0][2])
+        self.assertEqual(len(self.rows), 3)
+        self.assertTrue(all(folder for _, _, folder in self.rows))
         return self.rows[0][0]
 
     def test_static_picker_and_account_source_do_not_read_pause_or_history(self):
@@ -176,3 +176,25 @@ class ContinueWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.render(target, widget=False).state, 'unavailable')
         self.assertEqual(len(self.details), 1)
         self.assertNotIn('Synthetic episode', self.details[0][1])
+
+    def test_split_widgets_keep_scoped_actions_and_reject_invalid_domains(self):
+        self.feed()
+        self.assertEqual([item.label for _, item, _ in self.rows], ['Continue watching — this account',
+            'Continue watching — movies only', 'Continue watching — episodes only'])
+        _, (movies, _, _), (episodes, _, _) = self.rows
+        for target, kind, feed in ((movies, 'movie', 'continue_movies'), (episodes, 'episode', 'continue_episodes')):
+            self.library = self.reopen()
+            self.assertEqual(self.render(target).state, 'ready')
+            [(detail, tile, folder)] = self.rows
+            self.assertFalse(folder)
+            self.assertEqual(tile.tag.values['type'], kind)
+            self.assertEqual(routes.parse(urlsplit(detail).query)[1]['feed'], feed)
+            self.assertIn('Container.Update(' + target + ')', dict(tile.actions).values())
+            self.assertEqual(self.render(detail).state, 'failed')
+        self.assertEqual(self.details, [])
+        self.calls.clear()
+        for target in (movies.replace('continue_movies', 'continue'), episodes + '&feed=continue_episodes',
+                       detail.replace('continue_episodes', 'selected_continue'),
+                       detail.replace('trakt_continue_details', 'trakt_feed_seasons').replace('continue_episodes', 'continue_movies')):
+            self.assertEqual(self.render(target).state, 'failed')
+        self.assertEqual(self.calls, [])

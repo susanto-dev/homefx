@@ -75,7 +75,7 @@ class ContinueWidgetLibraryTests(unittest.TestCase):
     def test_source_needs_no_list_selection_and_reads_only_verified_identity(self):
         result = self.library.widget_continue_sources()
         self.assertEqual(self.session.calls, [('settings',)])
-        self.assertEqual(len(result['items']), 1)
+        self.assertEqual(len(result['items']), 3)
         self.assertRegex(result['items'][0]['ref'], r'^[a-f0-9]{64}$')
         self.assertEqual(self.preferences.snapshot('synthetic-a')[1], [])
         result['guard']()
@@ -225,3 +225,55 @@ class ContinueWidgetLibraryTests(unittest.TestCase):
         with patch.object(self.library._preferences, 'widget_feed_item_refs', side_effect=changed):
             with self.assertRaises(PreferencesError):
                 self.library.widget_continue(ref)
+
+    def test_filtered_locators_never_cross_feeds_and_reopen_under_same_account(self):
+        mixed, movies, episodes = self.library.widget_continue_sources()['items']
+        self.assertEqual(len({row['ref'] for row in (mixed, movies, episodes)}), 3)
+        self.assertNotIn('feed', mixed)
+        old = self.library.widget_continue(mixed['ref'])['items']
+        for source, original in ((movies, old[1]), (episodes, old[0])):
+            ref, feed = source['ref'], source['feed']
+            row, = self.reopen().widget_continue(ref, feed)['items']
+            self.assertEqual(row['kind'], original['kind'])
+            self.assertNotEqual(row['item_ref'], original['item_ref'])
+            self.assertEqual(self.reopen().widget_continue_details(ref, row['item_ref'], feed)['items'], [row])
+            with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                self.library.widget_continue_details(ref, original['item_ref'], feed)
+            with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                self.library.widget_continue_details(mixed['ref'], row['item_ref'])
+            with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                self.library.widget_continue(ref)
+        self.session.generation += 1
+        self.session.account = 'synthetic-b'
+        self.session.calls.clear()
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.reopen().widget_continue(episodes['ref'], episodes['feed'])
+        self.assertEqual(self.session.calls, [('settings',)])
+
+    def test_ineligible_kind_still_validates_full_snapshot_and_account_bounds(self):
+        movies = self.library.widget_continue_sources()['items'][1]
+        movie, episode = self.session.responses[('paused',)]
+        newer = dict(episode, paused_at='2020-02-01T00:00:00Z')
+        conflict = dict(episode, progress=95)
+        for invalid in ([movie, newer, episode, conflict], [movie, episode, conflict, newer],
+                        [movie, dict(episode, episode={})], [movie] * 101,
+                        [episode] + [dict(movie, movie={'ids': {'trakt': i}}) for i in range(1, 51)]):
+            self.session.responses[('paused',)] = invalid
+            self.session.calls.clear()
+            with self.assertRaises(ApiError):
+                self.reopen().widget_continue(movies['ref'], movies['feed'])
+            self.assertEqual(self.session.calls, [('settings',), ('paused',)])
+
+    def test_type_filter_does_not_enrich_other_kind_or_read_history_when_empty(self):
+        _, movies, episodes = self.library.widget_continue_sources()['items']
+        self.session.responses[('paused',)] = self.session.responses[('paused',)][:1]
+        self.session.calls.clear()
+        self.assertEqual(self.library.widget_continue(episodes['ref'], episodes['feed'])['items'], [])
+        self.assertEqual(self.session.calls, [('paused',)])
+        def clear(key):
+            if key == ('paused',):
+                self.preferences.clear_all()
+        self.session.hook = clear
+        with self.assertRaises(PreferencesError):
+            self.reopen().widget_continue(movies['ref'], movies['feed'])
+        self.assertNotIn(('watched_movies',), self.session.calls)

@@ -32,6 +32,8 @@ def main():
 
     class Lists(fixture.FramedService):
         def respond(self, host, method, path, body, headers):
+            if path == options['limit_path']:
+                return 429, {'error': 'synthetic-private-limit'}
             status, response = super().respond(host, method, path, body, headers)
             if not urlsplit(path).path.endswith('/items'):
                 return status, response
@@ -56,6 +58,8 @@ def main():
 
     def framed(body, status):
         path = urlsplit(service.requests[-1][2])
+        if status == 429:
+            return wire(body, status, [('Retry-After', '150'), ('Content-Length', str(len(body)))])
         if not path.path.endswith('/items'):
             return wire(body, status)
         return wire(body, status, [('Content-Type', 'application/json'),
@@ -97,7 +101,7 @@ def main():
             for url, item, folder in screen.rows]
     json.dump(dict(rows=rows, ends=screen.ends, events=[event[0] for event in screen.events],
                    categories=[event[1] for event in screen.events if event[0] == 'category'],
-                   details=screen.details, serial=service.serial,
+                   details=screen.details, serial=service.serial, connections=len(service.sockets),
                    requests=[(method, path) for _, method, path, _ in service.requests]), sys.stdout)
 
 

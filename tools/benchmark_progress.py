@@ -17,6 +17,11 @@ from resources.lib.trakt_widget_ui import WidgetDirectoryUI
 NOW = datetime(2026, 11, 14, 12, tzinfo=timezone.utc)
 LISTS = {1: range(1, 8), 2: range(4, 11)}
 SELECTION = ['trakt-list:1', 'trakt-list:2']
+MOVIE_HISTORY = '/users/me/watched/movies'
+MOVIE_DETAILS = [f'/movies/{i}?extended=full' for i in (102, 103, 104)]
+EPISODE_DETAILS = [f'/shows/{i}/seasons/1/episodes/2?extended=full' for i in range(1, 6)]
+EPISODE_DETAILS.append('/shows/1/seasons/1/episodes/3?extended=full')
+SHOW_HISTORY = [f'/shows/{i}/progress/watched?hidden=false&specials=false' for i in range(1, 6)]
 
 
 def show(ident):
@@ -28,6 +33,24 @@ def episode(ident, number, stamp='2020-01-01T00:00:00Z'):
             'title': f'Synthetic episode {number}', 'first_aired': stamp}
 
 
+def account_pauses():
+    # The movie and episode namespaces deliberately overlap. Duplicate pauses
+    # and a newer completed pause should not trigger extra metadata reads.
+    rows = []
+    for i, (kind, ident, progress) in enumerate([
+            ('movie', 102, 35), ('episode', 102, 35), ('movie', 103, 25), ('episode', 103, 55),
+            ('episode', 202, 35), ('episode', 302, 40), ('episode', 402, 60), ('episode', 502, 70),
+            ('movie', 104, 15), ('movie', 105, 100), ('movie', 105, 40), ('movie', 102, 10)]):
+        row = {'type': kind, 'paused_at': f'2026-11-13T{23 - i:02}:00:00Z', 'progress': progress}
+        if kind == 'movie':
+            row['movie'] = {'ids': {'trakt': ident}}
+        else:
+            parent, number = divmod(ident, 100)
+            row.update(show=show(parent), episode=episode(parent, number))
+        rows.append(row)
+    return rows[::-1]
+
+
 class Workload(WidgetDirectoryFixture, unittest.TestCase):
     """Use the same temporary stores, GET-only session and Kodi doubles as UI tests."""
 
@@ -35,6 +58,8 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
         super().setUp()
         self.intercept = self.responses
         self.fail_progress = False
+        self.mixed_pauses = False
+        self.failed_read = None
         self.dashboard_history = False
         self.library = self.reopen()
         self.library.select_lists(SELECTION)
@@ -42,6 +67,14 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
                                     addon_id='plugin.video.homefx.development')
 
     def responses(self, path):
+        if path == self.failed_read:
+            raise ApiError('transport')
+        if path == MOVIE_HISTORY:
+            return Response(200, body=[{'movie': {'ids': {'trakt': 104}}, 'plays': 1}])
+        if path in MOVIE_DETAILS:
+            ident = int(urlsplit(path).path.split('/')[2])
+            return Response(200, body={'ids': {'trakt': ident}, 'title': f'Synthetic movie {ident}',
+                                       'released': '2020-01-01'})
         if path == '/users/settings' or path.startswith('/users/likes/lists?'):
             return None  # Fixture account and empty liked lists.
         if path.startswith('/users/me/lists?'):
@@ -50,6 +83,8 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
             if f'/lists/{key}/items?' in path:
                 return Response(200, body=[{'type': 'show', 'show': show(i)} for i in members])
         if path.startswith('/sync/playback?'):
+            if self.mixed_pauses:
+                return Response(200, body=account_pauses())
             return Response(200, body=[
                 {'type': 'episode', 'progress': 35, 'paused_at': '2026-11-13T12:00:00Z',
                  'show': show(i), 'episode': episode(i, 2)} for i in range(1, 6)])
@@ -65,8 +100,9 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
             if path.endswith('/seasons/1?extended=full'):
                 aired = [episode(ident, n) for n in range(1, 13)]
                 return Response(200, body=aired + [episode(ident, 13, '2026-11-16T10:00:00Z')])
-            if path.endswith('/seasons/1/episodes/2?extended=full'):
-                return Response(200, body=episode(ident, 2))
+            if path in EPISODE_DETAILS:
+                number = int(urlsplit(path).path.split('/')[-1])
+                return Response(200, body=episode(ident, number))
             if '/progress/watched?' in path:
                 if self.fail_progress and ident == 10:
                     raise ApiError('transport')
@@ -98,10 +134,73 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
 
     def counts(self, rows):
         return {'gets': len(self.calls), 'rows': rows,
+                'movie_history_reads': self.calls.count(MOVIE_HISTORY),
+                'movie_detail_reads': sum(path.startswith('/movies/') for path in self.calls),
+                'episode_detail_reads': sum('/episodes/' in path for path in self.calls),
                 'pause_reads': sum(path.startswith('/sync/playback?') for path in self.calls),
                 'list_reads': sum('/items?' in path for path in self.calls),
                 'history_reads': sum('/progress/watched?' in path for path in self.calls),
                 'calendar_reads': sum(path.startswith('/calendars/') for path in self.calls)}
+
+    def continue_sample(self, target, feed, *, failure=None):
+        self.library = self.reopen()
+        self.calls.clear()
+        self.failed_read = failure
+        result = self.render(target, widget=True)
+        self.failed_read = None
+        expected = [('movie', 102), ('episode', 102), ('movie', 103), ('episode', 103),
+                    ('episode', 202), ('episode', 302), ('episode', 402), ('episode', 502)]
+        reads = ['/users/settings', '/sync/playback?page=1&limit=100']
+        if feed != 'continue_episodes':
+            reads += [MOVIE_HISTORY, *MOVIE_DETAILS]
+        else:
+            expected = [pair for pair in expected if pair[0] == 'episode']
+        if feed != 'continue_movies':
+            reads += SHOW_HISTORY + EPISODE_DETAILS
+        else:
+            expected = [pair for pair in expected if pair[0] == 'movie']
+        failed = failure in reads
+        self.assertEqual(result.state, 'offline' if failed else 'ready')
+        self.assertEqual(self.ends, [(not failed, False)])
+        self.assertFalse(self.events or self.details)
+        if failed:
+            self.assertEqual(self.rows, [])
+            self.assertEqual(self.calls[-1], failure)
+            self.assertEqual(len(self.calls), len(set(self.calls)))
+            self.assertTrue(set(self.calls) <= set(reads))
+        else:
+            self.assertCountEqual(self.calls, reads)
+            self.assertFalse(any(folder for _, _, folder in self.rows))
+            tags = [item.tag.values for _, item, _ in self.rows]
+            self.assertEqual([(tag['type'], int(tag['ids'][0]['trakt'])) for tag in tags], expected)
+        return self.counts(len(self.rows))
+
+    def account_continue(self, report):
+        self.library = self.reopen()
+        self.calls.clear()
+        self.assertEqual(self.render(routes.url('trakt_continue_sources'), widget=True).state, 'ready')
+        self.assertEqual(self.calls, ['/users/settings'])
+        feeds = {}
+        for target, _, folder in self.rows:
+            route, params = routes.parse(urlsplit(target).query)
+            self.assertTrue(folder)
+            self.assertEqual(route, 'trakt_continue')
+            feeds[params.get('feed', 'continue_mixed')] = target
+        self.assertEqual(len(self.rows), 3)
+        self.assertEqual(list(feeds), ['continue_mixed', 'continue_movies', 'continue_episodes'])
+        mixed = feeds['continue_mixed']
+        # Keep the original five-show baseline for the existing saved URL.
+        report['continue'] = {phase: self.sample(mixed, 'ready', 5) for phase in ('first', 'reopen')}
+        self.mixed_pauses = True
+        for feed, target in feeds.items():
+            report[feed] = {
+                'first': self.continue_sample(target, feed),
+                'reopen': self.continue_sample(target, feed),
+                'movie_offline': self.continue_sample(target, feed, failure=MOVIE_DETAILS[1]),
+                'episode_offline': self.continue_sample(target, feed, failure=EPISODE_DETAILS[0]),
+                'retry': self.continue_sample(target, feed),
+            }
+        self.mixed_pauses = False
 
     def selected(self, report):
         self.library = self.reopen()
@@ -155,7 +254,8 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
 
     def exercise(self):
         report, targets = {}, {}
-        for feed, count in [('continue', 5), ('calendar', 12), ('next', 10)]:
+        self.account_continue(report)
+        for feed, count in [('calendar', 12), ('next', 10)]:
             self.library = self.reopen()
             self.assertEqual(self.render(routes.url(f'trakt_{feed}_sources'), widget=True).state, 'ready')
             [(target, _, folder)] = self.rows

@@ -37,11 +37,22 @@ provider responses are simulated.
   refresh. Failure on the last provider page leaves both the widget and the
   first browsing page empty with failed directory status. An explicit reopen
   recovers without another login.
+- A simulated HTTP 429 on an account settings read starts a shared
+  150-second cooldown. Fresh widget invocations during that interval,
+  including after access-token expiry, open no connections and keep the
+  stored credentials. Reopening at the deadline refreshes once and restores
+  all 237 tiles on the original URL. Another reopen needs no refresh.
+- A simulated HTTP 429 on the refresh POST itself leaves local status at
+  **login required**. The widget makes no further request after the cooldown.
+  A dispatched refresh may have consumed the grant.
 - The first and last browsing pages match the widget. After disconnect and a
   replacement login, old widget, page and detail links cannot expose the new
   account's list items even when the provider IDs match.
 - Directory refresh stays silent with disk caching disabled. The tests check
   links for private fixture text and the temporary profile for movie titles.
+
+The 150 seconds come from the fixture's Retry-After header. Never induce
+rate limits or change the clock on a real device to reproduce these cases.
 
 The test supplies the saved URL itself. Only the TV check above can establish
 whether the installed skin saves and restores it, how the remote behaves and
