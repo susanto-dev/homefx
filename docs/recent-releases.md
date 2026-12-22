@@ -120,3 +120,23 @@ links return to the original row. The rollback audit tracks both new choices.
 Public Preview stays synthetic. The package adds one Preview archive and
 retains previous versions and repository 0.2.0. Publication, live service
 behavior and TV acceptance remain unverified.
+
+## Personal calendar air times and selected widget checks (0.17.37 candidate)
+
+Development Video shows scheduled UTC air times on [personal calendar](calendar-widget.md)
+tiles and detail headings. Existing calendar links and the seven-date window stay
+unchanged.
+
+Selected widgets check the feed and saved lists in one preference transaction
+per guard. In the [offline ten-show workload](progress-workloads.md), preference
+transactions fell from 195 to 99 per render. Both versions made 36 simulated
+GETs. Device load times remain unverified.
+
+The [offline playback checks](playback-plan.md) reject invalid cancellation
+signals and backward clock readings. Time spent checking account and cancellation
+state counts toward the startup deadline. Late starts record no progress.
+Playback and remote writes remain disabled.
+
+Public Preview remains synthetic. The package adds one Preview archive and
+retains earlier versions and repository 0.2.0. Publication and TV acceptance
+remain pending.
