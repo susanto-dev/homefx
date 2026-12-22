@@ -115,9 +115,11 @@ class DevelopmentVideoTests(unittest.TestCase):
             self.addCleanup(mocked.assert_not_called)
 
     def invoke(self, query='', *, confirm=True, addon_id=video.ADDON_ID, probe=None, abort_on_consent=False, local_info=None,
-               search_text='', search_answers=None, on_search_select=None):
+               search_text='', search_answers=None, on_search_select=None, setup_screen=None):
         screen = VideoScreen(self.service)
         screen.confirm = confirm
+        if setup_screen:
+            setup_screen(screen)
         answers = iter([-1] if search_answers is None else search_answers)
         def search_input(heading):
             screen.events.append(('input', heading))
@@ -156,7 +158,7 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
-        self.assertEqual(len(screen.rows), 14)
+        self.assertEqual(len(screen.rows), 15)
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
         for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1',
@@ -168,6 +170,102 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual(self.factories, [])
         self.assertEqual(self.paths, [])
         self.assertEqual(self.service.requests, [])
+
+    def test_timing_requires_explicit_consent_before_configuration_or_account_access(self):
+        (self.install / 'resources/development.json').unlink()
+        success, menu = self.invoke()
+        self.assertTrue(success)
+        self.assertEqual([(url, folder) for url, _, folder in menu.rows if 'time_catalogue' in url],
+                         [('plugin://' + video.ADDON_ID + '/?action=time_catalogue', False)])
+        success, picker = self.invoke('?route=trakt_widget_menu')
+        self.assertTrue(success)
+        self.assertFalse(any('time_catalogue' in url for url, _, _ in picker.rows))
+        for kwargs in ({'confirm': False}, {'abort_on_consent': True}):
+            success, screen = self.invoke('?action=time_catalogue', **kwargs)
+            self.assertFalse(success)
+            [(kind, _, prompt)] = screen.events
+            self.assertEqual(kind, 'confirm')
+            for text in ('Trakt', '5 lists', '10,000', 'No watch history'):
+                self.assertIn(text, prompt)
+            self.assertEqual(screen.details, [])
+        self.assertFalse(self.invoke('?action=time_catalogue&repeat=1')[0])
+        self.assertEqual(self.factories, [])
+        self.assertEqual(self.paths, [])
+        self.assertEqual(self.service.requests, [])
+        self.assertFalse(self.profile.exists())
+
+    def test_timing_is_one_complete_read_per_confirmation_and_aggregate_only(self):
+        personal = self.catalogue_fixture()
+        personal.append({'type': 'person', 'person': {'ids': {'trakt': 121}}})
+        respond = self.service.hook
+        def delayed(host, method, path):
+            self.service.elapsed += 0.25
+            return respond(host, method, path)
+        self.service.hook = delayed
+        for _ in range(2):
+            start = len(self.service.requests)
+            before = len(self.factories)
+            success, screen = self.invoke('?action=time_catalogue')
+            self.assertTrue(success)
+            self.assertEqual(len(self.factories), before + 1)
+            self.assert_catalogue_reads(start)
+            self.assertEqual(len(self.service.requests) - start, 5)
+            self.assertEqual([e[0] for e in screen.events], ['confirm', 'open', 'update', 'close'])
+            self.assertEqual(screen.rows, [])
+            self.assertEqual(screen.ends, [(False, False)])
+            [(_, report)] = screen.details
+            self.assertIn('1.25 seconds', report)
+            self.assertIn('Distinct titles: 3. Movies: 2. Shows: 1.', report)
+            self.assertIn('Unsupported entries skipped: 1', report)
+            self.assertIn('skin drawing', report)
+            for private in ('Twin', 'Another movie', 'Synthetic', 'synthetic', 'trakt.tv',
+                            '/users/', str(self.profile), 'plugin://'):
+                self.assertNotIn(private, repr(screen.events) + repr(screen.details))
+            for path in self.profile.rglob('*'):
+                if path.is_file():
+                    self.assertNotIn(b'1.25 seconds', path.read_bytes())
+
+    def test_timing_cancel_during_request_closes_once_and_suppresses_report(self):
+        self.catalogue_fixture()
+        start = len(self.service.requests)
+        def configure(screen):
+            self.service.cancel_on_read = lambda: setattr(screen, 'cancel', True)
+        success, screen = self.invoke('?action=time_catalogue', setup_screen=configure)
+        self.assertFalse(success)
+        self.assertEqual(screen.events.count(('close',)), 1)
+        self.assertEqual(screen.details, [])
+        self.assertEqual(len(self.service.requests) - start, 1)
+        self.assert_catalogue_reads(start)
+
+    def test_timing_guard_after_progress_closes_discards_stale_counts(self):
+        self.catalogue_fixture()
+        def configure(screen):
+            screen.on_close = lambda: self.invoke('?action=disconnect')
+        success, screen = self.invoke('?action=time_catalogue', setup_screen=configure)
+        self.assertFalse(success)
+        self.assertEqual(len(screen.details), 1)
+        self.assertIn('changed', screen.details[0][1])
+        self.assertNotIn('Distinct titles', repr(screen.details))
+
+    def test_timing_disconnected_or_failed_never_logs_in_or_exposes_error_text(self):
+        success, screen = self.invoke('?action=time_catalogue')
+        self.assertFalse(success)
+        self.assertEqual(self.service.requests, [])
+        self.assertNotIn('seconds', repr(screen.details))
+        self.catalogue_fixture()
+        start = len(self.service.requests)
+        def fail(host, method, path):
+            if '/lists/2/items?' in path:
+                return 503, {'error': 'private account https://example.invalid/private'}
+        self.service.hook = fail
+        success, screen = self.invoke('?action=time_catalogue')
+        self.assertFalse(success)
+        self.assert_catalogue_reads(start)
+        self.assertEqual(len(screen.details), 1)
+        self.assertEqual(screen.events.count(('close',)), 1)
+        for private in ('Distinct titles', 'seconds', 'private account', 'https://', 'Synthetic',
+                        'synthetic', str(self.profile)):
+            self.assertNotIn(private, repr(screen.details))
 
     def test_search_menu_and_input_cancellation_need_no_config_profile_or_network(self):
         (self.install / 'resources/development.json').unlink()
@@ -1714,7 +1812,7 @@ sys.modules['xbmcvfs'] = types.SimpleNamespace(translatePath=forbidden)
 sys.path.insert(0, str(root))
 sys.argv = ['plugin://' + ident + '/', '1', '']
 exec(compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec'), {'__name__': '__main__'})
-assert len(rows) == 14 and ends == [(True, False)]
+assert len(rows) == 15 and ends == [(True, False)]
 assert all(url.startswith('plugin://' + ident + '/?') for url, _ in rows)
 assert {url for url, folder in rows if folder} == {
     'plugin://' + ident + '/?route=trakt_sources',
