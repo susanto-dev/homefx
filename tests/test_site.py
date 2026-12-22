@@ -6,7 +6,6 @@ import json
 import shutil
 import sys
 import tempfile
-import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
@@ -14,12 +13,13 @@ import build_site
 import package
 import verify_repository
 import check_published
+from site_fixtures import PreviewSiteTests
 
 
-class SiteBoundaryTests(unittest.TestCase):
+class SiteBoundaryTests(PreviewSiteTests):
     def test_site_contains_verified_repository_and_matching_bootstrap(self):
         with tempfile.TemporaryDirectory() as temporary:
-            site = build_site.build_site(Path(temporary) / 'site')
+            site = self.copy_site(Path(temporary) / 'site')
             verified = verify_repository.verify(site / 'repository', channel='preview')
             video = 'plugin.video.homefx-' + package.validate() + '.zip'
             bootstrap = 'repository.homefx-' + verified['current']['repository.homefx'] + '.zip'
@@ -50,7 +50,7 @@ class SiteBoundaryTests(unittest.TestCase):
 
     def test_historical_root_alias_must_remain_identical_to_indexed_archive(self):
         with tempfile.TemporaryDirectory() as temporary:
-            site = build_site.build_site(Path(temporary) / 'site')
+            site = self.copy_site(Path(temporary) / 'site')
             current = 'plugin.video.homefx-' + package.validate() + '.zip'
             historical = next(path for path in site.glob('plugin.video.homefx-*.zip') if path.name != current)
             original = historical.read_bytes()
@@ -93,7 +93,7 @@ class SiteBoundaryTests(unittest.TestCase):
                     self.active = None
 
         with tempfile.TemporaryDirectory() as temporary:
-            site = build_site.build_site(Path(temporary) / 'site')
+            site = self.copy_site(Path(temporary) / 'site')
             names = {path.name for path in site.glob('*.zip')}
             self.assertGreaterEqual(len(names), 2)
             parser = ListingLinks()
@@ -116,7 +116,7 @@ class SiteBoundaryTests(unittest.TestCase):
 
     def test_identical_site_is_accepted_but_changed_destination_is_preserved(self):
         with tempfile.TemporaryDirectory() as temporary:
-            site = build_site.build_site(Path(temporary) / 'site')
+            site = self.copy_site(Path(temporary) / 'site')
             before = build_site._tree_bytes(site)
             self.assertEqual(build_site.build_site(site), site)
             self.assertEqual(build_site._tree_bytes(site), before)

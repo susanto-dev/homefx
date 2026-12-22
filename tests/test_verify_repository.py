@@ -25,6 +25,8 @@ class VerificationTests(unittest.TestCase):
         cls.addClassCleanup(temporary.cleanup)
         cls.baseline = repository.build(Path(temporary.name) / "candidate")
         cls.baseline_bytes = repository._tree_bytes(cls.baseline)
+        cls.preview = repository.build(Path(temporary.name) / "preview", channel="preview")
+        cls.preview_bytes = repository._tree_bytes(cls.preview)
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -36,6 +38,7 @@ class VerificationTests(unittest.TestCase):
 
     def assert_baseline_unchanged(self):
         self.assertEqual(repository._tree_bytes(self.baseline), self.baseline_bytes)
+        self.assertEqual(repository._tree_bytes(self.preview), self.preview_bytes)
 
     def inventory(self):
         return json.loads((self.candidate / "release-inventory.json").read_bytes())
@@ -81,7 +84,7 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(before, snapshot())
 
     def test_preview_channel_is_explicit_and_read_only(self):
-        preview = repository.build(self.root / "preview", channel="preview")
+        preview = shutil.copytree(self.preview, self.root / "preview")
         before = repository._tree_bytes(preview)
         self.assertEqual(verifier.verify(preview, channel="preview")["packages"], 2)
         self.assertEqual(before, repository._tree_bytes(preview))
@@ -96,7 +99,7 @@ class VerificationTests(unittest.TestCase):
     def test_preview_notice_extra_candidate_notice_and_corruption_are_rejected(self):
         for mutation in ("notice", "extra", "index", "package"):
             with self.subTest(mutation=mutation):
-                preview = repository.build(self.root / mutation, channel="preview")
+                preview = shutil.copytree(self.preview, self.root / mutation)
                 if mutation == "notice":
                     (preview / "CHANNEL.txt").write_text("Stable production channel")
                 elif mutation == "extra":
