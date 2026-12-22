@@ -82,7 +82,19 @@ Neither test contacts a service.
 
 - Try a second row and record the same timings. Compare [Shared and All](selected-catalogue.md)
   if two selected lists overlap. Compare **Only in one list** and **Show
-  containing lists**. Check one date folder against a known movie or show.
+  containing lists**.
+- In **Titles across selected lists**, save one [movie release or show
+  premiere row](selected-catalogue.md#separate-movies-and-shows-01740) in a
+  free slot. Keep any mixed row. After restart, check the row still contains
+  only the chosen kind of title and follows UTC date order. Upcoming dates
+  run soonest first. Past dates run newest first. A show premiere refers
+  to the start of the series.
+- For [Upcoming episodes](calendar-widget.md#short-tv-check), compare
+  **Personal calendar — selected shows only** with the full calendar over
+  the same seven UTC dates. Save the filtered row in a free slot. After
+  restart, check each tile appears in the full calendar and belongs to a
+  selected show. Missing episodes do not rule out future airings. Skip **Browse
+  seasons** unless you choose to read watch history.
 - Try [local matching](selected-catalogue.md#search-with-the-keyboard) and
   [page shortcuts](paged-browsing.md). On builds with **Filter results…**,
   change groups and open details. Check your position on return. Opening a
@@ -98,6 +110,22 @@ Neither test contacts a service.
 - Test public Preview repository installation and updates separately on a
   suitable clean profile. Preserve the working Development profile. Preview
   uses synthetic data and cannot validate account reads.
+
+### If several rows open together
+
+If a row says a refresh is already in progress, another row may be
+[refreshing the same login](widget-load.md). Let it finish, then reopen
+the affected folder once.
+If a service limit appears, stop and try again later. Avoid repeated reloads.
+Record whether the skin kept stale tiles, showed an empty row or recovered.
+A failed read cannot establish that there are no matches.
+
+If Kodi asks for sign-in unexpectedly, stop and check **Local connection
+status (no network)**. Keep the profile intact. Do not start another login,
+confirm account replacement, disconnect or clear storage to retry a widget.
+A replacement confirmation that times out leaves the original login intact.
+Starting a confirmed replacement removes it. Report only the fixed status,
+timing and step. Keep codes, tokens, URLs, screenshots and logs private.
 
 ## Earlier Preview checks and device history
 
