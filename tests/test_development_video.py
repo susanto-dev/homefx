@@ -897,7 +897,7 @@ class DevelopmentVideoTests(unittest.TestCase):
                    return_value=datetime(2026, 11, 14, 12, tzinfo=timezone.utc)):
             success, sources = self.invoke('?route=trakt_calendar_sources')
             self.assertTrue(success)
-            self.assertEqual(len(sources.rows), 1)
+            self.assertEqual(len(sources.rows), 2)
             self.assertTrue(all(request[2] == '/users/settings'
                                 for request in self.service.requests[start:]))
             feed = sources.rows[0][0]
@@ -1405,19 +1405,20 @@ class DevelopmentVideoTests(unittest.TestCase):
         captured = []
         with patch('resources.lib.trakt_library.trakt_views._now',
                    return_value=datetime(2026, 11, 14, 12, tzinfo=timezone.utc)):
-            for feed in ('continue', 'next', 'calendar'):
+            for feed in ('continue', 'next', 'calendar', 'calendar_selected'):
                 with self.subTest(feed=feed):
                     start = len(self.service.requests)
-                    success, sources = self.invoke('?route=trakt_' + feed + '_sources')
+                    family = 'calendar' if feed == 'calendar_selected' else feed
+                    success, sources = self.invoke('?route=trakt_' + family + '_sources')
                     self.assertTrue(success)
-                    feed_target = sources.rows[0][0]
+                    feed_target = sources.rows[1 if feed == 'calendar_selected' else 0][0]
                     success, listing = self.invoke('?' + urlsplit(feed_target).query)
                     self.assertTrue(success)
                     source = next(row for row in listing.rows
                                   if row[1].tag.values['ids'][0]['tvshow.trakt'] == '20')
                     self.assertFalse(source[2])
                     self.assertEqual(routes.parse(urlsplit(source[0]).query)[0],
-                                     'trakt_' + feed + '_details')
+                                     'trakt_' + family + '_details')
                     command = next(command for label, command in source[1].actions
                                    if label == 'Browse seasons (reads Trakt history)')
                     season_target = command[len('Container.Update('):-1]
@@ -1440,7 +1441,8 @@ class DevelopmentVideoTests(unittest.TestCase):
                     self.assertTrue(all(item.tag.values['ids'][0]['tvshow.trakt'] == '20'
                                         and not folder for _, item, folder in episodes.rows))
                     back = {'continue': 'Open Continue watching', 'next': 'Open Next aired',
-                            'calendar': 'Open personal calendar'}[feed]
+                            'calendar': 'Open personal calendar',
+                            'calendar_selected': 'Open Personal calendar — selected shows only'}[feed]
                     self.assertIn((back, 'Container.Update(' + feed_target + ')'), episodes.rows[0][1].actions)
                     command = next(command for label, command in episodes.rows[0][1].actions
                                    if label == 'Aired unwatched episodes in this season')
@@ -1458,7 +1460,7 @@ class DevelopmentVideoTests(unittest.TestCase):
                     self.assertEqual(details.ends, [])
                     reads = self.service.requests[start:]
                     self.assertTrue(all(request[1] == 'GET' for request in reads))
-                    if feed != 'next':
+                    if feed in {'continue', 'calendar'}:
                         self.assertFalse(any('/lists' in request[2] for request in reads))
                     self.assertFalse(any('/shows/202/' in request[2] or '/shows/203/' in request[2]
                                          for request in reads))

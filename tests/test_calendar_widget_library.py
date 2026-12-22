@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx'))
 from resources.lib.trakt_auth import AuthError
-from resources.lib.trakt_client import ApiError
+from resources.lib.trakt_client import ApiError, ListRef
 from resources.lib.trakt_library import Library
 from resources.lib.trakt_preferences import AccountPreferences, PreferencesError
 
@@ -29,6 +29,7 @@ class CalendarSession:
         self.account, self.connected = 'synthetic-a', True
         self.calls, self.hook, self.payload_hook = [], None, None
         self.entries = [entry()]
+        self.members = {}
 
     def cache_key(self):
         self.assert_current(self.generation)
@@ -44,6 +45,10 @@ class CalendarSession:
             self.hook(operation)
         if operation == 'settings':
             return {'user': {'ids': {'uuid': self.account}}}
+        if operation == 'lists':
+            return [ListRef(i, 'me', f'List {i}', True) for i in self.members]
+        if operation == 'list_items':
+            return self.members[args[1]]
         if operation != 'calendar_shows':
             raise AssertionError('Unexpected operation')
         payload = {'start_date': args[0], 'days': args[1], 'entries': deepcopy(self.entries)}
@@ -71,9 +76,93 @@ class CalendarWidgetLibraryTests(unittest.TestCase):
         result = self.library.widget_calendar_sources()
         self.assertEqual(self.session.calls, [('settings',)])
         self.assertEqual(self.preferences.load('synthetic-a'), [])
-        self.assertEqual(len(result['items']), 1)
+        self.assertEqual(len(result['items']), 2)
         result['guard']()
         self.assertEqual(self.session.calls, [('settings',)])
+
+    def selected(self, *ids):
+        self.preferences.save(self.session.account, [f'trakt-list:{i}' for i in ids])
+        scope = self.library.widget_calendar_sources()['items'][1]
+        self.assertEqual(scope['feed'], 'calendar_selected')
+        return scope
+
+    @staticmethod
+    def shows(*ids):
+        return [{'type': 'show', 'show': {'ids': {'trakt': i}, 'title': f'Show {i}'}} for i in ids]
+
+    def test_calendar_intersection_deduplicates_shows_and_preserves_independent_links(self):
+        self.session.members = {1: self.shows(20, 30), 2: self.shows(20) + [
+            {'type': 'movie', 'movie': {'ids': {'trakt': 40}, 'title': 'Film'}}]}
+        other = entry(12, 2)
+        other['show']['ids']['trakt'] = 40
+        self.session.entries.append(other)
+        scope = self.selected(1, 2)
+        plain = self.source()
+        self.assertNotEqual(plain, scope['ref'])
+        result = self.library.widget_calendar(**scope, now=NOW)
+        self.assertEqual([row['trakt_id'] for row in result['items']], [11])
+        self.assertEqual([call[0] for call in self.session.calls],
+                         ['settings', 'lists', 'list_items', 'list_items', 'calendar_shows'])
+        full = self.library.widget_calendar(plain, now=NOW)['items']
+        self.assertEqual(len(full), 2)
+        self.assertNotEqual(full[0]['item_ref'], result['items'][0]['item_ref'])
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.reopen().widget_calendar_details(**scope, item_ref=full[0]['item_ref'], now=NOW)
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.reopen().widget_calendar(scope['ref'], now=NOW)
+
+    def test_bounds_and_empty_selection_do_not_widen_calendar(self):
+        self.session.members = {1: self.shows(*range(1, 101)), 2: self.shows(100), 3: []}
+        for ids in ((), (3,)):
+            self.assertEqual(self.reopen().widget_calendar(**self.selected(*ids), now=NOW)['items'], [])
+        self.assertFalse(any(call[0] == 'calendar_shows' for call in self.session.calls))
+        scope = self.selected(1, 2)
+        self.assertEqual(len(self.reopen().widget_calendar(**scope, now=NOW)['items']), 1)
+        self.session.calls.clear()
+        self.session.members[2] = self.shows(101)
+        with self.assertRaisesRegex(ApiError, 'selected_calendar_limit'):
+            self.reopen().widget_calendar(**scope, now=NOW)
+        self.session.members[2] = self.shows(20)
+        self.session.members[2][0]['show']['title'] = 'Conflicting'
+        with self.assertRaisesRegex(ApiError, 'conflicting_metadata'):
+            self.reopen().widget_calendar(**scope, now=NOW)
+        with self.assertRaisesRegex(ApiError, 'selected_calendar_limit'):
+            self.reopen().widget_calendar(**self.selected(1, 2, 3, 4, 5, 6), now=NOW)
+        self.assertFalse(any(call[0] == 'calendar_shows' for call in self.session.calls))
+
+    def test_selection_change_during_list_calendar_and_render_stops_delivery(self):
+        self.session.members = {1: self.shows(20), 2: self.shows(30)}
+        for stage in ('list_items', 'calendar_shows', 'render'):
+            with self.subTest(stage=stage):
+                scope = self.selected(1, 2)
+                self.session.calls.clear()
+                def change(operation):
+                    if operation == stage:
+                        self.preferences.save(self.session.account, ['trakt-list:2'])
+                self.session.hook = change
+                with self.assertRaises(PreferencesError):
+                    result = self.reopen().widget_calendar(**scope, now=NOW)
+                    change('render')
+                    result['guard']()
+                if stage == 'list_items':
+                    self.assertEqual(self.session.calls[-1], ('list_items', 'me', 1))
+
+    def test_hidden_malformed_calendar_row_and_denied_lists_are_failures(self):
+        self.session.members = {1: self.shows(20)}
+        scope = self.selected(1)
+        other = entry(12, 2)
+        other['show']['ids']['trakt'] = 30
+        other['episode']['number'] = -1
+        self.session.entries.append(other)
+        with self.assertRaises(ApiError):
+            self.reopen().widget_calendar(**scope, now=NOW)
+        def denied(operation):
+            if operation == 'list_items':
+                raise ApiError('forbidden')
+        self.session.hook = denied
+        with self.assertRaisesRegex(ApiError, 'forbidden'):
+            self.reopen().widget_calendar(**scope, now=NOW)
+        self.assertEqual(self.session.calls[-1][0], 'list_items')
 
     def test_future_rows_identity_unknown_state_details_and_reopen(self):
         self.session.entries = [entry(12, 2, '2026-11-20T23:59:59Z'), entry(),

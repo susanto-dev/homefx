@@ -47,6 +47,7 @@ class UpgradeAuditTests(unittest.TestCase):
                 if version != "0.0.2":
                     values.append("DASHBOARD_FEEDS={'PRIVATE':'PRIVATE', 'new':'New'}")
                 if version == "0.0.3":
+                    values.append("CALENDAR_FEEDS={'calendar_selected':'PRIVATE'}")
                     values.append("CONTINUE_FEEDS={'continue_movies':'PRIVATE','continue_episodes':'PRIVATE'}")
                     values.append("SELECTED_FEEDS={'recent':'Recent'}")
                 shared = "shared" if version == "0.0.2" else "exclusive"
@@ -82,6 +83,7 @@ class UpgradeAuditTests(unittest.TestCase):
         self.assertEqual(last["declarations"]["DASHBOARD_FEEDS"], {"lost": 2, "gained": 0})
         self.assertEqual(last["declarations"]["CATALOGUE_FEEDS"], {"lost": 1, "gained": 1})
         self.assertEqual(last["declarations"]["CONTINUE_FEEDS"], {"lost": 2, "gained": 0})
+        self.assertIn("calendar feed values lost: 1", last["review"])
         self.assertIn("Continue watching feed values lost: 2", last["review"])
         self.assertIn("dashboard feed values lost: 2", last["review"])
         self.assertIn("check saved widgets before moving to the target", last["review"])
