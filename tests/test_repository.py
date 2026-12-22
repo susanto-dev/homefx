@@ -318,6 +318,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_full_retention_capacity_fits_configured_site_and_rejects_next_release(self):
         import build_site
+        import release_history
         import unpack_site
         import verify_repository
 
@@ -330,7 +331,9 @@ class RepositoryTests(unittest.TestCase):
             archives = root / "archives"
             archives.mkdir()
             retained = []
-            for index in range(1, r.MAX_RETAINED - 1):
+            # Pin the reviewed boundary independently of the implementation.
+            total_packages = 56
+            for index in range(1, total_packages - 1):
                 version = "0.0." + str(index)
                 (source / "addon.xml").write_text(manifest.replace(
                     'version="' + current + '"', 'version="' + version + '"', 1))
@@ -343,8 +346,11 @@ class RepositoryTests(unittest.TestCase):
             site = build_site.build_site(root / "site", retain_manifest=inventory,
                                          development_environment=config)
             verified = verify_repository.verify(site / "repository", channel="preview")
-            self.assertEqual(verified["packages"], r.MAX_RETAINED)
-            self.assertEqual(verified["retained"], r.MAX_RETAINED - 2)
+            self.assertEqual(verified["packages"], total_packages)
+            self.assertEqual(verified["retained"], total_packages - 2)
+            full = site / "repository/release-inventory.json"
+            self.assertEqual(len(release_history._read(full)), total_packages)
+            self.assertEqual(len(r._inventory(full)), total_packages)
             bundle = root / "site.tar"
             with tarfile.open(bundle, "w") as stream:
                 stream.add(site, arcname=".")
@@ -354,17 +360,24 @@ class RepositoryTests(unittest.TestCase):
             self.assertEqual(build_site._tree_bytes(staged), build_site._tree_bytes(site))
             # Reject the next total package without pruning or altering the full site.
             before = build_site._tree_bytes(site)
-            extra = archives / "repository.homefx-0.0.99.zip"
-            extra.write_bytes(b"synthetic overflow entry")
+            (source / "addon.xml").write_text(manifest.replace(
+                'version="' + current + '"', 'version="0.0.99"', 1))
+            extra = r._repo_zip(source, archives, "0.0.99")
             target = site / "repository/repository.homefx" / extra.name
             target.write_bytes(extra.read_bytes())
             with self.assertRaisesRegex(ValueError, "release count bound"):
                 r._write_inventory(site / "repository")
             target.unlink()
             self.assertEqual(build_site._tree_bytes(site), before)
-            data = json.loads((site / "repository/release-inventory.json").read_bytes())
+            data = json.loads(full.read_bytes())
             data["packages"].append({"id": "repository.homefx", "version": "0.0.99",
-                "path": "repository.homefx/" + extra.name, "sha256": "0" * 64})
+                "path": "repository.homefx/" + extra.name, "sha256": hashlib.sha256(extra.read_bytes()).hexdigest()})
+            overflow = root / "overflow.json"
+            overflow.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "Invalid release inventory"):
+                r._inventory(overflow)
+            with self.assertRaisesRegex(release_history.HistoryError, "inventory schema"):
+                release_history._read(overflow)
             with self.assertRaisesRegex(verify_repository.VerificationError, "inventory bounds"):
                 verify_repository._inventory(json.dumps(data).encode())
 

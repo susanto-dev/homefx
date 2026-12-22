@@ -17,9 +17,11 @@ verified 194 public files for 0.17.30.
 The [release record](releases.md) keeps the earlier 0.17.24 verifier failure
 and subsequent scoped checks. See also [tooling maintenance](security.md#december-2026-tooling-maintenance).
 
-**Release capacity — 44 of 48 packages.** Review how to retain immutable
-downloads and support further versions before using the last four slots.
-A version change to each of two add-ons consumes two slots.
+**Release capacity.** At Preview 0.17.30 and repository 0.2.0, 44 of the
+[56 available records](release-preparation.md#package-limit-and-rollback) are in
+use. Updating both add-ons consumes two slots. A full configured rehearsal
+leaves seven artifact members free. Rehearse again before adding files or
+directories.
 
 ## How to read the backlog
 
@@ -150,8 +152,8 @@ This repair does not alter private account stores or enable live services.
 | ID | Item | Status | Remaining work / acceptance |
 |---|---|---|---|
 | R01 | Reproducible manual ZIP and public Pages preview | Immutable public archives and content-addressed Development downloads; see current publication checkpoint above | Development video TV acceptance pending |
-| R02 | Index, packages and checksums | Retained releases, capacity report and package comparison available. 44 of 48 slots used | Decide retention and capacity before exhaustion. Preserve immutable downloads and verify each new build |
-| R03 | Hosting, upgrades and rollback | Experimental Pages channel with release history | Verify clean repository-first Preview installation, upgrades and rollback on TV |
+| R02 | Index, packages and checksums | 56 records including current versions. Capacity audit and full rehearsal available | Check remaining slots and artifact limits before changes. Preserve immutable downloads |
+| R03 | Hosting, upgrades and rollback | Experimental Pages channel with release history | Retain compatible build tools for rollback. Verify clean repository-first Preview installation, upgrades and rollback on TV |
 | Q01 | Python 3.11/3.12, manifests and packaging | Automated checks include [catalogue](catalogue-workloads.md) and [progress](progress-workloads.md) workloads and reusable site fixtures | Keep regression and repeatability checks. Measure device latency separately |
 | Q02 | Weekly security/dependency/Action update checks and SHA pins | Implemented; GitHub graph verified and offline inventory consistency guard added | Manual issue triage; no automatic update PRs or PR comments |
 | Q03 | Full Kodi add-on checker, pinned linter, package hash lock | Pinned Ruff correctness gate and dependency hash locks implemented (0.9); source manifest contracts strengthened; official checker pending | Full checker blocked on reviewed secure/offline input and compatible repository schema; diagnostic schema checks are not a full pass |
