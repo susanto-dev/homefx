@@ -92,9 +92,25 @@ class DeviceLogin:
         self.tokens = None
         self.next_poll = None
         self._interval = None
+        self._last_time = 0
+        self._deadline = None
 
     def __repr__(self):
         return "DeviceLogin(state={!r})".format(self.state)
+
+    def _now(self):
+        try:
+            now = self._clock()
+            if not _number(now, self._last_time, 10 ** 12):
+                raise ValueError()
+        except Exception:
+            raise AuthError("invalid_login_clock") from None
+        self._last_time = now
+        return now
+
+    def expired(self):
+        """Include time spent checking cancellation and token validity before install."""
+        return self._deadline is not None and self._now() >= self._deadline
 
     def _finish(self, state):
         self.state = state
@@ -126,8 +142,11 @@ class DeviceLogin:
             # do not accept arbitrary paths, query data, ports or redirects.
             if url not in ACTIVATION_URLS:
                 raise AuthError("invalid_device_response")
-            now = self._clock()
-            self.prompt = DevicePrompt(user, url, now + expires)
+            now = self._now()
+            if self.state == "cancelled":
+                return None
+            self._deadline = now + expires
+            self.prompt = DevicePrompt(user, url, self._deadline)
             self._code = code
             self._interval = interval
             self.next_poll = now + interval
@@ -149,19 +168,23 @@ class DeviceLogin:
             return self.state
         if self.state == "new":
             raise AuthError("login_not_started")
-        now = self._clock()
-        if now >= self.prompt.expires_at:
-            return self._finish("expired")
-        if now < self.next_poll:
-            return self.state
         try:
+            now = self._now()
+            if self.state in self.TERMINAL:
+                return self.state
+            if now >= self._deadline:
+                return self._finish("expired")
+            if now < self.next_poll:
+                return self.state
             response = self._request("POST", "/oauth/device/token",
                                      {"client_id": self._client_id, "code": self._code})
             if self.state in self.TERMINAL:
                 return self.state
             # A response received after local expiry cannot complete this attempt.
-            now = self._clock()
-            if now >= self.prompt.expires_at:
+            now = self._now()
+            if self.state in self.TERMINAL:
+                return self.state
+            if now >= self._deadline:
                 return self._finish("expired")
             if response.status == 200:
                 self.tokens = TokenSet.from_response(response.body)

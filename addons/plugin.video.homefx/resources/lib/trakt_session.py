@@ -46,14 +46,26 @@ class Session:
     def __repr__(self):
         return "Session(<private account>)"
 
+    def _now(self):
+        try:
+            now = self._clock()
+            if not _number(now, 0, 10 ** 12):
+                raise ValueError()
+            return now
+        except Exception:
+            raise AuthError("invalid_session_clock") from None
+
     def status(self):
         """Read local status only; never refresh or expose tokens/device codes."""
         snapshot = self._store.snapshot()
         if self._login is not None and snapshot.generation != self._login_generation:
             self.cancel_login()
         state = snapshot.state
-        if state == "ready" and snapshot.tokens.expires_at <= self._clock() + self._margin:
-            state = "refresh_required"
+        if state == "ready":
+            now = self._now()
+            self._current(snapshot.generation)
+            if snapshot.tokens.expires_at <= now + self._margin:
+                state = "refresh_required"
         return {"state": state, "generation": snapshot.generation,
                 "login": self._login.state if self._login is not None else "idle"}
 
@@ -66,7 +78,13 @@ class Session:
         if not self._store.disconnect(expected_generation=prior.generation):
             raise AuthError("session_changed")
         expected = prior.generation + 1
-        login = DeviceLogin(self._oauth, self._client_id, self._monotonic)
+
+        def guarded_oauth(method, path, body):
+            # A scheduling callback can replace this attempt before token dispatch.
+            self._assert_login_generation(expected)
+            return self._oauth(method, path, body)
+
+        login = DeviceLogin(guarded_oauth, self._client_id, self._monotonic)
         self._login, self._login_generation = login, expected
         try:
             prompt = login.begin()
@@ -97,7 +115,7 @@ class Session:
             return "cancelled"
         def aborted():
             try:
-                return cancelled is not None and cancelled()
+                return cancelled is not None and cancelled() is not False
             except Exception:
                 return True
 
@@ -117,13 +135,20 @@ class Session:
             login.cancel()
             return "cancelled"
         if state == "authorized":
-            if login.tokens.expires_at <= self._clock() + self._margin:
-                self.cancel_login()
-                raise AuthError("invalid_token_response")
-            if not self._store.install(login.tokens, expected_generation=expected):
-                self.cancel_login()
-                return "cancelled"
-            self._login, self._login_generation = None, None
+            try:
+                now = self._now()
+                expired = login.expired()
+                self._assert_login_generation(expected_generation)
+                if self._login is not login:
+                    return "cancelled"
+                if expired:
+                    return "expired"
+                if login.tokens.expires_at <= now + self._margin:
+                    raise AuthError("invalid_token_response")
+                if not self._store.install(login.tokens, expected_generation=expected):
+                    return "cancelled"
+            finally:
+                self.cancel_login(expected_generation=expected)
         return state
 
     def login_timing(self, expected_generation=None):
@@ -164,7 +189,7 @@ class Session:
             raise AuthError("refresh_busy")
         if snapshot.state != "ready":
             raise AuthError("reauthentication_required")
-        if snapshot.tokens.expires_at <= self._clock() + self._margin:
+        if snapshot.tokens.expires_at <= self._now() + self._margin:
             refreshed = refresh_tokens(self._store, self._oauth, self._client_id,
                                        self._redirect_uri, snapshot.generation)
             if refreshed is None:
@@ -173,19 +198,22 @@ class Session:
                     raise AuthError("refresh_busy")
                 raise AuthError("session_changed")
             snapshot = self._current(snapshot.generation + 1)
-            if snapshot.tokens.expires_at <= self._clock() + self._margin:
+            if snapshot.tokens.expires_at <= self._now() + self._margin:
                 self._store.disconnect(expected_generation=snapshot.generation)
                 raise AuthError("reauthentication_required")
         return snapshot
 
     def cache_key(self):
         """Usable account generation; may refresh once, never returns a token."""
-        return self._ready().generation
+        generation = self._ready().generation
+        self._current(generation)
+        return generation
 
     def assert_current(self, generation):
         """Validate a cached/read result immediately before returning it."""
+        now = self._now()
         snapshot = self._current(generation)
-        if snapshot.tokens.expires_at <= self._clock():
+        if snapshot.tokens.expires_at <= now:
             raise AuthError("session_changed")
 
     def read(self, operation, *args):
@@ -230,9 +258,9 @@ class Session:
             raise AuthError("action_in_progress")
         if type(generation) is not int or not 0 <= generation < 2 ** 63:
             raise AuthError("session_changed")
+        now = self._now()
         snapshot = self._current(generation)
-        now = self._clock()
-        if not _number(now, 0, 10 ** 12) or snapshot.tokens.expires_at <= now + self._margin:
+        if snapshot.tokens.expires_at <= now + self._margin:
             raise AuthError("refresh_required")
         return snapshot
 
