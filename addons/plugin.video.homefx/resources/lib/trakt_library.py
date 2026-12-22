@@ -2,6 +2,7 @@
 from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import asdict
+from datetime import timedelta
 import json
 import hmac
 import re
@@ -475,6 +476,16 @@ class Library:
                        and (query is None or query in row['title'].casefold())]
             visible.sort(key=lambda row: (row['title'].casefold(), row['year'] or 10000,
                                           row['kind'], row['trakt_id']))
+            # Stable sorting preserves the catalogue order for equal instants.
+            if feed == 'catalogue_released':
+                visible = [row for row in visible if row['release_status'] == 'aired']
+                visible.sort(key=lambda row: row['release_at'], reverse=True)
+            elif feed in {'catalogue_upcoming', 'catalogue_next_30'}:
+                visible = [row for row in visible if row['release_status'] == 'upcoming'
+                           and (feed == 'catalogue_upcoming' or row['release_at'] - now <= timedelta(days=30))]
+                visible.sort(key=lambda row: row['release_at'])
+            elif feed == 'catalogue_undated':
+                visible = [row for row in visible if row['release_at'] is None]
             result = self._page_result({'items': visible, 'guard': guard,
                                         'unsupported_count': unsupported}, page)
             # The in-memory search chooser never produces saved links.

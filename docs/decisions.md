@@ -311,3 +311,15 @@ the dialog session and leave watch history out of catalogue requests.
 Bind details to the view and title so a change to the first matching list can
 preserve a valid detail. Reuse single-list discovery and season links for the
 first matching list. Existing links must still validate their original source.
+
+## Catalogue release dates (0.17.30 candidate)
+
+Use the release date for movies and the first air date for shows, with one
+UTC clock reading per catalogue open. Treat date-only movie releases as midnight
+UTC. The release instant belongs to Released. Next 30 days includes the upper
+boundary and excludes the current instant. Keep unknown dates separate.
+
+Recheck date membership on each detail open. Sort the complete view by instant
+before paging and keep the existing catalogue order for ties. Preserve original
+folder and action links. This uses only selected-list metadata and leaves
+regional release choices and provider availability unresolved.

@@ -256,7 +256,8 @@ class DevelopmentVideoTests(unittest.TestCase):
         success, choices = self.invoke('?' + urlsplit(source).query)
         self.assertTrue(success)
         self.assertEqual([item.label for _, item, _ in choices.rows],
-                         ['All', 'Movies', 'Shows', 'Shared (in 2 or more lists)'])
+                         ['All', 'Movies', 'Shows', 'Shared (in 2 or more lists)',
+                          'Released — newest first', 'Upcoming — soonest first', 'Next 30 days', 'Date unknown'])
         views = {}
         for target, item, folder in choices.rows:
             self.assertTrue(folder)
@@ -296,6 +297,36 @@ class DevelopmentVideoTests(unittest.TestCase):
         fresh = self.discovery_action(refreshed, 'show', 'Browse seasons (reads Trakt history)')
         self.assertNotEqual(seasons, fresh)
         self.assertTrue(self.invoke('?' + urlsplit(fresh).query)[0])
+
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    def test_catalogue_date_folders_and_saved_details_roll_forward_without_history(self, clock):
+        personal = self.catalogue_fixture()
+        personal[0]['movie']['released'] = '2026-01-01'
+        personal[1]['show']['first_aired'] = '2026-01-31T01:00:00+01:00'
+        start = len(self.service.requests)
+        success, choices = self.invoke('?route=trakt_catalogue_sources')
+        self.assertTrue(success)
+        targets = {routes.parse(urlsplit(url).query)[1]['feed']: url for url, _, _ in choices.rows}
+        for feed, label in [('released', 'Movie release 2026-01-01 UTC — Twin + Moon'),
+                            ('undated', 'Movie release date unknown — Another movie'),
+                            ('upcoming', 'Show premiere 2026-01-31 UTC — Twin + Moon'),
+                            ('next_30', 'Show premiere 2026-01-31 UTC — Twin + Moon')]:
+            success, screen = self.invoke('?' + urlsplit(targets['catalogue_' + feed]).query)
+            self.assertTrue(success)
+            [(detail, item, folder)] = screen.rows
+            self.assertEqual(item.label, label)
+            self.assertFalse(folder)
+            self.assertNotIn('Twin', detail)
+            success, info = self.invoke('?' + urlsplit(detail).query)
+            self.assertTrue(success)
+            self.assertEqual(info.details[-1][0], label)
+        self.assertIn('Selected lists: 2', info.details[-1][1])
+        clock.return_value = datetime(2026, 1, 31, tzinfo=timezone.utc)
+        self.assertFalse(self.invoke('?' + urlsplit(detail).query)[0])
+        success, released = self.invoke('?' + urlsplit(targets['catalogue_released']).query)
+        self.assertTrue(success)
+        self.assertEqual([item.tag.values['type'] for _, item, _ in released.rows], ['tvshow', 'movie'])
+        self.assert_catalogue_reads(start)
 
     def test_catalogue_requires_later_provider_pages_even_for_first_page_and_early_match(self):
         self.service = PagedFramedService(self)

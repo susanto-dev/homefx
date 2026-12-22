@@ -76,6 +76,10 @@ CATALOGUE_FEEDS = {
     'catalogue_movies': 'Movies',
     'catalogue_shows': 'Shows',
     'catalogue_shared': 'Shared (in 2 or more lists)',
+    'catalogue_released': 'Released — newest first',
+    'catalogue_upcoming': 'Upcoming — soonest first',
+    'catalogue_next_30': 'Next 30 days',
+    'catalogue_undated': 'Date unknown',
 }
 
 DASHBOARD_FEEDS = {
