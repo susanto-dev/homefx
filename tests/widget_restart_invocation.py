@@ -55,11 +55,28 @@ def main():
                               'episode': {'ids': {'trakt': ident + 1}, 'season': 1, 'number': 1,
                                           'title': f'Private episode {self.account} {ident}'}}
                              for day, ident in enumerate((20, 30, 40), 1)]
+            if options['dashboard'] and path.startswith('/shows/30/'):
+                check.assertEqual((host, method, body), ('api.trakt.tv', 'GET', None))
+                check.assertEqual(headers['Authorization'], f'Bearer synthetic-access-{self.serial}')
+                if path == '/shows/30/seasons?extended=full':
+                    return 200, [{'number': 1, 'ids': {'trakt': 300}, 'episode_count': 2}]
+                if path == '/shows/30/seasons/1?extended=full':
+                    return 200, [{'season': 1, 'number': n, 'ids': {'trakt': 300 + n},
+                                  'title': f'Private episode {self.account} {300 + n}',
+                                  'first_aired': '2020-01-01T00:00:00Z'} for n in (1, 2)]
+                if path == '/shows/30/progress/watched?hidden=false&specials=false':
+                    if options['fail']:
+                        return 503, {}
+                    return 200, {'seasons': [{'number': 1, 'episodes': [
+                        {'number': 1, 'completed': True}, {'number': 2, 'completed': False}]}]}
             status, response = super().respond(host, method, path, body, headers)
             if not urlsplit(path).path.endswith('/items'):
                 return status, response
             if options['calendar']:
                 return 200, [{'type': 'show', 'show': show(20 if path.startswith('/users/me/') else 30)}]
+            if options['dashboard']:
+                ids = (20,) if path.startswith('/users/me/') else (20, 30)
+                return 200, [{'type': 'show', 'show': show(ident)} for ident in ids]
             fields = parse_qs(urlsplit(path).query)
             page = int(fields['page'][0])
             check.assertEqual(fields['limit'], ['100'])
@@ -83,7 +100,7 @@ def main():
         path = urlsplit(service.requests[-1][2])
         if status == 429:
             return wire(body, status, [('Retry-After', '150'), ('Content-Length', str(len(body)))])
-        if not path.path.endswith('/items') or options['calendar']:
+        if not path.path.endswith('/items') or options['calendar'] or options['dashboard']:
             return wire(body, status)
         return wire(body, status, [('Content-Type', 'application/json'),
             ('Content-Length', str(len(body))), ('X-Pagination-Page-Count', '3'),

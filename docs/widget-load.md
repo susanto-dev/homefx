@@ -34,6 +34,25 @@ The serial and concurrent samples make the same number of requests because each
 invocation fetches its own data. A shared cooldown does not combine identical
 reads. No numeric Trakt quota is assumed.
 
+## Three saved rows sharing an expired login
+
+The `expired` sample advances the clock by one hour. The catalogue opens
+first and holds the reply to its single token refresh POST. The personal
+and movie rows each open while that reply is pending. Each reports a busy
+directory with zero connections and zero tiles. Neither opens a dialog or
+tries to refresh again. When the reply arrives, the catalogue makes seven
+GETs and displays its 161 titles.
+
+An explicit reopen of the three saved links uses the rotated login. The
+rows return all 422 tile appearances in 21 GETs with no further POST. This
+case uses a fixed order to exercise overlapping invocations. It does not
+predict which skin row will start first.
+
+A separate test replaces the account before releasing the delayed reply.
+All three original invocations fail without tiles. The old links still fail
+on reopen before reading any list items or history. The new account can
+select its own lists and load all three rows using fresh links.
+
 ## When the provider asks HomeFX to wait
 
 Three workers send their settings requests before any worker consumes the

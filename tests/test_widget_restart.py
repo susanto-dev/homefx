@@ -28,9 +28,10 @@ class WidgetRestartTests(unittest.TestCase):
             archive.extractall(root)
         self.install = root / ADDON
         self.serial, self.elapsed, self.account = 0, 0, 'a'
-        self.calendar = False
+        self.calendar = self.dashboard = False
         self.login()
         menu = self.directory(BASE + '?route=trakt_widget_menu')
+        self.dashboard_sources = next(row['url'] for row in menu['rows'] if 'trakt_dashboard_sources' in row['url'])
         self.calendar_sources = next(row['url'] for row in menu['rows'] if 'trakt_calendar_sources' in row['url'])
         self.sources = next(row['url'] for row in menu['rows'] if row['label'] == 'Selected lists')
         self.saved = self.directory(self.sources)['rows'][0]['url']
@@ -40,7 +41,7 @@ class WidgetRestartTests(unittest.TestCase):
         child = subprocess.run([sys.executable, '-I', str(ROOT / 'tests/widget_restart_invocation.py'),
                                 str(self.install)], text=True, capture_output=True, timeout=20,
                                input=json.dumps(dict(target=target, account=self.account,
-                                   calendar=self.calendar, choice=choice,
+                                   calendar=self.calendar, dashboard=self.dashboard, choice=choice,
                                    serial=self.serial, elapsed=self.elapsed, fail=fail, limit_path=limit_path)))
         self.assertEqual(child.returncode, 0, child.stderr)
         self.assertEqual(child.stderr, '')
@@ -56,8 +57,12 @@ class WidgetRestartTests(unittest.TestCase):
             allowed = {'/users/settings', '/users/me/lists', '/users/likes/lists', '/users/me/lists/1/items'}
             if self.calendar:
                 allowed.update({'/users/synthetic-owner/lists/2/items', urlsplit(CALENDAR).path})
+            if self.dashboard:
+                allowed.update({'/users/synthetic-owner/lists/2/items', '/sync/playback'})
+                for ident in (20, 30):
+                    allowed.update(f'/shows/{ident}/{part}' for part in ('seasons', 'seasons/1', 'progress/watched'))
             for method, path in result['requests']:
-                if method == 'POST' and not self.calendar:
+                if method == 'POST' and not (self.calendar or self.dashboard):
                     self.assertEqual(path, '/oauth/token')
                 else:
                     self.assertEqual(method, 'GET')
@@ -78,6 +83,59 @@ class WidgetRestartTests(unittest.TestCase):
         if not success:
             self.assertEqual(result['rows'], [])
         return result
+
+    def test_dashboard_nested_links_recheck_selection_and_account_after_restart(self):
+        self.dashboard = True
+        picker = self.directory(self.dashboard_sources)
+        self.assertEqual(picker['requests'], [['GET', '/users/settings']])
+        saved = next(row['url'] for row in picker['rows']
+                     if parse_qs(urlsplit(row['url']).query)['feed'] == ['dashboard_all'])
+        initial = self.directory(saved)
+        self.assertEqual([row['ident'] for row in initial['rows']], ['20', '30'])
+        self.assertIn('1/2 aired watched', initial['rows'][1]['label'])
+        history = ['/shows/20/progress/watched', '/shows/30/progress/watched']
+
+        def paths(result):
+            return [urlsplit(path).path for _, path in result['requests']]
+
+        # A late failure on the second show must withhold the entire directory.
+        failed = self.directory(saved, success=False, fail=True)
+        for result in (initial, failed):
+            reads = paths(result)
+            self.assertCountEqual([path for path in reads if path.endswith('/items')],
+                                  ['/users/me/lists/1/items', '/users/synthetic-owner/lists/2/items'])
+            self.assertEqual([path for path in reads if path.endswith('/progress/watched')], history)
+            self.assertEqual(reads.count('/sync/playback'), 1)
+        self.assertEqual(self.directory(saved)['rows'], initial['rows'])
+        show = initial['rows'][1]
+        seasons = show['actions']['Browse seasons (reads Trakt history)'][len('Container.Update('):-1]
+        season, = self.directory(seasons)['rows']
+        self.assertEqual(season['actions']['Open show progress (All)'], 'Container.Update(' + saved + ')')
+        episodes = self.directory(season['url'])
+        self.assertEqual([row['ident'] for row in episodes['rows']], ['301', '302'])
+        detail = episodes['rows'][1]['url']
+        self.assertIn('Private episode a 302', str(self.invoke(detail)['details']))
+
+        # Only the liked list contains show 30. Drop it and recheck the same URLs.
+        self.assertIn('select', self.invoke(BASE + '?action=choose', choice=[0])['events'])
+        self.assertEqual(self.directory(saved)['rows'], initial['rows'][:1])
+        rejected = self.invoke(detail)
+        self.assertIn('unavailable', str(rejected['details']))
+        for stale in (self.directory(seasons, success=False), rejected):
+            self.assertNotIn('/users/synthetic-owner/lists/2/items', paths(stale))
+            self.assertFalse(any(path.startswith('/shows/30/') for path in paths(stale)))
+            self.assertNotIn('Private episode', str(stale['details']))
+
+        self.dashboard = False
+        self.invoke(BASE + '?action=disconnect')
+        self.account = 'b'
+        self.login()
+        self.dashboard = True
+        rejected = self.invoke(detail)
+        self.assertIn('unavailable', str(rejected['details']))
+        for stale in (self.directory(saved, success=False), self.directory(season['url'], success=False), rejected):
+            self.assertEqual(paths(stale), ['/users/settings'])
+            self.assertNotIn('Private episode', str(stale['details']))
 
     def calendar_links(self):
         self.calendar = True
