@@ -4,7 +4,7 @@ The UI adapter implements confirm_replace(), show_code(code, url), close(), and
 confirm_disconnect(). The latter must describe provider-specific local cleanup:
 Trakt also removes local list choices; Real-Debrid removes its local grant. Neither
 promises remote revocation. wait(seconds) must advance the
-injected monotonic clock and return truthy on cancellation. Requests themselves
+injected monotonic clock and return a boolean cancellation signal. Requests themselves
 must have transport timeouts: this controller cannot interrupt blocking I/O.
 """
 from enum import Enum
@@ -30,6 +30,20 @@ class FlowResult(str, Enum):
 class _Stopped(Exception):
     def __init__(self, result):
         self.result = result
+
+
+def _signal(value):
+    if type(value) is not bool:
+        raise _Stopped(FlowResult.FAILED)
+    return value
+
+
+def _reading(clock):
+    value = clock()
+    # Use the provider sessions' monotonic range before starting a replacement.
+    if type(value) not in (int, float) or not 0 <= value <= 10 ** 12:
+        raise _Stopped(FlowResult.FAILED)
+    return value
 
 
 class AccountFlow:
@@ -59,68 +73,77 @@ class AccountFlow:
         attempt = None
         opened = False
         try:
-            started = self.clock()
-            if not isfinite(started):
-                return FlowResult.FAILED
-            previous = started
-            deadline = started + self.max_seconds
+            previous = _reading(self.clock)
+            deadline = previous + self.max_seconds
+
+            def checkpoint():
+                nonlocal previous
+                if _signal(self.cancelled()):
+                    raise _Stopped(FlowResult.CANCELLED)
+                now = _reading(self.clock)
+                if now < previous:
+                    raise _Stopped(FlowResult.FAILED)
+                previous = now
+                if now >= deadline:
+                    raise _Stopped(FlowResult.TIMEOUT)
+                return now
+
             status = self.session.status()
             generation = status["generation"]
-            if self.cancelled():
-                return FlowResult.CANCELLED
-            if status["state"] != "disconnected" and not self.ui.confirm_replace():
-                return FlowResult.CANCELLED
-            if self.cancelled():
-                return FlowResult.CANCELLED
+            checkpoint()
+            if status["state"] != "disconnected":
+                if not _signal(self.ui.confirm_replace()):
+                    return FlowResult.CANCELLED
+                checkpoint()
             if self.session.status()["generation"] != generation:
                 return FlowResult.SESSION_CHANGED
+            # begin_login removes the old grant. Include the confirmation and
+            # final generation read in the budget before crossing that boundary.
+            checkpoint()
             prompt = self.session.begin_login(expected_generation=generation)
             if prompt is None:
                 raise _Stopped(FlowResult.SESSION_CHANGED)
             # Ownership is acquired only after issuance succeeds for this generation.
             attempt = generation + 1
-            if self.cancelled():
-                raise _Stopped(FlowResult.CANCELLED)
-            if self.clock() >= deadline:
-                raise _Stopped(FlowResult.TIMEOUT)
-            self.session.login_timing(expected_generation=attempt)
+
+            def pending():
+                timing = self.session.login_timing(expected_generation=attempt)
+                now = checkpoint()
+                if timing["state"] != "pending":
+                    raise _Stopped(self._terminal(timing["state"]))
+                if now >= timing["expires_at"]:
+                    raise _Stopped(FlowResult.EXPIRED)
+                return now, timing
+
+            checkpoint()
+            pending()
             opened = True
             self.ui.show_code(prompt.user_code, prompt.verification_url)
             # A second limit protects against a broken/non-advancing scheduler.
             for _ in range(4000):
-                now = self.clock()
-                if not isfinite(now) or now < previous:
-                    break
-                previous = now
-                if self.cancelled():
-                    result = FlowResult.CANCELLED
-                    break
-                if now >= deadline:
-                    result = FlowResult.TIMEOUT
-                    break
-                timing = self.session.login_timing(expected_generation=attempt)
-                if timing["state"] != "pending":
-                    result = self._terminal(timing["state"])
-                    break
-                if now >= timing["expires_at"]:
-                    result = FlowResult.EXPIRED
-                    break
+                now, timing = pending()
                 if now >= timing["next_poll"]:
+                    # Both sessions expect a boolean callback. Preserve the
+                    # reason for stopping without sampling a broken clock again.
+                    reason = None
                     def abort():
-                        return self.cancelled() or self.clock() >= deadline
+                        nonlocal reason
+                        try:
+                            checkpoint()
+                        except _Stopped as stop:
+                            reason = stop.result
+                        return reason is not None
                     state = self.session.poll_login(cancelled=abort, expected_generation=attempt)
                     if state != "pending":
-                        result = self._terminal(state)
-                        if state == "cancelled" and self.clock() >= deadline:
-                            result = FlowResult.TIMEOUT
+                        result = reason if state == "cancelled" and reason else self._terminal(state)
                         break
                 else:
                     delay = min(1.0, timing["next_poll"] - now,
                                 timing["expires_at"] - now, deadline - now)
-                    if self.wait(delay):
+                    if _signal(self.wait(delay)):
                         result = FlowResult.CANCELLED
                         break
-                    if self.clock() <= now:
+                    if checkpoint() <= now:
                         break
         except _Stopped as stopped:
             result = stopped.result
@@ -154,7 +177,7 @@ class AccountFlow:
     def disconnect(self):
         try:
             generation = self.session.status()["generation"]
-            if self.cancelled() or not self.ui.confirm_disconnect() or self.cancelled():
+            if _signal(self.cancelled()) or not _signal(self.ui.confirm_disconnect()) or _signal(self.cancelled()):
                 return FlowResult.CANCELLED
             if not self.disconnect_callback(expected_generation=generation):
                 return FlowResult.SESSION_CHANGED
