@@ -119,3 +119,32 @@ purchase or paid feature is enabled. The official API endpoint returned HTTP 403
 from the development environment during the latest documentation recheck, so its
 current behavior was not reconfirmed and earlier contract evidence is not a live
 service pass.
+
+## Offline evidence for the direct path
+
+Run `python tools/run_tests.py --pattern test_playback_journey.py` in the
+[development environment](development.md). The tests use the inactive
+`build_debrid` assembly, isolated SQLite stores and HTTP responses from memory
+sockets. A fabricated episode and an explicitly supplied synthetic link are
+separate inputs. The player is a recording callback. Tests supply observer
+events directly. No Kodi adapter or service connection is involved.
+
+| Boundary | Evidence in the journey tests | Before first live playback |
+|---|---|---|
+| Device grant and session (D01, D03, D05) | Poll, reopen the profile, refresh on an account read and reject the previous attempt | Verify registration, pending and denial responses, Android storage and recovery |
+| Resolution (D02, D04, D05) | Check the exact link form and refreshed bearer. Cancel before or during a POST, truncate or reject the reply and disconnect in flight | Confirm source rights, provider support, entitlement, TLS, redirects and account binding |
+| Dispatch (P03) | Deliver one resolved URL with explicit identity and resume seconds. Exercise rejection and lost acknowledgement without repeating the attempt | Bind dispatch atomically to the active account and cancellation state |
+| [AV observations](playback-events.md) (P04) | Inject AV start, duplicate start, samples, pause, resume, end and account loss | Verify actual Kodi correlation, picture and sound, failure, seek, stop, subtitles and return navigation |
+
+**Account boundary at revision `842a65d`.** A separate synthetic check replaced
+the account after the attempt's first generation check and before resolution.
+At that revision the resolver could send the link using the replacement
+account. A later check blocked player dispatch, too late to protect the source.
+Before activation, require resolution to use the generation confirmed for the
+attempt. Refresh before capturing it. Reconfirm after an account change and
+verify that stale requests cause no resolution POST.
+
+The first device exercise should stop at account lifecycle checks. Only after
+source selection and the account and transport gates pass should one explicitly
+authorized link reach a reviewed player adapter. Establish AV start and
+termination on TV before considering resume persistence or history writes.
