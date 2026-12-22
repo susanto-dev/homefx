@@ -77,10 +77,13 @@ class PlaybackEvents:
 
     def _guard(self):
         try:
-            now = self._clock()
+            before = self._clock()
+            if not _seconds(before, 10 ** 12) or before < self._last_time:
+                raise ValueError()
             cancelled = self._cancelled()
             generation = self._current()
-            if (not _seconds(now, 10 ** 12) or now < self._last_time
+            now = self._clock()
+            if (not _seconds(now, 10 ** 12) or now < before
                     or not _integer(generation) or type(cancelled) is not bool):
                 raise ValueError()
             self._last_time = now

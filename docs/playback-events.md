@@ -50,7 +50,10 @@ not instructions to persist or replay them.
 
 The configurable startup timeout is 1–300 seconds (default 30), checked only while
 waiting for AV start. It does not expire a long film after 30 seconds. Guards run on
-valid incoming events and snapshots; there is no background timer. Cancellation,
+valid incoming events and snapshots. There is no background timer. The observer
+reads the clock before and after the cancellation and account probes. Time spent
+checking state counts toward the startup deadline. An AV start reaching that
+deadline during a probe leaves the observer expired with no progress. Cancellation,
 changed account generation, invalid/backward clock readings or failing callbacks
 invalidate the observer and clear its samples. Terminal states cannot start another
 playback. A previously returned detached snapshot cannot be revoked; a caller must

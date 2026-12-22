@@ -79,6 +79,30 @@ class PlaybackEventTests(unittest.TestCase):
         self.now = 4000
         self.assertEqual(self.event(2, "sample", position=3600, duration=7200), Result.ACCEPTED)
 
+    def test_av_start_deadline_includes_time_spent_checking_account(self):
+        for delay in (30, 35):
+            with self.subTest(delay=delay):
+                def current():
+                    self.now += delay
+                    return self.generation
+                observer = PlaybackEvents(42, 2, lambda: False, current, clock=lambda: self.now)
+                self.assertEqual(observer.observe(42, 2, 1, "av_started"), Result.TERMINAL)
+                self.assertEqual(observer.observe(42, 2, 2, "sample", 10, 100), Result.TERMINAL)
+                result = observer.snapshot()
+                self.assertEqual((result.state, result.progress), ("expired", None))
+
+    def test_clock_rollback_during_probe_revokes_previous_sample(self):
+        def current():
+            if self.now == 20:
+                self.now = 15
+            return self.generation
+        self.observer = PlaybackEvents(42, 2, lambda: False, current, clock=lambda: self.now)
+        self.assertEqual(self.event(1, "av_started"), Result.ACCEPTED)
+        self.assertEqual(self.event(2, "sample", position=10, duration=100), Result.ACCEPTED)
+        self.now = 20
+        result = self.observer.snapshot()
+        self.assertEqual((result.state, result.position, result.progress), ("unavailable", None, None))
+
     def test_malformed_samples_never_replace_valid_progress(self):
         self.event(1, "av_started")
         self.event(2, "sample", position=10, duration=100)
