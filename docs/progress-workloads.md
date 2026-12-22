@@ -67,3 +67,6 @@ show only the loading indicator. The workload
 uses no live account or service. Request counts cannot establish provider
 latency, Kodi startup, skin responsiveness or device acceptance. Keep the
 [TV checks](testing-on-tv.md) separate.
+
+For mixed movie and show lists without history reads, see the
+[offline catalogue and local search workload](catalogue-workloads.md).
