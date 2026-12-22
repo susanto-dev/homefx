@@ -1,0 +1,105 @@
+"""Run one extracted Development Video invocation in an isolated interpreter."""
+from functools import partial
+import json
+from pathlib import Path
+import socket
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+
+
+def main():
+    root = Path(sys.argv[1])
+    profile = root.parent / 'profile' / root.name
+    options = json.load(sys.stdin)
+    target = urlsplit(options['target'])
+    check = unittest.TestCase()
+    check.assertEqual((target.scheme, target.netloc, target.path), ('plugin', root.name, '/'))
+    sys.path.insert(0, str(root))
+    from resources.lib import service_runtime
+
+    # The shared doubles import add-on modules. Bind resources to the ZIP first.
+    sys.path.append(str(Path(__file__).parent))
+    import test_trakt_journey_integration as fixture
+    from test_trakt_transport import wire
+
+    class Plugin(fixture.Screen):
+        def addDirectoryItem(self, handle, target, item, folder):
+            self.rows.append((target, item, folder))
+            return True
+
+    class Lists(fixture.FramedService):
+        def respond(self, host, method, path, body, headers):
+            status, response = super().respond(host, method, path, body, headers)
+            if not urlsplit(path).path.endswith('/items'):
+                return status, response
+            fields = parse_qs(urlsplit(path).query)
+            page = int(fields['page'][0])
+            check.assertEqual(fields['limit'], ['100'])
+            if options['fail'] and page == 3:
+                return 503, {'error': 'synthetic-private-provider-error'}
+            start = (page - 1) * 100
+            return 200, [{'type': 'movie', 'movie': {
+                'title': f'Private fixture {self.account} {i}', 'year': 2020,
+                'released': '2020-01-01', 'ids': {'trakt': 10000 + i}}}
+                for i in range(start, min(start + 100, 237))]
+
+    service = Lists(check)
+    service.account = options['account']
+    service.serial = options['serial']
+    service.elapsed = options['elapsed']
+    if service.serial:
+        service.tokens[f'synthetic-access-{service.serial}'] = service.account
+        service.refresh_tokens[f'synthetic-refresh-{service.serial}'] = service.account
+
+    def framed(body, status):
+        path = urlsplit(service.requests[-1][2])
+        if not path.path.endswith('/items'):
+            return wire(body, status)
+        return wire(body, status, [('Content-Type', 'application/json'),
+            ('Content-Length', str(len(body))), ('X-Pagination-Page-Count', '3'),
+            ('X-Pagination-Page', parse_qs(path.query)['page'][0])])
+
+    fixture.wire = framed
+    screen = Plugin(service)
+
+    class Addon:
+        def getAddonInfo(self, key):
+            return {'id': root.name, 'path': str(root)}[key]
+
+    def translate(path):
+        check.assertEqual(path, 'special://profile/addon_data/' + root.name + '/')
+        return str(profile)
+
+    sys.modules.update(xbmc=SimpleNamespace(Monitor=lambda: screen),
+                       xbmcaddon=SimpleNamespace(Addon=Addon),
+                       xbmcgui=SimpleNamespace(Dialog=lambda: screen, DialogProgress=lambda: screen,
+                                               ListItem=screen.item),
+                       xbmcplugin=screen, xbmcvfs=SimpleNamespace(translatePath=translate))
+    service_runtime.build_trakt = partial(service_runtime.build_trakt,
+        connection_factory=service, clock=service.wall, monotonic=lambda: service.elapsed)
+    sys.argv = ['plugin://' + root.name + '/', '1', '?' + target.query]
+    entry = root / 'default.py'
+    with patch.object(socket, 'create_connection', side_effect=AssertionError) as network, \
+            patch.object(socket, 'getaddrinfo', side_effect=AssertionError) as dns, \
+            patch('time.monotonic', lambda: service.elapsed):
+        exec(compile(entry.read_bytes(), str(entry), 'exec'), {'__name__': '__main__'})
+        network.assert_not_called()
+        dns.assert_not_called()
+    check.assertTrue(all(sock.closed for sock in service.sockets))
+    for name, module in sys.modules.items():
+        if name.startswith('resources.lib.'):
+            check.assertTrue(Path(module.__file__).is_relative_to(root))
+    rows = [dict(url=url, label=item.label, actions=dict(item.actions), folder=folder,
+                 ident=item.tag.values.get('ids', [{}])[0].get('trakt'))
+            for url, item, folder in screen.rows]
+    json.dump(dict(rows=rows, ends=screen.ends, events=[event[0] for event in screen.events],
+                   categories=[event[1] for event in screen.events if event[0] == 'category'],
+                   details=screen.details, serial=service.serial,
+                   requests=[(method, path) for _, method, path, _ in service.requests]), sys.stdout)
+
+
+if __name__ == '__main__':
+    main()

@@ -23,6 +23,28 @@ in or select lists again, record that result before changing anything.
    category, focus behavior and approximate seconds. Keep titles, list names,
    queries, account details, screenshots and logs private.
 
+### What the offline restart tests cover
+
+[Widget restart tests](../tests/test_widget_restart.py) extract the Development
+Video ZIP built with fabricated configuration. Each invocation runs its
+`default.py` in a fresh Python process. The test retains the profile and passes
+the exact URL from the picker back as a skin would. Kodi controls, time and
+provider responses are simulated.
+
+- A 237-movie row spans three provider pages. The same URL works after token
+  refresh. Failure on the last provider page leaves both the widget and the
+  first browsing page empty with failed directory status. An explicit reopen
+  recovers without another login.
+- The first and last browsing pages match the widget. After disconnect and a
+  replacement login, old widget, page and detail links cannot expose the new
+  account's list items even when the provider IDs match.
+- Directory refresh stays silent with disk caching disabled. The tests check
+  links for private fixture text and the temporary profile for movie titles.
+
+The test supplies the saved URL itself. Only the TV check above can establish
+whether the installed skin saves and restores it, how the remote behaves and
+how long real rows take to load. Keep the current login for that check.
+
 ## Follow-up checks once the row works
 
 - Try a second row and record the same timings. Compare [Shared and All](selected-catalogue.md)

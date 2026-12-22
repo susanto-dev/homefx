@@ -1,0 +1,117 @@
+"""A saved skin URL crosses process boundaries without a live Kodi or Trakt account."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from urllib.parse import parse_qs, urlsplit
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import build_development_test as builder
+
+ADDON = 'plugin.video.homefx.development'
+BASE = 'plugin://' + ADDON + '/'
+ENV = {'HOMEFX_TRAKT_ENVIRONMENT': 'Development', 'TRAKT_CLIENT_ID': 'synthetic-public',
+       'TRAKT_REDIRECT_URI': 'urn:homefx:synthetic'}
+
+
+class WidgetRestartTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        with ZipFile(builder.build(root / 'build', ENV, video=True)) as archive:
+            archive.extractall(root)
+        self.install = root / ADDON
+        self.serial, self.elapsed, self.account = 0, 0, 'a'
+        self.login()
+        menu = self.directory(BASE + '?route=trakt_widget_menu')
+        self.sources = next(row['url'] for row in menu['rows'] if row['label'] == 'Selected lists')
+        self.saved = self.directory(self.sources)['rows'][0]['url']
+
+    def invoke(self, target, fail=False):
+        self.elapsed += 10
+        child = subprocess.run([sys.executable, '-I', str(ROOT / 'tests/widget_restart_invocation.py'),
+                                str(self.install)], text=True, capture_output=True, timeout=20,
+                               input=json.dumps(dict(target=target, account=self.account,
+                                   serial=self.serial, elapsed=self.elapsed, fail=fail)))
+        self.assertEqual(child.returncode, 0, child.stderr)
+        self.assertEqual(child.stderr, '')
+        result = json.loads(child.stdout)
+        self.serial = result['serial']
+        for row in result['rows']:
+            self.assertTrue(row['url'].startswith(BASE))
+            self.assertNotRegex(str([row['url'], row['actions']]).lower(), r'synthetic|private|trakt-list|https:')
+            self.assertTrue(all(command.startswith('Container.Update(' + BASE)
+                                for command in row['actions'].values()))
+        self.assertNotRegex(child.stdout, r'synthetic-(access|refresh|device|account|private)')
+        return result
+
+    def login(self):
+        login = self.invoke(BASE + '?action=connect')
+        self.assertIn('Connection: authorized.', str(login['details']))
+        chosen = self.invoke(BASE + '?action=choose')
+        self.assertIn('select', chosen['events'])
+
+    def directory(self, target, *, success=True, fail=False):
+        result = self.invoke(target, fail)
+        self.assertEqual(result['ends'], [[success, False]])
+        self.assertEqual(result['details'], [])
+        self.assertLessEqual(set(result['events']), {'category', 'content'})
+        for method, path in result['requests']:
+            if method == 'POST':
+                self.assertEqual(path, '/oauth/token')
+            else:
+                self.assertEqual(method, 'GET')
+                self.assertIn(urlsplit(path).path, {'/users/settings', '/users/me/lists',
+                              '/users/likes/lists', '/users/me/lists/1/items'})
+        if not success:
+            self.assertEqual(result['rows'], [])
+        return result
+
+    def test_saved_widget_reopens_after_refresh_and_recovers_from_late_page_failure(self):
+        initial = self.directory(self.saved)
+        self.assertEqual([row['ident'] for row in initial['rows']], [str(i) for i in range(10000, 10237)])
+        self.assertTrue(all(not row['folder'] for row in initial['rows']))
+        self.elapsed = 3580
+        reopened = self.directory(self.saved)
+        self.assertEqual(reopened['requests'].count(['POST', '/oauth/token']), 1)
+        self.assertEqual(reopened['rows'], initial['rows'])
+        failed = self.directory(self.saved, success=False, fail=True)
+        self.assertEqual([parse_qs(urlsplit(path).query)['page'][0] for _, path in failed['requests']
+                          if '/items?' in path], ['1', '2', '3'])
+        recovered = self.directory(self.saved)
+        self.assertEqual(recovered['rows'], initial['rows'])
+        self.assertNotIn(['POST', '/oauth/token'], recovered['requests'])
+        for path in (self.install.parent / 'profile').rglob('*'):
+            if path.is_file():
+                self.assertNotIn(b'Private fixture', path.read_bytes())
+
+    def test_last_page_and_detail_are_rejected_after_account_replacement(self):
+        rows = self.directory(self.saved)['rows']
+        first = rows[0]['actions']['Open paged list'][len('Container.Update('):-1]
+        self.directory(first, success=False, fail=True)
+        page = self.directory(first)['rows']
+        self.assertEqual(page[:-1], rows[:20])
+        last = page[-1]['actions']['Last page'][len('Container.Update('):-1]
+        end = self.directory(last)['rows']
+        self.assertEqual(end[0]['label'], 'Previous page')
+        self.assertEqual(end[1:], rows[220:])
+        detail = end[-1]['url']
+        self.assertIn('Private fixture a 236', str(self.invoke(detail)['details']))
+        self.invoke(BASE + '?action=disconnect')
+        self.assertEqual(self.directory(self.saved, success=False)['requests'], [])
+        self.account = 'b'
+        self.login()
+        for old in (self.saved, last):
+            stale = self.directory(old, success=False)
+            self.assertFalse(any('/items?' in path for _, path in stale['requests']))
+        stale = self.invoke(detail)
+        self.assertIn('unavailable', str(stale['details']))
+        self.assertFalse(any('/items?' in path for _, path in stale['requests']))
+        fresh = self.directory(self.sources)['rows'][0]['url']
+        self.assertNotEqual(fresh, self.saved)
+        self.assertIn('Private fixture b 236', self.directory(fresh)['rows'][-1]['label'])
