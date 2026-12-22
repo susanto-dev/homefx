@@ -358,6 +358,40 @@ class Library:
         guard()
         return account, epoch, ref, guard
 
+    def _selected_feed_context(self, feed, ref, *, early_limit=None):
+        """Pin the account and ordered selection before enumerating available lists."""
+        account, epoch, current, _ = self._account_widget_context(feed)
+        if ref is not None and not hmac.compare_digest(ref, current):
+            raise ApiError('unavailable_selection')
+        generation, revision = self._generation, self._revision
+
+        def snapshot():
+            self._assert_view(generation, revision)
+            stamp, keys, refs, locator = self._preferences.widget_selection_snapshot(account, feed)
+            if stamp != epoch or not hmac.compare_digest(locator, current):
+                raise PreferencesError('preferences_changed')
+            self._assert_view(generation, revision)
+            return tuple(keys), refs
+
+        selected, refs = snapshot()
+        if early_limit and len(selected) > 5:
+            raise ApiError(early_limit)
+
+        def guard():
+            try:
+                if snapshot() != (selected, refs):
+                    raise PreferencesError('preferences_changed')
+            except (AuthError, ApiError):
+                self.clear()
+                raise
+
+        lists = self._read('lists', expected_generation=generation, expected_revision=revision)
+        guard()
+        available = {source.key: source for source in lists}
+        if any(key not in available for key in selected):
+            raise ApiError('unavailable_selection')
+        return account, epoch, current, selected, refs, available, guard
+
     def widget_continue_sources(self):
         """The original mixed feed keeps its saved URL and item namespace."""
         result = self._selected_sources(tuple(CONTINUE_KINDS))
@@ -431,21 +465,9 @@ class Library:
         if query is None:
             self._widget_reference(ref)
         try:
-            account, epoch, current, feed_guard = self._account_widget_context(feed)
-            if query is None and not hmac.compare_digest(ref, current):
-                raise ApiError('unavailable_selection')
+            account, epoch, current, selected, refs, available, guard = self._selected_feed_context(
+                feed, ref, early_limit='catalogue_limit')
             generation, revision = self._generation, self._revision
-            _, keys = self._preferences.snapshot(account)
-            if len(keys) > 5:
-                raise ApiError('catalogue_limit')
-            feed_guard()
-            _, _, selected, refs, available, selection_guard = self._widget_context()
-            if tuple(keys) != selected:
-                raise PreferencesError('preferences_changed')
-
-            def guard():
-                feed_guard()
-                selection_guard()
 
             now = trakt_views._now(None)
             titles, first, counts = {}, {}, {}
@@ -582,22 +604,9 @@ class Library:
         if type(movie_filter) is not str or movie_filter not in trakt_views.MOVIE_FILTERS:
             raise ApiError('invalid_filter')
         try:
-            account, epoch, current_ref, feed_guard = self._account_widget_context('combined_movies')
-            if not hmac.compare_digest(ref, current_ref):
-                raise ApiError('unavailable_selection')
+            account, epoch, _, selected, _, available, guard = self._selected_feed_context(
+                'combined_movies', ref, early_limit='combined_movies_limit')
             generation, revision = self._generation, self._revision
-            # Pin the selection before enumerating available lists, including the first GET.
-            _, keys = self._preferences.snapshot(account)
-            if len(keys) > 5:
-                raise ApiError('combined_movies_limit')
-            feed_guard()
-            _, _, selected, _, available, selection_guard = self._widget_context()
-            if tuple(keys) != selected:
-                raise PreferencesError('preferences_changed')
-
-            def guard():
-                feed_guard()
-                selection_guard()
 
             def read(operation, *args):
                 guard()
@@ -707,19 +716,10 @@ class Library:
         limit_error = 'selected_next_limit' if feed == 'next' else 'selected_series_limit'
         now = trakt_views._now(None)
         try:
-            account, epoch, current_ref, feed_guard = self._account_widget_context(feed)
-            if not hmac.compare_digest(ref, current_ref):
-                raise ApiError('unavailable_selection')
-            _, keys = self._preferences.snapshot(account)
-            feed_guard()
-            _, _, selected, _, available, selection_guard = self._widget_context()
-            feed_guard()
-            if selected != tuple(keys):
-                raise PreferencesError('preferences_changed')
+            account, epoch, _, selected, _, available, guard = self._selected_feed_context(
+                feed, ref)
             generation, revision = self._generation, self._revision
-            def guard():
-                feed_guard()
-                selection_guard()
+
             def read(operation, *args):
                 guard()
                 value = self._read(operation, *args, expected_generation=generation,

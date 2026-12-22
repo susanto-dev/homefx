@@ -27,12 +27,29 @@ class ProgressWorkloadTests(unittest.TestCase):
                     self.assertEqual(sample['history_reads'], history)
                     self.assertEqual(sample['calendar_reads'], calendar)
 
+    def test_selected_guard_work_stays_bounded_on_fresh_opens_and_direct_pages(self):
+        def check(sample):
+            self.assertGreater(sample['preference_transactions'], 0)
+            self.assertLessEqual(sample['preference_transactions'], 99)
+            self.assertGreater(sample['session_checks'], 0)
+            self.assertLessEqual(sample['session_checks'], 346)
+
+        for feed in ('next', 'selected_next', 'selected_continue', 'selected_upcoming',
+                     'selected_unwatched', 'dashboard_all', 'dashboard_started'):
+            for phase in ('first', 'reopen'):
+                with self.subTest(feed=feed, phase=phase):
+                    check(self.report[feed][phase])
+        for name in ('first_page', 'last_page', 'retry', 'offline', 'reselected'):
+            with self.subTest(name=name):
+                check(self.report[name])
+
     def test_continue_views_fetch_only_matching_details_and_history(self):
-        for feed, rows, total, movies, episodes, shows in [
-                ('continue_mixed', 8, 17, 3, 6, 5),
-                ('continue_movies', 2, 6, 3, 0, 0),
-                ('continue_episodes', 6, 13, 0, 6, 5)]:
+        for feed, rows, total, movies, episodes, shows, transactions, checks in [
+                ('continue_mixed', 8, 17, 3, 6, 5, 27, 119),
+                ('continue_movies', 2, 6, 3, 0, 0, 16, 53),
+                ('continue_episodes', 6, 13, 0, 6, 5, 23, 95)]:
             expected = dict(rows=rows, gets=total, movie_detail_reads=movies,
+                            preference_transactions=transactions, session_checks=checks,
                             episode_detail_reads=episodes, movie_history_reads=int(movies > 0),
                             history_reads=shows, pause_reads=1, calendar_reads=0, list_reads=0)
             for phase in ('first', 'reopen', 'retry'):
@@ -100,5 +117,6 @@ class ProgressWorkloadTests(unittest.TestCase):
             for sample in samples:
                 self.assertEqual(set(sample), {'gets', 'rows', 'list_reads', 'movie_history_reads',
                                                'movie_detail_reads', 'episode_detail_reads',
+                                               'preference_transactions', 'session_checks',
                                                'history_reads', 'calendar_reads', 'pause_reads'})
                 self.assertTrue(all(type(value) is int and value >= 0 for value in sample.values()))

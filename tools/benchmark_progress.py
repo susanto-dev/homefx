@@ -114,6 +114,15 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
                     {'number': n, 'completed': n <= completed} for n in range(1, 13)]}]})
         raise AssertionError('Unexpected synthetic read')
 
+    def render(self, target, widget=False):
+        prefs, session = self.library._preferences, self.library._session
+        with patch.object(prefs, '_transaction', wraps=prefs._transaction) as transactions, \
+                patch.object(session, 'assert_current', wraps=session.assert_current) as checks:
+            result = super().render(target, widget)
+            self.preference_transactions = transactions.call_count
+            self.session_checks = checks.call_count
+            return result
+
     def sample(self, target, state, count, *, paged=False, expected=None):
         self.library = self.reopen()
         self.calls.clear()
@@ -134,6 +143,8 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
 
     def counts(self, rows):
         return {'gets': len(self.calls), 'rows': rows,
+                'preference_transactions': self.preference_transactions,
+                'session_checks': self.session_checks,
                 'movie_history_reads': self.calls.count(MOVIE_HISTORY),
                 'movie_detail_reads': sum(path.startswith('/movies/') for path in self.calls),
                 'episode_detail_reads': sum('/episodes/' in path for path in self.calls),

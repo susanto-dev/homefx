@@ -206,6 +206,32 @@ class SelectedSeriesTests(unittest.TestCase):
         with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
             self.rows('selected_unwatched')
 
+    def test_reordering_during_a_season_read_stops_before_progress(self):
+        self.session.hook = lambda op: self.choose(2, 1) if op == 'season_episodes' else None
+        with self.assertRaisesRegex(PreferencesError, 'preferences_changed'):
+            self.rows('selected_unwatched')
+        self.assertEqual(self.session.calls[-1][0], 'season_episodes')
+        self.assertIsNone(self.library._generation)
+
+    def test_account_switch_during_guard_snapshot_rejects_even_identical_selection(self):
+        guard = self.library.widget_next(self.refs['next'])['guard']
+        self.preferences.save('synthetic-2', ['trakt-list:1', 'trakt-list:2'])
+        snapshot = self.preferences.widget_selection_snapshot
+
+        def replace(*args):
+            pinned = snapshot(*args)
+            self.session.generation += 1
+            return pinned
+
+        with patch.object(self.preferences, 'widget_selection_snapshot', replace):
+            with self.assertRaisesRegex(AuthError, 'session_changed'):
+                guard()
+        self.assertIsNone(self.library._generation)
+        self.session.calls.clear()
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.reopen().widget_next(self.refs['next'])
+        self.assertEqual(self.session.calls, [('settings',)])
+
     def test_recent_windows_exclude_lower_edge_include_now_and_sort_newest_before_paused(self):
         self.session.count = 4
         self.session.air = {(1, 1): '2025-12-25T00:00:00Z', (1, 2): '2025-12-25T00:00:00.001Z',

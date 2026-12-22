@@ -210,6 +210,35 @@ class CombinedMoviesTests(unittest.TestCase):
         with self.assertRaisesRegex(ApiError, 'invalid_progress'):
             self.view()
 
+    def test_guard_matches_existing_refs_and_rechecks_them_in_one_transaction(self):
+        epoch, selected, refs = self.preferences.widget_snapshot(self.session.account)
+        self.assertEqual(self.preferences.widget_selection_snapshot(self.session.account, 'combined_movies'),
+                         (epoch, selected, refs, self.ref))
+        guard = self.view()['guard']
+        with patch.object(self.preferences, '_transaction', wraps=self.preferences._transaction) as transactions:
+            guard()
+            self.assertEqual(transactions.call_count, 1)
+        self.preferences.clear(self.session.account)
+        self.choose(1, 2)
+        with self.assertRaisesRegex(PreferencesError, 'preferences_changed'):
+            guard()
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.reopen().widget_combined_movies(self.ref, 'all')
+
+    def test_guard_rejects_revision_change_during_preference_read(self):
+        guard = self.view()['guard']
+        snapshot = self.preferences.widget_selection_snapshot
+
+        def revise(*args):
+            result = snapshot(*args)
+            self.session.data_revision += 1
+            return result
+
+        with patch.object(self.preferences, 'widget_selection_snapshot', revise):
+            with self.assertRaisesRegex(ApiError, 'data_changed'):
+                guard()
+        self.assertIsNone(self.library._generation)
+
     def test_guard_stops_changed_reads_and_staged_render(self):
         for step in ('lists', 'list_items', 'paused', 'watched_movies'):
             self.choose(1, 2)
