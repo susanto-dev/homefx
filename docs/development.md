@@ -53,6 +53,10 @@ Python 3.11 is the minimum supported source/runtime target; 3.12 catches newer-r
 regressions and runs release/security tooling. Both matrix jobs run the full suite
 and packaging checks, not two copies of the same interpreter. All CI runners are
 explicitly Ubuntu 24.04 for this matrix; hosted image contents still change.
+Each Validation job has 15 minutes, matching the Pages build. In
+[run 51113882957](https://github.com/susanto-dev/homefx/actions/runs/51113882957),
+the Python 3.12 tests passed in 554.749 seconds and the previous ten-minute
+job limit expired during the reproducibility check.
 
 Evidence is pinned to Kodi 21.2 source revision
 [`d1a1d48c3cb3722d39264ffdd8132f755ffecd27`](https://github.com/xbmc/xbmc/tree/d1a1d48c3cb3722d39264ffdd8132f755ffecd27):
