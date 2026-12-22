@@ -43,8 +43,8 @@ seasons separately can read history.
 
 ## Browse by date (0.17.30)
 
-The same menu has four more folders. They use movie releases and show premieres
-from Trakt list metadata. A show premiere is the first air date of the series.
+The date folders use movie releases and show premieres from Trakt list
+metadata. A show premiere is the first air date of the series.
 For individual episodes, use [show progress](show-progress.md).
 
 | Folder | Titles included |
@@ -53,6 +53,20 @@ For individual episodes, use [show progress](show-progress.md).
 | **Upcoming — soonest first** | All future releases and premieres |
 | **Next 30 days** | Upcoming titles through exactly 30 days from now, soonest first |
 | **Date unknown** | Missing or unusable dates, in alphabetical order |
+
+### Separate movies and shows (0.17.40)
+
+To pin one kind of title, use one of the four folders at the end of the menu.
+**Released movies** and **Premiered shows** run newest first. **Upcoming movies**
+and **Upcoming show premieres** run soonest first, including dates beyond the
+next 30 days. All four omit unknown dates and read only the catalogue.
+For example, **Upcoming movies** here needs no watch history. The similarly
+named [movie progress folder](combined-movies.md) also checks watched status.
+
+The original mixed folders keep their saved links. You can open the paged
+view or choose **Show containing lists** on a tile. **Return to catalogue**
+takes you back to the same movie or show filter. On rollback to 0.17.39,
+replace the four newer widget links with an earlier folder.
 
 Tiles show the UTC date or indicate that it is unknown. Details include the
 timestamp when available. A movie with only a calendar date enters Released at

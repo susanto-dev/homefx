@@ -43,8 +43,10 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(self.session.calls, ['settings'])
         self.assertEqual(list(self.refs), ['catalogue_all', 'catalogue_movies', 'catalogue_shows',
                                            'catalogue_shared', 'catalogue_released', 'catalogue_upcoming',
-                                           'catalogue_next_30', 'catalogue_undated', 'catalogue_single'])
-        self.assertEqual(len(set(self.refs.values())), 9)
+                                           'catalogue_next_30', 'catalogue_undated', 'catalogue_single',
+                                           'catalogue_released_movies', 'catalogue_released_shows',
+                                           'catalogue_upcoming_movies', 'catalogue_upcoming_shows'])
+        self.assertEqual(len(set(self.refs.values())), 13)
         result = self.view()
         self.assertEqual(self.session.calls, ['settings', 'lists', 'list_items', 'list_items'])
         self.assertEqual(result['unsupported_count'], 1)
@@ -71,7 +73,9 @@ class CatalogueTests(unittest.TestCase):
             dated(7, 'bad', '2026-02-30'), dated(8, 'absent', None, 'show'),
             dated(9, 'naive', '2026-01-20T10:00:00', 'show')], 2: [dated(5, 'last', '2026-01-31')]}
         for feed, ids in [('released', [2, 1, 3]), ('upcoming', [4, 5, 6]),
-                          ('next_30', [4, 5]), ('undated', [8, 7, 9])]:
+                          ('next_30', [4, 5]), ('undated', [8, 7, 9]),
+                          ('released_movies', [1, 3]), ('released_shows', [2]),
+                          ('upcoming_movies', [5]), ('upcoming_shows', [4, 6])]:
             with self.subTest(feed=feed):
                 rows = self.view('catalogue_' + feed)['items']
                 self.assertEqual([row['trakt_id'] for row in rows], ids)
@@ -88,16 +92,45 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(set(self.session.calls), {'settings', 'lists', 'list_items'})
 
     @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    def test_typed_dates_keep_overlapping_ids_and_membership_scoped_to_current_view(self, clock):
+        film, series = title(1), title(1, kind='show')
+        film['movie']['released'] = '2026-01-02'
+        series['show']['first_aired'] = '2026-01-02T03:00:00+02:00'
+        self.session.sources = {1: [film, series], 2: [series]}
+        scopes = {}
+        for media, expected, other in [('movies', [1], 'show'), ('shows', [1, 2], 'movie')]:
+            feed = 'catalogue_upcoming_' + media
+            ref = self.refs[feed]
+            row, = self.view(feed)['items']
+            scope = (feed, ref, row['item_ref'])
+            scopes[media] = scope
+            folders = self.reopen().widget_catalogue_lists(*scope)['items']
+            self.assertEqual([folder['position'] for folder in folders], expected)
+            epoch, _ = self.store.widget_feed_snapshot(self.session.account, feed)
+            with self.assertRaisesRegex(PreferencesError, 'invalid_widget_reference'):
+                self.store.widget_feed_item_refs(self.session.account, feed, [(other, 1)], epoch)
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_catalogue_details(*scopes['shows'][:2], scopes['movies'][2])
+        clock.return_value = datetime(2026, 1, 2, tzinfo=timezone.utc)
+        for action in (self.library.widget_catalogue_details, self.library.widget_catalogue_lists):
+            with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                action(*scopes['movies'])
+            self.assertTrue(action(*scopes['shows'])['items'])
+        self.assertEqual(self.view('catalogue_released_shows')['items'], [])
+        self.assertEqual(self.view('catalogue_released_movies')['items'][0]['kind'], 'movie')
+        self.assertEqual(set(self.session.calls), {'settings', 'lists', 'list_items'})
+
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
     def test_chronological_order_precedes_paging_and_still_validates_hidden_titles(self, clock):
         self.session.sources = {1: [], 2: [title(99)]}
         for day in range(1, 24):
             item = title(day, f'Movie {day:02d}')
             item['movie']['released'] = f'2025-12-{day:02d}'
             self.session.sources[1].append(item)
-        feed = 'catalogue_released'
-        page = self.library.widget_catalogue_page(feed, self.refs[feed], 2)
-        self.assertEqual(page['total_items'], 23)
-        self.assertEqual([r['trakt_id'] for r in page['items']], [3, 2, 1])
+        for feed in ('catalogue_released', 'catalogue_released_movies'):
+            page = self.library.widget_catalogue_page(feed, self.refs[feed], 2)
+            self.assertEqual(page['total_items'], 23)
+            self.assertEqual([r['trakt_id'] for r in page['items']], [3, 2, 1])
         self.session.sources[2].append(title(1))
         with self.assertRaisesRegex(ApiError, 'conflicting_metadata'):
             self.library.widget_catalogue_page(feed, self.refs[feed], 1)
