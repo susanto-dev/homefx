@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 import math
 import time
 
+from .debrid_client import LocalRateLimit
+
 AUTH_HOST = "https://api.real-debrid.com"
 GRANT_TYPE = "http://oauth.net/grant_type/device/1.0"
 VERIFY_URL = "https://real-debrid.com/device"
@@ -21,6 +23,10 @@ VERIFY_URL = "https://real-debrid.com/device"
 
 class AuthError(Exception):
     """Fixed error category; never response text, request data or credentials."""
+
+
+class RefreshDeferred(AuthError):
+    """The local request budget prevented the token exchange from starting."""
 
 
 def _text(value, maximum=4096):
@@ -259,11 +265,13 @@ def refresh(request, credentials, refresh_token, clock=time.time, cancelled=lamb
     if _cancelled(cancelled):
         raise AuthError("cancelled")
     issued = _wall(clock)
-    _, status, body = _response(request, "POST", "/oauth/v2/token", {
+    response, status, body = _response(request, "POST", "/oauth/v2/token", {
         "client_id": credentials.client_id, "client_secret": credentials.client_secret,
         "code": refresh_token, "grant_type": GRANT_TYPE})
     if _cancelled(cancelled):
         raise AuthError("cancelled")
+    if type(response) is LocalRateLimit and status == 429:
+        raise RefreshDeferred("rate_limited")
     if status != 200:
         raise AuthError(_failure(status))
     return _tokens(body, issued)

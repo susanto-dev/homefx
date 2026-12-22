@@ -91,3 +91,21 @@ generation. Remote writes and playback stay disabled.
 Public Preview remains synthetic. The package adds one Preview archive
 and retains earlier versions and repository 0.2.0. Publication and TV
 acceptance remain pending.
+
+## Selected episode date windows (0.17.35 candidate)
+
+Development Video adds [four episode widgets](selected-series.md) across
+selected lists. Browse unwatched episodes aired in the last 7 or 30 days,
+upcoming episodes in the next 7 days, or episodes airing today UTC. The
+first three use rolling windows. Each tile shows the UTC air time.
+Selected episode widgets and season links now follow the show dashboard's
+latest pause rules. Existing saved folders retain their identities.
+
+Trakt and the inactive Real-Debrid integration can retain an unused login
+when a local cooldown blocks token refresh before dispatch. A server 429
+alone cannot establish that no request was sent. Playback and remote
+writes remain disabled.
+
+Public Preview remains synthetic. This candidate adds one Preview archive
+and retains previous versions and repository 0.2.0. Publication and TV
+verification remain pending.

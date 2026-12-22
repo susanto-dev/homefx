@@ -1,5 +1,7 @@
 """Selected episode widget navigation using fabricated profile and series data."""
+from datetime import datetime, timezone
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from widget_fixtures import WidgetDirectoryFixture
@@ -48,7 +50,9 @@ class SelectedSeriesUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.render(target, widget=True).state, 'ready')
         self.assertEqual([item.label for _, item, _ in self.rows],
                          ['Continue watching episodes', 'Next aired unwatched episode',
-                          'Upcoming episodes', 'Aired unwatched episodes'])
+                          'Upcoming episodes', 'Aired unwatched episodes',
+                          'Aired unwatched — last 7 days (rolling)', 'Aired unwatched — last 30 days (rolling)',
+                          'Upcoming episodes — next 7 days (rolling)', 'Episodes airing today (UTC)'])
         choices = {}
         for target, item, folder in self.rows:
             route, scope = routes.parse(urlsplit(target).query)
@@ -64,8 +68,9 @@ class SelectedSeriesUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertTrue(all(path == '/users/settings' for path in self.calls))
         expected = {'selected_continue': [3], 'next': [2], 'selected_upcoming': [4],
                     'selected_unwatched': [3, 2]}
-        self.assertEqual(list(choices), list(expected))
-        for feed, target in choices.items():
+        self.assertEqual(list(choices)[:4], list(expected))
+        for feed in expected:
+            target = choices[feed]
             with self.subTest(feed=feed):
                 _, scope = routes.parse(urlsplit(target).query)
                 self.assertEqual(self.render(target, widget=True).state, 'ready')
@@ -87,6 +92,32 @@ class SelectedSeriesUITests(WidgetDirectoryFixture, unittest.TestCase):
                 destination = self.url('trakt_next', ref=scope['ref']) if feed == 'next' else target
                 self.assertEqual(self.rows[0][1].actions[-1][1], 'Container.Update(' + destination + ')')
         self.assertEqual(self.details, [])
+        self.assertEqual(self.events, [])
+
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    def test_timed_widgets_reject_partial_reads_and_selection_changes_during_render(self, clock):
+        choices = self.choices()
+        original = self.episode
+        self.episode = lambda n: dict(original(n), first_aired=(
+            '2026-01-01T12:00:00Z' if n == 4 else '2026-01-01T00:00:00Z'))
+        for feed, expected in [('selected_recent_7', [2, 3]), ('selected_recent_30', [2, 3]),
+                               ('selected_upcoming_7', [4]), ('selected_today', [2, 3, 4])]:
+            target = choices[feed]
+            self.intercept = lambda path: Response(503) if '/progress/watched?' in path else self.reply(path)
+            self.library = self.reopen()
+            self.assertNotIn(self.render(target, widget=True).state, ('ready', 'empty'))
+            self.assertEqual(self.rows, [])
+            self.intercept = self.reply
+            self.library = self.reopen()
+            self.assertEqual(self.render(target, widget=True).state, 'ready')
+            self.assertEqual([item.tag.values['episode'] for _, item, _ in self.rows], expected)
+            self.assertTrue(all('UTC' in item.label for _, item, _ in self.rows))
+            self.on_item = lambda: self.library.select_lists([])
+            self.assertEqual(self.render(target, widget=True).state, 'changed')
+            self.assertEqual(self.rows, [])
+            self.assertEqual(self.ends, [(False, False)])
+            self.on_item = lambda: None
+            self.library.select_lists(['trakt-list:1'])
         self.assertEqual(self.events, [])
 
     def test_long_unwatched_view_pages_keep_detail_identity_after_restart(self):

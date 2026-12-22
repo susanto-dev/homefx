@@ -1,12 +1,12 @@
 # Episode widgets across selected lists
 
 In **HomeFX Development Video**, open **Widget folders → Episodes across selected
-lists (reads Trakt history)**. Choose one of the four folders below. In the
+lists (reads Trakt history)**. Choose one of the eight folders below. In the
 skin picker, enter the chosen folder and use **Use as widget**. Existing rows
 and saved list choices can stay in place.
 
 To see a single tile per show with watched counts and the next episode,
-use [Show progress across selected lists](show-dashboard.md) in the 0.17.28 candidate.
+use [Show progress across selected lists](show-dashboard.md).
 
 ## Which row to use
 
@@ -16,22 +16,40 @@ use [Show progress across selected lists](show-dashboard.md) in the 0.17.28 cand
 | Next aired unwatched episode | One earliest unwatched aired episode per show, chosen by season and episode number | Unfinished first, then newest air date in each group |
 | Upcoming episodes | Future episodes unless already watched | Earliest air date first |
 | Aired unwatched episodes | All known aired, unwatched episodes | Unfinished first, then newest air date in each group |
+| Aired unwatched — last 7 days (rolling) | Unwatched episodes aired in the past 168 hours | Newest air time first |
+| Aired unwatched — last 30 days (rolling) | Unwatched episodes aired in the past 720 hours | Newest air time first |
+| Upcoming episodes — next 7 days (rolling) | Future episodes through 168 hours from now unless already watched | Earliest air time first |
+| Episodes airing today (UTC) | Today's aired unwatched episodes and future episodes unless already watched | Earliest air time first |
+
+The four date folders show UTC air times on each tile. Rolling windows move
+with the clock. At exactly 14:00 UTC, the last seven days include an episode
+airing now and exclude one that aired exactly seven days ago at 14:00. The
+next seven days start after now and include the instant seven days ahead.
+**Today** covers midnight UTC through the instant before the next UTC midnight.
+It can differ from your local day.
 
 Only regular seasons of shows in the current selection contribute episodes.
-An episode with no known air date stays out of all four views. Upcoming can
-include episodes with unknown watched status. Unknown status does not qualify
-an episode for the other three views.
+An episode with no known air date stays out of these views. Unknown watch
+status qualifies only for future episodes. At its air time, an episode
+needs an explicit unwatched status to stay in Today or enter a recent row.
 
 For example, if episode 2 is unwatched and you paused episode 3, **Continue**
 can show episode 3 while **Next** points to episode 2. **Aired unwatched**
 can include both. A show shared by two lists contributes its episodes only once.
 
+All eight folders and their season links use the same pause rules as
+[Show progress](show-dashboard.md). The latest dated event for each episode
+wins, including a 0% or 100% record that clears an earlier partial pause.
+Neither percentage determines watched status. Missing pause times cannot
+rank episodes in Continue. Invalid or future pause times and contradictory
+percentages at the same instant stop the read.
+
 For movies or shows outside this selection, keep using the separate
 [account-wide Continue Watching](continue-widget.md) folder. The
 [personal calendar](calendar-widget.md) covers its own seven UTC dates.
-Upcoming here uses known dates from the selected shows' season metadata and
-has no seven-day cutoff. Existing [Next aired](selected-next-widget.md) links
-keep the same selection and ordering rules.
+These folders use selected shows' episode metadata without a personal calendar
+request. The original **Upcoming episodes** folder has no seven-day cutoff.
+Existing [Next aired](selected-next-widget.md) links keep the same selection and ordering rules.
 
 ## Browse and return
 
@@ -43,7 +61,7 @@ An ordinary click opens episode details. **Browse seasons (reads Trakt history)*
 opens that show's regular seasons. Use the season or episode context menu to
 return to the full feed. The Next view shares **Open Next aired** with the
 existing row. Details and nested links require current membership. A removed
-pause, a watched episode or a change in selected shows can make an old link
+pause, a watched episode, a date window moving on or a changed selection can make a link
 unavailable. Reopen the feed to see the current results.
 
 ## Loading and limits
@@ -51,8 +69,9 @@ unavailable. Reopen the feed to see the current results.
 The chooser checks the account without reading lists or history. Opening a row
 checks saved lists, then reads one shared set of pauses, season and episode
 metadata, and watched progress for each distinct show. Each open can repeat the
-work, including page and detail opens. Paging reduces the number of tiles drawn
-while still requiring the complete read.
+work, including page and detail opens. Within a single season request, the
+membership check and the season rows share one set of progress records.
+Paging reduces the number of tiles drawn while still requiring the complete read.
 
 The combined limits are **5 selected lists, 10 distinct shows, 50 regular
 seasons and 5,000 episodes**. Other service and request limits can stop a read
@@ -63,9 +82,9 @@ added. Public Preview stays synthetic.
 
 ## TV check after verified publication
 
-1. Install the [Development Video ZIP](development-video.md) from the 0.17.27
+1. Install the [Development Video ZIP](development-video.md) from the 0.17.35
    build and restart Kodi. Keep the existing login, lists and skin rows.
-2. Compare the four views privately. If a show appears in multiple selected
+2. Compare the dated rows with the original views privately. If a show appears in multiple selected
    lists, check that episodes do not repeat. Check the older Next row as well.
 3. Open details, press Back, browse seasons and use the feed return action.
    Try a second page if enough episodes qualify. Note whether focus returns.

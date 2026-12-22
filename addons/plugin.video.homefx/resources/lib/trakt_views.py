@@ -4,7 +4,7 @@ All inputs are fabricated in tests. Metadata wrappers bind an episode collection
 and watched-progress snapshot to the requested show ID. Missing watched evidence
 stays unknown; it is never silently treated as unwatched.
 """
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 import math
 
 from .trakt_client import ApiError, metadata_rows
@@ -250,7 +250,22 @@ def show_progress(rows, selection):
     return sorted(unfinished, key=lambda row: row["last_played"], reverse=True)
 
 
-def dashboard_pauses(pauses, now):
+def episode_window(rows, feed, now):
+    """Use elapsed UTC time for rolling windows, and a calendar date for today."""
+    regular = [row for row in _series_rows(rows) if row['season'] > 0]
+    if feed in ('selected_recent_7', 'selected_recent_30'):
+        span = timedelta(days=7 if feed == 'selected_recent_7' else 30)
+        return [row for row in regular if row['aired_unwatched'] and now - row['release_at'] < span]
+    future = [row for row in regular if row['release_status'] == 'upcoming' and row['watched'] is not True]
+    if feed == 'selected_upcoming_7':
+        return [row for row in future if row['release_at'] - now <= timedelta(days=7)]
+    if feed == 'selected_today':
+        aired = [row for row in regular if row['aired_unwatched']]
+        return [row for row in aired + future if row['release_at'].date() == now.date()]
+    raise ApiError('invalid_feed')
+
+
+def selected_pauses(pauses, now):
     """Resolve dated events before the episode join. Undated partials cannot rank."""
     latest, partial, events = {}, set(), {}
     for row in pauses:

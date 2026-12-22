@@ -95,13 +95,16 @@ is used by the separate Development test; the public video setup menu still prov
 information only. Tests never supply a real application identity or contact Trakt.
 
 Token state uses a dedicated SQLite file below a supplied private profile directory.
-Short transactions persist refresh ownership before sending a request and clear
-the old token pair from the active row. Only the matching claimant can install the
-new pair. Another invocation returns busy rather than retrying the old refresh
-token. Failed, timed-out or abandoned refresh requires login again. Disconnect or
-a new login invalidates an old in-flight completion. This conservative behavior can
-require another login after a temporary network fault; it avoids replaying a
-single-use refresh token. The TV passed synthetic SQLite/permissions checks and
+The refresh claim removes the token pair from the active row. Another
+invocation sees a busy session. When the shared Trakt cooldown blocks a
+refresh before any connection opens, the owner restores the unused pair
+through the same generation and deadline checks as a rotation. The original
+expiry stays unchanged. The generation advances, the read ends with a rate
+limit and no API call follows. A later invocation can try after cooldown.
+
+A server 429, an ambiguous request failure or an expired claim requires login
+again. No automatic retry is made. A disconnect or replacement login prevents
+the previous claimant from restoring credentials. The TV passed synthetic SQLite/permissions checks and
 one real refresh plus restart persistence. Interrupted-refresh recovery is covered
 by synthetic process-exit tests; live interrupted-refresh outcomes remain unverified.
 

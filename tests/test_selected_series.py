@@ -92,8 +92,9 @@ class SelectedSeriesTests(unittest.TestCase):
 
     def test_sources_and_saved_next_links(self):
         self.assertEqual(self.session.calls, [('settings',)])
-        self.assertEqual(list(self.refs), ['selected_continue', 'next', 'selected_upcoming', 'selected_unwatched'])
-        self.assertEqual(len(set(self.refs.values())), 4)
+        self.assertEqual(list(self.refs), ['selected_continue', 'next', 'selected_upcoming', 'selected_unwatched',
+                         'selected_recent_7', 'selected_recent_30', 'selected_upcoming_7', 'selected_today'])
+        self.assertEqual(len(set(self.refs.values())), 8)
         self.assertEqual(self.refs['next'], self.library.widget_next_sources()['items'][0]['ref'])
         legacy = self.library.widget_next(self.refs['next'])['items']
         self.library = self.reopen()
@@ -204,3 +205,70 @@ class SelectedSeriesTests(unittest.TestCase):
         self.assertEqual(self.session.calls[-1][0], 'season_episodes')
         with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
             self.rows('selected_unwatched')
+
+    def test_recent_windows_exclude_lower_edge_include_now_and_sort_newest_before_paused(self):
+        self.session.count = 4
+        self.session.air = {(1, 1): '2025-12-25T00:00:00Z', (1, 2): '2025-12-25T00:00:00.001Z',
+                            (1, 3): '2025-12-02T01:00:00+01:00', (1, 4): '2025-12-02T00:00:01Z',
+                            (2, 1): '2026-01-01T00:00:00Z', (2, 2): '2025-12-31T23:00:00Z',
+                            (2, 3): '2025-12-31T23:00:00Z', (2, 4): None}
+        self.session.pause(1, 2, '2025-12-26')
+        self.session.watched.add((2, 2))
+        self.session.unknown.add((2, 3))
+        self.assertEqual([r['trakt_id'] for r in self.rows('selected_recent_7')], [20001, 10002])
+        self.assertEqual([r['trakt_id'] for r in self.rows('selected_recent_30')], [20001, 10002, 10001, 10004])
+        self.assertEqual([r['trakt_id'] for r in self.rows('selected_today')], [20001])
+        self.assertEqual(self.rows('selected_upcoming_7'), [])
+
+    def test_future_window_and_today_treat_unknown_according_to_air_instant(self):
+        self.session.count = 5
+        self.session.air = {(1, 1): '2026-01-08T00:00:00Z', (1, 2): '2026-01-08T00:00:00.001Z',
+                            (1, 3): '2026-01-02T00:59:59+01:00', (1, 4): '2026-01-02T00:00:00Z',
+                            (1, 5): '2026-01-01T00:00:00Z', (2, 1): '2026-01-01T23:59:59Z',
+                            (2, 2): '2026-01-01T10:00:00Z', (2, 3): '2026-01-01T00:00:00Z'}
+        self.session.unknown.update({(1, 5), (1, 3)})
+        self.session.watched.add((2, 2))
+        self.assertEqual([r['trakt_id'] for r in self.rows('selected_today')], [20003, 10003, 20001])
+        self.assertEqual([r['trakt_id'] for r in self.rows('selected_upcoming_7')], [10003, 20001, 10004, 10001])
+        with patch.object(trakt_views, '_now', return_value=datetime(2026, 1, 1, 23, 59, 59, tzinfo=timezone.utc)):
+            self.assertEqual([r['trakt_id'] for r in self.rows('selected_today')], [20003, 20001])
+
+    def test_episode_windows_do_not_share_locators_and_recheck_watch_evidence(self):
+        self.session.air[1, 1] = '2025-12-31T01:00:00Z'
+        feed = 'selected_recent_7'
+        item = self.rows(feed)[0]['item_ref']
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_selected_details('selected_recent_30', self.refs['selected_recent_30'], item)
+        self.session.watched.add((1, 1))
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_feed_seasons(feed, self.refs[feed], item)
+        self.session.watched.clear()
+        self.session.generation += 1
+        self.session.calls.clear()
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_selected_details(feed, self.refs[feed], item)
+        self.assertEqual(self.session.calls, [('settings',)])
+
+    def test_newest_dated_event_controls_continue_next_and_nested_season_progress(self):
+        self.session.pause(1, 1, '2025-01-01')
+        old = self.session.pauses[0]
+        self.session.air[2, 1] = '2025-12-31T00:00:00Z'
+        saved = self.rows('selected_continue')[0]['item_ref']
+        for progress in (0, 100):
+            newer = dict(old, progress=progress, paused_at='2025-12-01T00:00:00Z')
+            for self.session.pauses in ([old, newer], [newer, old]):
+                self.assertEqual(self.rows('selected_continue'), [])
+                next_rows = self.rows('next')
+                self.assertEqual([r['show_trakt_id'] for r in next_rows], [2, 1])
+                self.session.calls.clear()
+                nested = self.library.widget_feed_episodes('next', self.refs['next'], next_rows[1]['item_ref'], 1)
+                self.assertEqual(nested['items'][0]['progress'], 0)
+                self.assertEqual(self.session.calls.count(('paused',)), 1)
+                self.assertEqual(self.session.calls.count(('show_progress', 1, False)), 1)
+                with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                    self.library.widget_feed_seasons('selected_continue', self.refs['selected_continue'], saved)
+        for invalid in (dict(old, progress=60), dict(old, paused_at='2027-01-01T00:00:00Z')):
+            self.session.pauses = [old, invalid]
+            for feed in ('selected_continue', 'selected_recent_7', 'next'):
+                with self.assertRaises(ApiError):
+                    self.rows(feed)
