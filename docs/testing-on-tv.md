@@ -48,6 +48,12 @@ provider responses are simulated.
 - The first and last browsing pages match the widget. After disconnect and a
   replacement login, old widget, page and detail links cannot expose the new
   account's list items even when the provider IDs match.
+- The personal calendar shows three episodes. Its selected-shows row shows
+  two, then one after saving a different list selection. The same saved row
+  follows that change. Removed episodes lose their selected detail and season
+  links without a history read, while the personal calendar still shows them.
+  After account replacement, old links for both rows, details and seasons
+  stop before reading lists or calendar entries.
 - Directory refresh stays silent with disk caching disabled. The tests check
   links for private fixture text and the temporary profile for movie titles.
 

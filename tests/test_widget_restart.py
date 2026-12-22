@@ -14,6 +14,7 @@ import build_development_test as builder
 
 ADDON = 'plugin.video.homefx.development'
 BASE = 'plugin://' + ADDON + '/'
+CALENDAR = '/calendars/my/shows/2026-12-31/7?extended=full'
 ENV = {'HOMEFX_TRAKT_ENVIRONMENT': 'Development', 'TRAKT_CLIENT_ID': 'synthetic-public',
        'TRAKT_REDIRECT_URI': 'urn:homefx:synthetic'}
 
@@ -27,16 +28,19 @@ class WidgetRestartTests(unittest.TestCase):
             archive.extractall(root)
         self.install = root / ADDON
         self.serial, self.elapsed, self.account = 0, 0, 'a'
+        self.calendar = False
         self.login()
         menu = self.directory(BASE + '?route=trakt_widget_menu')
+        self.calendar_sources = next(row['url'] for row in menu['rows'] if 'trakt_calendar_sources' in row['url'])
         self.sources = next(row['url'] for row in menu['rows'] if row['label'] == 'Selected lists')
         self.saved = self.directory(self.sources)['rows'][0]['url']
 
-    def invoke(self, target, fail=False, *, limit_path=None):
+    def invoke(self, target, fail=False, *, limit_path=None, choice=None):
         self.elapsed += 10
         child = subprocess.run([sys.executable, '-I', str(ROOT / 'tests/widget_restart_invocation.py'),
                                 str(self.install)], text=True, capture_output=True, timeout=20,
                                input=json.dumps(dict(target=target, account=self.account,
+                                   calendar=self.calendar, choice=choice,
                                    serial=self.serial, elapsed=self.elapsed, fail=fail, limit_path=limit_path)))
         self.assertEqual(child.returncode, 0, child.stderr)
         self.assertEqual(child.stderr, '')
@@ -48,6 +52,16 @@ class WidgetRestartTests(unittest.TestCase):
             self.assertTrue(all(command.startswith('Container.Update(' + BASE)
                                 for command in row['actions'].values()))
         self.assertNotRegex(child.stdout, r'synthetic-(access|refresh|device|account|private)')
+        if self.calendar or 'route' in parse_qs(urlsplit(target).query):
+            allowed = {'/users/settings', '/users/me/lists', '/users/likes/lists', '/users/me/lists/1/items'}
+            if self.calendar:
+                allowed.update({'/users/synthetic-owner/lists/2/items', urlsplit(CALENDAR).path})
+            for method, path in result['requests']:
+                if method == 'POST' and not self.calendar:
+                    self.assertEqual(path, '/oauth/token')
+                else:
+                    self.assertEqual(method, 'GET')
+                    self.assertIn(urlsplit(path).path, allowed)
         return result
 
     def login(self):
@@ -61,16 +75,59 @@ class WidgetRestartTests(unittest.TestCase):
         self.assertEqual(result['ends'], [[success, False]])
         self.assertEqual(result['details'], [])
         self.assertLessEqual(set(result['events']), {'category', 'content'})
-        for method, path in result['requests']:
-            if method == 'POST':
-                self.assertEqual(path, '/oauth/token')
-            else:
-                self.assertEqual(method, 'GET')
-                self.assertIn(urlsplit(path).path, {'/users/settings', '/users/me/lists',
-                              '/users/likes/lists', '/users/me/lists/1/items'})
         if not success:
             self.assertEqual(result['rows'], [])
         return result
+
+    def calendar_links(self):
+        self.calendar = True
+        picker = self.directory(self.calendar_sources)
+        self.assertTrue(all(path == '/users/settings' for _, path in picker['requests']))
+        personal, selected = [row['url'] for row in picker['rows']]
+        self.assertNotIn('feed=', personal)
+        self.assertIn('feed=calendar_selected', selected)
+        return personal, selected
+
+    def test_saved_calendars_reopen_and_recheck_membership_after_reselection(self):
+        personal, selected = self.calendar_links()
+        full = self.directory(personal)
+        self.assertEqual([row['ident'] for row in full['rows']], ['21', '31', '41'])
+        self.assertEqual(full['requests'], [['GET', '/users/settings'], ['GET', CALENDAR]])
+        initial = self.directory(selected)
+        self.assertEqual([row['ident'] for row in initial['rows']], ['21', '31'])
+        self.assertEqual(self.directory(selected)['rows'], initial['rows'])
+        removed = initial['rows'][0]
+        self.assertIn('Private episode a 20', str(self.invoke(removed['url'])['details']))
+        seasons = removed['actions']['Browse seasons (reads Trakt history)'][len('Container.Update('):-1]
+        self.assertIn('select', self.invoke(BASE + '?action=choose', choice=[1])['events'])
+        changed = self.directory(selected)
+        self.assertEqual(changed['rows'], initial['rows'][1:])
+        self.assertFalse(any('/lists/1/items' in path for _, path in changed['requests']))
+        stale = self.invoke(removed['url'])
+        self.assertIn('unavailable', str(stale['details']))
+        self.assertNotIn('Private episode', str(stale['details']))
+        self.assertIn(['GET', CALENDAR], self.directory(seasons, success=False)['requests'])
+        self.assertEqual(self.directory(personal)['rows'], full['rows'])
+        self.assertIn('Private episode a 20', str(self.invoke(full['rows'][0]['url'])['details']))
+
+    def test_old_calendar_links_do_not_read_replacement_account_lists_or_schedule(self):
+        personal, selected = self.calendar_links()
+        old = [self.directory(url)['rows'][0] for url in (personal, selected)]
+        self.calendar = False
+        self.invoke(BASE + '?action=disconnect')
+        self.account = 'b'
+        self.login()
+        fresh = self.calendar_links()
+        for target, row, replacement in zip((personal, selected), old, fresh):
+            self.assertNotEqual(target, replacement)
+            stale = self.directory(target, success=False)
+            detail = self.invoke(row['url'])
+            self.assertIn('unavailable', str(detail['details']))
+            seasons = row['actions']['Browse seasons (reads Trakt history)'][len('Container.Update('):-1]
+            for result in (stale, detail, self.directory(seasons, success=False)):
+                self.assertTrue(all(path == '/users/settings' for _, path in result['requests']))
+                self.assertNotIn('Private episode', str(result['details']))
+            self.assertIn('Private episode b 20', self.directory(replacement)['rows'][0]['label'])
 
     def test_saved_widget_reopens_after_refresh_and_recovers_from_late_page_failure(self):
         initial = self.directory(self.saved)
