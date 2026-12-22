@@ -1,4 +1,5 @@
 """Selected title catalogue with an offline session and temporary preferences."""
+from datetime import datetime, timezone
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -41,8 +42,9 @@ class CatalogueTests(unittest.TestCase):
     def test_sources_and_mixed_identity_order_without_history_or_discovery_reads(self):
         self.assertEqual(self.session.calls, ['settings'])
         self.assertEqual(list(self.refs), ['catalogue_all', 'catalogue_movies', 'catalogue_shows',
-                                           'catalogue_shared'])
-        self.assertEqual(len(set(self.refs.values())), 4)
+                                           'catalogue_shared', 'catalogue_released', 'catalogue_upcoming',
+                                           'catalogue_next_30', 'catalogue_undated'])
+        self.assertEqual(len(set(self.refs.values())), 8)
         result = self.view()
         self.assertEqual(self.session.calls, ['settings', 'lists', 'list_items', 'list_items'])
         self.assertEqual(result['unsupported_count'], 1)
@@ -55,6 +57,50 @@ class CatalogueTests(unittest.TestCase):
         for feed, expected in [('movies', [3, 1, 4]), ('shows', [1, 2]), ('shared', [1])]:
             self.assertEqual([r['trakt_id'] for r in self.view('catalogue_' + feed)['items']], expected)
         self.assertEqual(set(self.session.calls), {'settings', 'lists', 'list_items'})
+
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    def test_utc_window_includes_now_only_in_released_and_day_thirty_in_window(self, clock):
+        def dated(i, name, value, kind='movie'):
+            entry = title(i, name, kind)
+            entry[kind]['released' if kind == 'movie' else 'first_aired'] = value
+            return entry
+        self.session.sources = {1: [
+            dated(1, 'Z', '2026-01-01'), dated(2, 'a', '2026-01-01T02:00:00+02:00', 'show'),
+            dated(3, 'old', '2025-12-30'), dated(4, 'first', '2026-01-01T00:00:01Z', 'show'),
+            dated(5, 'last', '2026-01-31'), dated(6, 'later', '2026-01-31T00:00:00.001Z', 'show'),
+            dated(7, 'bad', '2026-02-30'), dated(8, 'absent', None, 'show'),
+            dated(9, 'naive', '2026-01-20T10:00:00', 'show')], 2: [dated(5, 'last', '2026-01-31')]}
+        for feed, ids in [('released', [2, 1, 3]), ('upcoming', [4, 5, 6]),
+                          ('next_30', [4, 5]), ('undated', [8, 7, 9])]:
+            with self.subTest(feed=feed):
+                rows = self.view('catalogue_' + feed)['items']
+                self.assertEqual([row['trakt_id'] for row in rows], ids)
+        row = self.view('catalogue_next_30')['items'][1]
+        self.assertEqual(row['list_count'], 2)
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_catalogue_details('catalogue_upcoming', self.refs['catalogue_upcoming'],
+                                                  row['item_ref'])
+        clock.return_value = datetime(2026, 1, 31, tzinfo=timezone.utc)
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_catalogue_details('catalogue_next_30', self.refs['catalogue_next_30'],
+                                                  row['item_ref'])
+        self.assertEqual(self.view('catalogue_released')['items'][0]['trakt_id'], 5)
+        self.assertEqual(set(self.session.calls), {'settings', 'lists', 'list_items'})
+
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    def test_chronological_order_precedes_paging_and_still_validates_hidden_titles(self, clock):
+        self.session.sources = {1: [], 2: [title(99)]}
+        for day in range(1, 24):
+            item = title(day, f'Movie {day:02d}')
+            item['movie']['released'] = f'2025-12-{day:02d}'
+            self.session.sources[1].append(item)
+        feed = 'catalogue_released'
+        page = self.library.widget_catalogue_page(feed, self.refs[feed], 2)
+        self.assertEqual(page['total_items'], 23)
+        self.assertEqual([r['trakt_id'] for r in page['items']], [3, 2, 1])
+        self.session.sources[2].append(title(1))
+        with self.assertRaisesRegex(ApiError, 'conflicting_metadata'):
+            self.library.widget_catalogue_page(feed, self.refs[feed], 1)
 
     def test_local_query_is_trimmed_casefolded_literal_and_not_retained_in_results(self):
         for invalid in ('', '   ', 'bad\ninput', 'x' * 129, None, True):

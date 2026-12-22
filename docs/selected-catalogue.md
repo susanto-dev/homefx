@@ -1,8 +1,8 @@
 # Find titles across selected lists
 
 In **HomeFX Development Video**, use your existing Trakt connection and selected
-personal or liked lists. The 0.17.29 candidate adds two ways to find a movie or
-show without reading watch history.
+personal or liked lists. Browse movies and shows or search by title without
+reading watch history.
 
 ## Browse or save a widget
 
@@ -15,6 +15,26 @@ For a home-screen row, enter the desired view in the [skin picker](widget-mvp.md
 and choose **Use as widget**. For browsing, open the context menu on a view or
 a title and choose **Open paged list**. This starts at page one with up to
 20 titles. You can go straight to paging from the view's folder.
+
+## Browse by date (0.17.30 candidate)
+
+The same menu has four more folders. They use movie releases and show premieres
+from Trakt list metadata. A show premiere is the first air date of the series.
+For individual episodes, use [show progress](show-progress.md).
+
+| Folder | Titles included |
+|---|---|
+| **Released — newest first** | Release or premiere at or before the current instant |
+| **Upcoming — soonest first** | All future releases and premieres |
+| **Next 30 days** | Upcoming titles through exactly 30 days from now, soonest first |
+| **Date unknown** | Missing or unusable dates, in alphabetical order |
+
+Tiles show the UTC date or indicate that it is unknown. Details include the
+timestamp when available. A movie with only a calendar date enters Released at
+midnight UTC. A show can move from Upcoming to Released partway through a day.
+Open the folder again to refresh. If a saved detail has left a date view,
+find the title in All. The dates establish neither a regional release schedule
+nor streaming availability. These folders do not save movies or change lists.
 
 ## Search with the keyboard
 
@@ -36,8 +56,9 @@ show requests progress.
 
 ## Updates and limits
 
-Both views sort by title ignoring case, then year (missing years last), media
-kind and Trakt ID. Movies and shows with the same numeric ID stay separate.
+The original four folders and local matches sort by title ignoring case, then
+year (missing years last), media kind and Trakt ID. The date folders use the
+same order for ties before dividing results into pages. Movies and shows with the same numeric ID stay separate.
 Each new search or catalogue open, including a page or detail, can read all
 selected lists again. Limits are **5 selected lists and 10,000 distinct titles**
 before filtering. For larger selections, browse a single list. Unsupported
@@ -57,7 +78,10 @@ link was created. If it leaves that list, reopen the catalogue for a fresh link.
    Try paging separately and record the time to first display and refresh.
 3. Search for part of a known title in mixed case. Check the count against the
    tile, return from details, cancel another search and try an absent title.
-4. Check offline failure and retry after reconnecting. Record timing and
+4. Compare a movie release and show premiere against their UTC details. Check
+   that Next 30 days is a subset of Upcoming and that an undated tile stays
+   out of the chronological rows. Try opening a dated row after a restart.
+5. Check offline failure and retry after reconnecting. Record timing and
    outcomes without sharing private titles, queries, URLs or account data.
 
 Live account and TV checks remain pending. This read-only feature adds no

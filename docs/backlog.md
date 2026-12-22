@@ -25,6 +25,13 @@ release bytes are hosted. Neither means tested on the TV or against a real accou
 means work or external evidence is still required. **Decision** needs a product,
 provider or release choice. The current public add-on remains synthetic.
 
+## Selected title dates candidate (0.17.30)
+
+B02, B05 and B09 add [four date folders](selected-catalogue.md) for existing
+selected titles in Development Video. Validate release and premiere metadata,
+ordering, saved rows and refresh behavior on TV after publication. Regional
+rules, list writes and playback remain outside this read-only candidate.
+
 ## Selected title catalogue candidate (0.17.29)
 
 B02 and B07 add [selected title widgets and local matching](selected-catalogue.md).

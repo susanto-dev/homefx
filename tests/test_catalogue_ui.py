@@ -1,5 +1,7 @@
 """Synthetic selected-list catalogue navigation without Kodi or service access."""
+from datetime import datetime, timezone
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from widget_fixtures import WidgetDirectoryFixture
@@ -41,7 +43,8 @@ class CatalogueTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(source, self.url('trakt_catalogue_sources'))
         self.assertEqual(self.render(source, widget=True).state, 'ready')
         self.assertEqual([item.label for _, item, _ in self.rows],
-                         ['All', 'Movies', 'Shows', 'Shared (in 2 or more lists)'])
+                         ['All', 'Movies', 'Shows', 'Shared (in 2 or more lists)',
+                          'Released — newest first', 'Upcoming — soonest first', 'Next 30 days', 'Date unknown'])
         targets = {}
         for url, item, folder in self.rows:
             self.assertTrue(folder)
@@ -78,6 +81,33 @@ class CatalogueTests(WidgetDirectoryFixture, unittest.TestCase):
         self.library = self.reopen()
         self.assertEqual(self.render(detail).state, 'unavailable')
         self.assertEqual(self.render(choices['catalogue_shared'], widget=True).state, 'empty')
+
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    def test_date_widgets_show_utc_event_and_recheck_detail_links(self, clock):
+        choices = self.choices()
+        self.movie['movie']['released'] = '2025-12-31'
+        self.show['show']['first_aired'] = '2026-01-03T01:00:00+02:00'
+        for feed, label in [('released', 'Movie release 2025-12-31 UTC — Movie'),
+                            ('upcoming', 'Show premiere 2026-01-02 UTC — Show'),
+                            ('next_30', 'Show premiere 2026-01-02 UTC — Show')]:
+            target = choices['catalogue_' + feed]
+            self.assertEqual(self.render(target, widget=True).state, 'ready')
+            [(detail, item, folder)] = self.rows
+            self.assertFalse(folder)
+            self.assertEqual(item.label, label)
+            self.assertNotIn('playcount', item.tag.values)
+            self.assertEqual(self.render(detail).state, 'ready')
+            self.assertEqual(self.details[-1][0], label)
+            self.assertIn('Watch status: unknown', self.details[-1][1])
+        clock.return_value = datetime(2026, 2, 1, tzinfo=timezone.utc)
+        self.assertEqual(self.render(detail).state, 'unavailable')
+        del self.show['show']['first_aired']
+        self.library = self.reopen()
+        self.assertEqual(self.render(choices['catalogue_undated'], widget=True).state, 'ready')
+        self.assertEqual(self.rows[0][1].label, 'Show premiere date unknown — Show')
+        self.assertEqual(self.render(choices['catalogue_all'], widget=True).state, 'ready')
+        self.assertEqual([item.label for _, item, _ in self.rows], ['Movie', 'Show'])
+        self.assertFalse(any('/watched' in path or '/sync/' in path or '/shows/' in path for path in self.calls))
 
     def test_discovery_and_seasons_use_real_source_list_not_catalogue_reference(self):
         target = self.choices()['catalogue_all']

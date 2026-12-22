@@ -20,7 +20,8 @@ class PreferencesError(AuthError):
     """Fixed error categories with no account, list or filesystem details."""
 
 
-CATALOGUE_FEEDS = ('catalogue_all', 'catalogue_movies', 'catalogue_shows', 'catalogue_shared')
+CATALOGUE_DATE_FEEDS = ('catalogue_released', 'catalogue_upcoming', 'catalogue_next_30', 'catalogue_undated')
+CATALOGUE_FEEDS = ('catalogue_all', 'catalogue_movies', 'catalogue_shows', 'catalogue_shared') + CATALOGUE_DATE_FEEDS
 DASHBOARD_FEEDS = ('dashboard_all', 'dashboard_started', 'dashboard_new', 'dashboard_current')
 
 
@@ -248,6 +249,7 @@ class AccountPreferences:
             'catalogue_movies': (10000, ('movie',)),
             'catalogue_shows': (10000, ('show',)),
             'catalogue_shared': (10000, ('movie', 'show')),
+            **{name: (10000, ('movie', 'show')) for name in CATALOGUE_DATE_FEEDS},
             **{name: (10, ('show',)) for name in DASHBOARD_FEEDS},
         }[feed]
         if (not _integer(expected_epoch) or type(identities) not in (list, tuple)

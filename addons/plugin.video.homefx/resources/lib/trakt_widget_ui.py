@@ -6,6 +6,7 @@ import unicodedata
 
 from .trakt_auth import AuthError
 from .trakt_client import ApiError
+from .trakt_preferences import CATALOGUE_DATE_FEEDS
 from .trakt_list_ui import ListResult, _error_state
 from . import trakt_widget_routes as routes
 
@@ -17,6 +18,12 @@ _PAGED_VIEWS = {
     'trakt_selected_page': 'trakt_selected_episodes',
     'trakt_catalogue_page': 'trakt_catalogue',
 }
+
+
+def _catalogue_date(row):
+    event = 'Movie release' if row['kind'] == 'movie' else 'Show premiere'
+    instant = row['release_at']
+    return event + ' ' + (instant.date().isoformat() + ' UTC' if instant is not None else 'date unknown')
 
 
 def _catalogue_info(row):
@@ -359,6 +366,8 @@ class WidgetDirectoryUI:
                     target = self._url('trakt_discovery_details', ref=params['ref'], item=params['item'],
                                        mode=params['mode'], result=row['result_ref'])
                 elif route == 'trakt_catalogue':
+                    if params['feed'] in CATALOGUE_DATE_FEEDS:
+                        label = _catalogue_date(row) + ' — ' + label
                     target = self._url('trakt_catalogue_details', feed=params['feed'], ref=params['ref'],
                                        item=row['item_ref'])
                 elif route == 'trakt_dashboard_shows':
@@ -637,6 +646,8 @@ class WidgetDirectoryUI:
                         if progress:
                             body += '\n' + progress
                     if route == 'trakt_catalogue_details':
+                        if params['feed'] in CATALOGUE_DATE_FEEDS:
+                            title = _catalogue_date(row) + ' — ' + title
                         body = _catalogue_info(row) + '\n' + body
                     body += '\nMetadata only. No playable source or playback action.'
                     guard()

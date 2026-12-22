@@ -1033,3 +1033,15 @@ The proposal adds one Preview archive, preserving earlier packages and
 repository 0.2.0. Public Preview remains synthetic. Configured Development
 Video builds stay at 0.1.0 with a new checksum-named ZIP. Publication, live
 account results and TV navigation remain unverified.
+
+## Selected title dates proposal (0.17.30)
+
+Development Video adds Released, Upcoming, Next 30 days and Date unknown under
+[Titles across selected lists](selected-catalogue.md). Each title uses the
+movie release or show premiere in UTC. Existing folders and local search retain
+their ordering. Date folders require no watch history or calendar requests.
+
+The proposal adds one Preview archive and preserves repository 0.2.0 and earlier
+packages. Public Preview stays synthetic. Configured Development Video builds
+retain version 0.1.0 with a new checksum-named ZIP. Publication, real metadata
+coverage and TV navigation remain unverified.
