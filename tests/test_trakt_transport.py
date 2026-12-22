@@ -198,6 +198,54 @@ class TransportTests(unittest.TestCase):
             self.assertEqual(other.api_request("GET", "/users/settings", HEADERS).status, 200)
             self.assertEqual(len(factory.calls), 2)
 
+    def test_local_cooldown_defers_refresh_until_later_invocation_but_wire_429_consumes_it(self):
+        from resources.lib.request_limits import RequestLimits
+        from resources.lib.trakt_auth import AuthError, TokenSet
+        from resources.lib.trakt_session import Session
+        from resources.lib.trakt_tokens import TokenStore
+
+        now = [1000]
+        with tempfile.TemporaryDirectory() as profile:
+            def clock():
+                return now[0]
+
+            def session():
+                limits = RequestLimits(profile, "trakt", clock=clock)
+                transport = Transport(connection_factory=factory, rate_limits=limits)
+                return Session(TokenStore(profile, clock=clock), transport.oauth_request,
+                               transport.api_request, "synthetic-client", "urn:synthetic", clock=clock)
+
+            rotated = {"access_token": "new-access", "refresh_token": "new-refresh",
+                       "token_type": "bearer", "created_at": 1007, "expires_in": 3600}
+            factory = Connections([wire(json.dumps(rotated).encode()),
+                                   wire(status=429, headers=[("Retry-After", "7"), ("Content-Length", "0")])])
+            store = TokenStore(profile, clock=clock)
+            old = TokenSet("old-access", "old-refresh", 1001)
+            store.install(old)
+            generation = store.snapshot().generation
+            RequestLimits(profile, "trakt", clock=clock).observe(429, {"retry-after": "7"})
+            with self.assertRaisesRegex(AuthError, "^rate_limit$"):
+                session().read("settings")
+            self.assertEqual(factory.calls, [])
+            self.assertEqual(store.snapshot().tokens, old)
+            self.assertEqual(store.snapshot().generation, generation + 1)
+            self.assertIsNone(store.claim_refresh(generation))
+            self.assertEqual(session().status()["state"], "refresh_required")
+
+            now[0] += 7
+            self.assertEqual(session().cache_key(), generation + 2)
+            self.assertEqual(store.snapshot().tokens.refresh_token, "new-refresh")
+            self.assertEqual(len(factory.calls), 1)
+            self.assertIn(b"old-refresh", b"".join(factory.sockets[0].sent))
+
+            now[0] = 4600
+            with self.assertRaisesRegex(AuthError, "^reauthentication_required$"):
+                session().cache_key()
+            self.assertEqual(len(factory.calls), 2)
+            self.assertIn(b"new-refresh", b"".join(factory.sockets[1].sent))
+            self.assertEqual(store.snapshot().state, "reauth")
+            self.assertIsNone(store.snapshot().tokens)
+
     def test_limit_failures_are_sanitized_and_configuration_is_optional(self):
         class Broken:
             def reserve(self):

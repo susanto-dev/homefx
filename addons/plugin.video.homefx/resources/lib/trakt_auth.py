@@ -7,12 +7,21 @@ from dataclasses import dataclass, field
 import math
 import time
 
+from .trakt_client import Response
+
 AUTH_HOST = "https://auth.trakt.tv"
 ACTIVATION_URLS = frozenset(("https://auth.trakt.tv/activate", "https://trakt.tv/activate"))
 
 
 class AuthError(Exception):
     """A fixed, non-sensitive error code suitable for presentation or diagnostics."""
+
+
+class LocalRefreshLimit(Response):
+    """Transport-only marker for a cooldown refusal before any refresh I/O."""
+
+    def __init__(self, wait):
+        super().__init__(429, {"retry-after": str(wait)})
 
 
 def _text(value, maximum=4096):
@@ -188,7 +197,8 @@ class DeviceLogin:
 def refresh_tokens(store, request, client_id, redirect_uri, expected_generation):
     """Refresh once, or return None if another invocation won the claim.
 
-    All transport/status/parse failures consume the claim and require login. The
+    Only an explicit local cooldown before dispatch can restore the unused pair.
+    Transport/status/parse failures consume the claim and require login. The
     caller must supply the application's registered redirect URI; no default is
     invented. A transport must enforce a timeout shorter than the store claim TTL.
     """
@@ -201,16 +211,25 @@ def refresh_tokens(store, request, client_id, redirect_uri, expected_generation)
         response = request("POST", "/oauth/token", {
             "client_id": client_id, "redirect_uri": redirect_uri,
             "grant_type": "refresh_token", "refresh_token": claim.tokens.refresh_token})
-        if response.status != 200:
-            raise AuthError("reauthentication_required")
-        tokens = TokenSet.from_response(response.body)
-        if tokens.refresh_token == claim.tokens.refresh_token:
-            raise AuthError("reauthentication_required")
+        # A server 429 can arrive after a POST. Never infer non-dispatch
+        # from a status, header, error message or transport exception.
+        deferred = type(response) is LocalRefreshLimit
+        if deferred:
+            tokens = claim.tokens
+        else:
+            if response.status != 200:
+                raise AuthError("reauthentication_required")
+            tokens = TokenSet.from_response(response.body)
+            if tokens.refresh_token == claim.tokens.refresh_token:
+                raise AuthError("reauthentication_required")
         if not store.complete_refresh(claim, tokens):
             raise AuthError("reauthentication_required")
-        return tokens
     except Exception:
         try:
             store.fail_refresh(claim)
         finally:
             raise AuthError("reauthentication_required") from None
+    if deferred:
+        # End this invocation without using or reporting a rotated token.
+        raise AuthError("rate_limit")
+    return tokens

@@ -6,7 +6,7 @@ import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons/plugin.video.homefx"))
-from resources.lib.trakt_auth import AuthError, DeviceLogin, TokenSet, refresh_tokens
+from resources.lib.trakt_auth import AuthError, DeviceLogin, LocalRefreshLimit, TokenSet, refresh_tokens
 from resources.lib.trakt_tokens import TokenStore
 
 
@@ -247,6 +247,31 @@ class RefreshTests(unittest.TestCase):
                 self.assertIsNone(store.snapshot().tokens)
                 self.assertIsNone(refresh_tokens(store, request, "synthetic-client", "synthetic:registered", generation))
                 self.assertEqual(len(request.calls), 1)
+
+    def test_deferred_refresh_never_revives_expired_or_superseded_claim(self):
+        for event, expected in (("timeout", "reauth"), ("disconnect", "disconnected"),
+                                ("replacement", "ready")):
+            with self.subTest(event=event), tempfile.TemporaryDirectory() as temp:
+                now = [1000]
+                store = TokenStore(temp, clock=lambda: now[0], claim_ttl=5)
+                store.install(TokenSet.from_response(token_body()))
+                generation = store.snapshot().generation
+                replacement = TokenSet.from_response(token_body("replacement"))
+
+                def refuse(*args):
+                    self.assertEqual(store.snapshot().state, "refreshing")
+                    if event == "timeout":
+                        now[0] += 5
+                    elif event == "disconnect":
+                        store.disconnect()
+                    else:
+                        store.install(replacement)
+                    return LocalRefreshLimit(7)
+
+                with self.assertRaisesRegex(AuthError, "^reauthentication_required$"):
+                    refresh_tokens(store, refuse, "synthetic-client", "synthetic:registered", generation)
+                self.assertEqual(store.snapshot().state, expected)
+                self.assertEqual(store.snapshot().tokens, replacement if event == "replacement" else None)
 
     def test_missing_redirect_configuration_never_consumes_token(self):
         with tempfile.TemporaryDirectory() as temp:

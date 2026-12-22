@@ -12,13 +12,19 @@ have redacted object representations; public failures omit raw transport/respons
 details. This does not sanitize an arbitrary caller that logs request arguments.
 The implemented transport preserves this boundary; future UI wiring must do so too.
 
-A durable refresh claim removes the old token pair from the active row before the
-request. Only one invocation wins, and the matching claimant atomically installs
-the rotated pair. Ambiguous failure or expired claims require reauthentication;
-they never release the old token for retry. Disconnect/new login invalidates stale
-completion. Connected request I/O has a budget shorter than the bounded claim lifetime. OS DNS
-resolution is not interruptible by socket timeouts; an expired claim rejects any
-late response and never permits reuse of the consumed token.
+Trakt and the inactive Real-Debrid integration use durable refresh claims.
+One invocation claims the token pair and clears it from the active row before
+dispatch. Only the matching owner and generation can complete an unexpired
+claim. A successful rotation installs the new pair. Disconnect or a replacement
+login invalidates a stale completion.
+
+If the local request limiter blocks refresh before opening a connection, the
+owner can restore the unused grant with its original expiry. This advances the
+generation and ends the attempt without an automatic retry. A remote HTTP 429,
+an uncertain dispatch or an expired claim still requires reauthentication.
+Connected I/O has a shorter budget than the claim lifetime. Socket timeouts
+cannot interrupt operating-system DNS resolution. Late responses cannot
+restore an expired claim.
 
 The store is not encrypted and is not a vault against other code running as Kodi.
 Local disconnect clears active rows; secure-delete is best effort, not guaranteed
