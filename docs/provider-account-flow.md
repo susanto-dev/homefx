@@ -66,3 +66,18 @@ the existing grant. A timeout after dispatch cannot provide the same assurance.
 Tests use real temporary private stores and sessions with fabricated OAuth responses.
 They cover polling, refusal, cancellation, replacement, stale disconnects and cleanup.
 No live credentials, Real-Debrid traffic, Kodi UI or TV acceptance is involved.
+
+## Reopening after an interrupted refresh
+
+The [process recovery tests](../tests/test_debrid_process_recovery.py) end a
+child process while reading a simulated token response, just before saving the
+rotated grant and immediately after saving it. The first two cases leave a
+refresh claim in the temporary profile. Account reads report a busy refresh
+until the claim expires, then require fresh authorization. Neither case repeats
+the exchange. A late completion cannot replace a newly installed account.
+After a completed save, the next account read uses the rotated grant directly.
+
+The issued attempt still counts against the profile's Real-Debrid request
+budget, and an existing Trakt cooldown survives independently. These tests
+use in-memory HTTP responses and local SQLite. They do not establish Android
+power-loss durability or live provider behavior.
