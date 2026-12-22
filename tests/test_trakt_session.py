@@ -310,20 +310,42 @@ class SessionMutationTests(unittest.TestCase):
     def mark(self):
         from datetime import datetime, timezone
         return self.session.mutate('mark_watched', 'movie', 11,
-                                   datetime(2026, 11, 12, tzinfo=timezone.utc))
+                                   datetime(2026, 11, 12, tzinfo=timezone.utc),
+                                   expected_generation=self.store.snapshot().generation)
 
     def test_disabled_and_invalid_actions_do_not_refresh_or_write(self):
         from resources.lib.trakt_client import ListRef
         self.install(expires=900)
         with self.assertRaisesRegex(ApiError, 'invalid_action'):
-            self.session.mutate('add_movie_to_list', ListRef(7, 'other', 'Liked', False), 11)
+            self.session.mutate('add_movie_to_list', ListRef(7, 'other', 'Liked', False), 11, expected_generation=1)
         self.session._mutation = None
         self.assertEqual(self.mark().reason, 'writes_disabled')
         self.assertEqual(self.writes + self.oauth_calls, [])
         self.assertEqual(self.session.data_revision, 0)
 
-    def test_refresh_before_write_and_revision_invalidation(self):
-        self.install(expires=900)
+    def test_owned_list_confirmation_cannot_move_to_a_replacement_account(self):
+        from resources.lib.trakt_client import ListRef
+        self.install()
+        generation = self.session.cache_key()
+        args = ('add_movie_to_list', ListRef(7, 'me', 'Synthetic', True), 11)
+        with self.assertRaises(TypeError):
+            self.session.mutate(*args)
+        for invalid in (True, 1.0, '1', None, -1, 2 ** 63):
+            with self.assertRaisesRegex(AuthError, '^session_changed$'):
+                self.session.mutate(*args, expected_generation=invalid)
+        self.store.install(TokenSet('synthetic-replacement', 'synthetic-new-refresh', 5000))
+        with self.assertRaisesRegex(AuthError, '^session_changed$'):
+            self.session.mutate(*args, expected_generation=generation)
+        self.assertEqual(self.writes + self.oauth_calls, [])
+        self.assertEqual(self.session.data_revision, 0)
+        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-replacement')
+
+    def test_refresh_requires_a_new_confirmation_before_write(self):
+        self.install(expires=1060)
+        with self.assertRaisesRegex(AuthError, '^refresh_required$'):
+            self.mark()
+        self.assertEqual(self.writes + self.oauth_calls, [])
+        self.session.read('settings')
         self.assertEqual(self.mark().outcome, 'confirmed')
         self.assertEqual(len(self.oauth_calls), 1)
         self.assertEqual(len(self.writes), 1)

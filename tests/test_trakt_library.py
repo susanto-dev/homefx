@@ -210,8 +210,10 @@ class LibraryTests(unittest.TestCase):
                                       "updated": {"movies": 0, "episodes": 0}, "not_found": {}})
         self.reply = reply
         self.session._mutation = mutate
+        generation = self.session.cache_key()
         self.assertEqual(len(self.library.movie_view("trakt-list:1", now, "released_unwatched")), 1)
-        self.assertEqual(self.session.mutate("mark_watched", "movie", 10, now).outcome, "confirmed")
+        result = self.session.mutate("mark_watched", "movie", 10, now, expected_generation=generation)
+        self.assertEqual(result.outcome, "confirmed")
         self.assertEqual(self.library.movie_view("trakt-list:1", now, "released_unwatched"), [])
         self.assertEqual(mutations, ["/sync/history"])
         self.assertEqual(self.calls.count("/users/me/watched/movies"), 2)

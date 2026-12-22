@@ -72,9 +72,10 @@ class WorkflowTests(unittest.TestCase):
             library = Library(session, preferences=preferences)
             active_library[0] = library
             library.select_lists(['trakt-list:42'])
+            generation = session.cache_key()
             self.assertFalse(library.episode_view(10, 1, NOW)[0]['watched'])
             reads_before_action = len(reads)
-            result = session.mutate('mark_watched', 'episode', 101, NOW)
+            result = session.mutate('mark_watched', 'episode', 101, NOW, expected_generation=generation)
             self.assertEqual(result.outcome, 'confirmed')
             self.assertEqual(len(writes), 1)
             first_revision = session.data_revision
@@ -92,9 +93,10 @@ class WorkflowTests(unittest.TestCase):
 
             watched[0] = False
             reopened.clear()
+            generation = session.cache_key()
             self.assertFalse(reopened.episode_view(10, 1, NOW)[0]['watched'])
             lose_response[0] = True
-            uncertain = session.mutate('mark_watched', 'episode', 101, NOW)
+            uncertain = session.mutate('mark_watched', 'episode', 101, NOW, expected_generation=generation)
             self.assertEqual(uncertain.outcome, 'uncertain')
             self.assertEqual(len(writes), 2)  # One attempt per explicit action, no replay.
             self.assertGreater(session.data_revision, first_revision)

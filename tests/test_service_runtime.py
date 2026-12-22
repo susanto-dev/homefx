@@ -173,7 +173,8 @@ class RuntimeTests(unittest.TestCase):
         bundle.library._cache.put("test-entry", {"value": "synthetic"})
         self.assertFalse(bundle.disconnect(expected_generation=generation + 1))
         self.assertEqual(preferences.load("synthetic-account"), ["trakt-list:1"])
-        result = bundle.session.mutate("mark_watched", "movie", 1, datetime(2026, 1, 1, tzinfo=timezone.utc))
+        result = bundle.session.mutate("mark_watched", "movie", 1, datetime(2026, 1, 1, tzinfo=timezone.utc),
+                                       expected_generation=generation)
         self.assertEqual(result.reason, "writes_disabled")
         self.assertTrue(bundle.disconnect(expected_generation=generation))
         self.assertEqual(preferences.load("synthetic-account"), [])
