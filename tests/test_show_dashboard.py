@@ -38,8 +38,8 @@ class DashboardTests(unittest.TestCase):
                                            'dashboard_current', 'dashboard_upcoming', 'dashboard_paused',
                           'dashboard_unknown_watch', 'dashboard_no_aired'])
         episode_sources = self.library.widget_selected_sources()['items']
-        self.assertEqual(len(episode_sources), 4)
-        self.assertEqual(len(set(self.refs.values()) | {row['ref'] for row in episode_sources}), 12)
+        self.assertEqual(len(episode_sources), 8)
+        self.assertEqual(len(set(self.refs.values()) | {row['ref'] for row in episode_sources}), 16)
         self.assertEqual(self.session.calls, [('settings',)])
         self.session.generation += 1
         with self.assertRaises(AuthError):

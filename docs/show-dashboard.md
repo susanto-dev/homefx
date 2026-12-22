@@ -56,7 +56,8 @@ The dashboard checks dated episode pauses before choosing a highlight.
 A later 0% or 100% event replaces an earlier partial pause. A missing
 timestamp can signal progress but cannot establish a latest pause.
 Malformed or future timestamps and contradictory percentages at the same
-instant for one episode stop the dashboard read. Other episode feeds
+instant for one episode stop the dashboard read. The [selected episode views](selected-series.md)
+use these same rules. Account-wide Continue and single-show browsing
 retain their existing handling of pause records.
 
 ## Seasons, updates and limits

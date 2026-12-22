@@ -103,6 +103,10 @@ SELECTED_FEEDS = {
     'next': 'Next aired unwatched episode',
     'selected_upcoming': 'Upcoming episodes',
     'selected_unwatched': 'Aired unwatched episodes',
+    'selected_recent_7': 'Aired unwatched — last 7 days (rolling)',
+    'selected_recent_30': 'Aired unwatched — last 30 days (rolling)',
+    'selected_upcoming_7': 'Upcoming episodes — next 7 days (rolling)',
+    'selected_today': 'Episodes airing today (UTC)',
 }
 
 SHOW_PROGRESS_VIEWS = {
