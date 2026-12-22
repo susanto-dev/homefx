@@ -135,6 +135,11 @@ def _calendar_title(row):
             str(row['episode']) + ' — ' + _text(row['title']))
 
 
+def _personal_calendar_title(row):
+    # The calendar projection has already normalized the occurrence to UTC.
+    return row['release_at'].strftime('%Y-%m-%d %H:%M UTC') + ' — ' + _calendar_title(row)
+
+
 def _calendar_window(payload):
     start, days = payload['start_date'], payload['days']
     if type(start) is not str or len(start) != 10 or type(days) is not int or days != 7:
@@ -406,7 +411,7 @@ class WidgetDirectoryUI:
                     target = self._url('trakt_selected_details', feed=params['feed'], ref=params['ref'],
                                        item=row['item_ref'])
                 elif route in {'trakt_calendar', 'trakt_next'}:
-                    label = _calendar_title(row)
+                    label = _personal_calendar_title(row) if route == 'trakt_calendar' else _calendar_title(row)
                     destination = 'trakt_next_details' if route == 'trakt_next' else 'trakt_calendar_details'
                     target = self._url(destination, ref=params['ref'], item=row['item_ref'])
                 elif route == 'trakt_continue':
@@ -679,7 +684,9 @@ class WidgetDirectoryUI:
                     title = _text(row['title'])
                     if route == 'trakt_feed_episode_details':
                         title = _calendar_title(dict(row, show_title=row.get('show_title', 'Show title unavailable')))
-                    elif route in {'trakt_calendar_details', 'trakt_next_details', 'trakt_selected_details', 'trakt_discovery_episode_details'}:
+                    elif route == 'trakt_calendar_details':
+                        title = _personal_calendar_title(row)
+                    elif route in {'trakt_next_details', 'trakt_selected_details', 'trakt_discovery_episode_details'}:
                         title = _calendar_title(row)
                     elif route == 'trakt_continue_details' and row['kind'] == 'episode':
                         title = 'S' + str(row['season']) + 'E' + str(row['episode']) + ' — ' + title

@@ -797,7 +797,9 @@ class DevelopmentVideoTests(unittest.TestCase):
             self.assertIn('Container.Update(' + target + ')', dict(item.actions).values())
             success, info = self.invoke('?' + urlsplit(detail).query)
             self.assertTrue(success)
-            self.assertIn('Synthetic ' + kind, info.details[-1][0])
+            expected = 'S1E1 — Synthetic episode' if kind == 'episode' else 'Synthetic movie'
+            self.assertEqual(item.label, expected)
+            self.assertEqual(info.details[-1][0], expected)
             paths = [req[2] for req in self.service.requests[before:]]
             self.assertEqual(sum(path.startswith('/sync/playback?') for path in paths), 2)
             if kind == 'movie':
@@ -905,8 +907,9 @@ class DevelopmentVideoTests(unittest.TestCase):
                 success, rows = self.invoke('?' + urlsplit(feed).query)
                 self.assertTrue(success)
                 self.assertEqual(len(rows.rows), 2)
-                self.assertIn('Synthetic show B', rows.rows[0][1].label)
-                self.assertIn('Synthetic show A', rows.rows[1][1].label)
+                self.assertEqual(rows.rows[0][1].label, '2026-11-14 13:00 UTC — Synthetic show B — S2E3 — Synthetic episode B')
+                self.assertEqual(rows.rows[1][1].label, '2026-11-15 18:00 UTC — Synthetic show A — S1E2 — Synthetic episode A')
+                self.assertEqual(dict(rows.rows[0][1].actions)['Open personal calendar'], 'Container.Update(' + feed + ')')
                 self.assertEqual([item.tag.values['episode'] for _, item, _ in rows.rows], [3, 2])
                 self.assertEqual([item.tag.values['season'] for _, item, _ in rows.rows], [2, 1])
                 self.assertEqual([item.tag.values['ids'] for _, item, _ in rows.rows],
@@ -922,7 +925,8 @@ class DevelopmentVideoTests(unittest.TestCase):
             success, screen = self.invoke('?' + urlsplit(detail).query)
             self.assertTrue(success)
             self.assertTrue(screen.details)
-            self.assertIn('Synthetic episode B', screen.details[-1][0])
+            self.assertEqual(screen.details[-1][0], rows.rows[0][1].label)
+            self.assertIn('2026-11-14T13:00:00+00:00', screen.details[-1][1])
             self.assertFalse(any(event[0] == 'confirm' for event in screen.events))
             self.assertEqual(sum(event[0] == 'open' for event in screen.events), 1)
             self.assertEqual(sum(event[0] == 'close' for event in screen.events), 1)
@@ -1336,6 +1340,7 @@ class DevelopmentVideoTests(unittest.TestCase):
             success, episodes = self.invoke('?' + urlsplit(feed).query)
             self.assertTrue(success)
             self.assertEqual([item.tag.values['ids'][0]['trakt'] for _, item, _ in episodes.rows], ['301', '202'])
+            self.assertEqual(episodes.rows[0][1].label, 'Synthetic show 30 — S1E1 — Synthetic episode 301')
             self.assertEqual([item.tag.values['episode'] for _, item, _ in episodes.rows], [1, 2])
             self.assertTrue(all(not folder and item.tag.values['type'] == 'episode'
                                 for _, item, folder in episodes.rows))
