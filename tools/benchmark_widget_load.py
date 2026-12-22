@@ -1,4 +1,4 @@
-"""Offline Development Video widget bursts with a shared profile and HTTP 429."""
+"""Offline Development Video widget bursts with shared refresh claims and HTTP 429."""
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
@@ -32,6 +32,7 @@ class _Service(dev.PagedFramedService):
             for i in range(101, 161)]
         self.first_read = None
         self.throttle = None
+        self.hold_refresh = None
 
     def collection(self, path):
         return self.liked if path in LIKED else super().collection(path)
@@ -42,6 +43,8 @@ class _Service(dev.PagedFramedService):
 
         def send(method, path, **options):
             request(method, path, **options)
+            if path == '/oauth/token' and self.hold_refresh:
+                self.hold_refresh()
             if path == SETTINGS and self.first_read:
                 self.first_read()
             if self.throttle and path == self.throttle[0]:
@@ -59,6 +62,9 @@ class _Workload(unittest.TestCase):
         self.setup_service = _Service(self)
         for action in ('connect', 'choose'):
             self.assertTrue(self.open(self.setup_service, '?action=' + action)[0])
+        self.pick_targets()
+
+    def pick_targets(self):
         self.targets = {}
         for name, route, selector in [('personal', 'trakt_sources', {}),
                                       ('catalogue', 'trakt_catalogue_sources', {'feed': 'catalogue_all'}),
@@ -87,24 +93,30 @@ class _Workload(unittest.TestCase):
         service.first_read, service.throttle = first_read, throttle
         ok, screen = self.open(service, self.targets[name])
         self.assertEqual(ok, not (blocked or interrupted or throttle))
+        expected = [] if blocked else [SETTINGS] if interrupted else None
+        return self.check_row(name, service, ok, screen, expected=expected)
+
+    def check_row(self, name, service, ok, screen, *, expected=None,
+                  failure='limit reached', rotating=False):
         self.assertFalse(screen.details or screen.folders)
         self.assertLessEqual({event[0] for event in screen.events}, {'category', 'content'})
         self.assertEqual(screen.ends, [(ok, False)])
         self.assertTrue(all(sock.closed for sock in service.sockets))
         self.assertEqual(len(service.sockets), len(service.requests))
         paths = []
-        for host, method, path, body in service.requests:
+        reads = service.requests
+        if rotating:
+            self.assertEqual(reads[0][:3], ('auth.trakt.tv', 'POST', '/oauth/token'))
+            reads = reads[1:]
+        for host, method, path, body in reads:
             self.assertEqual((host, method, body), ('api.trakt.tv', 'GET', None))
             paths.append(path)
-        expected = [SETTINGS, *INDEXES, *PERSONAL]
-        if name != 'personal':
-            expected += LIKED
-        if name == 'movies':
-            expected += HISTORY
-        if blocked:
-            expected = []
-        elif interrupted:
-            expected = [SETTINGS]
+        if expected is None:
+            expected = [SETTINGS, *INDEXES, *PERSONAL]
+            if name != 'personal':
+                expected += LIKED
+            if name == 'movies':
+                expected += HISTORY
         self.assertCountEqual(paths, expected)
         if ok:
             source = service.list_rows if name == 'personal' else service.list_rows + service.liked
@@ -116,10 +128,65 @@ class _Workload(unittest.TestCase):
                 self.assertNotRegex(str((target, item.actions)).lower(), 'synthetic|trakt-list|https:')
         else:
             self.assertEqual(screen.rows, [])
-            self.assertIn('limit reached', str(screen.events))
+            self.assertIn(failure, str(screen.events))
         return dict(success=ok, tiles=len(screen.rows), gets=len(paths),
                     item_reads=sum(path in PERSONAL + LIKED for path in paths),
                     history_reads=sum(path in HISTORY for path in paths))
+
+    def expired_burst(self, replace=False):
+        # Stop after the refresh POST has been sent, before the reply can be installed.
+        issued, release, resumed = Event(), Event(), Event()
+
+        def hold():
+            issued.set()
+            if not release.wait(timeout=15):
+                raise AssertionError('refresh reply was not released')
+            resumed.set()
+
+        setup = self.setup_service
+        owner = _Service(self, setup.elapsed + 3600)
+        owner.refresh_tokens = dict(setup.refresh_tokens)
+        owner.serial = setup.serial
+        owner.hold_refresh = hold
+        rows = {}
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(self.open, owner, self.targets['catalogue'])
+            try:
+                self.assertTrue(issued.wait(timeout=15))
+                for name in ('personal', 'movies'):
+                    sibling = _Service(self, owner.elapsed)
+                    ok, screen = self.open(sibling, self.targets[name])
+                    self.assertFalse(ok)
+                    rows[name] = self.check_row(name, sibling, ok, screen, expected=[],
+                                                failure='already in progress')
+                if replace:
+                    # A new authorization must outlive the first account's delayed reply.
+                    setup = self.setup_service = _Service(self, owner.elapsed)
+                    setup.serial, setup.account = owner.serial, 'b'
+                    self.assertTrue(self.open(setup, '?action=connect')[0])
+            finally:
+                release.set()
+            ok, screen = pending.result(timeout=15)
+        self.assertTrue(resumed.is_set())
+        self.assertEqual(ok, not replace)
+        rows['catalogue'] = self.check_row('catalogue', owner, ok, screen, rotating=True,
+                                            expected=[] if replace else None, failure='authorization is needed')
+        if replace:
+            for name, target in self.targets.items():
+                stale = _Service(self, setup.elapsed)
+                stale.tokens = dict(setup.tokens)
+                ok, screen = self.open(stale, target)
+                self.assertFalse(ok)
+                expected = [SETTINGS, *INDEXES] if name == 'personal' else [SETTINGS]
+                self.check_row(name, stale, ok, screen, expected=expected, failure='unavailable')
+            self.assertTrue(self.open(setup, '?action=choose')[0])
+            self.pick_targets()
+        else:
+            self.assertEqual(len(owner.tokens), 1)
+            owner.hold_refresh = None
+            self.setup_service = owner
+        return {'refresh_posts': sum(path == '/oauth/token' for _, _, path, _ in owner.requests),
+                'rows': rows, 'reopened': self.burst(0)}
 
     def burst(self, offset, retry_after=None, *, late_retry=None):
         # All three settings requests are already in flight before any response
@@ -161,6 +228,7 @@ def measure():
             'limited': sample.burst(0, retry_after='17', late_retry='3'),
             'during_cooldown': {name: sample.refresh(name, 16, blocked=True) for name in ROWS},
             'recovered': sample.burst(17),
+            'expired': sample.expired_burst(),
         }
         network.assert_not_called()
         dns.assert_not_called()

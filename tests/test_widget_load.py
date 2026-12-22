@@ -1,4 +1,4 @@
-"""Shared Trakt cooldowns exercised by actual Development Video widget reads."""
+"""Shared Trakt refreshes and cooldowns exercised by actual Development Video widget reads."""
 from pathlib import Path
 import tempfile
 import unittest
@@ -26,7 +26,30 @@ class WidgetLoadTests(unittest.TestCase):
             },
             'during_cooldown': dict.fromkeys(baseline, blocked),
             'recovered': baseline,
+            'expired': {
+                'refresh_posts': 1,
+                'rows': {'catalogue': baseline['catalogue'], 'movies': blocked, 'personal': blocked},
+                'reopened': baseline,
+            },
         })
+
+    def test_replacement_during_refresh_rejects_delayed_reply_and_all_old_targets(self):
+        with tempfile.TemporaryDirectory() as root, \
+                patch('socket.create_connection', side_effect=AssertionError) as network, \
+                patch('socket.getaddrinfo', side_effect=AssertionError) as dns:
+            sample = load._Workload()
+            sample.prepare(Path(root))
+            old = sample.targets.copy()
+            result = sample.expired_burst(replace=True)
+            self.assertEqual(result['refresh_posts'], 1)
+            for name in load.ROWS:
+                self.assertEqual(result['rows'][name],
+                                 dict(success=False, tiles=0, gets=0, item_reads=0, history_reads=0))
+                self.assertNotEqual(old[name], sample.targets[name])
+                self.assertTrue(result['reopened'][name]['success'])
+            self.assertEqual(sum(row['tiles'] for row in result['reopened'].values()), 422)
+            network.assert_not_called()
+            dns.assert_not_called()
 
     def test_malformed_retry_after_uses_fallback_only_in_the_affected_profile(self):
         with tempfile.TemporaryDirectory() as root, \
