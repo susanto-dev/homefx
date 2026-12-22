@@ -1006,3 +1006,12 @@ expected account generation. Live playback remains disabled.
 
 Public Preview stays synthetic. The proposed Preview archive retains earlier
 versions and repository 0.2.0. Publication and TV acceptance remain pending.
+
+## Filtered local catalogue search (0.17.32 candidate)
+
+Development Video adds [filters and folder actions](selected-catalogue.md)
+to local title matching. Use movie, show and list-count groups, page within
+matches and open containing lists or a show's seasons. Only the season action
+reads watched progress. Public Preview stays synthetic. The proposal adds one
+Preview archive and retains previous versions and repository 0.2.0. Live
+service results, publication and TV navigation remain unverified.
