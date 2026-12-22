@@ -21,14 +21,13 @@ during verification. Each inventoried ZIP counts once, including both current
 versions. The archive total excludes sidecars and site aliases. Inventory bytes
 include the file's actual whitespace.
 
-Under the previous 48-record limit at commit `9426ec7c9f1baeea512a683c2f64147be96e4d1b` (video 0.17.26,
-repository 0.2.0), the counts were as follows.
+At `7531802` (video 0.17.41, repository 0.2.0), **one package slot remains**.
 
 | Resource | Used | Limit | Remaining |
 |---|---:|---:|---:|
-| Package records | 40 | 48 | 8 |
-| ZIP bytes | 7,471,490 | 67,108,864 | 59,637,374 |
-| Inventory bytes | 8,662 | 65,536 | 56,874 |
+| Package records | 55 | 56 | 1 |
+| ZIP bytes | 12,211,557 | 67,108,864 | 54,897,307 |
+| Inventory bytes | 11,917 | 65,536 | 53,619 |
 
 A valid report exits successfully even when a limit is reached. JSON lists
 such limits in `exhausted` and gives `used`, `limit` and `remaining` for each
@@ -59,11 +58,12 @@ require 257 members with this layout.
 Rehearse again when adding files or directories. If any limit blocks a build,
 stop for a separate retention or layout decision.
 
-Older tooling rejects inventories above 48. Once record 49 is added, keep
-tools that can read the complete history when preparing a rollback. Preserve
-every published record and package a source revert under a new version.
-Budget a slot for each changed add-on. The offline comparison and rehearsal
-do not verify upgrades or rollback on a TV.
+Older tooling rejects inventories above 48. Use tooling that reads the full
+history when preparing a rollback. Keep every published record and package
+a source revert under a new version. At 55 records, changing both add-ons
+would require two slots. Changing one consumes the last slot, leaving no
+space for a subsequent packaged revert under this limit. Check capacity
+before committing to either path.
 
 ## Rehearse a full preview offline
 
@@ -85,30 +85,18 @@ validator and compares every file and directory. Temporary outputs are removed.
 No credentials, network requests, publication or changes to tracked history are
 involved. A failed check exits with status 1 and no counts.
 
-At `88b75a5` (video 0.17.30), 44 original records plus four synthetic video
-records filled all 48 slots. The writer rejected record 49.
+At `7531802`, 55 retained packages and one synthetic video package filled
+all 56 slots. The configured preview passed the artifact round trip. The
+inventory writer rejected record 57 even with room left in the tar.
 
 | Synthetic full preview | Used | Limit | Remaining |
 |---|---:|---:|---:|
-| ZIP bytes | 9,974,985 | 67,108,864 | 57,133,879 |
-| Repository inventory bytes | 10,908 | 65,536 | 54,628 |
-| Site files | 210 | 256 | 46 |
-| Site file bytes | 21,416,414 | 134,217,728 | 112,801,314 |
-| Tar members including directories | 217 | 256 | 39 |
-| Tar bytes including headers and padding | 21,821,440 | 134,217,728 | 112,396,288 |
-
-With the 56-record limit applied to `842a65d`, 44 original packages and 12
-synthetic video packages passed the configured preview and artifact round trip.
-The writer rejected record 57.
-
-| Synthetic full preview | Used | Limit | Remaining |
-|---|---:|---:|---:|
-| ZIP bytes | 12,485,056 | 67,108,864 | 54,623,808 |
-| Repository inventory bytes | 12,706 | 65,536 | 52,830 |
+| ZIP bytes | 12,531,575 | 67,108,864 | 54,577,289 |
+| Repository inventory bytes | 12,744 | 65,536 | 52,792 |
 | Site files | 242 | 256 | 14 |
-| Site file bytes | 26,440,786 | 134,217,728 | 107,776,942 |
+| Site file bytes | 26,559,601 | 134,217,728 | 107,658,127 |
 | Tar members including directories | 249 | 256 | 7 |
-| Tar bytes including headers and padding | 26,910,720 | 134,217,728 | 107,307,008 |
+| Tar bytes including headers and padding | 27,033,600 | 134,217,728 | 107,184,128 |
 
 These figures describe the synthetic builds only. Download sizes, tar metadata
 and future packages can vary. The rehearsal does not compare against a Git base,
@@ -277,29 +265,37 @@ Continue the separate Git-base history check and device acceptance tests.
 
 A saved widget can lose a choice even when the route still accepts the same
 field names. Compare the keys in `MOVIE_FILTERS`, `SHOW_PROGRESS_VIEWS`,
-`CONTINUE_FEEDS`, `SELECTED_FEEDS`, `DASHBOARD_FEEDS` and `CATALOGUE_FEEDS`. Label changes alone
-preserve the key. The JSON report includes a count for each map per release
+`CALENDAR_FEEDS`, `CONTINUE_FEEDS`, `SELECTED_FEEDS`, `DASHBOARD_FEEDS` and
+`CATALOGUE_FEEDS`. Label changes alone preserve the key. The JSON report
+includes a count for each map per release
 and separate `lost` and `gained` counts under each move's `declarations`.
 A gain warns about reversing the move. Only counts and fixed categories
 appear in the report.
 
-For example, run the following command against retained history.
+Run the audit in both directions to check a planned move and its reversal.
 
 ```sh
-python3 tools/upgrade_audit.py plugin.video.homefx 0.17.36 0.17.29
+python3 tools/upgrade_audit.py plugin.video.homefx 0.17.33 0.17.41
+python3 tools/upgrade_audit.py plugin.video.homefx 0.17.41 0.17.33
 ```
 
-| Rollback step | Values lost despite unchanged route signatures |
-|---|---|
-| 0.17.36 to 0.17.35 | Two Continue watching feeds, movies only and episodes only. The mixed folder remains available. |
-| 0.17.35 to 0.17.34 | Four selected episode date windows |
-| 0.17.34 to 0.17.33 | Four dashboard feeds |
-| 0.17.33 to 0.17.32 | Three movie filters |
-| 0.17.30 to 0.17.29 | Four catalogue feeds |
+Across these nine retained versions, the upgrade adds 15 feed choices.
+Rolling back removes those choices even though the route signatures stay
+the same. The table pairs the audit counts with labels from the archived
+widget declarations. Steps with no reported change are omitted.
 
-Check affected rows on a disposable profile before changing a working setup.
-Try a supported view in the target's picker and verify the saved row after
-restart. The counts describe declarations in packaged source only.
+| Rollback step | Choices lost | Alternative in the target picker |
+|---|---|---|
+| 0.17.40 to 0.17.39 | Four separate movie release and show premiere rows | Mixed Released or Upcoming |
+| 0.17.38 to 0.17.37 | Personal calendar for selected shows only | Whole personal calendar |
+| 0.17.36 to 0.17.35 | Two Continue watching rows for movies or episodes only | Mixed Continue watching |
+| 0.17.35 to 0.17.34 | Four episode windows covering the last 7 or 30 days, next 7 days and today | Aired unwatched or Upcoming episodes |
+| 0.17.34 to 0.17.33 | Four dashboard filters for upcoming, paused, unknown watch status and no known aired episodes | All shows in the dashboard |
+
+These alternatives can change which titles appear, especially when moving
+to the whole calendar. In a disposable profile, choose a supported view in
+the target's picker and verify its contents after restart before replacing
+a working row.
 
 The audit recognizes simple top-level dictionaries of up to 256 literal
 string pairs, each string up to 128 characters. Older modules without a
