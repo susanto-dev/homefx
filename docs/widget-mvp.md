@@ -15,8 +15,9 @@ so the page links stay out of the row. See the [paged browsing guide and TV
 check](paged-browsing.md).
 
 For one row spanning several lists, use [Titles across selected lists](selected-catalogue.md)
-in the 0.17.29 candidate. Choose All, Movies, Shows or Shared. These views
-read list metadata without watch history.
+under **Widget folders**. Try All, Movies, Shows, Shared or Only in one list.
+These catalogue views read list metadata without watch history. Use **Show
+containing lists** on a title to check where it appears.
 
 The reported real-list selection/save and browsing of more than 100 movies passed.
 Program diagnostics authorization, refresh, stored credentials after restart,

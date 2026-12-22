@@ -16,7 +16,7 @@ and choose **Use as widget**. For browsing, open the context menu on a view or
 a title and choose **Open paged list**. This starts at page one with up to
 20 titles. You can go straight to paging from the view's folder.
 
-## Find the lists containing a title (0.17.31 candidate)
+## Find the lists containing a title (0.17.31)
 
 Choose **Only in one list** to see movies and shows that appear in exactly one
 of your selected lists. With only one list selected, this view matches All.
@@ -73,7 +73,7 @@ contents from Trakt and keeps your typed query on the device. It saves no
 search history or query links. Results show the kind, title, year when known
 and list count.
 
-### Filter matches and open a folder (0.17.32 candidate)
+### Filter matches and open a folder (0.17.32)
 
 Choose **Filter results…** below the matches to switch between **All**, **Movies**,
 **Shows**, **Shared** and **Only in one list**. The picker shows counts and
