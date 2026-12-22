@@ -189,3 +189,20 @@ a UTC date change, including recovery after an interrupted list read.
 Preview stays synthetic and Development stays read-only. Earlier archives and
 repository 0.2.0 remain unchanged. Publication, live service behavior and TV
 performance remain unverified.
+
+## Request deadlines and refresh recovery (0.17.41 candidate)
+
+[Trakt](trakt-authentication.md) and the [inactive Real-Debrid adapter](provider-account-flow.md)
+check elapsed time and cancellation after quota checks, before connecting and
+after recording response headers. Slow setup leaves less time to connect.
+These checks cannot interrupt a blocking callback or operating system DNS lookup.
+
+[Offline tests](testing-on-tv.md#what-the-offline-restart-tests-cover) cover
+two ways a refresh can stop. A local cooldown that prevents dispatch preserves
+the unused grant while the refresh claim remains valid. If the server returns
+HTTP 429 after the refresh request, HomeFX requires sign-in again and avoids
+replaying the request.
+
+Preview stays synthetic and Development stays read-only. Real-Debrid, playback
+and remote writes stay disabled. Earlier archives and repository 0.2.0 remain
+unchanged. Publication, live services and TV behavior remain unverified.

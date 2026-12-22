@@ -45,7 +45,10 @@ class _Deadline:
         self.expires = self.last + total
 
     def remaining(self):
-        if self.cancelled():
+        stopped = self.cancelled()
+        if type(stopped) is not bool:
+            raise TransportError("transport_failed")
+        if stopped:
             raise TransportError("cancelled")
         now = self.clock()
         if type(now) not in (int, float) or not self.last <= now <= 10 ** 12:
@@ -258,13 +261,17 @@ class Transport:
                 wait = self._rate_limits.reserve()
                 if type(wait) is not int or not 0 <= wait <= 3600:
                     raise TransportError("transport_failed")
+                # An explicit token cooldown proves no refresh was dispatched.
+                # Preserve that evidence even if the reservation took the full budget.
+                if wait and method == "POST" and path == "/oauth/v2/token":
+                    return LocalRateLimit(429, {"retry-after": str(wait)}, {})
+                deadline.remaining()
                 if wait:
-                    if method == "POST" and path == "/oauth/v2/token":
-                        return LocalRateLimit(429, {"retry-after": str(wait)}, {})
                     return Response(429, {"retry-after": str(wait)}, None)
             context = ssl.create_default_context()
             connection = self._factory("api.real-debrid.com", port=443,
                                        timeout=deadline.remaining(), context=context)
+            connection.timeout = deadline.remaining()
             connection.connect()
             deadline.remaining()
             connection.sock = _DeadlineSocket(connection.sock, deadline)
@@ -305,6 +312,7 @@ class Transport:
                         safe[key] = value
             if self._rate_limits is not None:
                 self._rate_limits.observe(response.status, safe)
+            deadline.remaining()
             if 300 <= response.status < 400:
                 raise TransportError("redirect_refused")
             if transfer not in (None, "chunked") or (transfer is not None and length is not None):

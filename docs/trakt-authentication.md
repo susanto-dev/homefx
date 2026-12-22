@@ -106,11 +106,20 @@ after reading the local clock. An invalid wall clock blocks these operations.
 An account change during a request discards its result. These boundaries
 protect local state and cannot retract a request already sent.
 
+The HTTPS transport uses one elapsed budget for limiter checks, connection setup
+and socket operations. It checks for cancellation and backward or invalid time
+readings before connecting and between operations. A malformed cancellation
+signal stops the request. Time used to construct the connection reduces the
+remaining connect timeout. A slow response limiter can exhaust the budget even
+on an error response. Checks cannot interrupt blocking callbacks or OS DNS.
+
 Token state uses a dedicated SQLite file below a supplied private profile directory.
 The refresh claim removes the token pair from the active row. Another
 invocation sees a busy session. When the shared Trakt cooldown blocks a
 refresh before any connection opens, the owner restores the unused pair
-through the same generation and deadline checks as a rotation. The original
+through the same generation and deadline checks as a rotation. An explicit
+local refusal keeps that meaning even if the limiter used the entire transport
+budget. The refresh claim itself must still be valid. The original
 expiry stays unchanged. The generation advances, the read ends with a rate
 limit and no API call follows. A later invocation can try after cooldown.
 

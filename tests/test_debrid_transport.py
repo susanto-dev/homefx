@@ -7,10 +7,11 @@ import ssl
 import sys
 import unittest
 import tempfile
+from types import SimpleNamespace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons/plugin.video.homefx"))
-from resources.lib.debrid_auth import DeviceLogin, GRANT_TYPE, refresh
+from resources.lib.debrid_auth import Credentials, DeviceLogin, GRANT_TYPE, RefreshDeferred, refresh
 from resources.lib.debrid_client import Client, DebridError
 from resources.lib.debrid_transport import Transport, TransportError
 
@@ -301,6 +302,93 @@ class DebridTransportTests(unittest.TestCase):
         for clock in (lambda: float('nan'), lambda: float('inf'), lambda: True, lambda: 10 ** 400):
             with self.assertRaisesRegex(TransportError, '^transport_failed$'):
                 Transport(connection_factory=Connections([]), clock=clock).api_request('GET', '/rest/1.0/user', HEADERS)
+
+    def test_invalid_cancellation_cannot_open_connection_or_accept_response(self):
+        for value in (None, 0, 1, 'invalid'):
+            with self.subTest(probe=value):
+                factory = Connections([wire()])
+                signal = [value]
+                transport = Transport(connection_factory=factory, cancelled=lambda: signal[0])
+                with self.assertRaisesRegex(TransportError, '^transport_failed$'):
+                    transport.api_request('GET', '/rest/1.0/user', HEADERS)
+                self.assertFalse(factory.calls)
+                signal[0] = False
+                factory.tick = lambda: signal.__setitem__(0, value)
+                with self.assertRaisesRegex(TransportError, '^transport_failed$'):
+                    transport.api_request('GET', '/rest/1.0/user', HEADERS)
+                self.assertTrue(factory.sockets[0].closed)
+
+    def test_factory_delay_reduces_timeout_or_stops_before_connect(self):
+        for delay, stop, error in [(28, False, None), (30, False, 'timeout'), (1, True, 'cancelled')]:
+            with self.subTest(delay=delay):
+                connected = []
+                now = [0]
+                factory = Connections([wire()], connect_hook=lambda: connected.append(connection.timeout))
+
+                def prepare(*args, **kwargs):
+                    nonlocal connection
+                    connection = factory(*args, **kwargs)
+                    now[0] = delay
+                    return connection
+
+                connection = None
+                transport = Transport(connection_factory=prepare, clock=lambda: now[0],
+                                      cancelled=lambda: stop and now[0] > 0)
+                if error:
+                    with self.assertRaisesRegex(TransportError, '^' + error + '$'):
+                        transport.api_request('GET', '/rest/1.0/user', HEADERS)
+                    self.assertFalse(connected or factory.sockets[0].sent)
+                else:
+                    self.assertEqual(transport.api_request('GET', '/rest/1.0/user', HEADERS).status, 200)
+                    self.assertEqual(connected, [2])
+
+    def test_slow_reservation_preserves_explicit_local_refresh_deferral_only(self):
+        now = [0]
+
+        def reserve():
+            now[0] += 30
+            return 12
+
+        factory = Connections([])
+        limits = SimpleNamespace(reserve=reserve, observe=lambda *_: self.fail('No dispatch'))
+        transport = Transport(connection_factory=factory, clock=lambda: now[0], rate_limits=limits)
+        with self.assertRaisesRegex(TransportError, '^timeout$'):
+            transport.api_request('GET', '/rest/1.0/user', HEADERS)
+        with self.assertRaises(RefreshDeferred):
+            refresh(transport.oauth_request, Credentials('fixture', 'secret'), 'refresh')
+        self.assertFalse(factory.calls)
+
+    def test_limiter_observation_cannot_bypass_timeout_or_cancellation_on_html_error(self):
+        for stop in (False, True):
+            with self.subTest(cancelled=stop):
+                now = [0]
+                observed = []
+
+                def observe(status, headers):
+                    observed.append((status, headers))
+                    now[0] += 30
+
+                limits = SimpleNamespace(reserve=lambda: 0, observe=observe)
+                factory = Connections([wire(status=429, headers=[
+                    ('Content-Type', 'text/html'), ('Retry-After', '5')])])
+                transport = Transport(connection_factory=factory, clock=lambda: now[0],
+                                      cancelled=lambda: stop and now[0] > 0, rate_limits=limits)
+                with self.assertRaisesRegex(TransportError, '^cancelled$' if stop else '^timeout$'):
+                    transport.api_request('GET', '/rest/1.0/user', HEADERS)
+                self.assertEqual(observed, [(429, {'retry-after': '5'})])
+                self.assertTrue(factory.sockets[0].closed)
+                self.assertEqual(len(factory.calls), 1)
+
+    def test_timeout_after_resolution_dispatch_preserves_uncertainty(self):
+        now = [0]
+        factory = Connections([wire(status=403, headers=[('Content-Type', 'text/html')])])
+        limits = SimpleNamespace(reserve=lambda: 0, observe=lambda *_: now.__setitem__(0, 30))
+        transport = Transport(connection_factory=factory, clock=lambda: now[0], rate_limits=limits)
+        with self.assertRaisesRegex(DebridError, 'uncertain'):
+            Client(transport.api_request, 'synthetic-token').unrestrict('https://host.example/file')
+        self.assertEqual(len(factory.calls), 1)
+        self.assertIn(b'POST /rest/1.0/unrestrict/link ', factory.sockets[0].sent[0])
+        self.assertTrue(factory.sockets[0].closed)
 
     def test_native_socket_reader_survives_connection_close_until_consumed(self):
         for protocol in (b'HTTP/1.0', b'HTTP/1.1'):
