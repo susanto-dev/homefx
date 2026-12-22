@@ -1,11 +1,42 @@
 # Packaging and preview releases
 
+## Verified publications through PR #98
+
+Each linked Pages run built and deployed the listed merge, then compared
+every public file with the uploaded artifact. The counts cover the whole
+site, including the separate Development downloads. See the
+[release notes](recent-releases.md) for changes to each version.
+
+| Preview | Published merge | Pages run | Public files | Bytes |
+|---|---|---|---:|---:|
+| 0.17.34 | [#90](https://github.com/susanto-dev/homefx/pull/90) `053f055` | [51133723737](https://github.com/susanto-dev/homefx/actions/runs/51133723737) | 210 | 21,439,148 |
+| 0.17.35 | [#91](https://github.com/susanto-dev/homefx/pull/91) `1ba4f98` | [51139898232](https://github.com/susanto-dev/homefx/actions/runs/51139898232) | 214 | 22,078,526 |
+| 0.17.36 | [#93](https://github.com/susanto-dev/homefx/pull/93) `60cceba` | [51151665261](https://github.com/susanto-dev/homefx/actions/runs/51151665261) | 218 | 22,716,117 |
+| 0.17.37 | [#94](https://github.com/susanto-dev/homefx/pull/94) `3edfca5` | [51155987325](https://github.com/susanto-dev/homefx/actions/runs/51155987325) | 222 | 23,353,754 |
+| 0.17.38 | [#95](https://github.com/susanto-dev/homefx/pull/95) `04662e9` | [51176894121](https://github.com/susanto-dev/homefx/actions/runs/51176894121) | 226 | 23,993,166 |
+| 0.17.39 | [#96](https://github.com/susanto-dev/homefx/pull/96) `2307dc3` | [51180355995](https://github.com/susanto-dev/homefx/actions/runs/51180355995) | 230 | 24,635,689 |
+| 0.17.40 | [#97](https://github.com/susanto-dev/homefx/pull/97) `f6c3a25` | [51188939380](https://github.com/susanto-dev/homefx/actions/runs/51188939380) | 234 | 25,277,699 |
+| 0.17.41 | [#98](https://github.com/susanto-dev/homefx/pull/98) `bb0a1ea` | [51192513981](https://github.com/susanto-dev/homefx/actions/runs/51192513981) | 238 | 25,919,263 |
+
+[PR #89](https://github.com/susanto-dev/homefx/pull/89) introduced 0.17.34 at
+`efff314`. Its [Pages run](https://github.com/susanto-dev/homefx/actions/runs/51133692064)
+was cancelled. The #90 merge kept the same add-on sources, inventory and
+ZIPs. [PR #92](https://github.com/susanto-dev/homefx/pull/92) at `ebf0ee7`
+[verified 0.17.35 again](https://github.com/susanto-dev/homefx/actions/runs/51142384236)
+with the same file and byte counts.
+
+At #98, the [capacity report](release-preparation.md#check-available-capacity)
+showed **55 of 56 packages**, 12,211,557 archive bytes and 11,917 inventory
+bytes. Check capacity again before adding a package. Preview remains
+synthetic and repository 0.2.0 is unchanged. Live service behavior and
+[TV acceptance](testing-on-tv.md) still need separate checks.
+
 ## Source checkpoint after PR #87
 
 [PR #87](https://github.com/susanto-dev/homefx/pull/87) merged at
 `dcf9fb7` with Preview 0.17.33 and repository 0.2.0. The change allows
-15 minutes for each validation job. See the [Pages run](https://github.com/susanto-dev/homefx/actions/runs/51124980506)
-for deployment and byte verification.
+15 minutes for each validation job. The [Pages run](https://github.com/susanto-dev/homefx/actions/runs/51124980506)
+verified 206 public files (20,802,803 bytes).
 The [capacity report](release-preparation.md#check-available-capacity) verified
 47 of 56 package records, 9,664,761 ZIP bytes and 10,181 inventory bytes.
 The [TV checklist](testing-on-tv.md) tracks device acceptance separately.
@@ -237,14 +268,11 @@ available. TV acceptance of the membership views remains pending.
 The [#83 checkpoint](#release-checkpoint-after-pr-83) confirms publication.
 TV navigation and live search results still need device evidence.
 
-**Original proposal before publication**
-
 Development Video adds [filters and folder actions](selected-catalogue.md)
 to local title matching. Use movie, show and list-count groups, page within
 matches and open containing lists or a show's seasons. Only the season action
-reads watched progress. Public Preview stays synthetic. The proposal adds one
-Preview archive and retains previous versions and repository 0.2.0. Live
-service results, publication and TV navigation remain unverified.
+reads watched progress. Public Preview stays synthetic. The release retained
+previous versions and repository 0.2.0.
 
 ## Three movie progress views (0.17.33 candidate)
 
@@ -254,14 +282,14 @@ and [across selected lists](combined-movies.md). Both pickers offer paged
 browsing. These views read Trakt history. Public Preview stays synthetic.
 [PR #85](https://github.com/susanto-dev/homefx/pull/85) merged with one new
 Preview archive and retained the earlier versions and repository 0.2.0.
-See the [source checkpoint](#source-checkpoint-after-pr-87) for publication
-tracking. Live results and TV navigation still need device evidence.
+The [#87 checkpoint](#source-checkpoint-after-pr-87) confirms publication.
+Live results and TV navigation still need device evidence.
 
 ## Earlier release records
 
 The original headings below link directly to each entry in the
 [release archive](release-archive.md). They also keep existing bookmarks
-working. Return to the [source checkpoint](#source-checkpoint-after-pr-87).
+working. Return to the [publication table](#verified-publications-through-pr-98).
 
 ### [Verified 0.17.0 publication]
 
