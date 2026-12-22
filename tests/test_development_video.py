@@ -6,6 +6,8 @@ import subprocess
 from zipfile import ZipFile, ZIP_DEFLATED
 import importlib.util
 import json
+import runpy
+from types import SimpleNamespace
 from pathlib import Path
 import sys
 import tempfile
@@ -115,9 +117,10 @@ class DevelopmentVideoTests(unittest.TestCase):
             self.addCleanup(mocked.assert_not_called)
 
     def invoke(self, query='', *, confirm=True, addon_id=video.ADDON_ID, probe=None, abort_on_consent=False, local_info=None,
-               search_text='', search_answers=None, on_search_select=None, setup_screen=None):
+               search_text='', search_answers=None, on_search_select=None, setup_screen=None, navigation=True):
         screen = VideoScreen(self.service)
         screen.confirm = confirm
+        screen.folders = []
         if setup_screen:
             setup_screen(screen)
         answers = iter([-1] if search_answers is None else search_answers)
@@ -152,7 +155,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         result = video.run(['plugin://' + addon_id + '/', '1', query], Addon(), screen,
             lambda: screen, screen, screen, screen.item, translate, runtime_factory=factory,
             probe=probe or (lambda profile: 'Overall: passed'), clock=lambda: self.service.elapsed,
-            local_info=local_info)
+            local_info=local_info, update_container=screen.folders.append if navigation else None)
         return result, screen
 
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
@@ -327,13 +330,13 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.catalogue_fixture()
         start = len(self.service.requests)
         query = '  WiN + mOO  '
-        success, screen = self.invoke('?action=search_catalogue', search_text=query, search_answers=[1, -1])
+        success, screen = self.invoke('?action=search_catalogue', search_text=query, search_answers=[1, 0, -1])
         self.assertTrue(success)
         self.assertEqual(screen.rows, [])
         self.assertEqual(screen.ends, [])
         dialogs = [event for event in screen.events if event[0] == 'search_select']
         self.assertEqual(dialogs[0][2], ('Movie — Twin + Moon (2001) — Selected lists: 1',
-                                        'Show — Twin + Moon (2002) — Selected lists: 2'))
+                                        'Show — Twin + Moon (2002) — Selected lists: 2', 'Filter results…'))
         self.assertEqual(dialogs[-1][-1], 1)
         self.assertIn('Show — Twin + Moon (2002)', str(screen.details))
         self.assert_catalogue_reads(start)
@@ -343,6 +346,102 @@ class DevelopmentVideoTests(unittest.TestCase):
         for path in self.profile.rglob('*'):
             if path.is_file():
                 self.assertNotIn(query.strip().encode(), path.read_bytes())
+
+    def test_local_search_filters_and_explicit_folder_navigation_keep_query_private(self):
+        personal = self.catalogue_fixture()
+        query = 'WiN + mOO'
+        for group, action, expected in [(1, 1, 'trakt_catalogue_lists'), (3, 1, 'trakt_catalogue_lists'),
+                                        (2, 2, 'trakt_seasons')]:
+            with self.subTest(group=group):
+                start = len(self.service.requests)
+                success, screen = self.invoke('?action=search_catalogue', search_text=query,
+                                              search_answers=[2, group, 0, action])
+                self.assertTrue(success)
+                self.assertEqual(screen.rows, [])
+                self.assertEqual(screen.ends, [])
+                dialogs = [e for e in screen.events if e[0] == 'search_select']
+                self.assertEqual(dialogs[1][2], ('All (2)', 'Movies (1)', 'Shows (1)', 'Shared (1)',
+                                                 'Only in one list (1)'))
+                self.assertEqual(len(dialogs[2][2]), 2)
+                self.assertEqual(dialogs[3][2][:2], ('Title details', 'Show containing lists'))
+                self.assertEqual('Browse seasons (reads Trakt history)' in dialogs[3][2], group != 1)
+                self.assert_catalogue_reads(start)
+                self.assertEqual(len(self.service.requests) - start, 5)
+                [url] = screen.folders
+                self.assertTrue(url.startswith('plugin://' + video.ADDON_ID + '/?'))
+                self.assertNotIn(query, repr(screen.events) + url + repr(self.service.requests[start:]))
+                self.assertNotIn('Twin', url)
+                route, params = routes.parse(urlsplit(url).query)
+                self.assertEqual(route, expected)
+                self.assertEqual(set(params), {'ref', 'item', 'feed'} if action == 1 else {'ref', 'item'})
+                success, folder = self.invoke('?' + urlsplit(url).query)
+                self.assertTrue(success)
+                self.assertEqual(len(folder.rows), 2 if group == 3 else 1)
+                if action == 1:
+                    self.assert_catalogue_reads(start)
+                else:
+                    self.assertTrue(any('/progress/watched' in r[2] for r in self.service.requests[start:]))
+        personal.pop()
+        self.assertFalse(self.invoke('?' + urlsplit(url).query)[0])
+
+    def test_local_search_without_navigation_only_displays_details(self):
+        self.catalogue_fixture()
+        success, screen = self.invoke('?action=search_catalogue', search_text='twin',
+                                      search_answers=[0, -1], navigation=False)
+        self.assertTrue(success)
+        self.assertEqual(screen.folders, [])
+        self.assertIn('Twin + Moon', screen.details[0][1])
+
+    def test_development_entry_sends_one_validated_command_for_the_filtered_show(self):
+        self.catalogue_fixture()
+        start = len(self.service.requests)
+        screen = VideoScreen(self.service)
+        commands = []
+        answers = iter([2, 2, 0, 1])
+        screen.input = lambda heading: 'WiN + mOO'
+        screen.select = lambda heading, labels, preselect: next(answers)
+        addon = SimpleNamespace(getAddonInfo=lambda key: {'id': video.ADDON_ID, 'path': str(self.install)}[key])
+        def factory(profile, client_id, redirect_uri, *, cancelled):
+            return service_runtime.build_trakt(profile, client_id, redirect_uri,
+                cancelled=cancelled, clock=self.service.wall,
+                monotonic=lambda: self.service.elapsed, connection_factory=self.service)
+        def dispatch(*args, **kwargs):
+            # runpy supplies a script path at argv[0]. Kodi supplies its plugin URL.
+            self.assertTrue(video.run(['plugin://' + video.ADDON_ID + '/', *args[0][1:]],
+                                      *args[1:], **kwargs, runtime_factory=factory))
+        modules = {
+            'resources.lib.development_video': SimpleNamespace(run=dispatch),
+            'xbmc': SimpleNamespace(Monitor=lambda: screen, executebuiltin=commands.append),
+            'xbmcaddon': SimpleNamespace(Addon=lambda: addon),
+            'xbmcgui': SimpleNamespace(Dialog=lambda: screen, DialogProgress=lambda: screen, ListItem=screen.item),
+            'xbmcplugin': screen,
+            'xbmcvfs': SimpleNamespace(translatePath=lambda path: str(self.profile)),
+        }
+        argv = ['plugin://' + video.ADDON_ID + '/', '1', '?action=search_catalogue']
+        with patch.dict(sys.modules, modules), patch.object(sys, 'argv', argv):
+            runpy.run_path(str(ROOT / 'addons/plugin.video.homefx.development/default.py'), run_name='__main__')
+        [command] = commands
+        target = command[len('Container.Update('):-1]
+        route, params = routes.parse(urlsplit(target).query)
+        self.assertEqual(route, 'trakt_catalogue_lists')
+        self.assertEqual(params['feed'], 'catalogue_all')
+        self.assertEqual(command, 'Container.Update(' + routes.url(route, addon_id=video.ADDON_ID, **params) + ')')
+        self.assertNotIn('WiN + mOO', command)
+        success, folder = self.invoke('?' + urlsplit(target).query)
+        self.assertTrue(success)
+        self.assertEqual(len(folder.rows), 2)
+        self.assert_catalogue_reads(start)
+
+    def test_local_search_account_change_inside_action_prevents_navigation(self):
+        self.catalogue_fixture()
+        def disconnect(screen):
+            if len([e for e in screen.events if e[0] == 'search_select']) == 2:
+                self.assertTrue(self.invoke('?action=disconnect')[0])
+        success, screen = self.invoke('?action=search_catalogue', search_text='twin',
+                                      search_answers=[1, 2], on_search_select=disconnect)
+        self.assertFalse(success)
+        self.assertEqual(screen.folders, [])
+        self.assertNotIn('Twin', repr(screen.details))
 
     def test_catalogue_containing_lists_round_trip_through_development_routes(self):
         personal = self.catalogue_fixture()

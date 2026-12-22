@@ -97,7 +97,7 @@ def _time_catalogue(factory, dialog, progress_factory, monitor, clock):
 
 
 def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, translate,
-        *, runtime_factory=service_runtime.build_trakt, probe=storage_probe.report, clock=time.monotonic, local_info=None):
+        *, runtime_factory=service_runtime.build_trakt, probe=storage_probe.report, clock=time.monotonic, local_info=None, update_container=None):
     """Menus open no stores. Account data belongs only to this add-on's own profile.
 
     Directory reads are deliberately silent, including skin widget refreshes.
@@ -219,8 +219,16 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             _finish(plugin, handle, False)
             return success
 
+        def open_folder(route, **params):
+            if route not in {'trakt_catalogue_lists', 'trakt_seasons'}:
+                raise ValueError()
+            target = routes.url(route, addon_id=ADDON_ID, **params)
+            update_container(target)
+
         app = TraktVideo(factory, dialog, progress_factory, monitor, plugin, item_factory,
-                         clock=clock, addon_id=ADDON_ID, art_root=str(Path(addon.getAddonInfo('path')) / 'resources' / 'art') + '/')
+                         clock=clock, addon_id=ADDON_ID,
+                         open_folder=open_folder if callable(update_container) else None,
+                         art_root=str(Path(addon.getAddonInfo('path')) / 'resources' / 'art') + '/')
         if action == 'browse':
             # Widget refresh must never open consent/progress/error dialogs.
             details = route in routes.DETAIL_ROUTES
@@ -228,7 +236,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             return result.state in {'ready', 'partial', 'empty'}
         result = app.dispatch(action)
         if action in SEARCH_ACTIONS:
-            # Explicit search dialogs never replace the parent directory.
+            # Only an explicit folder choice navigates away from the search dialog.
             if result.state not in {'ready', 'cancelled'}:
                 dialog.textviewer(TITLE, result.message)
             return result.state in {'ready', 'empty'}

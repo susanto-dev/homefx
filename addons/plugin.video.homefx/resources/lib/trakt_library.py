@@ -497,10 +497,30 @@ class Library:
                 visible = [row for row in visible if row['release_at'] is None]
             result = self._page_result({'items': visible, 'guard': guard,
                                         'unsupported_count': unsupported}, page)
-            # The in-memory search chooser never produces saved links.
-            if query is not None:
-                return result
             sources = dict(zip(selected, refs, strict=True))
+            if query is not None:
+                # Capture only matching identities and their first selected sources.
+                # A dialog action can resolve one existing folder without a query URL.
+                matches = tuple((row['kind'], row['trakt_id'], first[(row['kind'], row['trakt_id'])])
+                                for row in visible)
+
+                def folder(index, seasons=False):
+                    if type(index) is not int or not 0 <= index < len(matches) or type(seasons) is not bool:
+                        raise ApiError('unavailable_selection')
+                    kind, ident, key = matches[index]
+                    guard()
+                    if seasons:
+                        if kind != 'show':
+                            raise ApiError('unavailable_selection')
+                        item, = self._preferences.widget_item_refs(account, key, [(kind, ident)], epoch)
+                        target = 'trakt_seasons', {'ref': sources[key], 'item': item}
+                    else:
+                        item, = self._preferences.widget_feed_item_refs(account, feed, [(kind, ident)], epoch)
+                        target = 'trakt_catalogue_lists', {'feed': feed, 'ref': current, 'item': item}
+                    guard()
+                    return target
+
+                return dict(result, folder=folder)
             if containing_lists:
                 match, = self._catalogue_matches(account, epoch, feed, result['items'], item_ref)
                 keys = members[(match['kind'], match['trakt_id'])]

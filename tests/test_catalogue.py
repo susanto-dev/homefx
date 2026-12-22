@@ -122,6 +122,23 @@ class CatalogueTests(unittest.TestCase):
         with self.assertRaises(PreferencesError):
             result['guard']()
 
+    def test_local_search_links_only_the_chosen_identity_under_the_original_guard(self):
+        result = self.library.search_catalogue('series')
+        folder = result['folder']
+        self.session.calls.clear()
+        with self.assertRaises(ApiError):
+            folder(1, seasons=True)
+        for bad in (False, -1, 4):
+            with self.assertRaises(ApiError):
+                folder(bad)
+        route, fields = folder(2, seasons=True)
+        self.assertEqual(route, 'trakt_seasons')
+        self.assertEqual(self.session.calls, [])
+        self.assertEqual(self.library.widget_details(fields['ref'], fields['item'])['items'][0]['kind'], 'show')
+        self.choose(2)
+        with self.assertRaises(PreferencesError):
+            folder(2)
+
     def test_restart_rebinds_first_list_but_old_actions_require_the_original_list(self):
         shared = self.view('catalogue_shared')['items'][0]
         args = ('catalogue_shared', self.refs['catalogue_shared'], shared['item_ref'])

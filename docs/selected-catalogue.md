@@ -71,8 +71,29 @@ to leave without a request.
 Local matching still needs a network connection. HomeFX fetches the list
 contents from Trakt and keeps your typed query on the device. It saves no
 search history or query links. Results show the kind, title, year when known
-and list count. Select a result for details, then return to the same selection.
-The dialog shows 20 matches per page and offers **Go to page…** above 60 matches.
+and list count.
+
+### Filter matches and open a folder (0.17.32 candidate)
+
+Choose **Filter results…** below the matches to switch between **All**, **Movies**,
+**Shows**, **Shared** and **Only in one list**. The picker shows counts and
+omits empty groups. Changing the filter starts on page one. Press Back in the
+picker to stay on the current page. Each page holds up to 20 titles.
+**Go to page…** appears when the active group has more than 60 matches.
+
+Select a title to choose an action.
+
+- **Title details** displays metadata. Close it to resume at the same result.
+- **Show containing lists** opens the currently selected lists containing the
+  title. It checks membership in All, so a title can still appear in one list
+  after you found it in Shared.
+- **Browse seasons (reads Trakt history)** appears for shows. It opens regular
+  seasons from the first matching selected list and can read watched progress.
+
+Filtering, paging and details reuse the loaded results without another service
+request. Opening a folder ends the search and rechecks its saved-list references.
+The folder link contains no text from the search box. To change the query after
+opening a folder, start a new local search.
 
 The separate [Trakt title searches](title-search.md) send the query to Trakt.
 A tile's **Search this title (Trakt)** and **Find related movies (Trakt)**
@@ -110,7 +131,10 @@ link was created. If it leaves that list, reopen the catalogue for a fresh link.
 5. Try **Show containing lists** from Shared and Only in one list. Open a
    full and paged list, then check Return to catalogue, Back and focus.
    Keep list names and the membership screen private.
-6. Check offline failure and retry after reconnecting. Record timing and
+6. Search for part of a title. Switch between Movies and Shows when available.
+   Check focus after closing details, then open containing lists. If comfortable
+   reading history, search again and open seasons on a show.
+7. Check offline failure and retry after reconnecting. Record timing and
    outcomes without sharing private titles, queries, URLs or account data.
 
 Live account and TV checks remain pending. This read-only feature adds no

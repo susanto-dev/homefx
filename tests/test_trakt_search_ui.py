@@ -288,11 +288,38 @@ class SearchUITests(unittest.TestCase):
         self.assertEqual(self.focus, [0, 1, 0])
         labels = next(e[2] for e in self.events if e[0] == 'select')
         self.assertEqual(labels, ['Movie — (B)Synthetic 1(/B) (2001) — Selected lists: 2',
-                                  'Show — (B)Synthetic 1(/B) — Selected lists: 1'])
+                                  'Show — (B)Synthetic 1(/B) — Selected lists: 1', 'Filter results…'])
         details = [e[2] for e in self.events if e[0] == 'detail']
         self.assertIn(labels[1], details[0])
         self.assertIn(labels[0], details[1])
         self.assertNotIn(self.query.strip(), repr(self.events) + repr(result))
+
+    def test_filter_switch_resets_paging_and_back_restores_filtered_focus(self):
+        self.rows = [dict(self.row(i, 'show' if i % 2 else 'movie'), list_count=2 if i % 2 else 1)
+                     for i in range(1, 126)]
+        # Narrow to 63 shows, jump to the last page, inspect the last title,
+        # cancel the filter picker there, then restore all 125 results.
+        self.answers = [22, 2, 21, 3, 2, 5, -1, 5, 0, -1]
+        self.assertEqual(self.run_search('catalogue').state, 'ready')
+        self.assertEqual(self.requests, [('catalogue', self.query.strip())])
+        self.assertIn('Synthetic 125', next(e[2] for e in self.events if e[0] == 'detail'))
+        dialogs = [e for e in self.events if e[0] == 'select']
+        self.assertEqual(dialogs[3][2][-1], 'Page 4 — 61–63')
+        self.assertEqual(dialogs[4][2], dialogs[7][2])
+        self.assertEqual(self.focus[7], 5)
+        self.assertEqual(dialogs[-1], dialogs[0])
+        self.assertNotIn(self.query.strip(), repr(self.events))
+
+    def test_filter_and_action_reject_invalid_indices_or_cancellation(self):
+        self.rows = [dict(self.row(1), list_count=1)]
+        for answers in ([1, True], [1, 4], [0, 2], [0, -2], [0, '1']):
+            self.answers = list(answers)
+            links = []
+            self.assertEqual(self.ui.search(self.factory, 'catalogue', open_folder=links.append).state, 'failed')
+            self.assertEqual(links, [])
+        self.answers, self.focus = [1, 0], []
+        self.on_select = lambda: setattr(self, 'abort', len(self.focus) == 2)
+        self.assertEqual(self.run_search('catalogue').state, 'cancelled')
 
     def test_local_jump_uses_guarded_snapshot_including_last_page(self):
         self.rows = [dict(self.row(i), list_count=5, year=None) for i in range(1, 10001)]

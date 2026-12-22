@@ -46,10 +46,26 @@ class TraktSearchUI(TraktListUI):
             labels.append(label)
         return labels
 
-    def search(self, factory, kind):
+    @staticmethod
+    def _ranges(size):
+        if size <= 3 * _PAGE_SIZE:
+            return []
+        return [f'Page {index} — {offset + 1}–{min(offset + _PAGE_SIZE, size)}'
+                for index, offset in enumerate(range(0, size, _PAGE_SIZE), 1)]
+
+    @staticmethod
+    def _filters(rows):
+        groups = {'All': list(range(len(rows))), 'Movies': [], 'Shows': [],
+                  'Shared': [], 'Only in one list': []}
+        for index, row in enumerate(rows):
+            groups['Movies' if row['kind'] == 'movie' else 'Shows'].append(index)
+            groups['Shared' if row['list_count'] > 1 else 'Only in one list'].append(index)
+        return [(f'{label} ({len(indices)})', indices) for label, indices in groups.items() if indices]
+
+    def search(self, factory, kind, *, open_folder=None):
         result = ListResult('failed')
         try:
-            result = self._search(factory, kind)
+            result = self._search(factory, kind, open_folder)
         except (AuthError, ApiError) as error:
             try:
                 result = ListResult('cancelled' if self.cancelled() else _error_state(error))
@@ -67,7 +83,7 @@ class TraktSearchUI(TraktListUI):
                 result = ListResult('failed')
         return result
 
-    def _search(self, factory, kind):
+    def _search(self, factory, kind, open_folder):
         if type(kind) is not str or kind not in {'movie', 'show', 'catalogue'} or not callable(factory):
             raise ValueError('invalid_search_configuration')
         if self.cancelled():
@@ -115,29 +131,32 @@ class TraktSearchUI(TraktListUI):
         heading = 'Selected list results' if local else 'Trakt title results'
         if unsupported:
             heading += ' (unsupported entries skipped)'
-        ranges = []
-        if len(labels) > 3 * _PAGE_SIZE:
-            for index, offset in enumerate(range(0, len(labels), _PAGE_SIZE), 1):
-                end = min(offset + _PAGE_SIZE, len(labels))
-                ranges.append(f'Page {index} — {offset + 1}–{end}')
+        filters = self._filters(rows) if local else []
+        selected = 0
+        indices = filters[0][1] if local else range(len(rows))
+        ranges = self._ranges(len(indices))
         page, focus = 0, 0
         while True:
             if self.cancelled():
                 return ListResult('cancelled')
             guard()
             start = page * _PAGE_SIZE
-            choices = labels[start:start + _PAGE_SIZE]
+            choices = [labels[i] for i in indices[start:start + _PAGE_SIZE]]
             count = len(choices)
             previous = len(choices) if page else None
             if previous is not None:
                 choices.append('Previous page')
-            following = len(choices) if start + count < len(rows) else None
+            following = len(choices) if start + count < len(indices) else None
             if following is not None:
                 choices.append('Next page')
             jump = len(choices) if ranges else None
             if ranges:
                 choices.append('Go to page…')
-            answer = self._dialog.select(heading + ' — page ' + str(page + 1), choices,
+            filter_index = len(choices) if local else None
+            if local:
+                choices.append('Filter results…')
+            scope = ' — ' + filters[selected][0] if local else ''
+            answer = self._dialog.select(heading + scope + ' — page ' + str(page + 1), choices,
                                          preselect=focus)
             if self.cancelled():
                 return ListResult('cancelled')
@@ -151,6 +170,21 @@ class TraktSearchUI(TraktListUI):
                 continue
             if answer == following:
                 page, focus = page + 1, 0
+                continue
+            if answer == filter_index:
+                choice = self._dialog.select('Filter selected list results',
+                                             [label for label, _ in filters], preselect=selected)
+                if self.cancelled():
+                    return ListResult('cancelled')
+                guard()
+                if type(choice) is not int or not -1 <= choice < len(filters):
+                    raise ValueError('invalid_ui_result')
+                if choice in (-1, selected):
+                    focus = answer
+                else:
+                    selected, page, focus = choice, 0, 0
+                    indices = filters[selected][1]
+                    ranges = self._ranges(len(indices))
                 continue
             if answer == jump:
                 destination = self._dialog.select('Go to page', ranges, preselect=page)
@@ -166,7 +200,27 @@ class TraktSearchUI(TraktListUI):
                 continue
             focus = answer
             guard()
-            detail = labels[start + answer]
+            index = indices[start + answer]
+            detail = labels[index]
+            if local and open_folder is not None:
+                actions = ['Title details', 'Show containing lists']
+                if rows[index]['kind'] == 'show':
+                    actions.append('Browse seasons (reads Trakt history)')
+                action = self._dialog.select('Selected title', actions, preselect=0)
+                if self.cancelled():
+                    return ListResult('cancelled')
+                guard()
+                if type(action) is not int or not -1 <= action < len(actions):
+                    raise ValueError('invalid_ui_result')
+                if action == -1:
+                    continue
+                if action:
+                    route, params = result['folder'](index, seasons=action == 2)
+                    if self.cancelled():
+                        return ListResult('cancelled')
+                    guard()
+                    open_folder(route, **params)
+                    return ListResult('ready')
             if local:
                 detail += '\nWatched history was not requested.'
             else:

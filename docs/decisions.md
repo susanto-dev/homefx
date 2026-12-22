@@ -349,3 +349,15 @@ Keep list names and ownership labels inside the containing-lists directory.
 Use selection positions to distinguish duplicate names without exposing raw
 IDs. Folder links reuse the existing account-bound list routes. Keep discovery
 and season actions bound to their original representative list.
+
+## Filter local catalogue matches (0.17.32 candidate)
+
+Extend the existing selected-list search. Filter and page the same guarded
+snapshot by media kind or list count. Show counts only for nonempty groups.
+The search stays in memory and does not issue title links while browsing.
+
+An explicit folder choice derives a single opaque link under the original
+selection guard. Containing lists rechecks the title in All. Seasons uses
+the first matching selected list and warns that it reads Trakt history.
+The Development Video entry point passes only a validated HomeFX folder URL
+to Kodi. Neither the query nor a result label becomes a command argument.

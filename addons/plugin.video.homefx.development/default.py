@@ -20,4 +20,5 @@ def local_info():
 
 if __name__ == '__main__':
     run(sys.argv, xbmcaddon.Addon(), xbmcgui.Dialog(), xbmcgui.DialogProgress,
-        xbmc.Monitor(), xbmcplugin, xbmcgui.ListItem, xbmcvfs.translatePath, local_info=local_info)
+        xbmc.Monitor(), xbmcplugin, xbmcgui.ListItem, xbmcvfs.translatePath, local_info=local_info,
+        update_container=lambda target: xbmc.executebuiltin('Container.Update(' + target + ')'))
