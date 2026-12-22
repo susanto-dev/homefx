@@ -537,6 +537,11 @@ class WidgetDirectoryUI:
                 destination = 'trakt_catalogue_page' if route.startswith('trakt_catalogue') else 'trakt_selected_page'
                 paged = self._url(destination, feed=scope['feed'], ref=scope['ref'], page=1)
                 item.addContextMenuItems([('Open paged list', 'Container.Update(' + paged + ')')])
+            elif route == 'trakt_movie_views':
+                paged = self._url('trakt_list_page', ref=params['ref'], filter=row['filter'], page=1)
+                full_list = self._url('trakt_list', ref=params['ref'])
+                item.addContextMenuItems([('Open paged list', 'Container.Update(' + paged + ')'),
+                                          ('Open full list', 'Container.Update(' + full_list + ')')])
             elif route in {'trakt_combined_sources', 'trakt_combined_movies'}:
                 scope = row if route == 'trakt_combined_sources' else params
                 paged = self._url('trakt_combined_page', ref=scope['ref'], filter=scope['filter'], page=1)

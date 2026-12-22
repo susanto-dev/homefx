@@ -328,11 +328,13 @@ def continuation(rows, current_id, include_specials=False):
 
 
 def _movie_pauses(rows, now):
+    if not isinstance(rows, list):
+        raise ApiError("invalid_progress")
     latest = {}
     for row in rows:
-        if not isinstance(row, dict):
+        if not isinstance(row, dict) or row.get("type") not in ("movie", "episode"):
             raise ApiError("invalid_progress")
-        if row.get("type") != "movie":
+        if row["type"] == "episode":
             continue
         ident = _id(row.get("movie"))
         progress, when = row.get("progress"), _stamp(row.get("paused_at"))
@@ -370,6 +372,8 @@ The supplied movie release date is metadata, not regional streaming availability
         seen.add(ident)
         watched = ident in watched_ids if watched_ids is not None else None
         row = dict(basic, **_row(item, "movie", watched, pauses.get(ident), now))
+        if strict_pauses:
+            row["pause_checked"] = True
         row.update(_list_description(item))
         result.append(row)
     return result
@@ -394,20 +398,26 @@ def widget_order(rows):
     return sorted(rows, key=key)
 
 
-def movie_filter(rows, selection="all"):
-    """Filter normalized metadata; unknown watched evidence never means unwatched.
+MOVIE_FILTERS = frozenset({"all", "unwatched", "released_unwatched", "unfinished", "upcoming",
+                           "watched", "released_no_pause", "undated_unwatched"})
 
-    Callers must supply a complete watched snapshot before requesting either
-    unwatched view. Empty rows alone are not evidence of such a snapshot, so the
-    Library layer also rejects those views when no watched endpoint is available.
-    """
-    if not isinstance(selection, str) or selection not in {"all", "unwatched", "released_unwatched", "unfinished", "upcoming"}:
+
+def movie_filter(rows, selection="all"):
+    """Require complete evidence before inferring absence of a watch or pause."""
+    if type(selection) is not str or selection not in MOVIE_FILTERS:
         raise ApiError("invalid_filter")
-    if selection in {"unwatched", "released_unwatched", "unfinished"} and any(
-            row["watched"] is None for row in rows):
+    if selection not in {"all", "upcoming"} and any(type(row.get("watched")) is not bool for row in rows):
         raise ApiError("watched_status_unavailable")
     if selection == "unwatched":
         rows = [row for row in rows if row["watched"] is False]
+    elif selection == "watched":
+        rows = [row for row in rows if row["watched"] is True]
+    elif selection == "released_no_pause":
+        if any(row.get("pause_checked") is not True for row in rows):
+            raise ApiError("invalid_progress")
+        rows = [row for row in rows if row["aired_unwatched"] and row["progress"] == 0]
+    elif selection == "undated_unwatched":
+        rows = [row for row in rows if row["watched"] is False and row["release_status"] == "unknown_date"]
     elif selection == "released_unwatched":
         rows = [row for row in rows if row["aired_unwatched"]]
     elif selection == "unfinished":

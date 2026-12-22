@@ -91,7 +91,8 @@ class CombinedMoviesTests(unittest.TestCase):
 
     def test_filters_join_one_snapshot_across_overlapping_sources(self):
         for mode, ids in [('all', [2, 5, 3, 4, 1]), ('unwatched', [2, 5, 3, 4]),
-                          ('released_unwatched', [2, 5]), ('unfinished', [2]), ('upcoming', [3])]:
+                          ('released_unwatched', [2, 5]), ('unfinished', [2]), ('upcoming', [3]),
+                          ('watched', [1]), ('released_no_pause', [5]), ('undated_unwatched', [4])]:
             with self.subTest(mode=mode):
                 self.session.calls.clear()
                 rows = self.view(mode)['items']
@@ -100,8 +101,30 @@ class CombinedMoviesTests(unittest.TestCase):
                 self.assertEqual(self.session.calls, ['lists', 'list_items', 'list_items',
                                                        'paused', 'watched_movies'])
 
+    def test_no_pause_requires_complete_evidence_in_both_scopes(self):
+        list_ref = self.library.widget_sources()['items'][0]['ref']
+        for pauses in (None, (), [{}], [{'type': 'movie'}], [{'type': 'unknown'}]):
+            self.session.pauses = pauses
+            with self.assertRaisesRegex(ApiError, 'invalid_progress'):
+                self.view('released_no_pause')
+            with self.assertRaisesRegex(ApiError, 'invalid_progress'):
+                self.library.widget_list(list_ref, movie_filter='released_no_pause')
+        self.session.pauses = []
+        self.assertEqual([r['trakt_id'] for r in self.view('released_no_pause')['items']], [5, 2])
+        self.assertEqual([r['trakt_id'] for r in self.library.widget_list(
+            list_ref, movie_filter='released_no_pause')['items']], [2])
+
+    def test_stale_single_list_stops_before_further_history_reads(self):
+        ref = self.library.widget_sources()['items'][0]['ref']
+        for stage in ('list_items', 'paused'):
+            self.choose(1, 2)
+            self.session.hook = lambda operation: self.choose(2) if operation == stage else None
+            with self.assertRaises(PreferencesError):
+                self.library.widget_list_page(ref, 1, movie_filter='released_no_pause')
+            self.assertEqual(self.session.calls[-1], stage)
+
     def test_invalid_arguments_do_not_read_lists(self):
-        for mode in (None, True, 'watched', []):
+        for mode in (None, True, 'never_started', []):
             with self.assertRaisesRegex(ApiError, 'invalid_filter'):
                 self.view(mode)
         for page in (0, 501, True, None):

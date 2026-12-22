@@ -143,7 +143,7 @@ class WidgetDirectoryTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.render(routes.url('trakt_movie_sources')).state, 'ready')
         choices = self.rows[0][0]
         self.assertEqual(self.render(choices).state, 'ready')
-        self.assertEqual(len(self.rows), 5)
+        self.assertEqual(len(self.rows), 8)
         self.assertTrue(all(folder for _, _, folder in self.rows))
         self.assertFalse(any('/watched/' in p or '/sync/playback' in p for p in self.calls))
         self.assertEqual(self.render(self.source()).state, 'ready')
@@ -156,7 +156,7 @@ class WidgetDirectoryTests(WidgetDirectoryFixture, unittest.TestCase):
         expected = {'all': ['Movie 10', 'Movie 11', 'Movie 13', 'Movie 12'],
                     'unwatched': ['Movie 10', 'Movie 11', 'Movie 13'],
                     'released_unwatched': ['Movie 10'], 'unfinished': ['Movie 10'],
-                    'upcoming': ['Movie 11']}
+                    'upcoming': ['Movie 11'], 'watched': ['Movie 12'], 'undated_unwatched': ['Movie 13']}
         for mode, titles in expected.items():
             self.assertEqual(self.render(routes.url('trakt_list', ref=ref, filter=mode), widget=True).state, 'ready')
             self.assertEqual([row[1].label for row in self.rows], titles)

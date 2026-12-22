@@ -15,6 +15,14 @@ keep your [single-list widgets](movie-progress.md) alongside it.
 | Released unwatched movies | Unwatched movies with a known release date that has arrived |
 | Unfinished released movies | Released, unwatched movies with a valid partial pause |
 | Upcoming movies | Movies with a known future date, showing watched status |
+| Watched movies | Watched titles ordered by release date, newest first, with undated titles last |
+| Released unwatched without a partial pause | Released, unwatched titles with no current pause strictly between 0% and 100% |
+| Undated unwatched movies | Unwatched titles without a known release date, even if a pause exists |
+
+The two released groups **Unfinished** and **without a partial pause** together
+cover **Released unwatched movies**. A missing partial pause cannot tell you
+whether someone started a movie. A newer 0% or 100% record replaces an older
+partial pause. Failed or incomplete history reads stop the view.
 
 A movie on two lists appears once, identified by its Trakt movie ID. Shows
 stay out of these rows. A watched movie drops out of Unfinished even if an old
@@ -51,10 +59,11 @@ movies qualified. The view adds no persistent history cache or remote writes.
 
 ## TV check after verified publication
 
-1. Install the [Development Video ZIP](development-video.md) for the 0.17.26
+1. Install the [Development Video ZIP](development-video.md) for the 0.17.33
    candidate and restart Kodi. Keep your existing login, lists and skin settings.
 2. If two selected lists share a movie, check that it appears once in **All movies
-   with progress**. Compare a known watched title with the unwatched view.
+   with progress**. Compare **Watched movies** with the unwatched view.
+   Check the two released groups against the corresponding single-list views.
 3. Open details, press Back and try **Open paged list**. Check the view and focus.
    Record first and repeat load times. Skip cases your lists cannot demonstrate.
 4. Assign one view in an unused widget slot and check it after restarting Kodi.
