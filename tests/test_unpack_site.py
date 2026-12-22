@@ -8,11 +8,11 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-import build_site
+from site_fixtures import PreviewSiteTests
 import unpack_site
 
 
-class UnpackSiteTests(unittest.TestCase):
+class UnpackSiteTests(PreviewSiteTests):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
@@ -38,7 +38,7 @@ class UnpackSiteTests(unittest.TestCase):
         self.assertEqual(before, {p.name for p in self.root.iterdir()})
 
     def test_valid_site_round_trips_and_existing_destination_is_preserved(self):
-        site = build_site.build_site(self.root / 'source')
+        site = self.copy_site(self.root / 'source')
         with tarfile.open(self.archive, 'w') as bundle:
             bundle.add(site, arcname='.')
         expected = unpack_site.check_published._expected(site)
@@ -49,7 +49,7 @@ class UnpackSiteTests(unittest.TestCase):
         self.assertEqual(unpack_site.check_published._expected(self.output), expected)
 
     def test_artifact_without_required_guide_is_not_promoted(self):
-        site = build_site.build_site(self.root / 'source')
+        site = self.copy_site(self.root / 'source')
         for name in ('install.html', 'widgets.html'):
             with self.subTest(guide=name):
                 guide = site / name
@@ -85,7 +85,7 @@ class UnpackSiteTests(unittest.TestCase):
     def test_corrupt_or_unexpected_site_content_is_not_promoted(self):
         self.write([('index.html', tarfile.REGTYPE, b'unverified')])
         self.reject()
-        site = build_site.build_site(self.root / 'source')
+        site = self.copy_site(self.root / 'source')
         (site / 'repository/addons.xml.sha256').write_text('wrong')
         with tarfile.open(self.archive, 'w') as bundle:
             bundle.add(site, arcname='.')
