@@ -922,7 +922,8 @@ class DevelopmentVideoTests(unittest.TestCase):
         success, choices = self.invoke('?' + urlsplit(source).query)
         self.assertTrue(success)
         self.assertEqual([item.label for _, item, _ in choices.rows],
-                         ['All', 'In progress', 'Not started', 'Caught up'])
+                         ['All', 'In progress', 'Not started', 'Caught up', 'With upcoming episodes',
+                          'With paused episodes', 'Unknown watch status', 'No known aired episodes'])
         views = {}
         for target, _, folder in choices.rows:
             self.assertTrue(folder)
@@ -932,9 +933,51 @@ class DevelopmentVideoTests(unittest.TestCase):
             self.assertEqual(set(params), {'feed', 'ref'})
             self.assertRegex(params['ref'], r'^[a-f0-9]{64}$')
             views[params['feed']] = target
-        self.assertEqual(list(views), ['dashboard_all', 'dashboard_started', 'dashboard_new', 'dashboard_current'])
+        self.assertEqual(list(views), ['dashboard_all', 'dashboard_started', 'dashboard_new', 'dashboard_current', 'dashboard_upcoming', 'dashboard_paused',
+                          'dashboard_unknown_watch', 'dashboard_no_aired'])
         self.assertTrue(all(req[2] == '/users/settings' for req in self.service.requests[before:]))
         return views
+
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2027, 1, 1, tzinfo=timezone.utc))
+    def test_dashboard_highlights_link_to_current_season_and_invalidate_saved_links(self, clock):
+        state = self.next_fixture()
+        state['paused'] = True
+        views = self.dashboard_views()
+        before = len(self.service.requests)
+        for feed, highlight, label in [('dashboard_paused', 'Latest pause S01E02 — 25%', 'With paused episodes'),
+                ('dashboard_upcoming', 'Upcoming S01E03 — 2099-01-01 00:00 UTC', 'With upcoming episodes')]:
+            success, shows = self.invoke('?' + urlsplit(views[feed]).query)
+            self.assertTrue(success)
+            [(detail, item, folder)] = shows.rows
+            self.assertFalse(folder)
+            self.assertIn(highlight, item.label)
+            self.assertIn(highlight, item.tag.values['plot'])
+            success, details = self.invoke('?' + urlsplit(detail).query)
+            self.assertTrue(success)
+            self.assertIn(highlight, details.details[-1][1])
+            command = dict(item.actions)['Open season 1 (reads Trakt history)']
+            target = command[len('Container.Update('):-1]
+            route, params = routes.parse(urlsplit(target).query)
+            self.assertEqual(route, 'trakt_feed_episodes')
+            self.assertEqual(set(params), {'ref', 'item', 'feed', 'season'})
+            self.assertEqual(params['feed'], feed)
+            self.assertEqual(params['season'], 1)
+            success, episodes = self.invoke('?' + urlsplit(target).query)
+            self.assertTrue(success)
+            self.assertEqual(len(episodes.rows), 3)
+            episode, tile, _ = episodes.rows[0]
+            self.assertIn(('Open show progress (' + label + ')', 'Container.Update(' + views[feed] + ')'),
+                          tile.actions)
+            if feed == 'dashboard_paused':
+                state['paused'] = False
+            else:
+                clock.return_value = datetime(2099, 1, 1, tzinfo=timezone.utc)
+            for saved in (detail, target, episode):
+                success, result = self.invoke('?' + urlsplit(saved).query)
+                self.assertFalse(success)
+                self.assertEqual(result.rows, [])
+                self.assertNotIn('Synthetic', str(result.details))
+        self.assertTrue(all(req[1] == 'GET' for req in self.service.requests[before:]))
 
     def test_dashboard_shows_recheck_progress_on_details_and_season_links(self):
         state = self.next_fixture()

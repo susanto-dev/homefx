@@ -45,12 +45,13 @@ class ShowDashboardTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertTrue(folder)
         self.assertEqual(target, self.url('trakt_dashboard_sources'))
         self.assertEqual(self.render(target, widget=True).state, 'ready')
-        self.assertEqual([item.label for _, item, _ in self.rows], ['All', 'In progress', 'Not started', 'Caught up'])
+        self.assertEqual([item.label for _, item, _ in self.rows], ['All', 'In progress', 'Not started', 'Caught up', 'With upcoming episodes',
+                          'With paused episodes', 'Unknown watch status', 'No known aired episodes'])
         self.assertTrue(all(folder and not item.actions for _, item, folder in self.rows))
         return [url for url, _, _ in self.rows]
 
     def test_picker_widget_summary_and_explicit_details(self):
-        all_shows, started, new, current = self.choices()
+        all_shows, started, new, current = self.choices()[:4]
         self.assertTrue(all(path == '/users/settings' for path in self.calls))
         for target in (all_shows, started):
             self.assertEqual(self.render(target, widget=True).state, 'ready')
@@ -77,7 +78,7 @@ class ShowDashboardTests(WidgetDirectoryFixture, unittest.TestCase):
             self.assertIn(part, body)
 
     def test_scoped_seasons_return_and_stale_started_link(self):
-        _, started, _, current = self.choices()
+        _, started, _, current = self.choices()[:4]
         self.assertEqual(self.render(started, widget=True).state, 'ready')
         detail, item, _ = self.rows[0]
         route, params = routes.parse(urlsplit(detail).query)
@@ -101,7 +102,7 @@ class ShowDashboardTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.details[-1][0], 'HomeFX')
 
     def test_unknown_history_is_neither_new_nor_current(self):
-        all_shows, _, new, current = self.choices()
+        all_shows, _, new, current = self.choices()[:4]
         self.completed = []
         self.assertEqual(self.render(all_shows, widget=True).state, 'ready')
         item = self.rows[0][1]
@@ -130,3 +131,23 @@ class ShowDashboardTests(WidgetDirectoryFixture, unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.url(route, feed='dashboard_started', ref=ref, **extra)
         self.assertEqual(self.calls, [])
+
+    def test_unknown_watch_and_no_aired_views_distinguish_missing_data_and_failed_reads(self):
+        unknown, no_aired = self.choices()[-2:]
+        self.completed = []
+        self.assertEqual(self.render(unknown, widget=True).state, 'ready')
+        detail = self.rows[0][0]
+        self.assertIn('(2 unknown)', self.rows[0][1].label)
+        self.assertEqual(self.render(no_aired, widget=True).state, 'empty')
+        original = self.episode
+        self.episode = lambda n: dict(original(n), first_aired=None)
+        self.library = self.reopen()
+        self.assertEqual(self.render(detail).state, 'unavailable')
+        self.assertEqual(self.render(no_aired, widget=True).state, 'ready')
+        self.assertIn('No known aired episodes', self.rows[0][1].label)
+        self.intercept = lambda path: Response(503) if '/progress/watched?' in path else self.reply(path)
+        for target in (unknown, no_aired):
+            self.library = self.reopen()
+            self.assertNotIn(self.render(target, widget=True).state, ('ready', 'empty'))
+            self.assertEqual(self.rows, [])
+            self.assertEqual(self.ends, [(False, False)])

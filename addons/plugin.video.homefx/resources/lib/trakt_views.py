@@ -250,23 +250,38 @@ def show_progress(rows, selection):
     return sorted(unfinished, key=lambda row: row["last_played"], reverse=True)
 
 
-def partial_episode_ids(pauses):
-    """An undated partial pause signals progress but cannot order Continue Watching."""
-    partial = set()
+def dashboard_pauses(pauses, now):
+    """Resolve dated events before the episode join. Undated partials cannot rank."""
+    latest, partial, events = {}, set(), {}
     for row in pauses:
-        if not isinstance(row, dict) or row.get('type') != 'episode':
+        if not isinstance(row, dict) or row.get('type') not in ('episode', 'movie'):
+            raise ApiError('invalid_progress')
+        if row['type'] == 'movie':
             continue
-        show, episode = _id(row.get('show')), _id(row.get('episode'))
+        key = _id(row.get('show')), _id(row.get('episode'))
         progress = row.get('progress')
-        if show and episode and type(progress) in (int, float) and 0 < progress < 100:
-            partial.add((show, episode))
-    return partial
+        if (None in key or type(progress) not in (int, float)
+                or not 0 <= progress <= 100 or not math.isfinite(progress)):
+            raise ApiError('invalid_progress')
+        if row.get('paused_at') is None:
+            if 0 < progress < 100:
+                partial.add(key)
+            continue
+        when = _stamp(row['paused_at'])
+        if when is None or when > now:
+            raise ApiError('invalid_progress')
+        if events.setdefault((key, when), progress) != progress:
+            raise ApiError('conflicting_progress')
+        previous = latest.get(key)
+        if previous is None or when > previous[0]:
+            latest[key] = when, row
+    return [row for _, row in latest.values() if 0 < row['progress'] < 100], partial
 
 
 def show_dashboard(rows, partial_ids=()):
     """Summarize regular episodes without inferring missing watch evidence."""
-    paused = len(show_progress(rows, 'continue'))
-    upcoming = len(show_progress(rows, 'upcoming'))
+    paused = show_progress(rows, 'continue')
+    upcoming = show_progress(rows, 'upcoming')
     candidate = show_progress(rows, 'next')
     next_code = f"S{candidate[0]['season']:02d}E{candidate[0]['episode']:02d}" if candidate else ''
     aired = [row for row in rows if row['season'] > 0 and row['release_status'] == 'aired']
@@ -282,8 +297,25 @@ def show_dashboard(rows, partial_ids=()):
         state = 'current'
     else:
         state = 'unknown'
+    def highlight(episodes, *fields):
+        if episodes:
+            return {key: episodes[0][key] for key in ('season', 'episode', *fields)}
+        return None
     return dict(aired_count=len(aired), watched_count=watched, remaining_count=remaining,
-                paused_count=paused, upcoming_count=upcoming, next_code=next_code, progress_state=state)
+                paused_count=len(paused), upcoming_count=len(upcoming), next_code=next_code, progress_state=state,
+                first_upcoming=highlight(upcoming, 'release_at'), latest_pause=highlight(paused, 'last_played', 'progress'))
+
+
+def dashboard_matches(summary, feed):
+    if feed == 'dashboard_upcoming':
+        return summary['upcoming_count'] > 0
+    if feed == 'dashboard_paused':
+        return summary['paused_count'] > 0
+    if feed == 'dashboard_unknown_watch':
+        return summary['aired_count'] > summary['watched_count'] + summary['remaining_count']
+    if feed == 'dashboard_no_aired':
+        return summary['aired_count'] == 0
+    return feed == 'dashboard_all' or feed == 'dashboard_' + summary['progress_state']
 
 
 def season_summaries(rows):

@@ -751,7 +751,8 @@ class Library:
             pauses = read('paused') if shows else []
             if not isinstance(pauses, list):
                 raise ApiError('invalid_progress')
-            partial_ids = trakt_views.partial_episode_ids(pauses) if feed in DASHBOARD_FEEDS else ()
+            if feed in DASHBOARD_FEEDS:
+                pauses, partial_ids = trakt_views.dashboard_pauses(pauses, now)
             for ident, show in shows.items():
                 guard()
                 series = self._series_view(ident, now=now, _budget=budget, _pauses=pauses, _guard=guard)
@@ -763,7 +764,7 @@ class Library:
                     seen.add(episode_id)
                 if feed in DASHBOARD_FEEDS:
                     summary = trakt_views.show_dashboard(series, partial_ids)
-                    if feed == 'dashboard_all' or feed == 'dashboard_' + summary['progress_state']:
+                    if trakt_views.dashboard_matches(summary, feed):
                         rows.append(dict(show, **summary))
                         if series_by_show is not None:
                             series_by_show[ident] = series
@@ -776,6 +777,10 @@ class Library:
                 guard()
             if feed in DASHBOARD_FEEDS:
                 rows.sort(key=lambda row: (row['title'].casefold(), row['trakt_id']))
+                if feed == 'dashboard_upcoming':
+                    rows.sort(key=lambda row: row['first_upcoming']['release_at'])
+                elif feed == 'dashboard_paused':
+                    rows.sort(key=lambda row: row['latest_pause']['last_played'], reverse=True)
             elif feed == 'selected_continue':
                 rows.sort(key=lambda row: (-row['last_played'].timestamp(), row['show_trakt_id'],
                                            row['season'], row['episode']))

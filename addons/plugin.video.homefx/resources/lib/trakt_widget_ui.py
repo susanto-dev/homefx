@@ -94,7 +94,7 @@ def _media_identity(tag, row):
         tag.setTvShowTitle(_text(row['show_title']))
 
 
-def _dashboard(row):
+def _dashboard(row, feed):
     counts = [row[key] for key in ('aired_count', 'watched_count', 'remaining_count',
                                    'paused_count', 'upcoming_count')]
     aired, watched, remaining, paused, upcoming = counts
@@ -112,6 +112,21 @@ def _dashboard(row):
     body = (f"Progress: {progress}\nWatched: {watched}/{aired} aired\nRemaining: {remaining}\n"
             f"Paused: {paused}\nUpcoming: {upcoming}\nUnknown watch status: {unknown}\n"
             f"{next_text}\nRegular seasons only. Remaining counts only known unwatched aired episodes.")
+    if upcoming:
+        future = row['first_upcoming']
+        date_text = future['release_at'].strftime('%Y-%m-%d %H:%M UTC')
+        future_text = f"Upcoming S{future['season']:02d}E{future['episode']:02d} — {date_text}"
+        body += '\n' + future_text
+        if feed == 'dashboard_upcoming':
+            label = f"{_text(row['title'])} — {future_text}"
+    if paused:
+        latest = row['latest_pause']
+        pause_text = f"Latest pause S{latest['season']:02d}E{latest['episode']:02d} — {latest['progress']}%"
+        body += '\n' + pause_text
+        if feed == 'dashboard_paused':
+            label = f"{_text(row['title'])} — {pause_text}"
+    if feed == 'dashboard_no_aired':
+        label = f"{_text(row['title'])} — No known aired episodes"
     return label, body
 
 
@@ -377,7 +392,7 @@ class WidgetDirectoryUI:
                     target = self._url('trakt_catalogue_details', feed=params['feed'], ref=params['ref'],
                                        item=row['item_ref'])
                 elif route == 'trakt_dashboard_shows':
-                    label, summary = _dashboard(row)
+                    label, summary = _dashboard(row, params['feed'])
                     target = self._url('trakt_dashboard_details', feed=params['feed'], ref=params['ref'],
                                        item=row['item_ref'])
                 elif route == 'trakt_selected_episodes':
@@ -527,6 +542,13 @@ class WidgetDirectoryUI:
             elif route == 'trakt_dashboard_shows':
                 seasons = self._url('trakt_feed_seasons', feed=params['feed'], ref=params['ref'], item=row['item_ref'])
                 item.addContextMenuItems([('Browse seasons (reads Trakt history)', 'Container.Update(' + seasons + ')')])
+                if params['feed'] in {'dashboard_upcoming', 'dashboard_paused'}:
+                    key = 'first_upcoming' if params['feed'] == 'dashboard_upcoming' else 'latest_pause'
+                    number = row[key]['season']
+                    link = self._url('trakt_feed_episodes', feed=params['feed'], ref=params['ref'],
+                                     item=row['item_ref'], season=number)
+                    item.addContextMenuItems([(f'Open season {number} (reads Trakt history)',
+                                               'Container.Update(' + link + ')')])
             elif route == 'trakt_catalogue_lists':
                 paged = self._url('trakt_list_page', ref=row['ref'], page=1)
                 catalogue = self._url('trakt_catalogue', feed=params['feed'], ref=params['ref'])
@@ -654,7 +676,7 @@ class WidgetDirectoryUI:
                     elif route == 'trakt_continue_details' and row['kind'] == 'episode':
                         title = 'S' + str(row['season']) + 'E' + str(row['episode']) + ' — ' + title
                     if route == 'trakt_dashboard_details':
-                        _, body = _dashboard(row)
+                        _, body = _dashboard(row, params['feed'])
                     else:
                         watched = row.get('watched')
                         status = 'watched' if watched is True else 'unwatched' if watched is False else 'unknown'
