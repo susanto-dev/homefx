@@ -64,6 +64,13 @@ The test supplies the saved URL itself. Only the TV check above can establish
 whether the installed skin saves and restores it, how the remote behaves and
 how long real rows take to load. Keep the current login for that check.
 
+Separate [refresh tests](../tests/test_refresh_deadlines.py) reopen temporary
+Trakt and inactive Real-Debrid stores with simulated HTTP. If a local cooldown
+blocks the request while time runs out or cancellation arrives, the next open
+after the cooldown can refresh once. If the same interruption happens while
+recording a server 429 after the refresh POST, reopening requires sign-in.
+Neither test contacts a service.
+
 ## Follow-up checks once the row works
 
 - Try a second row and record the same timings. Compare [Shared and All](selected-catalogue.md)
