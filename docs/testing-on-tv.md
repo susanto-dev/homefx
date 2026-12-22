@@ -2,11 +2,13 @@
 
 ## Development Video on Kodi 21.2
 
-**First check — one real widget after restart.** Use the [verified Development
-Video ZIP](development-video.md) for the [0.17.30 publication](releases.md).
-Development Video stays at 0.1.0 across manual updates. Match its SHA-256
-filename and check the installed build information. Keep the existing login,
-saved lists and Arctic Zephyr Reloaded 3.0.3 layout.
+**First check — one real widget after restart.** Keep your existing login,
+saved lists and Arctic Zephyr Reloaded 3.0.3 layout. Use the verified
+[Development Video ZIP](development-video.md). Its version stays at 0.1.0
+across manual updates. Match its complete SHA-256 filename to the verified
+download and check **Device / build information (no network)**. The [build
+fingerprint](widget-mvp.md#one-list-one-row-tv-check) identifies the runtime
+separately from the ZIP checksum.
 
 Already passed on this device — synthetic storage, the separate program's
 account lifecycle and opening a saved list with over 100 movies in Development
@@ -48,8 +50,15 @@ how long real rows take to load. Keep the current login for that check.
 ## Follow-up checks once the row works
 
 - Try a second row and record the same timings. Compare [Shared and All](selected-catalogue.md)
-  if two selected lists overlap. Check local matching and [page shortcuts](paged-browsing.md).
-  Check one date folder against a known movie release or show premiere.
+  if two selected lists overlap. Compare **Only in one list** and **Show
+  containing lists**. Check one date folder against a known movie or show.
+- Try [local matching](selected-catalogue.md#search-with-the-keyboard) and
+  [page shortcuts](paged-browsing.md). On builds with **Filter results…**,
+  change groups and open details. Check your position on return. Opening a
+  containing list ends the search. Skip season browsing unless you want
+  to read history.
+- For a slow row, compare the optional [catalogue read timing](catalogue-workloads.md#optional-timing-check-on-the-tv)
+  with time to usable tiles. The two measurements cover different work.
 - If you choose to read history, compare one [movie filter](combined-movies.md)
   and one [show tile](show-dashboard.md) against known progress. Enter a season,
   press Back and check focus. Record unavailable history separately from no matches.
@@ -232,7 +241,7 @@ profile files. Synthetic checks do not establish actual SQLite locking on Androi
    manager → Add source: `https://susanto-dev.github.io/homefx/`, named HomeFX.
    Open Add-ons → Install from zip file → HomeFX → `repository.homefx-0.2.0.zip`.
    Review any Unknown sources prompt. Then use Install from repository → HomeFX
-   Preview Repository → Video add-ons → HomeFX Preview to install the currently verified published version (0.17.3).
+   Preview Repository → Video add-ons → HomeFX Preview to install the version offered by the verified repository.
    If File manager listing fails, record it and transfer the repository ZIP manually.
    The separate video ZIP is an alternate manual installation, not the repository.
 2. Open Video add-ons → HomeFX Preview. Confirm every title is fictional and clicks

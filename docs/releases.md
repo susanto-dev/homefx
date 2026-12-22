@@ -1,5 +1,28 @@
 # Packaging and preview releases
 
+## Release checkpoint after PR #83
+
+[PR #83](https://github.com/susanto-dev/homefx/pull/83) merged at
+`6008df35c1665ec4c3f3e21a637c1459c74b77f3` with Preview 0.17.32 and
+repository 0.2.0. [Publication](https://github.com/susanto-dev/homefx/actions/runs/51111911974)
+verified **202 public files (20,171,387 bytes)**. Validation, CodeQL,
+security and configuration checks passed. The #81 deployment was
+superseded and the #82 Pages run was cancelled.
+
+Preview remains synthetic. The separate Development Video
+ZIP includes [filtered local search](selected-catalogue.md). Its displayed
+version stays at 0.1.0. Check the complete SHA-256 filename and installed
+build information before the [one-row TV check](testing-on-tv.md).
+
+### Capacity after PR #83
+
+At this merge the [capacity report](release-preparation.md#check-available-capacity)
+verified **46 of 56 package records**, 9,349,481 of 67,108,864 archive bytes
+and 9,964 of 65,536 inventory bytes. [PR #78](https://github.com/susanto-dev/homefx/pull/78)
+raised only the count limit. The full configured rehearsal at the 0.17.30
+baseline used 249 of 256 artifact members. Check each proposal and repeat
+the rehearsal after layout changes. Preserve every ZIP, URL and checksum.
+
 ## Release checkpoint after PR #74
 
 | Evidence | Result |
@@ -11,27 +34,19 @@
 
 Validation, CodeQL, security and configuration preflight passed on the #74 merge.
 
-Public Preview uses demo data. Development Video remains a separate manual
-ZIP at 0.1.0. Check the SHA-256 filename and installed build information to
-distinguish updates. A maintainer merge to protected main triggers the checked
-Pages workflow. Confirm deployed bytes for that revision before device tests.
-
 ### Capacity decision
 
 At #74, `python tools/release_capacity.py` reported **44 of 48 packages**,
 8,719,951 of 67,108,864 archive bytes and 9,530 of 65,536 inventory bytes.
-Four more single-package additions would fill the count limit. Other limits
-can bind earlier. Recheck each proposed release, including repository updates.
-
-Before reaching the limit, decide how future releases will retain existing
-downloads. Review the [artifact budget](#retained-package-capacity), stable URLs,
-index and rollback behavior, then test the full configured site and detached
-verifier. No existing package is removed and no limit changes at this checkpoint.
+That checkpoint left four records free under the previous limit. The
+[capacity review](release-preparation.md#package-limit-and-rollback)
+subsequently increased the limit without pruning history.
 
 ## Release history
 
 The records below describe individual changes at the time of preparation or
-verification. Use the checkpoint above for the latest recorded evidence.
+verification. See the [readiness summary](backlog.md) for later publication
+evidence and the remaining TV checks.
 
 ## Verified 0.17.0 publication
 
@@ -114,12 +129,12 @@ site, never an index assembled separately from its packages. Conflicting bytes a
 existing version require a new version, not replacement. History checks establish
 consistency, not independent source approval or provenance.
 
-Bounds fail closed: 64 KiB inventory, at most 48 total current/retained packages and
-64 MiB aggregate retained ZIP input, plus per-package/content limits. Reaching a bound
-requires a reviewed policy/tooling change; do not silently prune history. The generated
-release-inventory.json describes the complete tree. Keeping a ZIP is not automatic
-rollback: an explicit Kodi downgrade still needs saved-widget/profile compatibility
-checks, especially after migrations.
+The limits are 64 KiB for the inventory, [56 package records](release-preparation.md#package-limit-and-rollback)
+including current versions and 64 MiB of retained ZIP input. Individual
+package and content limits also apply. Stop for review at a limit. Never
+prune history silently. The generated `release-inventory.json` describes
+the complete tree. A manual downgrade still requires profile and saved
+widget compatibility checks, especially after migrations.
 
 ## Publication and HTTP verification
 
@@ -786,8 +801,9 @@ metadata results are not playable sources or watched-state evidence.
 
 ### Retained-package capacity
 
-The selected-title release reaches 33 current/retained packages, exceeding the
-previous 32-package cap. The builder and detached verifier now share a finite
+This historical limit applied until [PR #78](https://github.com/susanto-dev/homefx/pull/78).
+The selected-title release reached 33 current/retained packages, exceeding the
+previous 32-package cap. The builder and detached verifier shared a finite
 48-package limit. Existing archives and root aliases remain byte-for-byte intact;
 no pruning or replacement is involved. All existing inventory-byte, package-byte,
 aggregate-byte and file/member limits remain unchanged.
@@ -997,17 +1013,26 @@ navigation remain unverified. See the publication checkpoint above.
 
 [Release record](recent-releases.md#selected-title-dates-01730)
 
-## Selected title membership (0.17.31 candidate)
+## Selected title membership (0.17.31)
+
+[PR #80](https://github.com/susanto-dev/homefx/pull/80) merged at
+`77b4bc70bf0acadff9f5e4dd998e55fc85cc6ced`. [Publication](https://github.com/susanto-dev/homefx/actions/runs/51101399060)
+verified 198 public files (19,537,213 bytes).
 
 Development Video adds [Only in one list and Show containing lists](selected-catalogue.md).
 From a catalogue title, open each matching selected list in full or in pages.
 The inactive Real-Debrid path also checks that link resolution uses the
 expected account generation. Live playback remains disabled.
 
-Public Preview stays synthetic. The proposed Preview archive retains earlier
-versions and repository 0.2.0. Publication and TV acceptance remain pending.
+Public Preview stays synthetic. Earlier archives and repository 0.2.0 remain
+available. TV acceptance of the membership views remains pending.
 
-## Filtered local catalogue search (0.17.32 candidate)
+## Filtered local catalogue search (0.17.32)
+
+The [#83 checkpoint](#release-checkpoint-after-pr-83) confirms publication.
+TV navigation and live search results still need device evidence.
+
+**Original proposal before publication**
 
 Development Video adds [filters and folder actions](selected-catalogue.md)
 to local title matching. Use movie, show and list-count groups, page within
