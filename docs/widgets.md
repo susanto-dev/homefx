@@ -77,6 +77,15 @@ step. Open the final view in the picker before choosing **Use as widget**.
 - **Continue watching (account-wide; reads history) → Continue watching —
   this account** can include paused movies and episodes outside your lists.
 
+### Keep a row after an update
+
+Keep the same Development Video profile and Trakt account. A row for one
+list follows that list when you reorder your selections, even if two lists
+have the same name. A row across selected lists follows the current selection.
+After switching accounts, choose the folder again for the new account.
+If you return to an older build, check that its picker still offers your
+filter before saving the row again.
+
 ## Check the remote
 
 1. Move several tiles along the row. Open movie details or a show's seasons.
