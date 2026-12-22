@@ -14,7 +14,7 @@ import ssl
 import time
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-from .debrid_client import DebridError, Response, validate_url
+from .debrid_client import DebridError, LocalRateLimit, Response, validate_url
 from .debrid_auth import GRANT_TYPE
 
 
@@ -259,6 +259,8 @@ class Transport:
                 if type(wait) is not int or not 0 <= wait <= 3600:
                     raise TransportError("transport_failed")
                 if wait:
+                    if method == "POST" and path == "/oauth/v2/token":
+                        return LocalRateLimit(429, {"retry-after": str(wait)}, {})
                     return Response(429, {"retry-after": str(wait)}, None)
             context = ssl.create_default_context()
             connection = self._factory("api.real-debrid.com", port=443,

@@ -38,7 +38,19 @@ class UpgradeAuditTests(unittest.TestCase):
                 output.writestr(audit.VIDEO + "/" + audit.ROUTES,
                                 "ROUTES=" + names + "\nLIST_FILTERS={'all'}\nwarning='PRIVATE\\q'\n")
                 fields = "{'ref'}" if version == "0.0.10" else "set()"
-                output.writestr(audit.VIDEO + "/" + audit.PRIVATE, "_FIELDS={'PRIVATE':" + fields + "}")
+                values = [
+                    "_FIELDS={'PRIVATE':" + fields + "}",
+                    "MOVIE_FILTERS={'all':'PRIVATE " + version + "'}",
+                    "SHOW_PROGRESS_VIEWS={'next':'Next'}",
+                    "raise RuntimeError('PRIVATE')",
+                ]
+                if version != "0.0.2":
+                    values.append("DASHBOARD_FEEDS={'PRIVATE':'PRIVATE', 'new':'New'}")
+                if version == "0.0.3":
+                    values.append("SELECTED_FEEDS={'recent':'Recent'}")
+                shared = "shared" if version == "0.0.2" else "exclusive"
+                values.append("CATALOGUE_FEEDS={'" + shared + "':'Same label'}")
+                output.writestr(audit.VIDEO + "/" + audit.PRIVATE, "\n".join(values))
         repository._write_inventory(cls.baseline)
 
     def setUp(self):
@@ -65,7 +77,45 @@ class UpgradeAuditTests(unittest.TestCase):
         first, last = report["steps"]
         self.assertEqual(first["declarations"]["ROUTES"]["gained"], 1)
         self.assertEqual(last["declarations"]["ROUTES"]["lost"], 1)
+        self.assertEqual(last["declarations"]["_FIELDS"], {"lost": 0, "gained": 0})
+        self.assertEqual(last["declarations"]["DASHBOARD_FEEDS"], {"lost": 2, "gained": 0})
+        self.assertEqual(last["declarations"]["CATALOGUE_FEEDS"], {"lost": 1, "gained": 1})
+        self.assertIn("dashboard feed values lost: 2", last["review"])
+        self.assertIn("check saved widgets before moving to the target", last["review"])
+        self.assertEqual(direct["MOVIE_FILTERS"], {"lost": 0, "gained": 0})
+        self.assertEqual(direct["SELECTED_FEEDS"], {"lost": 0, "gained": 0})
+        self.assertEqual(first["declarations"]["SELECTED_FEEDS"]["gained"], 1)
+        self.assertEqual(last["declarations"]["SELECTED_FEEDS"]["lost"], 1)
+        self.assertEqual(report["releases"][0]["counts"]["SHOW_PROGRESS_VIEWS"], 1)
         self.assertEqual(repository._tree_bytes(self.root), before)
+
+    def test_forward_move_warns_about_reverse_loss_with_unchanged_signatures(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            audit.main([audit.VIDEO, "0.0.2", "0.0.3"])
+        self.assertIn("dashboard feed values lost on reverse move: 2", out.getvalue())
+        self.assertIn("check saved widgets before reversing this move", out.getvalue())
+        self.assertNotIn("private widget signatures lost", out.getvalue())
+        self.assertNotIn("PRIVATE", out.getvalue())
+
+    def test_value_map_is_unknown_for_ambiguous_or_unbounded_source(self):
+        for data in (b"compute()", b"{**other}", b"{'x': 'a', 'x': 'b'}", b"{1:'x'}",
+                     b"{'x':call()}", b"{'x':'" + b"a" * 129 + b"'}",
+                     repr({str(i): 'x' for i in range(257)}).encode(),
+                     b"{}\nMOVIE_FILTERS={}", b"{}\nMOVIE_FILTERS.update(other)",
+                     b"{}\nMOVIE_FILTERS['y']='value'", b"{}\nMOVIE_FILTERS |= other"):
+            with self.subTest(data=data[:40]):
+                names = audit._declarations(b"MOVIE_FILTERS=" + data, audit.PRIVATE_NAMES)
+                self.assertIsNone(names["MOVIE_FILTERS"])
+        for data in (b"from somewhere import MOVIE_FILTERS", b"if condition: MOVIE_FILTERS = {}",
+                     b"filters = MOVIE_FILTERS", b" " * 131073):
+            self.assertIsNone(audit._declarations(data, audit.PRIVATE_NAMES)["MOVIE_FILTERS"])
+
+    def test_selected_archive_mutation_blocks_value_report(self):
+        path = self.root / audit.VIDEO / (audit.VIDEO + "-0.0.2.zip")
+        path.write_bytes(path.read_bytes() + b"PRIVATE")
+        with self.assertRaisesRegex(audit.AuditError, "^Upgrade audit failed"):
+            audit.audit(audit.VIDEO, "0.0.2", "0.0.3")
 
     def test_forward_path_marks_profile_changes_and_unknown_routes_for_review(self):
         old = {"version": "0.0.1", "contract": {"platform": "all", "syntax_policy": "3.8"},

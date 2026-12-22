@@ -29,6 +29,10 @@ class Response:
     body: object = field(default=None, repr=False)
 
 
+class LocalRateLimit(Response):
+    """Trusted transport refusal before dispatch. Never built from HTTP data."""
+
+
 @dataclass(frozen=True, repr=False)
 class Download:
     id: str

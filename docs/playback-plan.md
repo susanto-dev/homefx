@@ -120,6 +120,34 @@ from the development environment during the latest documentation recheck, so its
 current behavior was not reconfirmed and earlier contract evidence is not a live
 service pass.
 
+## Offline account recovery checks
+
+Run `python3 tools/run_tests.py --pattern test_debrid_readiness.py` with the
+[development dependencies](development.md). The tests reopen temporary stores
+through the inactive provider assembly. Device prompts, grants, account reads
+and two pages of downloads use simulated controls and in-memory HTTP responses.
+No provider account or network access is required.
+
+| Boundary | Result checked offline |
+|---|---|
+| Decline replacement or disconnect | The original grant stays in place without a new request. |
+| Accept replacement, then cancel during token exchange | The old grant is already removed. The late grant is discarded. |
+| Another login completes during disconnect confirmation | The stale confirmation cannot disconnect the new account. Resolution under the original generation opens no connection. |
+| Download count changes on page two | The read fails. A separate complete read can return all 101 entries. |
+| Local budget blocks refresh | The original grant survives and the old generation is invalidated. A later explicit account read can refresh once. |
+| Token endpoint returns 429 or an incomplete response | The exchange was attempted. The next invocation requires authorization and never replays that refresh. |
+| Process exits after sending a refresh | Other invocations see the pending claim until it expires. Recovery requires a new login. |
+
+Only the local transport can mark a token request as blocked before opening a
+connection. The session releases the refresh claim through the existing storage
+transaction using the original credentials, tokens and expiry. That transaction
+checks ownership, generation and deadline. A replacement, disconnect or expired
+claim prevents restoration. A consumed claim cannot be reused. No timer or retry
+is scheduled. The next explicit read still checks the shared request budget.
+
+The tests leave the device registration, pending-response classification,
+provider entitlement and Android storage checks above open.
+
 ## Offline evidence for the direct path
 
 Run `python tools/run_tests.py --pattern test_playback_journey.py` in the
@@ -140,9 +168,9 @@ events directly. No Kodi adapter or service connection is involved.
 the account after the attempt's first generation check and before resolution.
 At that revision the resolver could send the link using the replacement
 account. A later check blocked player dispatch, too late to protect the source.
-Before activation, require resolution to use the generation confirmed for the
-attempt. Refresh before capturing it. Reconfirm after an account change and
-verify that stale requests cause no resolution POST.
+The inactive session now requires the generation confirmed for the attempt.
+Refresh before capturing it and reconfirm after an account change. The offline
+checks exercise stale resolution without sending a POST.
 
 The first device exercise should stop at account lifecycle checks. Only after
 source selection and the account and transport gates pass should one explicitly

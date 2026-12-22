@@ -13,8 +13,17 @@ import repository
 VIDEO = "plugin.video.homefx"
 ROUTES = "resources/lib/routes.py"
 PRIVATE = "resources/lib/trakt_widget_routes.py"
+# These dictionaries constrain values independently of the route's field names.
+VALUE_MAPS = {
+    "MOVIE_FILTERS": "movie filter values",
+    "SHOW_PROGRESS_VIEWS": "show progress view values",
+    "CATALOGUE_FEEDS": "catalogue feed values",
+    "DASHBOARD_FEEDS": "dashboard feed values",
+    "SELECTED_FEEDS": "selected episode feed values",
+}
+PRIVATE_NAMES = ("_FIELDS", *VALUE_MAPS)
 LABELS = {"ROUTES": "Preview routes", "LIST_FILTERS": "Preview list filters",
-          "_FIELDS": "private widget signatures"}
+          "_FIELDS": "private widget signatures", **VALUE_MAPS}
 WATCH = {"default.py": "entry code", ROUTES: "widget URL parser",
          "resources/lib/state.py": "demo profile storage"}
 
@@ -48,24 +57,66 @@ def _signatures(node):
     return set(result.items())
 
 
+def _value_keys(node):
+    """Compare literal wire keys only. A renamed display label preserves the URL."""
+    if not isinstance(node, ast.Dict) or len(node.keys) > 256:
+        return None
+    keys = set()
+    for key, label in zip(node.keys, node.values):
+        if not _literal(key) or not _literal(label) or key.value in keys:
+            return None
+        keys.add(key.value)
+    return keys
+
+
+def _uncertain_maps(tree, assignments):
+    """Exclude indirect declarations and obvious mutations of the literal maps."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in VALUE_MAPS:
+            if node.id not in assignments or (not isinstance(node.ctx, ast.Load)
+                                              and node is not assignments[node.id]):
+                yield node.id
+        elif isinstance(node, ast.alias):
+            yield node.asname or node.name
+        elif isinstance(node, ast.Subscript) and not isinstance(node.ctx, ast.Load):
+            if isinstance(node.value, ast.Name):
+                yield node.value.id
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            if node.attr in {"update", "clear", "pop", "popitem", "setdefault", "__setitem__", "__delitem__"}:
+                yield node.value.id
+
+
 def _declarations(data, names):
     """Read simple module-level declarations only, never import archived code."""
     result = dict.fromkeys(names)
     if not data or len(data) > 128 * 1024:
         return result
-    seen = set()
-    for node in ast.parse(data.decode("utf-8")).body:
+    tree = ast.parse(data.decode("utf-8"))
+    assignments = {}
+    for node in tree.body:
         if not isinstance(node, ast.Assign) or len(node.targets) != 1:
             continue
         target = node.targets[0]
         if not isinstance(target, ast.Name) or target.id not in result:
             continue
-        if target.id in seen:
+        if target.id in assignments:
             result[target.id] = None
             continue
-        seen.add(target.id)
-        reader = _signatures if target.id == "_FIELDS" else _set
-        result[target.id] = reader(node.value)
+        assignments[target.id] = target
+        if target.id in VALUE_MAPS:
+            result[target.id] = _value_keys(node.value)
+        else:
+            reader = _signatures if target.id == "_FIELDS" else _set
+            result[target.id] = reader(node.value)
+    tracked = VALUE_MAPS.keys() & result.keys()
+    if tracked:
+        uncertain = set(_uncertain_maps(tree, assignments))
+        for name in tracked:
+            if name in uncertain:
+                result[name] = None
+            elif name not in assignments:
+                # Legacy modules predate some or all of the named dictionaries.
+                result[name] = set()
     return result
 
 
@@ -85,9 +136,9 @@ def _inspect(record):
                         python_api=dependency.get("version"), syntax_policy="3.8" if legacy else "3.11")
         declarations = _declarations(members.get(ROUTES), ("ROUTES", "LIST_FILTERS"))
         if PRIVATE in members:
-            declarations.update(_declarations(members[PRIVATE], ("_FIELDS",)))
+            declarations.update(_declarations(members[PRIVATE], PRIVATE_NAMES))
         else:
-            declarations["_FIELDS"] = set()
+            declarations.update({name: set() for name in PRIVATE_NAMES})
         fingerprints = {name: hashlib.sha256(members[name]).digest() for name in WATCH if name in members}
     else:
         directory = manifest.find("./extension[@point='xbmc.addon.repository']/dir")
@@ -116,6 +167,10 @@ def _transition(source, target, addon):
                     review.append(f"{label} lost: {len(old - new)}")
                 if new - old:
                     review.append(f"{label} lost on reverse move: {len(new - old)}")
+        if any(changes[key] and changes[key]["lost"] for key in VALUE_MAPS):
+            review.append("check saved widgets before moving to the target")
+        if any(changes[key] and changes[key]["gained"] for key in VALUE_MAPS):
+            review.append("check saved widgets before reversing this move")
         for name, label in WATCH.items():
             if source["files"].get(name) != target["files"].get(name):
                 review.append(label + " changed")

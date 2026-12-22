@@ -15,6 +15,7 @@ import time
 import unicodedata
 from urllib.parse import parse_qsl, urlsplit
 
+from .trakt_auth import LocalRefreshLimit
 from .trakt_client import ApiError, Response, calendar_arguments
 from .trakt_actions import validate_request
 
@@ -306,6 +307,8 @@ class Transport:
                 if type(wait) is not int or not 0 <= wait <= 3600:
                     raise TransportError("transport_failed")
                 if wait:
+                    if host == "auth.trakt.tv" and path == "/oauth/token":
+                        return LocalRefreshLimit(wait)
                     return Response(429, {"retry-after": str(wait)}, None)
             context = ssl.create_default_context()
             connection = self._factory(host, port=443, timeout=deadline.remaining(), context=context)

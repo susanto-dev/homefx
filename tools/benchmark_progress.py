@@ -112,7 +112,7 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
             route, params = routes.parse(urlsplit(target).query)
             self.assertEqual(route, 'trakt_selected_episodes')
             feeds[params['feed']] = target
-        self.assertEqual(len(feeds), 4)
+        self.assertEqual(len(feeds), 8)
         paused = [(i, 2) for i in range(1, 6)]
         unwatched = paused + [(i, n) for i in range(1, 11) for n in range(2, 13) if (i, n) not in paused]
         for feed, expected in [('selected_continue', paused), ('next', [(i, 2) for i in range(1, 11)]),

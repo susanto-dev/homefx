@@ -7,7 +7,7 @@ credential deletion is not service-side revocation or backup erasure.
 from threading import Lock
 import time
 
-from .debrid_auth import AuthError, DeviceLogin, _number, _text, _wall, refresh
+from .debrid_auth import AuthError, DeviceLogin, RefreshDeferred, _number, _text, _wall, refresh
 from .debrid_client import Client, DebridError, validate_url
 
 
@@ -226,6 +226,12 @@ class Session:
                 raise AuthError("invalid_token_response")
             if not self._store.complete_refresh(claim, tokens):
                 raise AuthError("session_changed")
+        except RefreshDeferred:
+            # No socket opened. Consume this claim and invalidate old confirmations.
+            # Only the unexpired owner may restore its original grant.
+            if not self._store.complete_refresh(claim, claim.tokens):
+                raise AuthError("session_changed") from None
+            raise
         except Exception:
             self._store.fail_refresh(claim)
             raise

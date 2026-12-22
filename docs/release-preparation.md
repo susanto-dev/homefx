@@ -272,3 +272,36 @@ is the checkout version, which can lie outside the selection.
 A successful audit only means the report completed. Static declarations can
 miss runtime changes, including how parameters or stored data are interpreted.
 Continue the separate Git-base history check and device acceptance tests.
+
+### Check saved filter and feed values
+
+A saved widget can lose a choice even when the route still accepts the same
+field names. Compare the keys in `MOVIE_FILTERS`, `SHOW_PROGRESS_VIEWS`,
+`SELECTED_FEEDS`, `DASHBOARD_FEEDS` and `CATALOGUE_FEEDS`. Label changes alone
+preserve the key. The JSON report includes a count for each map per release
+and separate `lost` and `gained` counts under each move's `declarations`.
+A gain warns about reversing the move. Only counts and fixed categories
+appear in the report.
+
+For example, run the following command against retained history.
+
+```sh
+python3 tools/upgrade_audit.py plugin.video.homefx 0.17.34 0.17.29
+```
+
+| Rollback step | Values lost despite unchanged route signatures |
+|---|---|
+| 0.17.34 to 0.17.33 | Four dashboard feeds |
+| 0.17.33 to 0.17.32 | Three movie filters |
+| 0.17.30 to 0.17.29 | Four catalogue feeds |
+
+Check affected rows on a disposable profile before changing a working setup.
+Try a supported view in the target's picker and verify the saved row after
+restart. The counts describe declarations in packaged source only.
+
+The audit recognizes simple top-level dictionaries of up to 256 literal
+string pairs, each string up to 128 characters. Older modules without a
+given map count as zero declarations. Dynamic definitions, duplicates,
+oversized maps and detected mutations give unknown counts. Inline validator
+rules, indirect mutations and the actual behavior of Kodi require separate
+review.

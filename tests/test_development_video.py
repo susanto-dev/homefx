@@ -1095,7 +1095,9 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertTrue(success)
         self.assertEqual([item.label for _, item, _ in choices.rows],
                          ['Continue watching episodes', 'Next aired unwatched episode',
-                          'Upcoming episodes', 'Aired unwatched episodes'])
+                          'Upcoming episodes', 'Aired unwatched episodes',
+                          'Aired unwatched — last 7 days (rolling)', 'Aired unwatched — last 30 days (rolling)',
+                          'Upcoming episodes — next 7 days (rolling)', 'Episodes airing today (UTC)'])
         views = {}
         for target, item, folder in choices.rows:
             self.assertTrue(folder)
@@ -1109,9 +1111,55 @@ class DevelopmentVideoTests(unittest.TestCase):
             self.assertEqual(urlsplit(page).netloc, video.ADDON_ID)
             self.assertEqual(routes.parse(urlsplit(page).query), ('trakt_selected_page', dict(params, page=1)))
             views[params['feed']] = (target, page)
-        self.assertEqual(list(views), ['selected_continue', 'next', 'selected_upcoming', 'selected_unwatched'])
+        self.assertEqual(list(views), ['selected_continue', 'next', 'selected_upcoming', 'selected_unwatched',
+                         'selected_recent_7', 'selected_recent_30', 'selected_upcoming_7', 'selected_today'])
         self.assertTrue(all(req[2] == '/users/settings' for req in self.service.requests[before:]))
         return views
+
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2021, 1, 1, tzinfo=timezone.utc))
+    def test_selected_windows_share_reads_and_expire_nested_links_after_restart(self, clock):
+        self.next_fixture(second_show_episodes=23)
+        views = self.selected_episode_views()
+        start = len(self.service.requests)
+        for feed in ('selected_recent_7', 'selected_recent_30', 'selected_today', 'selected_upcoming_7'):
+            future = feed == 'selected_upcoming_7'
+            clock.return_value = datetime(2020, 12, 31, tzinfo=timezone.utc) if future else datetime(
+                2021, 1, 1, tzinfo=timezone.utc)
+            target, page = views[feed]
+            success, result = self.invoke('?' + urlsplit(target).query)
+            self.assertTrue(success)
+            # Episode 3 of each show is dated 2099 and outside these windows.
+            self.assertEqual(len(result.rows), 22)
+            self.assertIn('2021-01-01 00:00 UTC', result.rows[0][1].label)
+            success, first = self.invoke('?' + urlsplit(page).query)
+            self.assertTrue(success)
+            success, second = self.invoke('?' + urlsplit(first.rows[-1][0]).query)
+            self.assertTrue(success)
+            self.assertEqual(second.rows[-1][0], result.rows[-1][0])
+            detail, item, _ = second.rows[-1]
+            self.assertTrue(self.invoke('?' + urlsplit(detail).query)[0])
+            action = dict(item.actions)['Browse seasons (reads Trakt history)']
+            seasons = action[len('Container.Update('):-1]
+            success, listing = self.invoke('?' + urlsplit(seasons).query)
+            self.assertTrue(success)
+            episodes = listing.rows[0][0]
+            before = len(self.service.requests)
+            success, listing = self.invoke('?' + urlsplit(episodes).query)
+            self.assertTrue(success)
+            self.assertEqual(len(listing.rows), 23)
+            episode, tile, _ = listing.rows[-1]
+            self.assertIn('Container.Update(' + target + ')', dict(tile.actions).values())
+            paths = [urlsplit(req[2]).path for req in self.service.requests[before:]]
+            for path in ('/sync/playback', '/shows/30/progress/watched', '/shows/30/seasons/1'):
+                self.assertEqual(paths.count(path), 1)
+            clock.return_value = datetime(2021, 2, 1, tzinfo=timezone.utc)
+            for saved in (detail, seasons, episodes, episode):
+                success, stale = self.invoke('?' + urlsplit(saved).query)
+                self.assertFalse(success)
+                self.assertEqual(stale.rows, [])
+                self.assertNotIn('Synthetic', str(stale.details))
+        reads = self.service.requests[start:]
+        self.assertTrue(all(req[1] == 'GET' and not req[2].startswith('/calendars/') for req in reads))
 
     def test_selected_episode_rows_join_overlapping_lists_once_and_revalidate_nested_links(self):
         state = self.next_fixture()

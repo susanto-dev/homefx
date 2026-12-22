@@ -11,10 +11,7 @@ import time
 from .trakt_auth import AuthError, _number
 from .trakt_client import ApiError, ListRef, search_arguments, metadata_id, metadata_rows, season_arguments, episode_arguments, calendar_arguments
 from . import trakt_views, trakt_calendar
-from .trakt_preferences import CATALOGUE_FEEDS, DASHBOARD_FEEDS, PreferencesError, account_uuid
-
-
-_SELECTED_FEEDS = ('selected_continue', 'next', 'selected_upcoming', 'selected_unwatched')
+from .trakt_preferences import CATALOGUE_FEEDS, DASHBOARD_FEEDS, EPISODE_WINDOWS, SELECTED_FEEDS, PreferencesError, account_uuid
 
 
 class MemoryCache:
@@ -676,7 +673,7 @@ class Library:
         return self.widget_selected_episodes('next', ref)
 
     def widget_selected_sources(self):
-        return self._selected_sources(_SELECTED_FEEDS)
+        return self._selected_sources(SELECTED_FEEDS)
 
     def widget_dashboard_sources(self):
         return self._selected_sources(DASHBOARD_FEEDS)
@@ -704,8 +701,8 @@ class Library:
         return self._selected_view(feed, ref, self._page_number(page))
 
     def _selected_view(self, feed, ref, page, series_by_show=None):
-        """Join selected shows once. Nested dashboard requests reuse the same evidence."""
-        if type(feed) is not str or feed not in _SELECTED_FEEDS + DASHBOARD_FEEDS:
+        """Join selected shows once. Nested season requests reuse the same evidence."""
+        if type(feed) is not str or feed not in SELECTED_FEEDS + DASHBOARD_FEEDS:
             raise ApiError('invalid_feed')
         self._widget_reference(ref)
         limit_error = 'selected_next_limit' if feed == 'next' else 'selected_series_limit'
@@ -751,8 +748,7 @@ class Library:
             pauses = read('paused') if shows else []
             if not isinstance(pauses, list):
                 raise ApiError('invalid_progress')
-            if feed in DASHBOARD_FEEDS:
-                pauses, partial_ids = trakt_views.dashboard_pauses(pauses, now)
+            pauses, partial_ids = trakt_views.selected_pauses(pauses, now)
             for ident, show in shows.items():
                 guard()
                 series = self._series_view(ident, now=now, _budget=budget, _pauses=pauses, _guard=guard)
@@ -762,14 +758,16 @@ class Library:
                     if episode_id in seen:
                         raise ApiError('duplicate_metadata')
                     seen.add(episode_id)
+                if series_by_show is not None:
+                    series_by_show[ident] = (show, series)
                 if feed in DASHBOARD_FEEDS:
                     summary = trakt_views.show_dashboard(series, partial_ids)
                     if trakt_views.dashboard_matches(summary, feed):
                         rows.append(dict(show, **summary))
-                        if series_by_show is not None:
-                            series_by_show[ident] = series
                 else:
-                    if feed == 'selected_unwatched':
+                    if feed in EPISODE_WINDOWS:
+                        visible = trakt_views.episode_window(series, feed, now)
+                    elif feed == 'selected_unwatched':
                         visible = trakt_views.episode_filter(series, 'aired_unwatched')
                     else:
                         visible = trakt_views.show_progress(series, feed.removeprefix('selected_'))
@@ -784,9 +782,12 @@ class Library:
             elif feed == 'selected_continue':
                 rows.sort(key=lambda row: (-row['last_played'].timestamp(), row['show_trakt_id'],
                                            row['season'], row['episode']))
-            elif feed == 'selected_upcoming':
+            elif feed in ('selected_upcoming', 'selected_upcoming_7', 'selected_today'):
                 rows.sort(key=lambda row: (row['release_at'], row['show_trakt_id'],
                                            row['season'], row['episode']))
+            elif feed in ('selected_recent_7', 'selected_recent_30'):
+                rows.sort(key=lambda row: (row['show_trakt_id'], row['season'], row['episode']))
+                rows.sort(key=lambda row: row['release_at'], reverse=True)
             else:
                 rows.sort(key=lambda row: (not (0 < row['progress'] < 100),
                     -row['release_at'].timestamp(), row['show_trakt_id'], row['trakt_id']))
@@ -879,9 +880,7 @@ class Library:
         self._widget_reference(item_ref)
         if type(feed) is not str:
             raise ApiError('invalid_feed')
-        if feed in _SELECTED_FEEDS:
-            result = self.widget_selected_details(feed, ref, item_ref)
-        elif feed == 'continue':
+        if feed == 'continue':
             result = self.widget_continue_details(ref, item_ref)
         elif feed == 'calendar':
             result = self.widget_calendar_details(ref, item_ref)
@@ -900,11 +899,12 @@ class Library:
         result['guard']()
         return show, result['guard']
 
-    def _dashboard_directory(self, feed, ref, item_ref, season=None, episode_filter='all'):
+    def _selected_directory(self, feed, ref, item_ref, season=None, episode_filter='all'):
         series_by_show = {}
         result = self._selected_details(feed, ref, item_ref, series_by_show)
-        show = result['items'][0]
-        episodes = series_by_show[show['trakt_id']]
+        member = result['items'][0]
+        ident = member['trakt_id'] if feed in DASHBOARD_FEEDS else member['show_trakt_id']
+        show, episodes = series_by_show[ident]
         if season is None:
             rows = trakt_views.season_summaries(episodes)
         else:
@@ -917,8 +917,8 @@ class Library:
 
     def widget_feed_seasons(self, feed, ref, item_ref):
         try:
-            if type(feed) is str and feed in DASHBOARD_FEEDS:
-                return self._dashboard_directory(feed, ref, item_ref)
+            if type(feed) is str and feed in DASHBOARD_FEEDS + SELECTED_FEEDS:
+                return self._selected_directory(feed, ref, item_ref)
             show, guard = self._widget_feed_show(feed, ref, item_ref)
             return self._scoped_seasons(show, guard)
         except (AuthError, ApiError):
@@ -927,10 +927,10 @@ class Library:
 
     def widget_feed_episodes(self, feed, ref, item_ref, season, episode_filter='all'):
         self._regular_season_filter(season, episode_filter)
-        now = trakt_views._now(None)
         try:
-            if type(feed) is str and feed in DASHBOARD_FEEDS:
-                return self._dashboard_directory(feed, ref, item_ref, season, episode_filter)
+            if type(feed) is str and feed in DASHBOARD_FEEDS + SELECTED_FEEDS:
+                return self._selected_directory(feed, ref, item_ref, season, episode_filter)
+            now = trakt_views._now(None)
             show, guard = self._widget_feed_show(feed, ref, item_ref)
             return self._scoped_episodes(show, guard, season, episode_filter, now)
         except (AuthError, ApiError):

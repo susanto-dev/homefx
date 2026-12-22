@@ -6,7 +6,7 @@ import unicodedata
 
 from .trakt_auth import AuthError
 from .trakt_client import ApiError
-from .trakt_preferences import CATALOGUE_DATE_FEEDS
+from .trakt_preferences import CATALOGUE_DATE_FEEDS, EPISODE_WINDOWS
 from .trakt_list_ui import ListResult, _error_state
 from . import trakt_widget_routes as routes
 
@@ -399,6 +399,8 @@ class WidgetDirectoryUI:
                     if row['kind'] != 'episode':
                         raise ValueError('invalid_episode')
                     label = _calendar_title(row)
+                    if params['feed'] in EPISODE_WINDOWS:
+                        label = row['release_at'].strftime('%Y-%m-%d %H:%M UTC') + ' — ' + label
                     target = self._url('trakt_selected_details', feed=params['feed'], ref=params['ref'],
                                        item=row['item_ref'])
                 elif route in {'trakt_calendar', 'trakt_next'}:
