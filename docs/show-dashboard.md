@@ -7,7 +7,7 @@ Keep existing rows and list selections.
 
 Each tile represents one show across all your selected personal and liked lists.
 If the same Trakt show appears twice, it gets one tile. Shows appear in title
-order. Only regular seasons count.
+order unless a view ranks them by time. Ties use title, then show identity. Only regular seasons count.
 
 | View | Which shows appear |
 |---|---|
@@ -15,6 +15,16 @@ order. Only regular seasons count.
 | In progress | At least one known unwatched aired episode and at least one watched or partially watched aired episode |
 | Not started | At least one aired episode, all known unwatched, with no unfinished pause |
 | Caught up | At least one aired episode, all known watched |
+| With upcoming episodes | At least one future episode without a confirmed watch, earliest air time first |
+| With paused episodes | At least one known unwatched aired episode with a dated partial pause, most recent pause first |
+| Unknown watch status | At least one aired episode with missing watch evidence |
+| No known aired episodes | No regular episodes known to have aired, including shows with only future or undated episodes |
+
+The last four views can overlap with other rows. A show with watched,
+unwatched and unknown aired episodes appears in both **In progress** and
+**Unknown watch status**. A show with only future episodes can appear in
+both **With upcoming episodes** and **No known aired episodes**. A missing
+air date cannot establish that a show has yet to premiere.
 
 ## Reading a tile
 
@@ -34,10 +44,27 @@ Episodes without air dates do not count toward the aired total. **Upcoming**
 counts known future episodes unless already watched. A caught-up show can
 therefore have upcoming episodes.
 
+**With upcoming episodes** highlights the first future episode and its UTC
+air time. An episode at the current instant counts as aired. A future
+episode with unknown watch status still qualifies. The air date comes from
+episode metadata and does not establish local availability. **With paused
+episodes** highlights the latest eligible episode and percentage. If times
+match within a show, the earlier season and episode win. Details in all
+eight views include both highlights when available.
+
+The dashboard checks dated episode pauses before choosing a highlight.
+A later 0% or 100% event replaces an earlier partial pause. A missing
+timestamp can signal progress but cannot establish a latest pause.
+Malformed or future timestamps and contradictory percentages at the same
+instant for one episode stop the dashboard read. Other episode feeds
+retain their existing handling of pause records.
+
 ## Seasons, updates and limits
 
 Open the tile's context menu and choose **Browse seasons (reads Trakt history)**.
-Select a season to browse episodes. Use **Open show progress** in the season or
+Select a season to browse episodes. On the upcoming and paused rows, **Open
+season** takes you directly to the highlighted episode’s season. This opens
+the full season and reads Trakt history. Use **Open show progress** in the season or
 episode context menu to return to your view. Each open rechecks the current
 account, list selection and progress. If you finish an episode and the show
 moves from **In progress** to **Caught up**, old links from **In progress** can
@@ -56,12 +83,13 @@ cache. Public Preview stays synthetic.
 
 ## TV check after verified publication
 
-1. Install the [Development Video ZIP](development-video.md) from the 0.17.28
+1. Install the [Development Video ZIP](development-video.md) from the 0.17.34
    build, restart Kodi and keep the existing login and saved lists.
 2. Compare a familiar show's aired count, next episode and filter membership
    privately. If it appears on two lists, check that it has one tile.
 3. Browse seasons, open an episode, press Back and use the return action.
-   Check focus and measure first and repeat loading times.
+   Try **Open season** on a paused or upcoming tile. Compare its episode
+   with the highlight. Check focus and measure first and repeat load times.
 4. Try an unused widget slot and restart Kodi. Verify the new row and an
    existing episode row still open.
 

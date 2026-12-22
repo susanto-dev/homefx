@@ -92,6 +92,10 @@ DASHBOARD_FEEDS = {
     'dashboard_started': 'In progress',
     'dashboard_new': 'Not started',
     'dashboard_current': 'Caught up',
+    'dashboard_upcoming': 'With upcoming episodes',
+    'dashboard_paused': 'With paused episodes',
+    'dashboard_unknown_watch': 'Unknown watch status',
+    'dashboard_no_aired': 'No known aired episodes',
 }
 
 SELECTED_FEEDS = {

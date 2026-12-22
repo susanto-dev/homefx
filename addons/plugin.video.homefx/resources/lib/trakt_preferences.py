@@ -22,7 +22,8 @@ class PreferencesError(AuthError):
 
 CATALOGUE_DATE_FEEDS = ('catalogue_released', 'catalogue_upcoming', 'catalogue_next_30', 'catalogue_undated')
 CATALOGUE_FEEDS = ('catalogue_all', 'catalogue_movies', 'catalogue_shows', 'catalogue_shared') + CATALOGUE_DATE_FEEDS + ('catalogue_single',)
-DASHBOARD_FEEDS = ('dashboard_all', 'dashboard_started', 'dashboard_new', 'dashboard_current')
+DASHBOARD_FEEDS = ('dashboard_all', 'dashboard_started', 'dashboard_new', 'dashboard_current',
+                   'dashboard_upcoming', 'dashboard_paused', 'dashboard_unknown_watch', 'dashboard_no_aired')
 
 
 _MAX_INTEGER = 2 ** 63 - 1

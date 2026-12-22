@@ -1,4 +1,4 @@
-# HomeFX release history for 0.17.25 through 0.17.30
+# HomeFX selected release records
 
 See [the release checkpoint](releases.md#release-checkpoint-after-pr-74) for
 publication evidence and [the release log](releases.md) for other versions.
@@ -78,3 +78,16 @@ Development Video adds Released, Upcoming, Next 30 days and Date unknown under
 [Titles across selected lists](selected-catalogue.md). Each title uses the
 movie release or show premiere in UTC. Existing folders and local search retain
 their ordering. Date folders require no watch history or calendar requests.
+
+## Show availability and paused shows (0.17.34 candidate)
+
+Development Video adds [four selected show views](show-dashboard.md)
+for upcoming episodes, paused episodes, missing watch evidence and shows
+without known aired episodes. The first two highlight an episode and
+offer direct season navigation. All dashboard views recheck dated pauses.
+The inactive Trakt mutation path now requires the caller's original account
+generation. Remote writes and playback stay disabled.
+
+Public Preview remains synthetic. The package adds one Preview archive
+and retains earlier versions and repository 0.2.0. Publication and TV
+acceptance remain pending.

@@ -1,5 +1,6 @@
 """Selected show summaries against synthetic series and temporary preferences."""
 from datetime import datetime, timezone
+from itertools import permutations
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -34,10 +35,11 @@ class DashboardTests(unittest.TestCase):
 
     def test_sources_are_distinct_guarded_and_do_not_read_lists_or_history(self):
         self.assertEqual(list(self.refs), ['dashboard_all', 'dashboard_started', 'dashboard_new',
-                                           'dashboard_current'])
+                                           'dashboard_current', 'dashboard_upcoming', 'dashboard_paused',
+                          'dashboard_unknown_watch', 'dashboard_no_aired'])
         episode_sources = self.library.widget_selected_sources()['items']
         self.assertEqual(len(episode_sources), 4)
-        self.assertEqual(len(set(self.refs.values()) | {row['ref'] for row in episode_sources}), 8)
+        self.assertEqual(len(set(self.refs.values()) | {row['ref'] for row in episode_sources}), 12)
         self.assertEqual(self.session.calls, [('settings',)])
         self.session.generation += 1
         with self.assertRaises(AuthError):
@@ -134,3 +136,88 @@ class DashboardTests(unittest.TestCase):
         self.session.members[2] = list(range(1, 12))
         with self.assertRaisesRegex(ApiError, 'selected_series_limit'):
             self.rows()
+
+    def test_upcoming_uses_first_future_instant_then_story_order_with_stable_show_ties(self):
+        self.session.members[2].extend([3, 4])
+        early, later = '2026-01-01T01:00:01+01:00', '2026-01-01T00:00:02Z'
+        self.session.air = {(1, 1): later, (1, 2): later, (2, 1): later, (2, 2): early,
+                            (3, 1): early, (3, 2): later, (4, 1): '2026-01-01T00:00:00Z', (4, 2): None}
+        self.session.watched.add((3, 1))
+        self.session.unknown.add((2, 2))
+        rows = self.rows('dashboard_upcoming')
+        self.assertEqual([(r['trakt_id'], r['first_upcoming']['episode'], r['upcoming_count']) for r in rows],
+                         [(2, 2, 2), (1, 1, 2), (3, 2, 1)])
+        self.assertEqual(rows[0]['first_upcoming']['release_at'].isoformat(), '2026-01-01T00:00:01+00:00')
+        self.assertEqual(self.session.calls.count(('paused',)), 1)
+        self.assertEqual([r['trakt_id'] for r in self.rows('dashboard_no_aired')], [1, 2, 3])
+        self.assertEqual(self.rows('dashboard_unknown_watch'), [])
+
+    def test_pause_order_excludes_watched_future_and_missing_evidence(self):
+        self.session.members[2].extend([3, 4, 5])
+        self.session.watched.add((3, 1))
+        self.session.unknown.add((3, 2))
+        self.session.air[(4, 1)] = '2027-01-01T00:00:00Z'
+        for show, number, day in [(1, 1, 1), (2, 1, 1), (2, 2, 2), (3, 1, 3),
+                                  (3, 2, 4), (4, 1, 5), (5, 1, 1), (4, 2, 6)]:
+            self.session.pause(show, number, '2025-01-0' + str(day))
+        del self.session.pauses[-1]['paused_at']
+        rows = self.rows('dashboard_paused')
+        self.assertEqual([(r['trakt_id'], r['latest_pause']['episode'], r['paused_count']) for r in rows],
+                         [(2, 2, 2), (1, 1, 1), (5, 1, 1)])
+        self.assertEqual([r['trakt_id'] for r in self.rows('dashboard_unknown_watch')], [3])
+
+    def test_missing_watch_evidence_can_overlap_started_but_not_no_aired(self):
+        self.session.count = 3
+        self.session.watched.add((1, 1))
+        self.session.unknown.add((1, 2))
+        self.session.air = {(2, n): None for n in (1, 2, 3)}
+        rows = self.rows('dashboard_unknown_watch')
+        self.assertEqual([(r['trakt_id'], r['progress_state']) for r in rows], [(1, 'started')])
+        self.assertEqual([r['trakt_id'] for r in self.rows('dashboard_no_aired')], [2])
+        self.assertEqual(self.rows('dashboard_upcoming'), [])
+
+    def test_new_feed_links_are_scoped_and_account_selection_changes_fail_closed(self):
+        self.session.air[(1, 2)] = '2027-01-01T00:00:00Z'
+        self.session.pause(1, 1, '2025-01-01')
+        future = self.rows('dashboard_upcoming')[0]['item_ref']
+        feed = 'dashboard_paused'
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_feed_seasons(feed, self.refs[feed], future)
+        def deselect(operation):
+            if operation == 'paused':
+                self.preferences.save('synthetic-1', ['trakt-list:2'])
+        self.session.hook = deselect
+        self.session.calls.clear()
+        with self.assertRaises(PreferencesError):
+            self.rows(feed)
+        self.assertNotIn(('show_seasons', 1), self.session.calls)
+        def switch(operation):
+            if operation == 'show_progress':
+                self.session.generation += 1
+        self.session.hook = switch
+        with self.assertRaises(AuthError):
+            self.rows('dashboard_unknown_watch')
+
+    def test_dashboard_uses_latest_event_before_filtering_and_rejects_future_pauses(self):
+        self.session.pause(1, 1, '2025-01-01')
+        old = self.session.pauses[0]
+        for progress in (0, 100):
+            recent = dict(old, progress=progress, paused_at='2025-12-01T00:00:00Z')
+            for self.session.pauses in ([old, recent], [recent, old]):
+                self.assertEqual(self.rows('dashboard_paused'), [])
+                self.assertEqual(self.rows()[0]['progress_state'], 'new')
+        for invalid in (dict(old, paused_at='2027-01-01T00:00:00Z'), dict(old, paused_at='bad'),
+                        dict(old, progress=0)):
+            self.session.pauses = [old, invalid]
+            with self.assertRaises(ApiError):
+                self.rows('dashboard_paused')
+
+    def test_conflicting_old_events_fail_regardless_of_response_order(self):
+        self.session.pause(1, 1, '2025-01-01')
+        old = self.session.pauses[0]
+        conflict = dict(old, paused_at='2025-01-01T03:00:00+03:00', progress=100)
+        newer = dict(old, paused_at='2025-02-01T00:00:00Z')
+        for order in permutations([old, conflict, newer]):
+            self.session.pauses = list(order)
+            with self.assertRaisesRegex(ApiError, 'conflicting_progress'):
+                self.rows('dashboard_paused')

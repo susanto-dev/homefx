@@ -130,7 +130,8 @@ class AccountAssemblyWorkflows(unittest.TestCase):
         self.assertEqual(len(connections.calls), 2)
         self.assertEqual([b"".join(sock.sent).split(b"\r\n", 1)[0] for sock in connections.sockets],
                          [b"POST /oauth/device/code HTTP/1.1", b"POST /oauth/device/token HTTP/1.1"])
-        result = bundle.session.mutate("mark_watched", "movie", 7, datetime(2026, 11, 13, tzinfo=timezone.utc))
+        result = bundle.session.mutate("mark_watched", "movie", 7, datetime(2026, 11, 13, tzinfo=timezone.utc),
+                                       expected_generation=bundle.session.status()["generation"])
         self.assertEqual((result.outcome, result.reason), ("failed", "writes_disabled"))
         self.assertEqual(len(connections.calls), 2)
         visible = repr(progress.messages)

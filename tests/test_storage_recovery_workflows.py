@@ -112,7 +112,8 @@ class StorageRecoveryWorkflows(unittest.TestCase):
         self.assertEqual(provider.snapshot(), provider_before)
         self.assertEqual(len(connections.calls), 4)
         mutation = bundle.session.mutate("mark_watched", "movie", 7,
-                                        datetime(2026, 11, 13, tzinfo=timezone.utc))
+                                        datetime(2026, 11, 13, tzinfo=timezone.utc),
+                                       expected_generation=after.generation)
         self.assertEqual((mutation.outcome, mutation.reason), ("failed", "writes_disabled"))
         self.assertEqual(len(connections.calls), 4)
 

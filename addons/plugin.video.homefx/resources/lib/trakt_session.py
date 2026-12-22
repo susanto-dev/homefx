@@ -225,9 +225,22 @@ class Session:
                 self._current(generation)
             raise
 
-    def mutate(self, operation, *args):
+    def _write_snapshot(self, generation):
+        if self._mutation_pending:
+            raise AuthError("action_in_progress")
+        if type(generation) is not int or not 0 <= generation < 2 ** 63:
+            raise AuthError("session_changed")
+        snapshot = self._current(generation)
+        now = self._clock()
+        if not _number(now, 0, 10 ** 12) or snapshot.tokens.expires_at <= now + self._margin:
+            raise AuthError("refresh_required")
+        return snapshot
+
+    def mutate(self, operation, *args, expected_generation):
         """An explicit single write; failures/uncertainty are never replayed.
 
+        Pin the generation of the view confirmed by the user. Refresh through
+        reads before confirmation. Never refresh or switch accounts for a write.
         No callback is configured by default. History writes are not idempotent;
         callers must reconcile an uncertain outcome before attempting another.
         data_revision changes at both attempt and completion, even when the result
@@ -236,7 +249,7 @@ class Session:
         request = prepare(operation, *args)
         if self._mutation is None:
             return ActionResult('failed', 'writes_disabled')
-        snapshot = self._ready()
+        snapshot = self._write_snapshot(expected_generation)
         generation = snapshot.generation
         attempted = [False]
         blocked = [False]
@@ -246,7 +259,7 @@ class Session:
                 blocked[0] = True
                 raise AuthError('action_in_progress')
             try:
-                self.assert_current(generation)
+                self._write_snapshot(generation)
                 attempted[0] = True
                 self._mutation_pending = True
                 self.data_revision += 1
@@ -260,12 +273,12 @@ class Session:
 
         client = MutationClient(guarded_request, self._client_id, snapshot.tokens.access_token)
         result = client.execute(request)
-        if blocked[0]:
-            return ActionResult('failed', 'action_in_progress')
+        if not attempted[0]:
+            return ActionResult('failed', 'action_in_progress' if blocked[0] else 'session_changed')
         try:
             self.assert_current(generation)
         except AuthError:
-            return ActionResult('uncertain' if attempted[0] else 'failed', 'session_changed')
+            return ActionResult('uncertain', 'session_changed')
         if result.reason == 'reauthenticate':
             self._store.disconnect(expected_generation=generation)
         return result

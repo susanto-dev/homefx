@@ -75,6 +75,16 @@ transport exposes a separate strict POST boundary; existing read callbacks remai
 GET-only. Result classification checks the response body, not just its HTTP status.
 Uncertain results are not replayed or used to change local watched status.
 
+`Session.mutate` requires the keyword `expected_generation` from the view the
+user confirmed. Keep the action in the originating session and profile, since
+different profiles can have identical generation numbers. Prepare credentials
+through a read before showing the action. Capture the generation, load and
+check the target, and retain that generation through confirmation and dispatch.
+The write path checks it again before the callback and never refreshes tokens.
+If credentials need refresh or the account changes before dispatch, discard
+the confirmation, refresh through reads as needed, reload the target and ask
+again. A change after dispatch leaves the outcome uncertain.
+
 Session data revisions invalidate invocation caches after attempted writes, including
 lost responses. This is not cross-device synchronization; other invocations still
 observe bounded cache staleness. Compound reads check revision and credential generation
