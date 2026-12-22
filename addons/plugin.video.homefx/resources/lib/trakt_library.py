@@ -419,12 +419,17 @@ class Library:
         self._widget_reference(item_ref)
         return self._catalogue(feed, ref, item_ref=item_ref)
 
+    def widget_catalogue_lists(self, feed, ref, item_ref):
+        """Resolve current selected folders only on explicit title membership requests."""
+        self._widget_reference(item_ref)
+        return self._catalogue(feed, ref, item_ref=item_ref, containing_lists=True)
+
     def search_catalogue(self, query):
         """Search locally after validating input. Only list reads reach the service."""
         text, _ = search_arguments(query)
         return self._catalogue('catalogue_all', None, query=text.casefold())
 
-    def _catalogue(self, feed, ref, *, page=None, item_ref=None, query=None):
+    def _catalogue(self, feed, ref, *, page=None, item_ref=None, query=None, containing_lists=False):
         if type(feed) is not str or feed not in CATALOGUE_FEEDS:
             raise ApiError('invalid_feed')
         if query is None:
@@ -448,6 +453,7 @@ class Library:
 
             now = trakt_views._now(None)
             titles, first, counts = {}, {}, {}
+            members = {} if containing_lists else None
             unsupported = 0
             for key in selected:
                 guard()
@@ -468,11 +474,14 @@ class Library:
                         if len(titles) >= 10000:
                             raise ApiError('catalogue_limit')
                         titles[identity], first[identity], counts[identity] = row, key, 1
+                    if members is not None:
+                        members.setdefault(identity, []).append(key)
 
             kind = {'catalogue_movies': 'movie', 'catalogue_shows': 'show'}.get(feed)
             visible = [dict(row, list_count=counts[identity]) for identity, row in titles.items()
                        if (kind is None or row['kind'] == kind)
                        and (feed != 'catalogue_shared' or counts[identity] >= 2)
+                       and (feed != 'catalogue_single' or counts[identity] == 1)
                        and (query is None or query in row['title'].casefold())]
             visible.sort(key=lambda row: (row['title'].casefold(), row['year'] or 10000,
                                           row['kind'], row['trakt_id']))
@@ -492,29 +501,42 @@ class Library:
             if query is not None:
                 return result
             sources = dict(zip(selected, refs, strict=True))
-            result['items'] = self._catalogue_links(account, epoch, feed, result['items'],
-                                                    item_ref, first, sources, guard)
+            if containing_lists:
+                match, = self._catalogue_matches(account, epoch, feed, result['items'], item_ref)
+                keys = members[(match['kind'], match['trakt_id'])]
+                result['items'] = [{'name': available[key].name, 'personal': available[key].writable,
+                                    'ref': sources[key], 'position': selected.index(key) + 1}
+                                   for key in keys]
+            else:
+                result['items'] = self._catalogue_links(account, epoch, feed, result['items'],
+                                                        item_ref, first, sources, guard)
             guard()
             return result
         except (AuthError, ApiError):
             self.clear()
             raise
 
-    def _catalogue_links(self, account, epoch, feed, rows, item_ref, first, sources, guard):
-        """Bind visible titles to the first selected list currently containing them."""
+    def _catalogue_matches(self, account, epoch, feed, rows, item_ref):
+        """Compare only against current members of the requested view."""
         identities = [(row['kind'], row['trakt_id']) for row in rows]
         locators = self._preferences.widget_feed_item_refs(account, feed, identities, epoch)
-        # Detail lookup compares current feed membership before binding any list action.
-        groups = {}
         matched = []
-        for row, identity, locator in zip(rows, identities, locators, strict=True):
+        for row, locator in zip(rows, locators, strict=True):
             if item_ref is not None and not hmac.compare_digest(item_ref, locator):
                 continue
             row['item_ref'] = locator
             matched.append(row)
-            groups.setdefault(first[identity], []).append(row)
         if item_ref is not None and len(matched) != 1:
             raise ApiError('unavailable_selection')
+        return matched
+
+    def _catalogue_links(self, account, epoch, feed, rows, item_ref, first, sources, guard):
+        """Bind visible titles to the first selected list currently containing them."""
+        matched = self._catalogue_matches(account, epoch, feed, rows, item_ref)
+        groups = {}
+        for row in matched:
+            identity = (row['kind'], row['trakt_id'])
+            groups.setdefault(first[identity], []).append(row)
         for key, group in groups.items():
             guard()
             items = self._preferences.widget_item_refs(account, key,

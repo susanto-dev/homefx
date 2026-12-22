@@ -344,6 +344,51 @@ class DevelopmentVideoTests(unittest.TestCase):
             if path.is_file():
                 self.assertNotIn(query.strip().encode(), path.read_bytes())
 
+    def test_catalogue_containing_lists_round_trip_through_development_routes(self):
+        personal = self.catalogue_fixture()
+        start = len(self.service.requests)
+        def open_url(url):
+            success, screen = self.invoke('?' + urlsplit(url).query)
+            self.assertTrue(success)
+            return screen
+        def action(item, label):
+            command = dict(item.actions)[label]
+            self.assertTrue(command.startswith('Container.Update(plugin://' + video.ADDON_ID + '/?'))
+            return command[len('Container.Update('):-1]
+        choices = open_url('?route=trakt_catalogue_sources')
+        views = {routes.parse(urlsplit(url).query)[1]['feed']: (url, item)
+                 for url, item, _ in choices.rows}
+        shared, folder = views['catalogue_shared']
+        titles = open_url(action(folder, 'Open paged list'))
+        [(detail, tile, _)] = titles.rows
+        link = action(tile, 'Show containing lists')
+        self.assertEqual(routes.parse(urlsplit(link).query),
+                         ('trakt_catalogue_lists', routes.parse(urlsplit(detail).query)[1]))
+        for private in ('Synthetic personal', 'Synthetic liked', 'synthetic-owner', 'Twin', 'trakt-list:'):
+            self.assertNotIn(private, repr(tile.actions) + repr(tile.tag.values['plot']))
+        before = len(self.service.requests)
+        matches = open_url(link)
+        self.assertEqual(len(self.service.requests) - before, 5)
+        self.assertEqual([item.label for _, item, _ in matches.rows],
+                         ['1. Personal — Synthetic personal a', '2. Liked — Synthetic liked a'])
+        self.assertEqual(matches.details, [])
+        for url, item, is_folder in matches.rows:
+            self.assertTrue(is_folder)
+            self.assertEqual(routes.parse(urlsplit(url).query)[0], 'trakt_list')
+            self.assertNotIn('Synthetic', url + repr(item.actions))
+            direct = open_url(url)
+            paged = open_url(action(item, 'Open paged list'))
+            self.assertEqual([entry[0] for entry in direct.rows], [entry[0] for entry in paged.rows])
+            self.assertEqual(action(item, 'Return to catalogue'), shared)
+        single = views['catalogue_single'][0]
+        self.assertEqual(len(open_url(single).rows), 2)
+        personal.pop()
+        success, stale = self.invoke('?' + urlsplit(link).query)
+        self.assertFalse(success)
+        self.assertEqual(stale.rows, [])
+        self.assertEqual(len(open_url(single).rows), 3)
+        self.assert_catalogue_reads(start)
+
     def test_catalogue_shared_title_and_representative_links_recheck_distinct_memberships(self):
         personal = self.catalogue_fixture()
         start = len(self.service.requests)
@@ -355,7 +400,8 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertTrue(success)
         self.assertEqual([item.label for _, item, _ in choices.rows],
                          ['All', 'Movies', 'Shows', 'Shared (in 2 or more lists)',
-                          'Released — newest first', 'Upcoming — soonest first', 'Next 30 days', 'Date unknown'])
+                          'Released — newest first', 'Upcoming — soonest first', 'Next 30 days', 'Date unknown',
+                          'Only in one list'])
         views = {}
         for target, item, folder in choices.rows:
             self.assertTrue(folder)

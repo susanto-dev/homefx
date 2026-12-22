@@ -10,6 +10,7 @@ _FIELDS = {
     'trakt_catalogue': {'feed', 'ref'},
     'trakt_catalogue_page': {'feed', 'ref', 'page'},
     'trakt_catalogue_details': {'feed', 'ref', 'item'},
+    'trakt_catalogue_lists': {'feed', 'ref', 'item'},
     'trakt_dashboard_sources': set(),
     'trakt_dashboard_shows': {'feed', 'ref'},
     'trakt_dashboard_details': {'feed', 'ref', 'item'},
@@ -80,6 +81,7 @@ CATALOGUE_FEEDS = {
     'catalogue_upcoming': 'Upcoming — soonest first',
     'catalogue_next_30': 'Next 30 days',
     'catalogue_undated': 'Date unknown',
+    'catalogue_single': 'Only in one list',
 }
 
 DASHBOARD_FEEDS = {
@@ -118,7 +120,7 @@ def _validate(route, params):
     if 'mode' in params and (type(params['mode']) is not str or params['mode'] not in {'search', 'related'}):
         raise ValueError('invalid_widget_route')
     if 'feed' in params:
-        if route in {'trakt_catalogue', 'trakt_catalogue_page', 'trakt_catalogue_details'}:
+        if route in {'trakt_catalogue', 'trakt_catalogue_page', 'trakt_catalogue_details', 'trakt_catalogue_lists'}:
             feeds = CATALOGUE_FEEDS
         elif route in {'trakt_dashboard_shows', 'trakt_dashboard_details'}:
             feeds = DASHBOARD_FEEDS
