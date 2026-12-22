@@ -1,53 +1,65 @@
 # Complete project backlog
 
-Status checked on 10 December 2026: hosted **video 0.17.24 / repository 0.2.0**.
-PR #59 merged as `45e8bb857d34f202a3a8590a2c1f31b10743f067`. Post-merge
-Validation, Security, configuration and CodeQL passed. The
-[publication run](https://github.com/susanto-dev/homefx/actions/runs/46458774606)
-built and deployed successfully, but its final verifier failed on an HTTP 503 for
-`plugin.video.homefx-0.17.0.zip`. That run is not a verification pass. The original
-one-day Pages artifact has expired, so its full comparison cannot be repeated.
+## Readiness after PR #74
 
-Fresh read-only checks matched 157 hosted files (13,909,464 bytes): the complete
-81-file repository and all 76 root ZIP/checksum aliases, covering all 38 retained
-packages. This includes the formerly failing ZIP and current index/packages.
-It is a scoped current-host check, not the original full site-artifact verification
-or TV acceptance. The weekly dependency audit subsequently failed; see the
-[December maintenance record](security.md#december-2026-tooling-maintenance).
+**Next milestone — one real widget survives a Kodi restart.** Selection, saving
+and browsing more than 100 movies already passed. Use the [short TV check](testing-on-tv.md)
+to test the skin row, Back, focus and loading times with the existing account.
+The separate program's authentication checks passed. Video-profile persistence
+and live history results still need device evidence.
 
-Explicit title search, feed/discovery seasons, paged browsing and progress/calendar
-feeds are hosted in Development Video; their TV acceptance remains pending.
-Real saved-list selection and 100+ movie browsing previously passed on TV.
-Direct TMDB, playback and public/Production activation remain deferred.
-**Implemented** means source and automated checks exist; **published** means
-release bytes are hosted. Neither means tested on the TV or against a real account.
-**Mocked/inactive** means service/player code is not wired into Kodi. **Pending**
-means work or external evidence is still required. **Decision** needs a product,
-provider or release choice. The current public add-on remains synthetic.
+**Merged** through [#74](https://github.com/susanto-dev/homefx/pull/74) at
+`88b75a5` with Preview 0.17.30 and repository 0.2.0.
+[Publication for #71](https://github.com/susanto-dev/homefx/actions/runs/50964634442)
+verified 190 files for 0.17.29.
+[Publication for #74](https://github.com/susanto-dev/homefx/actions/runs/51079266185)
+verified 194 public files for 0.17.30.
+The [release record](releases.md) keeps the earlier 0.17.24 verifier failure
+and subsequent scoped checks. See also [tooling maintenance](security.md#december-2026-tooling-maintenance).
 
-## Selected title dates candidate (0.17.30)
+**Release capacity — 44 of 48 packages.** Review how to retain immutable
+downloads and support further versions before using the last four slots.
+A version change to each of two add-ons consumes two slots.
+
+## How to read the backlog
+
+The five tables below track **41 distinct items**. Browsing has 11, Trakt 8,
+Real-Debrid 6, sources and playback 6, and distribution, quality and governance
+10 (3, 4 and 3 respectively). Each row gives the next evidence or decision.
+These are unequal scopes, including ongoing safeguards. Counting merged changes
+would overstate product completion.
+
+Implemented means code exists. Published means release bytes are hosted.
+TV results apply only to the reported journey. Mocked or inactive integrations
+cannot be used in Kodi. Public Preview remains synthetic. Development Video
+supports read-only Trakt journeys. Public live access, remote writes, direct
+TMDB, sources and playback remain separate decisions.
+
+## Recent Development Video changes
+
+### Selected title dates (0.17.30)
 
 B02, B05 and B09 add [four date folders](selected-catalogue.md) for existing
 selected titles in Development Video. Validate release and premiere metadata,
-ordering, saved rows and refresh behavior on TV after publication. Regional
-rules, list writes and playback remain outside this read-only candidate.
+ordering, saved rows and refresh behavior on TV. Regional rules, list writes
+and playback remain outside this read-only release.
 
-## Selected title catalogue candidate (0.17.29)
+### Selected title catalogue (0.17.29)
 
 B02 and B07 add [selected title widgets and local matching](selected-catalogue.md).
 The four views and typed search fetch list metadata without watch history.
-Publication, live list coverage, navigation and device timing remain pending.
+Live list coverage, navigation and device timing remain pending.
 
-## Merged show progress (0.17.28)
+### Merged show progress (0.17.28)
 
 B02, B03, B04 and T05 add [one progress tile per selected show](show-dashboard.md),
 with aired counts, next episode, filtered widgets and season browsing.
 [PR #69](https://github.com/susanto-dev/homefx/pull/69) merged after
 [package comparison tooling #68](https://github.com/susanto-dev/homefx/pull/68).
-Publication verification, live progress coverage, navigation and timing checks
+Live progress coverage, navigation and timing checks
 remain pending.
 
-## Merged selected episode views (0.17.27)
+### Merged selected episode views (0.17.27)
 
 B02, B03, B04 and T05 add [four episode views across selected lists](selected-series.md)
 with paging and season browsing. The existing Next aired row, account-wide
@@ -55,7 +67,7 @@ Continue and personal calendar remain available. [PR #67](https://github.com/sus
 merged after [release capacity tooling #66](https://github.com/susanto-dev/homefx/pull/66).
 Live coverage, navigation, restart and timing checks remain pending.
 
-## Merged combined movie progress (0.17.26)
+### Merged combined movie progress (0.17.26)
 
 B02, B04 and T04 add [one movie widget across selected lists](combined-movies.md).
 The five movie filters share existing progress rules. Combined views deduplicate
@@ -64,7 +76,7 @@ overlapping movies and recheck membership on each open.
 [installation guidance #65](https://github.com/susanto-dev/homefx/pull/65).
 Live entitlement, skin navigation, restart and timing checks remain pending.
 
-## Merged 0.17.25 navigation changes
+### Merged 0.17.25 navigation changes
 
 B02 and B07 add [long-list shortcuts](paged-browsing.md) and a
 [typed-search page picker](title-search.md) in Development Video. Complete
@@ -77,14 +89,14 @@ remain pending. See the [release record](releases.md).
 | ID | Item | Status | Remaining work / acceptance |
 |---|---|---|---|
 | B01 | Single repository, video add-on, Kodi 21 Python manifest | Implemented; TV reports Kodi 21.2 / Python 3.11.7 | 0.17.4 synthetic storage passed; broader device acceptance remains pending |
-| B02 | Multiple selected list widgets and folder browsing | Published in Development Video; paged folder browsing published separately from existing widget folders; public Preview remains demo-only | Real list selection/save and 100+ movie browsing passed; separate skin-row assignment, widget access and restart acceptance pending |
-| B03 | Episode/season browser, watched counts, aired-unwatched filter | Published Development season and cross-season read-only browser; picker published | Live episode identity/status, season navigation and refresh behavior on TV |
-| B04 | Continue watching, unfinished first, next aired unwatched | Published Development selected-list unfinished movie rows; per-show episode Continue/Next/Upcoming published; account-wide Continue published; personal calendar published; combined selected-list Next published | New movie-progress TV acceptance; later episode continuation, resume and performance |
-| B05 | Save movies including unreleased titles, upcoming view | Implemented locally; Trakt list-add mocked | Live owned-list selection/write outcomes; regional release semantics |
+| B02 | List widgets and folder browsing | Single lists, combined [catalogue](selected-catalogue.md), shared titles and paged views available | Selection, saving and 100+ movies passed. Verify one skin row after restart, then a second and overlapping titles |
+| B03 | Shows, seasons and episodes | Season browser, cross-season filters and [show dashboard](show-dashboard.md) available | Compare live counts, unknown states and next episode. Check season navigation and refresh |
+| B04 | Continue, unfinished and next aired | [Combined movie progress](combined-movies.md), [selected episode views](selected-series.md), per-show and account-wide feeds available | Verify partial progress, ordering, Next and refresh separately. Playback resume remains deferred |
+| B05 | Save movies and browse upcoming titles | Local demo saves, mocked Trakt list adds and merged read-only date folders | Verify upcoming titles already on lists. Decide owned-list write flow and regional rules |
 | B06 | Manual mark watched | Implemented locally; remote add-history mocked | Explicit live writes and uncertain-result reconciliation; remote unwatched/history deletion needs separate semantics |
-| B07 | Title search | Development Video added selected-title search alongside Preview 0.17.19 and [typed movie/show search](title-search.md) alongside Preview 0.17.24. Public Preview remains synthetic | Check live relevance, entitlement, context menus, keyboard cancellation, paging and Back on TV |
+| B07 | Title search | [Typed Trakt search](title-search.md), selected-title discovery and [local matching](selected-catalogue.md) available | Check relevance, keyboard cancellation, paging, context menus and Back |
 | B08 | Similar movies | Selected-list movie related action published in 0.17.19 | Live relevance and TV acceptance; results establish neither watch state nor playable sources |
-| B09 | Release dates and sorting | Provisional rules implemented | Choose movie region/release type and confirm ordering; dates never prove source availability |
+| B09 | Release dates and sorting | Merged Released, Upcoming, Next 30 days and Date unknown using UTC movie releases or show premieres | Check ordering, missing dates and boundaries. Decide regional release type. Dates cannot confirm source availability |
 | B10 | Skin and home layout | Existing skin retained | TV navigation/focus/widget headers; separate skin only if demonstrated necessary |
 | B11 | Upcoming personal episode calendar | Published Development personal-calendar row in 0.17.18 | Confirm live personal-calendar coverage and entitlement; a selected-show filter is only an intersection, not a complete selected-list schedule |
 
@@ -105,8 +117,8 @@ This repair does not alter private account stores or enable live services.
 | T01 | Device login, refresh, protected token store, HTTPS/session guards | Shared implementation; program lifecycle passed on TV; Development identity/redirect owner-confirmed | Video selected-list browsing owner-confirmed; video restart acceptance pending; denial/expiry and interrupted refresh use automated evidence, with live outcomes unclaimed. Do not repeat completed program checks |
 | T02 | Account connect/cancel/switch/disconnect UI | Shared UI and Development video entry published | Program consent/cancellation/restart/disconnect passed; video-profile UI/account switching and service-side revocation remain separate acceptance |
 | T03 | Personal/liked lists and saved account-bound selections | Published in Development Video; synthetic end-to-end acceptance passed | Selection/save and opening a real 100+ movie list passed; verify widget and saved selection after restart on TV |
-| T04 | Complete movie watched snapshot and filtered joins | Published Development movie-progress views; synthetic adapter tests passed | Actual endpoint/entitlement, filter and performance acceptance on TV; failed snapshots never mean unwatched |
-| T05 | Live Trakt read views | Read-only selected-list Development candidate published; public/Production inactive | Per-show and account-wide Continue/calendar TV acceptance; combined selected-list Next published |
+| T04 | Movie watched and paused reads | Single-list and combined movie filters use complete snapshots | Check entitlement and filter accuracy. A failed read must never imply unwatched |
+| T05 | Read-only Trakt views | Development Video includes per-show, combined and account-wide views | Check history access, personal calendar coverage and selected-show progress independently |
 | T06 | Live history/list actions | Pending | Separate consent/outcome checks after reads; no automatic write retries |
 | T07 | Persistent metadata cache, shared rate limiting and performance | Invocation-memory cache and shared request limits wired in Development Video; persistent metadata cache pending | Validate shared limits and cold/warm/multiple-row load times on TV; use measurements to decide cache retention/invalidation |
 | T08 | Wider public Trakt application access | Pending external approval | Service registration/Production requirements and current terms review |
@@ -138,15 +150,21 @@ This repair does not alter private account stores or enable live services.
 | ID | Item | Status | Remaining work / acceptance |
 |---|---|---|---|
 | R01 | Reproducible manual ZIP and public Pages preview | Immutable public archives and content-addressed Development downloads; see current publication checkpoint above | Development video TV acceptance pending |
-| R02 | Repository package/index/checksums, retained packages and verifier | Implemented; experimental repository channel published (0.9) | Current deployed-byte verification passed; clean repository-first install still needs TV evidence |
-| R03 | Repository hosting, upgrades and rollback | Experimental Pages channel, immutable history and local release preparation implemented; HTTP verification passed; TV acceptance pending | Verify each new publication; test clean install/upgrade and documented rollback on TV |
-| Q01 | Python 3.11/3.12, manifests/XML, packaging/repeatability checks | Implemented; aggregate results, boundary regressions and whole-journey integration coverage | Continue regression coverage; cloud tests never replace TV tests |
+| R02 | Index, packages and checksums | Retained releases, capacity report and package comparison available. 44 of 48 slots used | Decide retention and capacity before exhaustion. Preserve immutable downloads and verify each new build |
+| R03 | Hosting, upgrades and rollback | Experimental Pages channel with release history | Verify clean repository-first Preview installation, upgrades and rollback on TV |
+| Q01 | Python 3.11/3.12, manifests and packaging | Automated checks include [catalogue](catalogue-workloads.md) and [progress](progress-workloads.md) workloads and reusable site fixtures | Keep regression and repeatability checks. Measure device latency separately |
 | Q02 | Weekly security/dependency/Action update checks and SHA pins | Implemented; GitHub graph verified and offline inventory consistency guard added | Manual issue triage; no automatic update PRs or PR comments |
 | Q03 | Full Kodi add-on checker, pinned linter, package hash lock | Pinned Ruff correctness gate and dependency hash locks implemented (0.9); source manifest contracts strengthened; official checker pending | Full checker blocked on reviewed secure/offline input and compatible repository schema; diagnostic schema checks are not a full pass |
-| Q04 | Device readiness and sanitized test checklist | Implemented; 0.17.4 synthetic storage passed on TV | Development storage, authorization/refresh, restart and responsive offline handling passed; video-profile and live widget acceptance remain |
+| Q04 | Device readiness and private reporting | Synthetic storage and separate program lifecycle passed. Real video list browsing passed | Collect skin, restart and performance evidence with the [TV checklist](testing-on-tv.md) |
 | G01 | Original-code licence | Decision | Existing MIT remains; final owner preference still unconfirmed |
 | G02 | Third-party source/assets and service compliance | Ongoing gate | Verify exact licence/compatibility before reuse; no upstream source/assets copied |
 | G03 | Public repository neutrality and secret hygiene | Implemented practice | Keep credentials/private watch data out of source, artifacts, logs and public discussion |
+
+## Historical milestone records
+
+The following entries preserve the evidence, plans and open questions at each
+milestone. References to current or next work below apply to that milestone.
+Use the tables above for present status.
 
 ## Completed: Python target and installation guide
 

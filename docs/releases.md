@@ -1,10 +1,37 @@
 # Packaging and preview releases
 
-This concurrent local-edit repair prepares `plugin.video.homefx` 0.17.2 alongside
-`repository.homefx` 0.2.0. The owner authorized repository-first publication on the
-existing GitHub Pages site. Protected main remains PR-only; the maintainer merges.
-A merge publishes only after workflow checks pass. This does not establish TV
-acceptance or enable live accounts, sources or playback. No skin is redistributed.
+## Release checkpoint after PR #74
+
+| Evidence | Result |
+|---|---|
+| Merged source | [PR #74](https://github.com/susanto-dev/homefx/pull/74) at `88b75a56a0ccfb15de091587fafc003c1d55bf68` includes Preview 0.17.30 and repository 0.2.0 |
+| Verified publication | [PR #71 publication](https://github.com/susanto-dev/homefx/actions/runs/50964634442) verified 190 files for 0.17.29 at `dae9cf3b510eeb54537943e0cd7c637176699adc` |
+| Verified publication | [PR #74 publication](https://github.com/susanto-dev/homefx/actions/runs/51079266185) built, deployed and [verified 194 public files](https://github.com/susanto-dev/homefx/actions/runs/51079266185/job/157734051302) (18,904,796 bytes) for 0.17.30 |
+| Pending | [TV acceptance](testing-on-tv.md) of the current widget journeys |
+
+Validation, CodeQL, security and configuration preflight passed on the #74 merge.
+
+Public Preview uses demo data. Development Video remains a separate manual
+ZIP at 0.1.0. Check the SHA-256 filename and installed build information to
+distinguish updates. A maintainer merge to protected main triggers the checked
+Pages workflow. Confirm deployed bytes for that revision before device tests.
+
+### Capacity decision
+
+At #74, `python tools/release_capacity.py` reported **44 of 48 packages**,
+8,719,951 of 67,108,864 archive bytes and 9,530 of 65,536 inventory bytes.
+Four more single-package additions would fill the count limit. Other limits
+can bind earlier. Recheck each proposed release, including repository updates.
+
+Before reaching the limit, decide how future releases will retain existing
+downloads. Review the [artifact budget](#retained-package-capacity), stable URLs,
+index and rollback behavior, then test the full configured site and detached
+verifier. No existing package is removed and no limit changes at this checkpoint.
+
+## Release history
+
+The records below describe individual changes at the time of preparation or
+verification. Use the checkpoint above for the latest recorded evidence.
 
 ## Verified 0.17.0 publication
 
@@ -940,26 +967,20 @@ when the existing public configuration is unchanged. No workflow dispatch or
 independent deployment is performed. A new publication failure must be investigated.
 There is no new TV test or add-on reinstall required solely for this maintenance.
 
+## Development Video changes alongside Preview 0.17.25–0.17.30
+
+Each version adds one immutable Preview archive and retains repository 0.2.0.
+Keep existing profiles, accounts and widgets. Live results, timings and TV
+navigation remain unverified. See the publication checkpoint above.
+
 ## Long-list navigation (0.17.25)
 
 [PR #61](https://github.com/susanto-dev/homefx/pull/61) merged as
-`5a3e67af211b0c1def552a8950f4bd8eab9daebf` with one new video archive
-and repository 0.2.0 unchanged.
-Public Preview remains synthetic. The Development Video harness stays at
-0.1.0 and uses a new checksum-named ZIP when built with the existing public
-Development configuration. Keep existing profiles, accounts and saved widgets.
-
-- [Paged lists and discovery](paged-browsing.md) offer first, last and
-  five-page shortcuts on existing navigation folders. Only visible titles get
-  new links after complete results have been checked.
-- [Typed searches](title-search.md) with four or more pages offer a numbered
-  page picker. Selection stays within the original in-memory results.
-- Existing routes, list ordering, read limits and history permissions stay
-  unchanged. Neither change adds a provider request to populate the jump menu.
-
-The merge record alone does not verify hosted files. After verified publication,
-follow the [TV checklist](testing-on-tv.md) for remote focus, skin context menus
-and live service checks.
+`5a3e67af211b0c1def552a8950f4bd8eab9daebf`. [Paged lists and discovery](paged-browsing.md)
+add first, last and five-page shortcuts. [Typed searches](title-search.md)
+with four or more pages offer a numbered picker. Complete reads precede
+paging. Only visible titles get links. Jumps require no extra request to
+populate the menu. Routes, order, limits and history permissions stay unchanged.
 
 ## Combined movie progress (0.17.26)
 
@@ -973,11 +994,6 @@ lists are selected, the view stops without showing a partial collection.
 The five existing filters cover all movies, unwatched, released and unwatched,
 unfinished and upcoming movies. Paged browsing and metadata details use opaque
 links. Opening details does not start playback or change watch history.
-
-The change adds one Preview video archive and retains repository 0.2.0
-and all prior archives. Public Preview remains synthetic. When configured,
-Development Video stays at 0.1.0 with a new checksum-named ZIP. Publication,
-live account results and TV navigation remain unverified.
 
 ## Episodes across selected lists (0.17.27)
 
@@ -996,11 +1012,6 @@ The combined view supports up to five lists, ten distinct shows, fifty regular
 seasons and 5,000 episodes in total. See the [offline workload](progress-workloads.md)
 for read counts and paging coverage.
 
-This change adds one video archive, retaining repository 0.2.0 and all prior
-archives. Public Preview remains synthetic. Configured Development Video builds
-keep version 0.1.0 and use a new checksum-named ZIP. Hosted verification, live
-service results and Kodi device checks remain pending.
-
 ## Selected show progress (0.17.28)
 
 [PR #69](https://github.com/susanto-dev/homefx/pull/69) merged as
@@ -1008,19 +1019,16 @@ service results and Kodi device checks remain pending.
 [package comparison tooling](https://github.com/susanto-dev/homefx/pull/68)
 merged as `0c3ca298f067b33672d97707e6a33e3bdb51a900`.
 
-Development Video adds a read-only dashboard for shows across selected lists.
-Open all shows or filter by progress. Shows shared by several lists appear once.
-The dashboard reads watched history and paused episodes to summarize progress.
-See the [offline workload](progress-workloads.md) for request counts on
-overlapping lists.
+The [dashboard](show-dashboard.md) reads watched history and paused episodes.
+Filter by progress or show all selected shows, once each. See the
+[offline workload](progress-workloads.md) for overlapping lists.
 
-This change adds one video archive and preserves all earlier packages.
-Repository 0.2.0 and Development Video 0.1.0 keep their versions. Public
-Preview remains synthetic. Configured Development Video builds use a new
-checksum-named ZIP. Publication, live account results and TV navigation
-remain unverified.
+## Selected list catalogue (0.17.29)
 
-## Selected list catalogue proposal (0.17.29)
+[PR #71](https://github.com/susanto-dev/homefx/pull/71) merged after the
+[widget guide](https://github.com/susanto-dev/homefx/pull/70). Its
+[publication](https://github.com/susanto-dev/homefx/actions/runs/50964634442)
+verified 190 files.
 
 Development Video combines movies and shows from up to five selected lists
 and 10,000 distinct titles. Browse all titles, movies, shows or titles shared
@@ -1029,19 +1037,14 @@ lists from Trakt and matches titles on the device. HomeFX keeps this query
 out of service requests, plugin links and saved history. The separate Trakt
 movie and show searches still send their queries to Trakt.
 
-The proposal adds one Preview archive, preserving earlier packages and
-repository 0.2.0. Public Preview remains synthetic. Configured Development
-Video builds stay at 0.1.0 with a new checksum-named ZIP. Publication, live
-account results and TV navigation remain unverified.
+## Selected title dates (0.17.30)
 
-## Selected title dates proposal (0.17.30)
+[Catalogue workloads #72](https://github.com/susanto-dev/homefx/pull/72)
+and [site fixture reuse #73](https://github.com/susanto-dev/homefx/pull/73)
+merged before [the date folders #74](https://github.com/susanto-dev/homefx/pull/74).
+The [offline workload](catalogue-workloads.md) uses synthetic inputs.
 
 Development Video adds Released, Upcoming, Next 30 days and Date unknown under
 [Titles across selected lists](selected-catalogue.md). Each title uses the
 movie release or show premiere in UTC. Existing folders and local search retain
 their ordering. Date folders require no watch history or calendar requests.
-
-The proposal adds one Preview archive and preserves repository 0.2.0 and earlier
-packages. Public Preview stays synthetic. Configured Development Video builds
-retain version 0.1.0 with a new checksum-named ZIP. Publication, real metadata
-coverage and TV navigation remain unverified.
