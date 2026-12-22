@@ -45,7 +45,8 @@ class CatalogueTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual([item.label for _, item, _ in self.rows],
                          ['All', 'Movies', 'Shows', 'Shared (in 2 or more lists)',
                           'Released — newest first', 'Upcoming — soonest first', 'Next 30 days', 'Date unknown',
-                          'Only in one list'])
+                          'Only in one list', 'Released movies — newest first', 'Premiered shows — newest first',
+                          'Upcoming movies — soonest first', 'Upcoming show premieres — soonest first'])
         targets = {}
         for url, item, folder in self.rows:
             self.assertTrue(folder)
@@ -90,7 +91,9 @@ class CatalogueTests(WidgetDirectoryFixture, unittest.TestCase):
         self.show['show']['first_aired'] = '2026-01-03T01:00:00+02:00'
         for feed, label in [('released', 'Movie release 2025-12-31 UTC — Movie'),
                             ('upcoming', 'Show premiere 2026-01-02 UTC — Show'),
-                            ('next_30', 'Show premiere 2026-01-02 UTC — Show')]:
+                            ('next_30', 'Show premiere 2026-01-02 UTC — Show'),
+                            ('released_movies', 'Movie release 2025-12-31 UTC — Movie'),
+                            ('upcoming_shows', 'Show premiere 2026-01-02 UTC — Show')]:
             target = choices['catalogue_' + feed]
             self.assertEqual(self.render(target, widget=True).state, 'ready')
             [(detail, item, folder)] = self.rows
@@ -157,6 +160,9 @@ class CatalogueTests(WidgetDirectoryFixture, unittest.TestCase):
         self.movie['movie']['released'] = '2025-01-01'
         self.show['show']['first_aired'] = '2026-01-15T12:00:00Z'
         self.lists[1].append({'type': 'movie', 'movie': {'ids': {'trakt': 50}, 'title': 'Undated'}})
+        self.lists[1].extend([
+            {'type': 'movie', 'movie': {'ids': {'trakt': 60}, 'title': 'Future', 'released': '2026-03-01'}},
+            {'type': 'show', 'show': {'ids': {'trakt': 60}, 'title': 'Past', 'first_aired': '2025-01-01T12:00:00Z'}}])
         for feed, target in self.choices().items():
             _, scope = routes.parse(urlsplit(target).query)
             for url in (target, self.url('trakt_catalogue_page', **scope, page=1)):
@@ -169,6 +175,8 @@ class CatalogueTests(WidgetDirectoryFixture, unittest.TestCase):
                         self.assertEqual(self.render(link, widget=True).state, 'ready')
                         self.assertTrue(self.rows)
                         self.assertTrue(all(folder for _, _, folder in self.rows))
+                        for _, item, _ in self.rows:
+                            self.assertEqual(dict(item.actions)['Return to catalogue'], 'Container.Update(' + target + ')')
         self.assertFalse(any('/watched' in path or '/sync/' in path or '/shows/' in path for path in self.calls))
 
     def test_duplicate_names_are_distinguished_and_membership_guard_blocks_staged_rows(self):

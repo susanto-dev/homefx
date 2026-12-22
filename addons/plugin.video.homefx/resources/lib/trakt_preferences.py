@@ -20,8 +20,16 @@ class PreferencesError(AuthError):
     """Fixed error categories with no account, list or filesystem details."""
 
 
-CATALOGUE_DATE_FEEDS = ('catalogue_released', 'catalogue_upcoming', 'catalogue_next_30', 'catalogue_undated')
-CATALOGUE_FEEDS = ('catalogue_all', 'catalogue_movies', 'catalogue_shows', 'catalogue_shared') + CATALOGUE_DATE_FEEDS + ('catalogue_single',)
+CATALOGUE_TYPED_DATES = {
+    'catalogue_released_movies': ('catalogue_released', 'movie'),
+    'catalogue_released_shows': ('catalogue_released', 'show'),
+    'catalogue_upcoming_movies': ('catalogue_upcoming', 'movie'),
+    'catalogue_upcoming_shows': ('catalogue_upcoming', 'show'),
+}
+CATALOGUE_MIXED_DATES = ('catalogue_released', 'catalogue_upcoming', 'catalogue_next_30', 'catalogue_undated')
+CATALOGUE_DATE_FEEDS = CATALOGUE_MIXED_DATES + tuple(CATALOGUE_TYPED_DATES)
+CATALOGUE_FEEDS = (('catalogue_all', 'catalogue_movies', 'catalogue_shows', 'catalogue_shared')
+                   + CATALOGUE_MIXED_DATES + ('catalogue_single',) + tuple(CATALOGUE_TYPED_DATES))
 CALENDAR_KINDS = ('calendar', 'calendar_selected')
 CONTINUE_KINDS = {'continue': ('movie', 'episode'), 'continue_movies': ('movie',), 'continue_episodes': ('episode',)}
 EPISODE_WINDOWS = ('selected_recent_7', 'selected_recent_30', 'selected_upcoming_7', 'selected_today')
@@ -229,21 +237,35 @@ class AccountPreferences:
                                     scope, kind, ident) for kind, ident in identities]
         return self._transaction(read)
 
-    @staticmethod
-    def _widget_feed(feed):
-        if type(feed) is not str or feed not in {
-                *CONTINUE_KINDS, *CALENDAR_KINDS, 'combined_movies', *SELECTED_FEEDS, *DASHBOARD_FEEDS, *CATALOGUE_FEEDS}:
+    _WIDGET_FEEDS = frozenset((*CONTINUE_KINDS, *CALENDAR_KINDS, 'combined_movies',
+                               *SELECTED_FEEDS, *DASHBOARD_FEEDS, *CATALOGUE_FEEDS))
+
+    @classmethod
+    def _widget_feed(cls, feed):
+        if type(feed) is not str or feed not in cls._WIDGET_FEEDS:
             raise PreferencesError('invalid_widget_reference')
         return feed
 
     def widget_feed_snapshot(self, uuid, feed='continue'):
         """Read a restart-stable account feed locator without storing history."""
+        epoch, refs = self.widget_feeds_snapshot(uuid, (feed,))
+        return epoch, refs[0]
+
+    def widget_feeds_snapshot(self, uuid, feeds):
+        """Derive a picker's ordered locators from one profile key and clear epoch."""
         account = _account_key(uuid)
-        feed = self._widget_feed(feed)
+        if type(feeds) is not tuple or not 1 <= len(feeds) <= len(self._WIDGET_FEEDS):
+            raise PreferencesError('invalid_widget_reference')
+        for feed in feeds:
+            self._widget_feed(feed)
+        if len(set(feeds)) != len(feeds):
+            raise PreferencesError('invalid_widget_reference')
+
         def read(conn):
             epoch = self._epoch(conn)
             secret = self._widget_key(conn)
-            return epoch, self._reference(secret, 'homefx-widget-feed-v1', account, epoch, feed)
+            return epoch, tuple(self._reference(secret, 'homefx-widget-feed-v1', account, epoch, feed)
+                                for feed in feeds)
         return self._transaction(read)
 
     def widget_feed_item_refs(self, uuid, feed, identities, expected_epoch):
@@ -260,7 +282,8 @@ class AccountPreferences:
             'catalogue_shows': (10000, ('show',)),
             'catalogue_shared': (10000, ('movie', 'show')),
             'catalogue_single': (10000, ('movie', 'show')),
-            **{name: (10000, ('movie', 'show')) for name in CATALOGUE_DATE_FEEDS},
+            **{name: (10000, ('movie', 'show')) for name in CATALOGUE_MIXED_DATES},
+            **{name: (10000, (kind,)) for name, (_, kind) in CATALOGUE_TYPED_DATES.items()},
             **{name: (10, ('show',)) for name in DASHBOARD_FEEDS},
         }[feed]
         if (not _integer(expected_epoch) or type(identities) not in (list, tuple)

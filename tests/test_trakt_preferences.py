@@ -19,6 +19,24 @@ def save_selection(profile, ident):
 
 
 class PreferencesTests(unittest.TestCase):
+    def test_feed_batch_validates_scope_before_one_ordered_read(self):
+        with tempfile.TemporaryDirectory() as profile:
+            store = AccountPreferences(profile)
+            feeds = ('next', 'calendar', 'continue_movies', 'catalogue_shared')
+            with mock.patch.object(store, '_transaction', wraps=store._transaction) as read:
+                for bad in (None, (), ['next'], 'next', ('next', 'next'), ('next', []),
+                            ('next', 'unknown'), ('calendar',) * 1000):
+                    with self.assertRaisesRegex(PreferencesError, 'invalid_widget_reference'):
+                        store.widget_feeds_snapshot('synthetic', bad)
+                read.assert_not_called()
+                epoch, refs = store.widget_feeds_snapshot('synthetic', feeds)
+                self.assertEqual(read.call_count, 1)
+            self.assertEqual(len(set(refs)), len(feeds))
+            reopened = AccountPreferences(profile)
+            self.assertEqual(reopened.widget_feeds_snapshot('synthetic', feeds[::-1]),
+                             (epoch, refs[::-1]))
+            self.assertTrue(set(refs).isdisjoint(reopened.widget_feeds_snapshot('other', feeds)[1]))
+
     def test_identity_requires_uuid_not_mutable_slug(self):
         self.assertEqual(account_uuid({'user': {'ids': {'uuid': 'opaque_Account-1', 'slug': 'name'}}}),
                          'opaque_Account-1')

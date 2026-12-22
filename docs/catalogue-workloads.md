@@ -26,18 +26,43 @@ capitalization and literal punctuation. Its 81 matches span five dialog pages.
 | Explicit retry after recovery, directory and search | 161 and 81 |
 
 The JSON contains aggregate counts only. `rows` counts media tiles without
-navigation folders, or matching titles across the search dialogs. Each sample
+navigation folders, matching titles across the search dialogs or current titles
+shown in a detail dialog. Each sample
 makes seven simulated GET attempts (`gets`). Four are list item reads
 (`item_reads`), two per list. The other three fetch account settings and the
 personal and liked list indexes. The benchmark checks all request paths and
 parameters against those expected reads. A history request, remote search or
-extra query parameter fails the check. Both failure samples interrupt the second
+extra query parameter fails the check. Failure samples interrupt the second
 page of the second list. The failed attempt counts toward the seven GETs.
 
 Direct catalogue pages still require complete list reads. Moving through the
 loaded search dialogs makes no additional requests. These counts apply to the
 fabricated inputs. Live service latency, skin navigation and restart behavior
 remain [TV checks](testing-on-tv.md).
+
+## Movie releases and show premieres
+
+The [catalogue date rows](selected-catalogue.md#browse-by-date-01730) use
+the same two lists with synthetic dates added. For each paired ID, the movie
+arrives at midnight UTC and the show premieres at noon. At 06:00 UTC on
+January 1, 2026, movie 40 has been released while show 40 is still upcoming.
+Three undated titles stay out of all four rows.
+
+| Saved row | First open, reopen and retry | At midnight UTC on January 2 |
+|---|---:|---:|
+| Released movies | 40 | 41 |
+| Released shows | 39 | 40 |
+| Upcoming movies | 39 | 38 |
+| Upcoming shows | 40 | 39 |
+
+The benchmark checks every tile's type, ID and chronological position.
+When the last list page fails, each row returns zero tiles. Each fresh retry
+restores the same ordered results. The first upcoming movie and show each
+appear in both lists. Opening either saved detail before midnight confirms
+both memberships and unknown watch status. When the clock advances to
+January 2, both links become unavailable. The movie enters Released exactly
+at midnight and the show premiered the previous noon. Each detail check
+and row refresh still makes seven GET attempts without reading history.
 
 ## Optional timing check on the TV
 

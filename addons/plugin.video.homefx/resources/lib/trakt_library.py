@@ -11,7 +11,7 @@ import time
 from .trakt_auth import AuthError, _number
 from .trakt_client import ApiError, ListRef, search_arguments, metadata_id, metadata_rows, season_arguments, episode_arguments, calendar_arguments
 from . import trakt_views, trakt_calendar
-from .trakt_preferences import CALENDAR_KINDS, CATALOGUE_FEEDS, CONTINUE_KINDS, DASHBOARD_FEEDS, EPISODE_WINDOWS, SELECTED_FEEDS, PreferencesError, account_uuid
+from .trakt_preferences import CALENDAR_KINDS, CATALOGUE_FEEDS, CATALOGUE_TYPED_DATES, CONTINUE_KINDS, DASHBOARD_FEEDS, EPISODE_WINDOWS, SELECTED_FEEDS, PreferencesError, account_uuid
 
 
 class MemoryCache:
@@ -330,7 +330,11 @@ class Library:
             raise
 
     def _account_widget_context(self, feed='continue'):
-        """Pin the account feed without enumerating or requiring saved lists."""
+        account, epoch, refs, guard = self._account_feed_context((feed,))
+        return account, epoch, refs[0], guard
+
+    def _account_feed_context(self, feeds):
+        """Pin account feeds without enumerating or requiring saved lists."""
         if self._preferences is None:
             raise PreferencesError('widget_storage_required')
         generation = self._session.cache_key()
@@ -340,15 +344,16 @@ class Library:
         self._assert_view(generation, revision)
         self._revision = revision
         account = self._account
-        epoch, ref = self._preferences.widget_feed_snapshot(account, feed)
+        epoch, refs = self._preferences.widget_feeds_snapshot(account, feeds)
         if epoch != self._preferences_epoch:
             raise PreferencesError('preferences_changed')
 
         def guard():
             try:
                 self._assert_view(generation, revision)
-                current_epoch, current_ref = self._preferences.widget_feed_snapshot(account, feed)
-                if current_epoch != epoch or not hmac.compare_digest(current_ref, ref):
+                # All refs share one key and epoch. The first detects either changing.
+                current_epoch, current_ref = self._preferences.widget_feed_snapshot(account, feeds[0])
+                if current_epoch != epoch or not hmac.compare_digest(current_ref, refs[0]):
                     raise PreferencesError('preferences_changed')
                 self._assert_view(generation, revision)
             except (AuthError, ApiError):
@@ -356,7 +361,7 @@ class Library:
                 raise
 
         guard()
-        return account, epoch, ref, guard
+        return account, epoch, refs, guard
 
     def _selected_feed_context(self, feed, ref, *, early_limit=None):
         """Pin the account and ordered selection before enumerating available lists."""
@@ -507,7 +512,9 @@ class Library:
                     if members is not None:
                         members.setdefault(identity, []).append(key)
 
-            kind = {'catalogue_movies': 'movie', 'catalogue_shows': 'show'}.get(feed)
+            date_view, kind = CATALOGUE_TYPED_DATES.get(feed, (feed, None))
+            if kind is None:
+                kind = {'catalogue_movies': 'movie', 'catalogue_shows': 'show'}.get(feed)
             visible = [dict(row, list_count=counts[identity]) for identity, row in titles.items()
                        if (kind is None or row['kind'] == kind)
                        and (feed != 'catalogue_shared' or counts[identity] >= 2)
@@ -516,14 +523,14 @@ class Library:
             visible.sort(key=lambda row: (row['title'].casefold(), row['year'] or 10000,
                                           row['kind'], row['trakt_id']))
             # Stable sorting preserves the catalogue order for equal instants.
-            if feed == 'catalogue_released':
+            if date_view == 'catalogue_released':
                 visible = [row for row in visible if row['release_status'] == 'aired']
                 visible.sort(key=lambda row: row['release_at'], reverse=True)
-            elif feed in {'catalogue_upcoming', 'catalogue_next_30'}:
+            elif date_view in {'catalogue_upcoming', 'catalogue_next_30'}:
                 visible = [row for row in visible if row['release_status'] == 'upcoming'
-                           and (feed == 'catalogue_upcoming' or row['release_at'] - now <= timedelta(days=30))]
+                           and (date_view == 'catalogue_upcoming' or row['release_at'] - now <= timedelta(days=30))]
                 visible.sort(key=lambda row: row['release_at'])
-            elif feed == 'catalogue_undated':
+            elif date_view == 'catalogue_undated':
                 visible = [row for row in visible if row['release_at'] is None]
             result = self._page_result({'items': visible, 'guard': guard,
                                         'unsupported_count': unsupported}, page)
@@ -693,14 +700,8 @@ class Library:
     def _selected_sources(self, feeds):
         """Resolve account-bound folders without reading saved lists or progress."""
         try:
-            account, epoch, ref, guard = self._account_widget_context(feeds[0])
-            items = [{'feed': feeds[0], 'ref': ref}]
-            for feed in feeds[1:]:
-                current, ref = self._preferences.widget_feed_snapshot(account, feed)
-                if current != epoch:
-                    raise PreferencesError('preferences_changed')
-                items.append({'feed': feed, 'ref': ref})
-            guard()
+            _, _, refs, guard = self._account_feed_context(feeds)
+            items = [{'feed': feed, 'ref': ref} for feed, ref in zip(feeds, refs, strict=True)]
             return {'items': items, 'unsupported_count': 0, 'guard': guard}
         except (AuthError, ApiError):
             self.clear()

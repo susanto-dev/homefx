@@ -500,7 +500,8 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual([item.label for _, item, _ in choices.rows],
                          ['All', 'Movies', 'Shows', 'Shared (in 2 or more lists)',
                           'Released — newest first', 'Upcoming — soonest first', 'Next 30 days', 'Date unknown',
-                          'Only in one list'])
+                          'Only in one list', 'Released movies — newest first', 'Premiered shows — newest first',
+                          'Upcoming movies — soonest first', 'Upcoming show premieres — soonest first'])
         views = {}
         for target, item, folder in choices.rows:
             self.assertTrue(folder)
@@ -553,7 +554,9 @@ class DevelopmentVideoTests(unittest.TestCase):
         for feed, label in [('released', 'Movie release 2026-01-01 UTC — Twin + Moon'),
                             ('undated', 'Movie release date unknown — Another movie'),
                             ('upcoming', 'Show premiere 2026-01-31 UTC — Twin + Moon'),
-                            ('next_30', 'Show premiere 2026-01-31 UTC — Twin + Moon')]:
+                            ('next_30', 'Show premiere 2026-01-31 UTC — Twin + Moon'),
+                            ('released_movies', 'Movie release 2026-01-01 UTC — Twin + Moon'),
+                            ('upcoming_shows', 'Show premiere 2026-01-31 UTC — Twin + Moon')]:
             success, screen = self.invoke('?' + urlsplit(targets['catalogue_' + feed]).query)
             self.assertTrue(success)
             [(detail, item, folder)] = screen.rows
@@ -569,6 +572,10 @@ class DevelopmentVideoTests(unittest.TestCase):
         success, released = self.invoke('?' + urlsplit(targets['catalogue_released']).query)
         self.assertTrue(success)
         self.assertEqual([item.tag.values['type'] for _, item, _ in released.rows], ['tvshow', 'movie'])
+        for feed, expected in [('released_shows', ['tvshow']), ('upcoming_movies', []), ('upcoming_shows', [])]:
+            success, screen = self.invoke('?' + urlsplit(targets['catalogue_' + feed]).query)
+            self.assertTrue(success)
+            self.assertEqual([item.tag.values['type'] for _, item, _ in screen.rows], expected)
         self.assert_catalogue_reads(start)
 
     def test_catalogue_requires_later_provider_pages_even_for_first_page_and_early_match(self):

@@ -5,6 +5,10 @@ from unittest.mock import patch
 from tools import benchmark_catalogue as benchmark
 
 
+DATE_ROWS = {'catalogue_released_movies': 40, 'catalogue_released_shows': 39,
+             'catalogue_upcoming_movies': 39, 'catalogue_upcoming_shows': 40}
+
+
 class CatalogueWorkloadTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -26,8 +30,28 @@ class CatalogueWorkloadTests(unittest.TestCase):
                 self.assertEqual(self.report[prefix + 'offline'], {'gets': 7, 'item_reads': 4, 'rows': 0})
                 self.assertEqual(self.report[prefix + 'retry'], self.report[prefix + 'first'])
 
+    def test_typed_date_rows_reopen_and_recover_after_the_last_page_fails(self):
+        for feed, count in DATE_ROWS.items():
+            with self.subTest(feed=feed):
+                self.assertEqual(self.report[feed], {'gets': 7, 'item_reads': 4, 'rows': count})
+                self.assertEqual(self.report[feed + '_reopen'], self.report[feed])
+                self.assertEqual(self.report[feed + '_offline'], {'gets': 7, 'item_reads': 4, 'rows': 0})
+                self.assertEqual(self.report[feed + '_retry'], self.report[feed])
+                delta = 1 if 'released' in feed else -1
+                self.assertEqual(self.report[feed + '_rollover'],
+                                 {'gets': 7, 'item_reads': 4, 'rows': count + delta})
+
+    def test_upcoming_details_revalidate_the_date_before_display(self):
+        for feed in ('catalogue_upcoming_movies', 'catalogue_upcoming_shows'):
+            with self.subTest(feed=feed):
+                self.assertEqual(self.report[feed + '_detail'], {'gets': 7, 'item_reads': 4, 'rows': 1})
+                self.assertEqual(self.report[feed + '_stale'], {'gets': 7, 'item_reads': 4, 'rows': 0})
+
     def test_report_exposes_only_named_aggregate_counters(self):
-        self.assertEqual(set(self.report), {'first', 'reopen', 'shared', 'first_page', 'last_page',
+        dates = {feed + phase for feed in DATE_ROWS for phase in ('', '_reopen', '_offline', '_retry', '_rollover')}
+        dates.update(feed + phase for feed in ('catalogue_upcoming_movies', 'catalogue_upcoming_shows')
+                     for phase in ('_detail', '_stale'))
+        self.assertEqual(set(self.report), {*dates, 'first', 'reopen', 'shared', 'first_page', 'last_page',
                                             'search_first', 'search_reopen', 'offline', 'search_offline',
                                             'retry', 'search_retry'})
         for sample in self.report.values():
