@@ -224,3 +224,51 @@ changing any member.
 Use the changed paths to review code and data migrations. A byte comparison
 cannot establish safe rollback, profile compatibility, or which build is on
 a device. Continue to check release history against the reviewed Git base.
+
+## Audit an upgrade or rollback path offline
+
+Use a clean, unchanged checkout with the [build dependencies](development.md)
+installed. Choose an add-on ID. By default the audit walks every retained
+version in numeric order. To check a particular move, give two distinct
+retained versions in installed-to-target order. The second example reviews
+a rollback.
+
+```sh
+python3 tools/upgrade_audit.py plugin.video.homefx
+python3 tools/upgrade_audit.py plugin.video.homefx 0.17.31 0.17.26 --json
+python3 tools/upgrade_audit.py repository.homefx
+```
+
+The command verifies the entire local inventory, including both current builds
+and packages outside the selected range. It reads verified ZIP members in memory
+without running archived code. An invalid selection or history exits nonzero
+without a partial report. A single retained release has no transition.
+
+Read **Direct** for the change between endpoints and **Step** for each
+intermediate change that needs review. A route added and later removed can
+disappear from the direct comparison. The JSON report includes every adjacent
+pair under `steps`, even when the review list is empty. The `current` version
+is the checkout version, which can lie outside the selection.
+
+- Check the Kodi manifest contract for platform support, video entry point and
+  `xbmc.python` API, or repository minimum Kodi version, index and checksum
+  algorithm. The syntax policy reports which Python grammar the retained
+  archive validator applies. It does not identify a device's Python runtime.
+- Check saved widget URLs when Preview route names or list filters change.
+  Private widget signatures count route names paired with their expected
+  parameter sets in the packaged Trakt module. A changed parameter set loses
+  one signature and gains another. Public Preview does not dispatch these
+  private routes. Development ZIPs are outside the retained inventory.
+- A loss means a declaration is absent at the target. A gain indicates the
+  same risk on the reverse move. Only counts are reported. The audit reads
+  simple top-level `ROUTES`, `LIST_FILTERS` and `_FIELDS` literals. A missing
+  private module contributes zero signatures. Unrecognized declarations and
+  modules over 128 KiB require manual review and give `null` counts.
+- Inspect changes to `default.py`, the Preview URL parser and demo profile
+  storage with the [package comparison](#compare-retained-packages-offline).
+  Back up the profile before device tests. Check saved rows, restart and
+  navigation in each direction.
+
+A successful audit only means the report completed. Static declarations can
+miss runtime changes, including how parameters or stored data are interpreted.
+Continue the separate Git-base history check and device acceptance tests.
