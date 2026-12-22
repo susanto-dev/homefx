@@ -14,6 +14,10 @@ saves its folder URL in memory and renders that folder twice. Each render starts
 a fresh library and session against the same temporary stores. Setup and source
 picker calls are excluded from the counts.
 
+The [multi-widget workload](widget-load.md) compares three sequential and
+overlapping refreshes using the same Development Video profile. It also checks
+how rows recover from a shared Trakt cooldown.
+
 ## Reading the JSON
 
 Each sample reports total GET attempts, submitted media rows, list item requests,
