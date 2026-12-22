@@ -1,7 +1,7 @@
 # HomeFX selected release records
 
-See [the release checkpoint](releases.md#release-checkpoint-after-pr-74) for
-publication evidence and [the release log](releases.md) for other versions.
+See the [publication table](releases.md#verified-publications-through-pr-98)
+for 0.17.34 through 0.17.41 and the [release log](releases.md) for earlier versions.
 
 ## Long-list navigation (0.17.25)
 
@@ -79,6 +79,15 @@ Development Video adds Released, Upcoming, Next 30 days and Date unknown under
 movie release or show premiere in UTC. Existing folders and local search retain
 their ordering. Date folders require no watch history or calendar requests.
 
+## Published releases 0.17.34 through 0.17.41
+
+All eight versions passed [public file verification](releases.md#verified-publications-through-pr-98).
+The original candidate headings below preserve saved links. Each release
+added one Preview archive and retained earlier packages and repository 0.2.0.
+Preview stays synthetic and Development stays read-only. Real-Debrid,
+playback and remote writes remain disabled. Live service behavior and
+[TV performance and navigation](testing-on-tv.md) still need verification.
+
 ## Show availability and paused shows (0.17.34 candidate)
 
 Development Video adds [four selected show views](show-dashboard.md)
@@ -87,10 +96,6 @@ without known aired episodes. The first two highlight an episode and
 offer direct season navigation. All dashboard views recheck dated pauses.
 The inactive Trakt mutation path now requires the caller's original account
 generation. Remote writes and playback stay disabled.
-
-Public Preview remains synthetic. The package adds one Preview archive
-and retains earlier versions and repository 0.2.0. Publication and TV
-acceptance remain pending.
 
 ## Selected episode date windows (0.17.35 candidate)
 
@@ -106,20 +111,12 @@ when a local cooldown blocks token refresh before dispatch. A server 429
 alone cannot establish that no request was sent. Playback and remote
 writes remain disabled.
 
-Public Preview remains synthetic. This candidate adds one Preview archive
-and retains previous versions and repository 0.2.0. Publication and TV
-verification remain pending.
-
 ## Account-wide Continue watching folders (0.17.36 candidate)
 
 Development Video adds [movies-only and episodes-only rows](continue-widget.md)
 alongside the existing mixed folder. Opening either row checks all account
 pauses, then reads only matching details and watched history. Episode season
 links return to the original row. The rollback audit tracks both new choices.
-
-Public Preview stays synthetic. The package adds one Preview archive and
-retains previous versions and repository 0.2.0. Publication, live service
-behavior and TV acceptance remain unverified.
 
 ## Personal calendar air times and selected widget checks (0.17.37 candidate)
 
@@ -137,10 +134,6 @@ signals and backward clock readings. Time spent checking account and cancellatio
 state counts toward the startup deadline. Late starts record no progress.
 Playback and remote writes remain disabled.
 
-Public Preview remains synthetic. The package adds one Preview archive and
-retains earlier versions and repository 0.2.0. Publication and TV acceptance
-remain pending.
-
 ## Personal calendar for selected shows (0.17.38 candidate)
 
 Development Video adds [Personal calendar — selected shows only](calendar-widget.md).
@@ -155,9 +148,6 @@ that the saved filtered row follows new selections, removed episodes lose
 their filtered links and replacing the account invalidates both rows.
 Saved links for the new folder stop working on rollback to 0.17.37.
 
-Public Preview stays synthetic. Earlier archives and repository 0.2.0 remain
-unchanged. Publication, live Trakt and TV acceptance remain pending.
-
 ## Account replacement and login deadlines (0.17.39 candidate)
 
 If [account replacement](provider-account-flow.md) times out during confirmation,
@@ -168,10 +158,6 @@ confirmed replacement within the deadline still removes the previous login.
 deadlines around clock and cancellation callbacks. Offline tests cover account
 changes during a request, invalid cancellation signals and late responses.
 The inactive Real-Debrid adapter also rechecks ownership before dispatch.
-
-Preview stays synthetic and Development stays read-only. Playback and remote
-writes remain disabled. Earlier archives and repository 0.2.0 are unchanged.
-Publication, live service behavior and TV acceptance remain unverified.
 
 ## Separate movie releases and show premieres (0.17.40 candidate)
 
@@ -186,10 +172,6 @@ in one SQLite snapshot. It still checks the account before returning the choices
 [Offline workloads](catalogue-workloads.md) cover both kinds of title across
 a UTC date change, including recovery after an interrupted list read.
 
-Preview stays synthetic and Development stays read-only. Earlier archives and
-repository 0.2.0 remain unchanged. Publication, live service behavior and TV
-performance remain unverified.
-
 ## Request deadlines and refresh recovery (0.17.41 candidate)
 
 [Trakt](trakt-authentication.md) and the [inactive Real-Debrid adapter](provider-account-flow.md)
@@ -202,7 +184,3 @@ two ways a refresh can stop. A local cooldown that prevents dispatch preserves
 the unused grant while the refresh claim remains valid. If the server returns
 HTTP 429 after the refresh request, HomeFX requires sign-in again and avoids
 replaying the request.
-
-Preview stays synthetic and Development stays read-only. Real-Debrid, playback
-and remote writes stay disabled. Earlier archives and repository 0.2.0 remain
-unchanged. Publication, live services and TV behavior remain unverified.

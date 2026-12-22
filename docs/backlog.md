@@ -1,17 +1,17 @@
 # Complete project backlog
 
-## Source checkpoint after PR #94
+## Source checkpoint after PR #98
 
-[PR #94](https://github.com/susanto-dev/homefx/pull/94) merged at `3edfca5`.
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51155987325)
-matched all 222 public files (23,353,754 bytes) for synthetic Preview 0.17.37
-and repository 0.2.0. The inventory used **51 of 56** package records.
+[PR #98](https://github.com/susanto-dev/homefx/pull/98) merged at `bb0a1ea`.
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51192513981)
+matched all 238 public files (25,919,263 bytes) for synthetic Preview 0.17.41
+and repository 0.2.0. The inventory used **55 of 56** package records.
 [Recent changes](#recent-development-video-changes) still need device checks.
 
 Jump to the [next TV checks](#next-checks-in-order), [41 active items](#how-to-read-the-backlog)
 or [milestone archive](milestone-archive.md).
 
-## Readiness after PR #94
+## Readiness after PR #98
 
 **Next milestone — one saved Trakt row returns after a full Kodi restart.**
 The owner selected and saved a real list and browsed more than 100 movies in
@@ -24,7 +24,7 @@ selections and Arctic Zephyr Reloaded 3.0.3 layout.
 | One list on TV | Owner confirmed list selection, saving and browsing. The separate Development program passed its own account lifecycle. | A saved row loads in Development Video after restart without setup. Record focus, Back and both load times. |
 | Shared titles and search | Merged catalogue features and [offline workloads](catalogue-workloads.md) cover overlap, paging and filtering. | Compare two known lists, open a containing list and return from details without losing position. |
 | Watch progress | Read-only movie and episode views have [synthetic workload coverage](progress-workloads.md). | With permission, compare one movie and one show with known progress. Distinguish unavailable history from an empty result. |
-| Preview distribution | Publication verified 222 public files for 0.17.37. Synthetic private storage passed on TV in 0.17.4 after earlier failures. | Verify repository installation, update origin and saved demo URLs in a separate profile. Observe automatic update separately. |
+| Preview distribution | Publication verified 238 public files for 0.17.41. Synthetic private storage passed on TV in 0.17.4 after earlier failures. | Verify repository installation, update origin and saved demo URLs in a separate profile. Observe automatic update separately. |
 | Sources and playback | Fabricated sessions, dispatch and player events run offline. Live playback stays disabled. | Choose a supported, authorized source path and one owner for resume and watch history before live testing. |
 
 ### Next checks in order
@@ -66,9 +66,9 @@ at `88b75a5` with 194 files for 0.17.30.
 The [release record](releases.md) retains the earlier 0.17.24 verifier failure
 and subsequent scoped checks. See also [tooling maintenance](security.md#december-2026-tooling-maintenance).
 
-**Release capacity.** The 0.17.37 inventory uses 51 of
+**Release capacity.** The 0.17.41 inventory uses 55 of
 [56 package records](release-preparation.md#package-limit-and-rollback).
-At 0.17.30 it used 44. Changing both add-ons takes two records. The
+One slot remains. Updating both add-ons would require two. The
 [full rehearsal](release-preparation.md#rehearse-a-full-preview-offline) on
 the 0.17.30 baseline left seven tar members free. Repeat it when site layout
 changes and check the actual proposal before release.
@@ -89,13 +89,35 @@ TMDB, sources and playback remain separate decisions.
 
 ## Recent Development Video changes
 
+### Saved rows and account recovery (0.17.38 through 0.17.41)
+
+The [personal calendar](calendar-widget.md) can filter episodes to selected
+shows. The [catalogue](selected-catalogue.md#separate-movies-and-shows-01740)
+offers separate movie releases and show premieres. Both use metadata without
+reading watch history. The picker builds the folder choices together from
+one local snapshot and checks the account again before returning them.
+
+[Login checks](provider-account-flow.md) preserve the existing grant when
+replacement confirmation times out. [Request deadlines](trakt-authentication.md)
+include connection setup and quota checks. The [offline widget workload](widget-load.md)
+shows how a row can be busy while another refreshes the same login. Verify
+[reopening on TV](testing-on-tv.md#follow-up-checks-once-the-row-works)
+without disconnecting.
+
 ### Progress and recovery (0.17.33 through 0.17.37)
 
+#### Source checkpoint after PR #94
+
+[PR #94](https://github.com/susanto-dev/homefx/pull/94) merged at `3edfca5`.
+See the [publication record](releases.md#verified-publications-through-pr-98)
+for the 0.17.37 baseline.
 Development Video added [movie progress filters](combined-movies.md),
 [show availability and pause views](show-dashboard.md), four
 [episode date windows](selected-series.md) and separate movie and episode
 [Continue watching rows](continue-widget.md). [Personal calendar](calendar-widget.md)
 tiles and details show UTC air times.
+
+#### Readiness after PR #94
 
 The [offline ten-show workload](progress-workloads.md#local-work-during-rendering)
 used 99 preference transactions per render, down from 195, with the same
@@ -186,9 +208,9 @@ remain pending. See the [release record](releases.md).
 | B06 | Manual mark watched | Local demo overrides work. Remote history addition is inactive | Decide how to correct a play and distinguish marking unwatched from deleting history |
 | B07 | Title search | [Local matching](selected-catalogue.md) filters loaded titles. [Typed Trakt search](title-search.md) sends the query to Trakt | Check both keyboards, cancellation, result focus and paging. Verify folder actions recheck references and end local search |
 | B08 | Similar movies | [Related movie lookup](title-discovery.md) shipped in 0.17.19. Results are metadata only | Check relevance, entitlement and return navigation on TV |
-| B09 | Release dates and sorting | UTC movie releases and show premieres drive Released, Upcoming, Next 30 days and Date unknown | Check missing dates and the inclusive 30-day boundary. Decide regional release rules separately from source availability |
+| B09 | Release dates and sorting | [UTC date views](selected-catalogue.md) include separate movie and show rows alongside the mixed folders | Check missing dates and the inclusive 30-day boundary. Decide regional release rules separately from source availability |
 | B10 | Skin and home layout | Existing skin retained. [Row setup](widgets.md) targets Arctic Zephyr Reloaded 3.0.3 | Check chooser labels, focus and clickable headings. Use a separate list shortcut if needed |
-| B11 | Upcoming personal episode calendar | Development Video has a [personal calendar](calendar-widget.md) since 0.17.18 | Check entitlement and coverage. A selected-show intersection cannot establish a complete schedule |
+| B11 | Upcoming personal episode calendar | The [personal calendar](calendar-widget.md) supports the whole account or selected shows only | Check entitlement and coverage. A selected-show intersection cannot establish a complete schedule |
 
 ### Concurrent local demo edits (published in 0.17.2)
 
