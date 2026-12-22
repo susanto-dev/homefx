@@ -31,7 +31,8 @@ class PublishedTests(unittest.TestCase):
             for suffix in ("", ".sha256"):
                 shutil.copyfile(repo / ident / (name + suffix), site / (name + suffix))
         (site / "LICENSE.txt").write_bytes((ROOT / "LICENSE").read_bytes())
-        (site / 'index.html').write_text('<a href="advanced/">advanced/</a>')
+        (site / 'index.html').write_text('<a href="advanced/">advanced/</a>'
+                                         '<a href="install.html">Install</a><a href="widgets.html">Widgets</a>')
         advanced = site / 'advanced'
         advanced.mkdir()
         video = 'plugin.video.homefx-' + result['current']['plugin.video.homefx'] + '.zip'
@@ -39,6 +40,7 @@ class PublishedTests(unittest.TestCase):
             shutil.copyfile(site / (video + suffix), advanced / (video + suffix))
         (advanced / 'index.html').write_text(build_site._advanced_page(video))
         (site / "install.html").write_text("<!doctype html><title>HomeFX installation guide</title>")
+        (site / "widgets.html").write_text("<!doctype html><title>HomeFX widget guide</title>")
         cls.baseline = site
         cls.baseline_bytes = published.verify_repository._snapshot(site)[0]
 
@@ -79,13 +81,13 @@ class PublishedTests(unittest.TestCase):
 
     def test_corrupt_hosted_index_checksum_archive_or_notice_fails(self):
         targets = ["repository/addons.xml", "repository/addons.xml.sha256",
-                   "repository/CHANNEL.txt", "index.html", "install.html"]
+                   "repository/CHANNEL.txt", "index.html", "install.html", "widgets.html"]
         targets.extend(name for name in self.files if name.startswith("repository/") and name.endswith(".zip"))
         for target in targets:
             with self.subTest(target=target):
                 def fetch(url, limit, timeout):
                     data = self.fetch(url, limit, timeout)
-                    return data + b"!" if url == published.BASE_URL + target else data
+                    return b"!" + data[1:] if url == published.BASE_URL + target else data
                 with self.assertRaisesRegex(published.PublishedCheckError, "published content mismatch"):
                     published.check(self.site, fetch=fetch)
 
@@ -115,18 +117,27 @@ class PublishedTests(unittest.TestCase):
                 target.write_bytes(original)
 
     def test_missing_empty_or_oversized_guide_fails_before_network(self):
-        target = self.site / 'install.html'
-        for data in (None, b'', b'x' * (published.guide_page.MAX_PAGE_BYTES + 1)):
-            with self.subTest(mutation='missing' if data is None else len(data)):
-                if data is None:
-                    target.unlink()
-                else:
-                    target.write_bytes(data)
-                fetch = Mock()
-                with self.assertRaises(published.PublishedCheckError):
-                    published.check(self.site, fetch=fetch)
-                fetch.assert_not_called()
-                target.write_bytes(self.files['install.html'])
+        for name in ("install.html", "widgets.html"):
+            target = self.site / name
+            for data in (None, b'', b'x' * (published.guide_page.MAX_PAGE_BYTES + 1)):
+                with self.subTest(guide=name, mutation='missing' if data is None else len(data)):
+                    if data is None:
+                        target.unlink()
+                    else:
+                        target.write_bytes(data)
+                    fetch = Mock()
+                    with self.assertRaises(published.PublishedCheckError):
+                        published.check(self.site, fetch=fetch)
+                    fetch.assert_not_called()
+                    target.write_bytes(self.files[name])
+
+    def test_unlinked_widgets_guide_is_rejected_before_network(self):
+        page = self.site / 'index.html'
+        page.write_bytes(self.files['index.html'].replace(b'widgets.html', b'install.html'))
+        fetch = Mock()
+        with self.assertRaises(published.PublishedCheckError):
+            published.check(self.site, fetch=fetch)
+        fetch.assert_not_called()
 
     def test_root_bootstrap_and_checksum_must_match_verified_repository(self):
         for name in self.files:

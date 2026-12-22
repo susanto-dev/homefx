@@ -67,17 +67,23 @@ class DocumentationTests(unittest.TestCase):
         readme = set(markdown_links((ROOT / 'README.md').read_text(encoding='utf-8')))
         self.assertIn('docs/install.md', readme)
         self.assertIn('https://susanto-dev.github.io/homefx/install.html', readme)
+        self.assertIn('docs/widgets.md', readme)
+        self.assertIn('https://susanto-dev.github.io/homefx/widgets.html', readme)
         landing = Elements()
         landing.feed(build_site._page('0.0.0', 'plugin.video.homefx-0.0.0.zip',
                                       'repository.homefx-0.0.0.zip', '0' * 64))
-        self.assertIn('install.html', landing.links)
-        guide = Elements()
-        guide.feed(guide_page.build(ROOT / 'docs/install.md'))
-        self.assertIn('index.html', guide.links)
-        self.assertIn('LICENSE.txt', guide.links)
-        for href in guide.links:
-            if href.startswith('#'):
-                self.assertIn(unquote(href[1:]), guide.ids)
+        for name, other in [('install', 'widgets'), ('widgets', 'install')]:
+            with self.subTest(guide=name):
+                self.assertIn(name + '.html', landing.links)
+                guide = Elements()
+                guide.feed(guide_page.build(ROOT / 'docs' / (name + '.md'), guide=name))
+                self.assertIn('index.html', guide.links)
+                self.assertIn('LICENSE.txt', guide.links)
+                self.assertIn(other + '.html', guide.links)
+                self.assertIn('https://github.com/susanto-dev/homefx/blob/main/docs/' + name + '.md', guide.links)
+                for href in guide.links:
+                    if href.startswith('#'):
+                        self.assertIn(unquote(href[1:]), guide.ids)
 
     def test_markdown_links_include_reference_links_but_ignore_code_examples(self):
         source = '[Read][guide]\n\n[guide]: guide.md#start\n\n`[not a link](missing.md)`\n'

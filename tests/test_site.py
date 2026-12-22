@@ -24,7 +24,7 @@ class SiteBoundaryTests(unittest.TestCase):
             video = 'plugin.video.homefx-' + package.validate() + '.zip'
             bootstrap = 'repository.homefx-' + verified['current']['repository.homefx'] + '.zip'
             indexed = list((site / 'repository').glob('*/*.zip'))
-            expected = {'repository', 'advanced', 'index.html', 'install.html', 'LICENSE.txt'}
+            expected = {'repository', 'advanced', 'index.html', 'install.html', 'widgets.html', 'LICENSE.txt'}
             for source in indexed:
                 for suffix in ('', '.sha256'):
                     expected.add(source.name + suffix)
@@ -35,6 +35,9 @@ class SiteBoundaryTests(unittest.TestCase):
             page = (site / 'index.html').read_text()
             self.assertIn('href="install.html"', page)
             self.assertIn('Device readiness', (site / 'install.html').read_text())
+            self.assertIn('href="widgets.html"', page)
+            expected_widgets = build_site.guide_page.build(package.ROOT / 'docs/widgets.md', guide='widgets')
+            self.assertEqual((site / 'widgets.html').read_text(encoding='utf-8'), expected_widgets)
             self.assertIn('No Trakt login', page)
             self.assertIn('Experimental repository', page)
             self.assertIn('https://susanto-dev.github.io/homefx/', page)
@@ -135,7 +138,7 @@ class SiteBoundaryTests(unittest.TestCase):
     def test_guide_render_failure_does_not_promote_partial_site(self):
         with tempfile.TemporaryDirectory() as temporary:
             site = Path(temporary) / 'site'
-            with patch.object(build_site.guide_page, 'build', side_effect=ValueError('invalid guide')):
+            with patch.object(build_site.guide_page, 'build', side_effect=['first guide', ValueError('invalid guide')]):
                 with self.assertRaises(ValueError):
                     build_site.build_site(site)
             self.assertFalse(site.exists())

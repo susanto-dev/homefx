@@ -83,7 +83,7 @@ def _fetch(url, limit, timeout):
 def _expected(site):
     result = verify_repository.verify(Path(site) / "repository", channel="preview")
     files, directories = verify_repository._snapshot(site)
-    roots = {'index.html', 'install.html', 'LICENSE.txt', 'advanced/index.html'}
+    roots = {'index.html', *guide_page.PAGES, 'LICENSE.txt', 'advanced/index.html'}
     current_video = 'plugin.video.homefx-' + result['current']['plugin.video.homefx'] + '.zip'
     advanced_names = {current_video}
     for video, prefix in ((False, development_download.PREFIX),
@@ -123,7 +123,9 @@ def _expected(site):
     _require(0 < len(files['advanced/index.html']) <= guide_page.MAX_PAGE_BYTES, 'advanced page bounds')
     _require(files["LICENSE.txt"] == (package.ROOT / "LICENSE").read_bytes(), "local site licence")
     _require(bool(files["index.html"]), "local site page")
-    _require(0 < len(files["install.html"]) <= guide_page.MAX_PAGE_BYTES, "local guide bounds")
+    for page in guide_page.PAGES:
+        _require(0 < len(files[page]) <= guide_page.MAX_PAGE_BYTES, "local guide bounds")
+        _require(('href="' + page + '"').encode('ascii') in files['index.html'], 'local guide link')
     return files
 
 
