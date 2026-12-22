@@ -15,7 +15,8 @@ jobs:
   test:
     name: Python ${{ matrix.python }} tests and package
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    # Allow time for packaging and reproducibility after the full test suite.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
