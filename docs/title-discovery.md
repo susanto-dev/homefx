@@ -53,6 +53,31 @@ request limits can stop work sooner. Actual loading times still need TV
 measurement. See the [metadata contract](metadata-contract.md) and [paged browsing
 guide](paged-browsing.md).
 
+## Offline request counts
+
+Run `python3 tools/benchmark_discovery.py` from the repository root with the
+[development dependencies](development.md). It opens each saved link through
+Development Video with a temporary profile, simulated Kodi controls and
+in-memory HTTP responses. Setup and picking the source title are excluded.
+The report contains only aggregate counts for movie search, show search and
+related movies.
+
+Each action starts from a 101-entry list and returns 101 results in service
+order. The first display page shows 20 titles and the sixth shows one.
+Opening either page or its details costs seven GETs in this fixture, even on
+reopen. Three requests check the account and list indexes, two read the source
+list and two read discovery results. None reads watch history.
+
+- If the second result request fails, even the first display page fails with
+  zero titles. An explicit retry restores the first 20.
+- Replacing the last result invalidates its saved detail link after seven
+  GETs. Restoring the result makes the link work again.
+- Replacing the source title with a different ID but the same name stops the
+  old link after five GETs, before any search or related request.
+
+These counts depend on the fixture sizes. They do not predict service
+latency, result relevance or skin behavior on a TV.
+
 ## Short TV check
 
 After merge and verified publication, update **Development Video** from the current
