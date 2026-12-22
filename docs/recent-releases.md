@@ -140,3 +140,20 @@ Playback and remote writes remain disabled.
 Public Preview remains synthetic. The package adds one Preview archive and
 retains earlier versions and repository 0.2.0. Publication and TV acceptance
 remain pending.
+
+## Personal calendar for selected shows (0.17.38 candidate)
+
+Development Video adds [Personal calendar — selected shows only](calendar-widget.md).
+It shows upcoming episodes from Trakt's personal calendar for shows in up to five
+selected lists, with a limit of 100 distinct shows. The original calendar keeps
+its saved link. Neither row reads watch history until you choose to browse seasons.
+
+In the [offline workload](progress-workloads.md), the original row returned
+12 episodes in two GETs. The filtered row returned ten in six GETs, including
+list discovery and both lists. [Restart checks](testing-on-tv.md) verified
+that the saved filtered row follows new selections, removed episodes lose
+their filtered links and replacing the account invalidates both rows.
+Saved links for the new folder stop working on rollback to 0.17.37.
+
+Public Preview stays synthetic. Earlier archives and repository 0.2.0 remain
+unchanged. Publication, live Trakt and TV acceptance remain pending.
