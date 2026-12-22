@@ -37,6 +37,43 @@ and no report. Remaining slots do not predict the number of future releases.
 A proposal may need multiple records or exceed a byte limit. If capacity runs
 out, stop and seek a retention decision. Do not prune or rewrite old packages.
 
+## Rehearse a full preview offline
+
+To check how a full inventory travels through the site and artifact builders,
+keep the checkout unchanged and use a system temporary directory outside it.
+
+```sh
+python3 tools/rehearse_retention.py
+python3 tools/rehearse_retention.py --json
+```
+
+The rehearsal verifies the local history against freshly built current packages.
+In private temporary storage it fills free slots with copies of the current video
+package built under unused lower versions. The inventory writer must reject one
+more package specifically for exceeding the count limit. The tool builds a full
+Preview with both Development downloads using fabricated settings, verifies the
+repository, then unpacks a local uncompressed PAX tar through the Pages artifact
+validator and compares every file and directory. Temporary outputs are removed.
+No credentials, network requests, publication or changes to tracked history are
+involved. A failed check exits with status 1 and no counts.
+
+At `88b75a5` (video 0.17.30), 44 original records plus four synthetic video
+records filled all 48 slots. The writer rejected record 49.
+
+| Synthetic full preview | Used | Limit | Remaining |
+|---|---:|---:|---:|
+| ZIP bytes | 9,974,985 | 67,108,864 | 57,133,879 |
+| Repository inventory bytes | 10,908 | 65,536 | 54,628 |
+| Site files | 210 | 256 | 46 |
+| Site file bytes | 21,416,414 | 134,217,728 | 112,801,314 |
+| Tar members including directories | 217 | 256 | 39 |
+| Tar bytes including headers and padding | 21,821,440 | 134,217,728 | 112,396,288 |
+
+These figures describe this synthetic build only. Download sizes, tar metadata
+and future packages can vary. The rehearsal does not compare against a Git base,
+authorize a release or change retention limits. Use the capacity report above
+for the actual number of available slots.
+
 ## Prepare and check a proposal
 
 After final runtime changes, update the add-on version and run:
