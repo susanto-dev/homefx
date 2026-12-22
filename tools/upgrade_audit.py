@@ -15,6 +15,7 @@ ROUTES = "resources/lib/routes.py"
 PRIVATE = "resources/lib/trakt_widget_routes.py"
 # These dictionaries constrain values independently of the route's field names.
 VALUE_MAPS = {
+    "CONTINUE_FEEDS": "Continue watching feed values",
     "MOVIE_FILTERS": "movie filter values",
     "SHOW_PROGRESS_VIEWS": "show progress view values",
     "CATALOGUE_FEEDS": "catalogue feed values",

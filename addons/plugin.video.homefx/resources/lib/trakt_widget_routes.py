@@ -98,6 +98,10 @@ DASHBOARD_FEEDS = {
     'dashboard_no_aired': 'No known aired episodes',
 }
 
+CONTINUE_FEEDS = {
+    'continue_movies': 'Continue watching — movies only',
+    'continue_episodes': 'Continue watching — episodes only',
+}
 SELECTED_FEEDS = {
     'selected_continue': 'Continue watching episodes',
     'next': 'Next aired unwatched episode',
@@ -119,6 +123,8 @@ def _validate(route, params):
     if type(route) is not str or route not in _FIELDS:
         raise ValueError('invalid_widget_route')
     expected = _FIELDS[route]
+    if route in {'trakt_continue', 'trakt_continue_details'} and 'feed' in params:
+        expected = expected | {'feed'}
     if route in {'trakt_episodes', 'trakt_discovery_episodes', 'trakt_feed_episodes', 'trakt_list', 'trakt_list_page', 'trakt_details'} and 'filter' in params:
         expected = expected | {'filter'}
     if set(params) != expected:
@@ -131,12 +137,14 @@ def _validate(route, params):
     if 'mode' in params and (type(params['mode']) is not str or params['mode'] not in {'search', 'related'}):
         raise ValueError('invalid_widget_route')
     if 'feed' in params:
-        if route in {'trakt_catalogue', 'trakt_catalogue_page', 'trakt_catalogue_details', 'trakt_catalogue_lists'}:
+        if route in {'trakt_continue', 'trakt_continue_details'}:
+            feeds = CONTINUE_FEEDS
+        elif route in {'trakt_catalogue', 'trakt_catalogue_page', 'trakt_catalogue_details', 'trakt_catalogue_lists'}:
             feeds = CATALOGUE_FEEDS
         elif route in {'trakt_dashboard_shows', 'trakt_dashboard_details'}:
             feeds = DASHBOARD_FEEDS
         elif route in {'trakt_feed_seasons', 'trakt_feed_episodes', 'trakt_feed_episode_details'}:
-            feeds = SELECTED_FEEDS.keys() | DASHBOARD_FEEDS.keys() | {'continue', 'calendar'}
+            feeds = SELECTED_FEEDS.keys() | DASHBOARD_FEEDS.keys() | {'continue', 'continue_episodes', 'calendar'}
         else:
             feeds = SELECTED_FEEDS
         if type(params['feed']) is not str or params['feed'] not in feeds:

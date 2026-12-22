@@ -277,7 +277,7 @@ Continue the separate Git-base history check and device acceptance tests.
 
 A saved widget can lose a choice even when the route still accepts the same
 field names. Compare the keys in `MOVIE_FILTERS`, `SHOW_PROGRESS_VIEWS`,
-`SELECTED_FEEDS`, `DASHBOARD_FEEDS` and `CATALOGUE_FEEDS`. Label changes alone
+`CONTINUE_FEEDS`, `SELECTED_FEEDS`, `DASHBOARD_FEEDS` and `CATALOGUE_FEEDS`. Label changes alone
 preserve the key. The JSON report includes a count for each map per release
 and separate `lost` and `gained` counts under each move's `declarations`.
 A gain warns about reversing the move. Only counts and fixed categories
@@ -286,11 +286,13 @@ appear in the report.
 For example, run the following command against retained history.
 
 ```sh
-python3 tools/upgrade_audit.py plugin.video.homefx 0.17.34 0.17.29
+python3 tools/upgrade_audit.py plugin.video.homefx 0.17.36 0.17.29
 ```
 
 | Rollback step | Values lost despite unchanged route signatures |
 |---|---|
+| 0.17.36 to 0.17.35 | Two Continue watching feeds, movies only and episodes only. The mixed folder remains available. |
+| 0.17.35 to 0.17.34 | Four selected episode date windows |
 | 0.17.34 to 0.17.33 | Four dashboard feeds |
 | 0.17.33 to 0.17.32 | Three movie filters |
 | 0.17.30 to 0.17.29 | Four catalogue feeds |

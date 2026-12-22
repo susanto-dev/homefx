@@ -11,7 +11,7 @@ import time
 from .trakt_auth import AuthError, _number
 from .trakt_client import ApiError, ListRef, search_arguments, metadata_id, metadata_rows, season_arguments, episode_arguments, calendar_arguments
 from . import trakt_views, trakt_calendar
-from .trakt_preferences import CATALOGUE_FEEDS, DASHBOARD_FEEDS, EPISODE_WINDOWS, SELECTED_FEEDS, PreferencesError, account_uuid
+from .trakt_preferences import CATALOGUE_FEEDS, CONTINUE_KINDS, DASHBOARD_FEEDS, EPISODE_WINDOWS, SELECTED_FEEDS, PreferencesError, account_uuid
 
 
 class MemoryCache:
@@ -359,26 +359,25 @@ class Library:
         return account, epoch, ref, guard
 
     def widget_continue_sources(self):
-        """Expose one account-bound folder; do not read pauses or history yet."""
-        try:
-            _, _, ref, guard = self._account_widget_context()
-            guard()
-            return {'items': [{'name': 'Continue watching — this account', 'ref': ref}],
-                    'unsupported_count': 0, 'guard': guard}
-        except (AuthError, ApiError):
-            self.clear()
-            raise
+        """The original mixed feed keeps its saved URL and item namespace."""
+        result = self._selected_sources(tuple(CONTINUE_KINDS))
+        mixed = result['items'][0]
+        mixed['name'] = 'Continue watching — this account'
+        del mixed['feed']
+        return result
 
-    def widget_continue(self, ref):
+    def widget_continue(self, ref, feed='continue'):
         """Complete account-wide pause enrichment, with opaque current item refs."""
         self._widget_reference(ref)
+        if type(feed) is not str or feed not in CONTINUE_KINDS:
+            raise ApiError('invalid_feed')
         try:
-            account, epoch, current_ref, guard = self._account_widget_context()
+            account, epoch, current_ref, guard = self._account_widget_context(feed)
             if not hmac.compare_digest(ref, current_ref):
                 raise ApiError('unavailable_selection')
-            rows = self.enriched_continue_view()
+            rows = self.enriched_continue_view(feed=feed, _guard=guard)
             guard()
-            refs = self._preferences.widget_feed_item_refs(account, 'continue',
+            refs = self._preferences.widget_feed_item_refs(account, feed,
                 [(row['kind'], row['trakt_id']) for row in rows], expected_epoch=epoch)
             rows = [dict(row, item_ref=item_ref,
                          **({'show_trakt_id': row['show_id']} if row['kind'] == 'episode' else {}))
@@ -389,11 +388,11 @@ class Library:
             self.clear()
             raise
 
-    def widget_continue_details(self, ref, item_ref):
+    def widget_continue_details(self, ref, item_ref, feed='continue'):
         """Revalidate current feed membership, never trust a caller media ID."""
         self._widget_reference(item_ref)
         try:
-            result = self.widget_continue(ref)
+            result = self.widget_continue(ref, feed)
             matches = [row for row in result['items'] if hmac.compare_digest(row['item_ref'], item_ref)]
             if len(matches) != 1:
                 raise ApiError('unavailable_selection')
@@ -880,8 +879,8 @@ class Library:
         self._widget_reference(item_ref)
         if type(feed) is not str:
             raise ApiError('invalid_feed')
-        if feed == 'continue':
-            result = self.widget_continue_details(ref, item_ref)
+        if feed in ('continue', 'continue_episodes'):
+            result = self.widget_continue_details(ref, item_ref, feed)
         elif feed == 'calendar':
             result = self.widget_calendar_details(ref, item_ref)
         else:
@@ -1487,7 +1486,7 @@ class Library:
             self.clear()
             raise
 
-    def enriched_continue_view(self, now=None):
+    def enriched_continue_view(self, now=None, *, feed='continue', _guard=None):
         """Explicit bounded metadata/history enrichment of paused playback.
 
         At most 100 pause rows and 50 distinct candidates are accepted. Details
@@ -1495,12 +1494,16 @@ class Library:
         show. Unknown episode watched state stays unknown, not unwatched. This
         method never converts progress percentages into resume seconds.
         """
+        if type(feed) is not str or feed not in CONTINUE_KINDS:
+            raise ApiError('invalid_feed')
         now = trakt_views._now(now)
         try:
             generation = self._session.cache_key()
             revision = self._data_revision()
 
             def read(operation, *args):
+                if _guard is not None:
+                    _guard()
                 return self._read(operation, *args, expected_generation=generation,
                                   expected_revision=revision)
 
@@ -1509,7 +1512,7 @@ class Library:
                 raise ApiError("invalid_progress")
             if len(paused) > 100:
                 raise ApiError("continue_limit_exceeded")
-            candidates, episode_identity = {}, {}
+            candidates, episode_identity, events = {}, {}, {}
             for row in paused:
                 if (not isinstance(row, dict) or type(row.get("type")) is not str
                         or row["type"] not in {"movie", "episode"}):
@@ -1537,7 +1540,7 @@ class Library:
                     episode_identity[ident] = coordinates
                 key = (kind, ident)
                 previous = candidates.get(key)
-                if previous is not None and when == previous[1] and progress != previous[0]["progress"]:
+                if events.setdefault((key, when), progress) != progress:
                     raise ApiError("conflicting_progress")
                 if previous is None or when > previous[1]:
                     candidates[key] = (row, when, coordinates)
@@ -1546,6 +1549,8 @@ class Library:
                           if 0 < value[0]["progress"] < 100}
             if len(candidates) > 50:
                 raise ApiError("continue_limit_exceeded")
+            # Check the full pause snapshot and its bounds before narrowing network reads.
+            candidates = {key: value for key, value in candidates.items() if key[0] in CONTINUE_KINDS[feed]}
             watched_movies = None
             if any(kind == "movie" for kind, _ in candidates):
                 watched_movies = read("watched_movies")
