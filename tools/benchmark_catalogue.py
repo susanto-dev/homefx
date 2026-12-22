@@ -1,9 +1,11 @@
 """Exercise selected-list browsing and local search with synthetic GETs only."""
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tests'))
@@ -19,17 +21,26 @@ ITEM_PAGES = {f'/users/me/lists/{key}/items?extended=full&page={page}&limit=100'
 ACCOUNT = ('/users/settings', '/users/me/lists?page=1&limit=100', '/users/likes/lists?page=1&limit=100')
 
 
-def entry(index):
+def entry(index, dated):
     # Adjacent movies and shows intentionally share the same numeric identifier.
     kind = 'movie' if index % 2 == 0 else 'show'
     suffix = 'Straße ?*' if index <= 80 else 'Straße'
-    return {'type': kind, kind: {'ids': {'trakt': index // 2 + 1}, 'title': f'{index:03} {suffix}'}}
+    ident = index // 2 + 1
+    title = {'ids': {'trakt': ident}, 'title': f'{index:03} {suffix}'}
+    if dated and ident < 80:
+        day = datetime(2026, 1, 1).date() + timedelta(days=ident - 40)
+        if kind == 'movie':
+            title['released'] = day.isoformat()
+        else:
+            title['first_aired'] = f'{day}T12:00:00Z'
+    return {'type': kind, kind: title}
 
 
 class CatalogueWorkload(WidgetDirectoryFixture, unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.offline = False
+        self.dated = False
         self.intercept = self.respond
         self.reopen().select_lists(['trakt-list:1', 'trakt-list:2'])
         self.video = TraktVideo(self.runtime, self, lambda: self, self, self, self.item, addon_id=ADDON)
@@ -50,7 +61,7 @@ class CatalogueWorkload(WidgetDirectoryFixture, unittest.TestCase):
             raise ApiError('transport')
         start = (key - 1) * 60
         indices = range(start, start + 101)[100 * (page - 1):100 * page]
-        return Response(200, body=[entry(i) for i in indices],
+        return Response(200, body=[entry(i, self.dated) for i in indices],
                         headers={'x-pagination-page': str(page), 'x-pagination-page-count': '2'})
 
     def counts(self, rows):
@@ -97,6 +108,52 @@ class CatalogueWorkload(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.matches, [] if self.offline else expected)
         return self.counts(len(self.matches))
 
+    def detail(self, target, label, stale):
+        self.calls.clear()
+        self.rows, self.ends, self.details = [], [], []
+        result = self.video.dispatch('browse', query=urlsplit(target).query, handle=1)
+        self.assertFalse(self.rows or self.ends)
+        self.assertEqual(result.state, 'unavailable' if stale else 'ready')
+        if stale:
+            self.assertEqual(self.details, [('HomeFX', result.message)])
+        else:
+            [(heading, description)] = self.details
+            self.assertEqual(heading, label)
+            self.assertIn('Selected lists: 2', description)
+            self.assertIn('Watch status: unknown', description)
+        self.details.clear()
+        return self.counts(int(not stale))
+
+    def date_rows(self, feeds, report):
+        self.dated = True
+        # At 06:00 UTC movie 40 has arrived, show 40 premieres at noon.
+        # IDs 80 and 81 have no dates. Each range lists source indices in display order.
+        start = datetime(2026, 1, 1, 6, tzinfo=timezone.utc)
+        for feed, indices in [('catalogue_released_movies', range(78, -1, -2)),
+                              ('catalogue_released_shows', range(77, 0, -2)),
+                              ('catalogue_upcoming_movies', range(80, 158, 2)),
+                              ('catalogue_upcoming_shows', range(79, 159, 2))]:
+            target = feeds[feed]
+            with patch('resources.lib.trakt_views._now', return_value=start) as clock:
+                report[feed] = self.directory(target, indices)
+                detail, tile, _ = self.rows[0]
+                route, scope = routes.parse(urlsplit(detail).query)
+                self.assertEqual((route, scope['feed']), ('trakt_catalogue_details', feed))
+                report[feed + '_reopen'] = self.directory(target, indices)
+                self.assertEqual(self.rows[0][0], detail)
+                self.offline = True
+                report[feed + '_offline'] = self.directory(target, [])
+                self.offline = False
+                report[feed + '_retry'] = self.directory(target, indices)
+                upcoming = feed.startswith('catalogue_upcoming_')
+                if upcoming:
+                    report[feed + '_detail'] = self.detail(detail, tile.label, stale=False)
+                clock.return_value = datetime(2026, 1, 2, tzinfo=timezone.utc)
+                if upcoming:
+                    report[feed + '_stale'] = self.detail(detail, tile.label, stale=True)
+                rolled = indices[1:] if upcoming else range(indices.start + 2, indices.stop, -2)
+                report[feed + '_rollover'] = self.directory(target, rolled)
+
     def exercise(self):
         self.calls.clear()
         result = self.video.dispatch('browse', query='?route=trakt_catalogue_sources', handle=1, widget=True)
@@ -124,6 +181,7 @@ class CatalogueWorkload(WidgetDirectoryFixture, unittest.TestCase):
         self.offline = False
         report['retry'] = self.directory(all_titles, range(161))
         report['search_retry'] = self.search()
+        self.date_rows(feeds, report)
         return report
 
 
