@@ -17,6 +17,10 @@ from resources.lib.trakt_widget_ui import WidgetDirectoryUI
 NOW = datetime(2026, 11, 14, 12, tzinfo=timezone.utc)
 LISTS = {1: range(1, 8), 2: range(4, 11)}
 SELECTION = ['trakt-list:1', 'trakt-list:2']
+CALENDAR = '/calendars/my/shows/2026-11-14/7?extended=full'
+CALENDAR_LISTS = ['/users/me/lists?page=1&limit=100', '/users/likes/lists?page=1&limit=100',
+                  '/users/me/lists/1/items?extended=full&page=1&limit=100',
+                  '/users/me/lists/2/items?extended=full&page=1&limit=100']
 MOVIE_HISTORY = '/users/me/watched/movies'
 MOVIE_DETAILS = [f'/movies/{i}?extended=full' for i in (102, 103, 104)]
 EPISODE_DETAILS = [f'/shows/{i}/seasons/1/episodes/2?extended=full' for i in range(1, 6)]
@@ -58,6 +62,7 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
         super().setUp()
         self.intercept = self.responses
         self.fail_progress = False
+        self.calendar_lists = False
         self.mixed_pauses = False
         self.failed_read = None
         self.dashboard_history = False
@@ -81,14 +86,20 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
             return Response(200, body=[{'ids': {'trakt': i}, 'name': f'List {i}'} for i in LISTS])
         for key, members in LISTS.items():
             if f'/lists/{key}/items?' in path:
-                return Response(200, body=[{'type': 'show', 'show': show(i)} for i in members])
+                rows = [{'type': 'show', 'show': show(i)} for i in members]
+                if self.calendar_lists:
+                    # Movie IDs collide with unselected calendar shows 11 and 12.
+                    rows.append({'type': 'movie', 'movie': {'ids': {'trakt': 10 + key}, 'title': 'Synthetic movie'}})
+                    if key == 1:
+                        rows.append({'type': 'show', 'show': show(13)})  # Absent from the calendar.
+                return Response(200, body=rows)
         if path.startswith('/sync/playback?'):
             if self.mixed_pauses:
                 return Response(200, body=account_pauses())
             return Response(200, body=[
                 {'type': 'episode', 'progress': 35, 'paused_at': '2026-11-13T12:00:00Z',
                  'show': show(i), 'episode': episode(i, 2)} for i in range(1, 6)])
-        if path == '/calendars/my/shows/2026-11-14/7?extended=full':
+        if path == CALENDAR:
             stamp = '2026-11-16T10:00:00Z'
             return Response(200, body=[{'first_aired': stamp, 'show': show(i),
                                         'episode': episode(i, 13, stamp)} for i in range(1, 13)])
@@ -263,20 +274,46 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
                 report[feed][phase] = self.counts(len(shows))
         self.dashboard_history = False
 
-    def exercise(self):
-        report, targets = {}, {}
-        self.account_continue(report)
-        for feed, count in [('calendar', 12), ('next', 10)]:
-            self.library = self.reopen()
-            self.assertEqual(self.render(routes.url(f'trakt_{feed}_sources'), widget=True).state, 'ready')
-            [(target, _, folder)] = self.rows
+    def calendars(self, report):
+        self.library = self.reopen()
+        self.calls.clear()
+        self.assertEqual(self.render(routes.url('trakt_calendar_sources'), widget=True).state, 'ready')
+        self.assertEqual(self.calls, ['/users/settings'])
+        feeds = {}
+        for target, _, folder in self.rows:
+            route, params = routes.parse(urlsplit(target).query)
             self.assertTrue(folder)
-            targets[feed] = target
-            report[feed] = {'first': self.sample(target, 'ready', count),
-                            'reopen': self.sample(target, 'ready', count)}
+            self.assertEqual(route, 'trakt_calendar')
+            feeds[params.get('feed', 'calendar')] = target
+        self.assertEqual(len(self.rows), 2)
+        self.assertEqual(list(feeds), ['calendar', 'calendar_selected'])
+        self.calendar_lists = True
+        for feed, target in feeds.items():
+            selected = feed == 'calendar_selected'
+            reads = ['/users/settings'] + (CALENDAR_LISTS if selected else []) + [CALENDAR]
+            episodes = [(i, 13) for i in range(1, 11 if selected else 13)]
+            report[feed] = {}
+            for phase, failure in [('first', None), ('reopen', None), ('list_offline', CALENDAR_LISTS[-1]),
+                                   ('calendar_offline', CALENDAR), ('retry', None)]:
+                self.failed_read = failure
+                failed = failure in reads
+                expected = [] if failed else episodes
+                report[feed][phase] = self.sample(target, 'offline' if failed else 'ready',
+                                                  len(expected), expected=expected)
+                self.assertEqual(self.calls, reads[:reads.index(failure) + 1] if failed else reads)
+        self.calendar_lists = False
+
+    def exercise(self):
+        report = {}
+        self.account_continue(report)
+        self.calendars(report)
+        self.library = self.reopen()
+        self.assertEqual(self.render(routes.url('trakt_next_sources'), widget=True).state, 'ready')
+        [(target, _, folder)] = self.rows
+        self.assertTrue(folder)
+        report['next'] = {phase: self.sample(target, 'ready', 10) for phase in ('first', 'reopen')}
         self.selected(report)
         self.dashboard(report)
-        target = targets['next']
         self.fail_progress = True
         report['offline'] = self.sample(target, 'offline', 0)
         self.fail_progress = False
