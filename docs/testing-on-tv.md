@@ -1,31 +1,47 @@
-# TV acceptance — next preview
+# TV acceptance for HomeFX
 
 ## Development Video on Kodi 21.2
 
-For the new page shortcuts, wait for verified publication of Preview 0.17.25
-and use its [Development Video ZIP](development-video.md). The test add-on stays at 0.1.0 across builds. Identify the downloaded ZIP
-by its SHA-256 filename and install updates manually.
+**First check — one real widget after restart.** Use the [verified Development
+Video ZIP](development-video.md) for the [0.17.30 publication](releases.md).
+Development Video stays at 0.1.0 across manual updates. Match its SHA-256
+filename and check the installed build information. Keep the existing login,
+saved lists and Arctic Zephyr Reloaded 3.0.3 layout.
 
-The [recorded results](backlog.md) include a successful 0.17.4 synthetic storage
-check and real saved-list browsing with over 100 movies. Keep the existing login,
-skin and selections. Skip completed storage and account setup checks.
+Already passed on this device — synthetic storage, the separate program's
+account lifecycle and opening a saved list with over 100 movies in Development
+Video. Skip those checks. If the video profile unexpectedly asks you to sign
+in or select lists again, record that result before changing anything.
 
-1. Follow the [movie and show search check](title-search.md#smallest-tv-check).
-   After leaving a later page with Back, repeat the search. Check that the first
-   result has focus and the chooser starts on the first page.
-2. Open an existing saved-list widget, enter a show and return with Back.
-   Check focus and record first-open and immediate-reopen times. Restart Kodi
-   and confirm the same widget still opens without selecting the list again.
-3. Follow the [paged list checks](paged-browsing.md) on a long saved list.
-   Check that jumping preserves the selected filter and that Back returns control.
-4. For public Preview only, record whether Kodi updates through the repository.
-   Development Video is absent from the repository and never auto-updates.
+1. In the [skin picker](widget-mvp.md), use one existing saved list as a row.
+   Reuse the row if already assigned. Open a tile and press Back. Check whether
+   the same tile keeps focus and whether the remote responds during loading.
+2. Fully quit and restart Kodi. Time the row from opening Home until it finishes
+   loading. Confirm the same row and selection work without setup. Leave Home,
+   return immediately and time it again. Record a timeout or missing row as such.
+3. Stop here if the row fails. Report the build, skin version, step, fixed error
+   category, focus behavior and approximate seconds. Keep titles, list names,
+   queries, account details, screenshots and logs private.
 
-Report only versions, success or failure, focus behavior and approximate times.
-Keep queries, titles, account details and logs private. Public Preview uses demo
-data and cannot establish live search or widget acceptance.
+## Follow-up checks once the row works
+
+- Try a second row and record the same timings. Compare [Shared and All](selected-catalogue.md)
+  if two selected lists overlap. Check local matching and [page shortcuts](paged-browsing.md).
+  Check one date folder against a known movie release or show premiere.
+- If you choose to read history, compare one [movie filter](combined-movies.md)
+  and one [show tile](show-dashboard.md) against known progress. Enter a season,
+  press Back and check focus. Record unavailable history separately from no matches.
+- Check [Trakt search](title-search.md#smallest-tv-check), including keyboard
+  cancellation, later pages and focus when starting a fresh search.
+- Test public Preview repository installation and updates separately on a
+  suitable clean profile. Preserve the working Development profile. Preview
+  uses synthetic data and cannot validate account reads.
 
 ## Earlier Preview checks and device history
+
+The remaining sections preserve previous test plans and observations. Follow
+the short check above for current acceptance. Earlier setup and storage steps
+are for historical comparison or targeted troubleshooting.
 
 Record device, embedded Python, skin and widget-configuration component versions,
 package SHA-256, steps, expected/observed behavior and elapsed load times.
