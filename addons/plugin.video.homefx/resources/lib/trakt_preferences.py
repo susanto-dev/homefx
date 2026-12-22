@@ -237,21 +237,35 @@ class AccountPreferences:
                                     scope, kind, ident) for kind, ident in identities]
         return self._transaction(read)
 
-    @staticmethod
-    def _widget_feed(feed):
-        if type(feed) is not str or feed not in {
-                *CONTINUE_KINDS, *CALENDAR_KINDS, 'combined_movies', *SELECTED_FEEDS, *DASHBOARD_FEEDS, *CATALOGUE_FEEDS}:
+    _WIDGET_FEEDS = frozenset((*CONTINUE_KINDS, *CALENDAR_KINDS, 'combined_movies',
+                               *SELECTED_FEEDS, *DASHBOARD_FEEDS, *CATALOGUE_FEEDS))
+
+    @classmethod
+    def _widget_feed(cls, feed):
+        if type(feed) is not str or feed not in cls._WIDGET_FEEDS:
             raise PreferencesError('invalid_widget_reference')
         return feed
 
     def widget_feed_snapshot(self, uuid, feed='continue'):
         """Read a restart-stable account feed locator without storing history."""
+        epoch, refs = self.widget_feeds_snapshot(uuid, (feed,))
+        return epoch, refs[0]
+
+    def widget_feeds_snapshot(self, uuid, feeds):
+        """Derive a picker's ordered locators from one profile key and clear epoch."""
         account = _account_key(uuid)
-        feed = self._widget_feed(feed)
+        if type(feeds) is not tuple or not 1 <= len(feeds) <= len(self._WIDGET_FEEDS):
+            raise PreferencesError('invalid_widget_reference')
+        for feed in feeds:
+            self._widget_feed(feed)
+        if len(set(feeds)) != len(feeds):
+            raise PreferencesError('invalid_widget_reference')
+
         def read(conn):
             epoch = self._epoch(conn)
             secret = self._widget_key(conn)
-            return epoch, self._reference(secret, 'homefx-widget-feed-v1', account, epoch, feed)
+            return epoch, tuple(self._reference(secret, 'homefx-widget-feed-v1', account, epoch, feed)
+                                for feed in feeds)
         return self._transaction(read)
 
     def widget_feed_item_refs(self, uuid, feed, identities, expected_epoch):

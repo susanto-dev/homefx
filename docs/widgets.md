@@ -42,17 +42,23 @@ and Skin Shortcuts version. The exact steps still need checking on the TV.
 
 On a shared TV, anyone looking at Home may see titles and progress. Each
 refresh can make fresh Trakt requests, including history reads for progress
-rows. Open the final view in the picker before choosing **Use as widget**.
+rows. Opening the catalogue, episode, show progress, Continue watching or
+calendar picker checks your account and builds the folder choices together
+from local storage. It does not fetch list titles or watch history at this
+step. Open the final view in the picker before choosing **Use as widget**.
 
 **Without reading watch history**
 
 - **Selected lists → saved list** shows movies and shows. Loading this
   basic row reads account and list data without fetching watch history.
   Opening a show's seasons can read history.
-- **Upcoming episodes (personal calendar)** opens a personal calendar
-  folder. Enter it for future episodes within seven UTC dates starting
-  today. Watched status stays unknown. Your calendar can differ from
-  the shows in your lists.
+- **Titles across selected lists** includes [date views](selected-catalogue.md)
+  for movie releases and show premieres. You can keep an existing mixed
+  row and add a second one for just movies or shows.
+- **Upcoming episodes (personal calendar)** offers the [whole calendar or
+  selected shows only](calendar-widget.md). Both cover future episodes within
+  seven UTC dates starting today. Watched status stays unknown. A selected
+  show may be missing from your personal calendar.
 
 **Reads watch history**
 

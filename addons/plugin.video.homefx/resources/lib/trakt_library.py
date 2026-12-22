@@ -330,7 +330,11 @@ class Library:
             raise
 
     def _account_widget_context(self, feed='continue'):
-        """Pin the account feed without enumerating or requiring saved lists."""
+        account, epoch, refs, guard = self._account_feed_context((feed,))
+        return account, epoch, refs[0], guard
+
+    def _account_feed_context(self, feeds):
+        """Pin account feeds without enumerating or requiring saved lists."""
         if self._preferences is None:
             raise PreferencesError('widget_storage_required')
         generation = self._session.cache_key()
@@ -340,15 +344,16 @@ class Library:
         self._assert_view(generation, revision)
         self._revision = revision
         account = self._account
-        epoch, ref = self._preferences.widget_feed_snapshot(account, feed)
+        epoch, refs = self._preferences.widget_feeds_snapshot(account, feeds)
         if epoch != self._preferences_epoch:
             raise PreferencesError('preferences_changed')
 
         def guard():
             try:
                 self._assert_view(generation, revision)
-                current_epoch, current_ref = self._preferences.widget_feed_snapshot(account, feed)
-                if current_epoch != epoch or not hmac.compare_digest(current_ref, ref):
+                # All refs share one key and epoch. The first detects either changing.
+                current_epoch, current_ref = self._preferences.widget_feed_snapshot(account, feeds[0])
+                if current_epoch != epoch or not hmac.compare_digest(current_ref, refs[0]):
                     raise PreferencesError('preferences_changed')
                 self._assert_view(generation, revision)
             except (AuthError, ApiError):
@@ -356,7 +361,7 @@ class Library:
                 raise
 
         guard()
-        return account, epoch, ref, guard
+        return account, epoch, refs, guard
 
     def _selected_feed_context(self, feed, ref, *, early_limit=None):
         """Pin the account and ordered selection before enumerating available lists."""
@@ -695,14 +700,8 @@ class Library:
     def _selected_sources(self, feeds):
         """Resolve account-bound folders without reading saved lists or progress."""
         try:
-            account, epoch, ref, guard = self._account_widget_context(feeds[0])
-            items = [{'feed': feeds[0], 'ref': ref}]
-            for feed in feeds[1:]:
-                current, ref = self._preferences.widget_feed_snapshot(account, feed)
-                if current != epoch:
-                    raise PreferencesError('preferences_changed')
-                items.append({'feed': feed, 'ref': ref})
-            guard()
+            _, _, refs, guard = self._account_feed_context(feeds)
+            items = [{'feed': feed, 'ref': ref} for feed, ref in zip(feeds, refs, strict=True)]
             return {'items': items, 'unsupported_count': 0, 'guard': guard}
         except (AuthError, ApiError):
             self.clear()
