@@ -336,3 +336,16 @@ refreshes silent. Measure rendering and skin navigation separately on the TV.
 Only the Development Video harness changes. Its version remains 0.1.0 and the
 checksum-named ZIP identifies the build. Preview and repository packages stay
 unchanged.
+
+## Selected title membership (0.17.31 candidate)
+
+Use the existing catalogue identity of media kind and Trakt ID. Count each
+selected list once. The new Only in one list view complements Shared across
+the same selection. A separate directory action checks the original view's
+membership again before showing the current list names. Use the complete
+catalogue read for this check, including titles outside the displayed page.
+
+Keep list names and ownership labels inside the containing-lists directory.
+Use selection positions to distinguish duplicate names without exposing raw
+IDs. Folder links reuse the existing account-bound list routes. Keep discovery
+and season actions bound to their original representative list.

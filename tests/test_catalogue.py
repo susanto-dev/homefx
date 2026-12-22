@@ -43,8 +43,8 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(self.session.calls, ['settings'])
         self.assertEqual(list(self.refs), ['catalogue_all', 'catalogue_movies', 'catalogue_shows',
                                            'catalogue_shared', 'catalogue_released', 'catalogue_upcoming',
-                                           'catalogue_next_30', 'catalogue_undated'])
-        self.assertEqual(len(set(self.refs.values())), 8)
+                                           'catalogue_next_30', 'catalogue_undated', 'catalogue_single'])
+        self.assertEqual(len(set(self.refs.values())), 9)
         result = self.view()
         self.assertEqual(self.session.calls, ['settings', 'lists', 'list_items', 'list_items'])
         self.assertEqual(result['unsupported_count'], 1)
@@ -139,6 +139,38 @@ class CatalogueTests(unittest.TestCase):
             self.library.widget_catalogue_details(*args)
         with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
             self.library.widget_details(shared['source_ref'], shared['source_item'])
+
+    def test_containing_lists_are_scoped_by_kind_feed_account_and_current_selection(self):
+        single = self.view('catalogue_single')['items']
+        self.assertEqual([(r['kind'], r['trakt_id']) for r in single],
+                         [('movie', 3), ('show', 1), ('movie', 4), ('show', 2)])
+        scope = ('catalogue_single', self.refs['catalogue_single'], single[1]['item_ref'])
+        self.session.calls.clear()
+        lists = self.library.widget_catalogue_lists(*scope)
+        self.assertEqual(self.session.calls, ['lists', 'list_items', 'list_items'])
+        self.assertEqual(lists['items'], [{'name': 'List 1', 'personal': True,
+                                           'ref': single[1]['source_ref'], 'position': 1}])
+        self.choose(2, 1)
+        with self.assertRaises(PreferencesError):
+            lists['guard']()
+        self.assertEqual(self.reopen().widget_catalogue_lists(*scope)['items'][0]['position'], 2)
+        self.session.sources[2].append(title(1, kind='show'))
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_catalogue_lists(*scope)
+        self.session.account = 'other'
+        self.session.generation += 1
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.library.widget_catalogue_lists(*scope)
+
+    def test_late_source_error_does_not_show_partial_memberships(self):
+        row = self.view('catalogue_shared')['items'][0]
+        self.session.calls.clear()
+        def fail(operation):
+            if operation == 'list_items' and self.session.calls.count(operation) == 2:
+                raise ApiError('transport')
+        self.session.hook = fail
+        with self.assertRaisesRegex(ApiError, 'transport'):
+            self.library.widget_catalogue_lists('catalogue_shared', self.refs['catalogue_shared'], row['item_ref'])
 
     def test_visible_page_only_issues_title_and_source_locators(self):
         self.session.sources = {1: [title(i) for i in range(1, 22)], 2: [title(22)]}

@@ -44,7 +44,8 @@ class CatalogueTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.render(source, widget=True).state, 'ready')
         self.assertEqual([item.label for _, item, _ in self.rows],
                          ['All', 'Movies', 'Shows', 'Shared (in 2 or more lists)',
-                          'Released — newest first', 'Upcoming — soonest first', 'Next 30 days', 'Date unknown'])
+                          'Released — newest first', 'Upcoming — soonest first', 'Next 30 days', 'Date unknown',
+                          'Only in one list'])
         targets = {}
         for url, item, folder in self.rows:
             self.assertTrue(folder)
@@ -125,7 +126,8 @@ class CatalogueTests(WidgetDirectoryFixture, unittest.TestCase):
             else:
                 self.assertEqual(actions['Browse seasons (reads Trakt history)'],
                                  'Container.Update(' + self.url('trakt_seasons', **fields) + ')')
-            self.assertEqual(len(actions), 3)
+            self.assertEqual(len(actions), 4)
+            self.assertIn('Show containing lists', actions)
             self.assertIn('Open paged list', actions)
 
     def test_pages_keep_feed_details_and_guard_against_stale_selection(self):
@@ -150,6 +152,48 @@ class CatalogueTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.rows, [])
         self.assertEqual(self.ends, [(False, False)])
 
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    def test_containing_lists_action_carries_the_same_scope_across_every_view_and_page(self, clock):
+        self.movie['movie']['released'] = '2025-01-01'
+        self.show['show']['first_aired'] = '2026-01-15T12:00:00Z'
+        self.lists[1].append({'type': 'movie', 'movie': {'ids': {'trakt': 50}, 'title': 'Undated'}})
+        for feed, target in self.choices().items():
+            _, scope = routes.parse(urlsplit(target).query)
+            for url in (target, self.url('trakt_catalogue_page', **scope, page=1)):
+                with self.subTest(feed=feed, paged=url != target):
+                    self.assertEqual(self.render(url, widget=True).state, 'ready')
+                    for detail, tile, _ in self.rows:
+                        _, params = routes.parse(urlsplit(detail).query)
+                        link = self.url('trakt_catalogue_lists', **params)
+                        self.assertEqual(dict(tile.actions)['Show containing lists'], 'Container.Update(' + link + ')')
+                        self.assertEqual(self.render(link, widget=True).state, 'ready')
+                        self.assertTrue(self.rows)
+                        self.assertTrue(all(folder for _, _, folder in self.rows))
+        self.assertFalse(any('/watched' in path or '/sync/' in path or '/shows/' in path for path in self.calls))
+
+    def test_duplicate_names_are_distinguished_and_membership_guard_blocks_staged_rows(self):
+        def duplicate_names(path):
+            if path.startswith('/users/me/lists?'):
+                return Response(200, body=[{'ids': {'trakt': n}, 'name': '[B]Same[/B]'} for n in self.lists])
+            return self.reply(path)
+        self.intercept = duplicate_names
+        self.library = self.reopen()
+        choices = self.choices()
+        self.assertEqual(self.render(choices['catalogue_shared'], widget=True).state, 'ready')
+        [(detail, tile, _)] = self.rows
+        command = dict(tile.actions)['Show containing lists']
+        self.assertNotIn('Same', repr(tile.actions) + repr(tile.tag.values))
+        target = command[len('Container.Update('):-1]
+        self.assertEqual(self.render(target, widget=True).state, 'ready')
+        self.assertEqual([item.label for _, item, _ in self.rows],
+                         ['1. Personal — (B)Same(/B)', '2. Personal — (B)Same(/B)'])
+        self.assertNotEqual(self.rows[0][0], self.rows[1][0])
+        self.assertTrue(all('Same' not in url + repr(item.actions) for url, item, _ in self.rows))
+        self.on_item = lambda: self.library.select_lists([])
+        self.assertEqual(self.render(target, widget=True).state, 'changed')
+        self.assertEqual(self.rows, [])
+        self.assertEqual(self.ends, [(False, False)])
+
     def test_over_limit_fails_before_list_item_reads(self):
         target = self.choices()['catalogue_all']
         self.lists.update({n: [] for n in range(3, 7)})
@@ -167,6 +211,7 @@ class CatalogueTests(WidgetDirectoryFixture, unittest.TestCase):
         scope = dict(feed='catalogue_all', ref=ref)
         for name, fields in [('trakt_catalogue_sources', {}), ('trakt_catalogue', scope),
                              ('trakt_catalogue_details', dict(scope, item=item)),
+                             ('trakt_catalogue_lists', dict(scope, item=item)),
                              ('trakt_catalogue_page', dict(scope, page=1))]:
             valid = self.url(name, **fields)
             with self.assertRaises(ValueError):

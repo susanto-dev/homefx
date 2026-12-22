@@ -226,17 +226,50 @@ class SessionTests(unittest.TestCase):
             self.session.account()
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
 
+    def test_resolution_requires_explicit_valid_generation(self):
+        self.install()
+        link = 'https://host.example/source'
+        with self.assertRaises(TypeError):
+            self.session.unrestrict(link)
+        with self.assertRaises(TypeError):
+            self.session.unrestrict(link, 1)
+        for generation in (None, True, 1.0, '1', -1, 2 ** 63, 0):
+            with self.subTest(generation=generation):
+                with self.assertRaisesRegex(AuthError, '^session_changed$'):
+                    self.session.unrestrict(link, expected_generation=generation)
+        self.assertEqual(self.oauth_calls + self.api_calls, [])
+        self.assertEqual(self.session.data_revision, 0)
+
+    def test_resolution_never_refreshes_or_uses_a_new_generation(self):
+        self.install(expires=1060)
+        generation = self.session.current_generation()
+        link = 'https://host.example/source'
+        with self.assertRaisesRegex(AuthError, '^refresh_required$'):
+            self.session.unrestrict(link, expected_generation=generation)
+        self.assertEqual(self.oauth_calls + self.api_calls, [])
+        self.assertEqual(self.session.data_revision, 0)
+        self.session.account()
+        fresh = self.session.current_generation()
+        self.assertNotEqual(generation, fresh)
+        with self.assertRaisesRegex(AuthError, '^session_changed$'):
+            self.session.unrestrict(link, expected_generation=generation)
+        self.assertEqual(len(self.api_calls), 1)
+        self.session.unrestrict(link, expected_generation=fresh)
+        self.assertEqual(len(self.oauth_calls), 1)
+        self.assertEqual([call[0] for call in self.api_calls], ['GET', 'POST'])
+        self.assertEqual(self.api_calls[-1][2]['Authorization'], 'Bearer synthetic-new-access')
+
     def test_resolution_reentry_blocked_and_uncertain_result_not_retried(self):
         self.install()
         def hook(*args):
             with self.assertRaisesRegex(AuthError, 'action_in_progress'):
                 self.session.account()
             with self.assertRaisesRegex(AuthError, 'action_in_progress'):
-                self.session.unrestrict('https://host.example/source')
+                self.session.unrestrict('https://host.example/source', expected_generation=1)
             raise TimeoutError('private source URL')
         self.api_hook = hook
         with self.assertRaisesRegex(DebridError, 'uncertain'):
-            self.session.unrestrict('https://host.example/source')
+            self.session.unrestrict('https://host.example/source', expected_generation=1)
         self.assertEqual(len(self.api_calls), 1)
         self.assertEqual(self.session.data_revision, 2)
         self.assertEqual(self.store.snapshot().state, 'ready')
@@ -248,7 +281,7 @@ class SessionTests(unittest.TestCase):
             return Response(401, body={})
         self.api_hook = hook
         with self.assertRaisesRegex(DebridError, 'uncertain'):
-            self.session.unrestrict('https://host.example/source')
+            self.session.unrestrict('https://host.example/source', expected_generation=1)
         self.assertEqual(len(self.api_calls), 1)
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
 
@@ -258,7 +291,7 @@ class SessionTests(unittest.TestCase):
                 raise AssertionError('must not read profile')
         session = self.make_session(NoStore())
         with self.assertRaisesRegex(DebridError, 'invalid_url'):
-            session.unrestrict('http://localhost/private')
+            session.unrestrict('http://localhost/private', expected_generation=1)
         self.assertEqual(self.oauth_calls + self.api_calls, [])
 
     def test_parallel_resolution_has_one_callback_in_flight(self):
@@ -274,7 +307,7 @@ class SessionTests(unittest.TestCase):
         self.api_hook = hook
         def worker():
             try:
-                self.session.unrestrict('https://host.example/source')
+                self.session.unrestrict('https://host.example/source', expected_generation=1)
             except Exception as error:
                 errors.append(error)
         thread = threading.Thread(target=worker)
@@ -282,7 +315,7 @@ class SessionTests(unittest.TestCase):
         try:
             self.assertTrue(entered.wait(3))
             with self.assertRaisesRegex(AuthError, 'action_in_progress'):
-                self.session.unrestrict('https://host.example/source')
+                self.session.unrestrict('https://host.example/source', expected_generation=1)
         finally:
             release.set()
             thread.join(3)

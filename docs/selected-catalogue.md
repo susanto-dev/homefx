@@ -16,7 +16,32 @@ and choose **Use as widget**. For browsing, open the context menu on a view or
 a title and choose **Open paged list**. This starts at page one with up to
 20 titles. You can go straight to paging from the view's folder.
 
-## Browse by date (0.17.30 candidate)
+## Find the lists containing a title (0.17.31 candidate)
+
+Choose **Only in one list** to see movies and shows that appear in exactly one
+of your selected lists. With only one list selected, this view matches All.
+Shared and Only in one list each work as a skin row. The counts cover your
+selection, so a title can also appear on other lists you have not selected.
+
+From a title in any catalogue folder or page, open its context menu and choose
+**Show containing lists**. The folder names appear here, never on the title
+tiles. Each name has a Personal or Liked label and its position in the current
+selection. The numbers distinguish matching names and can change after you
+reorder your selection.
+
+- Select a folder to open its full list.
+- Use **Open paged list** on a folder for up to 20 titles per page.
+- Use **Return to catalogue** on a folder to reopen the full view you came
+  from. Try Kodi's Back button to return to a previous page.
+
+Opening **Show containing lists** reads the selected lists again and checks
+that the title still belongs in the view. For example, if a second list now
+contains the title, reopen it from Shared or All. A link to a list opens that
+list while it remains selected, even if the original title later leaves it.
+Catalogue and list navigation do not read watch history. Opening a show's
+seasons separately can read history.
+
+## Browse by date (0.17.30)
 
 The same menu has four more folders. They use movie releases and show premieres
 from Trakt list metadata. A show premiere is the first air date of the series.
@@ -56,7 +81,8 @@ show requests progress.
 
 ## Updates and limits
 
-The original four folders and local matches sort by title ignoring case, then
+The original four folders, Only in one list and local matches sort by title
+ignoring case, then
 year (missing years last), media kind and Trakt ID. The date folders use the
 same order for ties before dividing results into pages. Movies and shows with the same numeric ID stay separate.
 Each new search or catalogue open, including a page or detail, can read all
@@ -81,7 +107,10 @@ link was created. If it leaves that list, reopen the catalogue for a fresh link.
 4. Compare a movie release and show premiere against their UTC details. Check
    that Next 30 days is a subset of Upcoming and that an undated tile stays
    out of the chronological rows. Try opening a dated row after a restart.
-5. Check offline failure and retry after reconnecting. Record timing and
+5. Try **Show containing lists** from Shared and Only in one list. Open a
+   full and paged list, then check Return to catalogue, Back and focus.
+   Keep list names and the membership screen private.
+6. Check offline failure and retry after reconnecting. Record timing and
    outcomes without sharing private titles, queries, URLs or account data.
 
 Live account and TV checks remain pending. This read-only feature adds no

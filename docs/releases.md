@@ -975,76 +975,34 @@ navigation remain unverified. See the publication checkpoint above.
 
 ## Long-list navigation (0.17.25)
 
-[PR #61](https://github.com/susanto-dev/homefx/pull/61) merged as
-`5a3e67af211b0c1def552a8950f4bd8eab9daebf`. [Paged lists and discovery](paged-browsing.md)
-add first, last and five-page shortcuts. [Typed searches](title-search.md)
-with four or more pages offer a numbered picker. Complete reads precede
-paging. Only visible titles get links. Jumps require no extra request to
-populate the menu. Routes, order, limits and history permissions stay unchanged.
+[Release record](recent-releases.md#long-list-navigation-01725)
 
 ## Combined movie progress (0.17.26)
 
-[PR #64](https://github.com/susanto-dev/homefx/pull/64) merged as
-`72079935b838f4738252c15a56fc2a2beac1171d`. The [installation guide update](https://github.com/susanto-dev/homefx/pull/65)
-followed at `9426ec7c9f1baeea512a683c2f64147be96e4d1b`.
-
-Development Video adds a read-only **Movies across selected lists** view
-that combines movies from up to five selected Trakt lists. If more than five
-lists are selected, the view stops without showing a partial collection.
-The five existing filters cover all movies, unwatched, released and unwatched,
-unfinished and upcoming movies. Paged browsing and metadata details use opaque
-links. Opening details does not start playback or change watch history.
+[Release record](recent-releases.md#combined-movie-progress-01726)
 
 ## Episodes across selected lists (0.17.27)
 
-[PR #67](https://github.com/susanto-dev/homefx/pull/67) merged as
-`edc25aa7ae7ab449efcffa700392664ea40584e2` after the
-[release capacity tooling](https://github.com/susanto-dev/homefx/pull/66)
-merged as `1e55a12a70769f2eff8d1540f1d734bc821d55d4`.
-
-Development Video adds **Episodes across selected lists** under Widget folders.
-Choose Continue watching, Next aired, Upcoming or Aired unwatched episodes.
-Open the feed as a widget or browse it in pages. Episode details and season
-browsing stay read-only. Account-wide Continue Watching and the personal
-calendar remain separate.
-
-The combined view supports up to five lists, ten distinct shows, fifty regular
-seasons and 5,000 episodes in total. See the [offline workload](progress-workloads.md)
-for read counts and paging coverage.
+[Release record](recent-releases.md#episodes-across-selected-lists-01727)
 
 ## Selected show progress (0.17.28)
 
-[PR #69](https://github.com/susanto-dev/homefx/pull/69) merged as
-`a896b9931161eb8cd7c7743f7608c25131294d2c` after the
-[package comparison tooling](https://github.com/susanto-dev/homefx/pull/68)
-merged as `0c3ca298f067b33672d97707e6a33e3bdb51a900`.
-
-The [dashboard](show-dashboard.md) reads watched history and paused episodes.
-Filter by progress or show all selected shows, once each. See the
-[offline workload](progress-workloads.md) for overlapping lists.
+[Release record](recent-releases.md#selected-show-progress-01728)
 
 ## Selected list catalogue (0.17.29)
 
-[PR #71](https://github.com/susanto-dev/homefx/pull/71) merged after the
-[widget guide](https://github.com/susanto-dev/homefx/pull/70). Its
-[publication](https://github.com/susanto-dev/homefx/actions/runs/50964634442)
-verified 190 files.
-
-Development Video combines movies and shows from up to five selected lists
-and 10,000 distinct titles. Browse all titles, movies, shows or titles shared
-by several lists. **Search selected lists (local match)** fetches the selected
-lists from Trakt and matches titles on the device. HomeFX keeps this query
-out of service requests, plugin links and saved history. The separate Trakt
-movie and show searches still send their queries to Trakt.
+[Release record](recent-releases.md#selected-list-catalogue-01729)
 
 ## Selected title dates (0.17.30)
 
-[Catalogue workloads #72](https://github.com/susanto-dev/homefx/pull/72)
-and [site fixture reuse #73](https://github.com/susanto-dev/homefx/pull/73)
-merged before [the date folders #74](https://github.com/susanto-dev/homefx/pull/74).
-The [offline workload](catalogue-workloads.md) uses synthetic inputs.
+[Release record](recent-releases.md#selected-title-dates-01730)
 
-Development Video adds Released, Upcoming, Next 30 days and Date unknown under
-[Titles across selected lists](selected-catalogue.md). Each title uses the
-movie release or show premiere in UTC. Existing folders and local search retain
-their ordering. Date folders require no watch history or calendar requests.
+## Selected title membership (0.17.31 candidate)
+
+Development Video adds [Only in one list and Show containing lists](selected-catalogue.md).
+From a catalogue title, open each matching selected list in full or in pages.
+The inactive Real-Debrid path also checks that link resolution uses the
+expected account generation. Live playback remains disabled.
+
+Public Preview stays synthetic. The proposed Preview archive retains earlier
+versions and repository 0.2.0. Publication and TV acceptance remain pending.
