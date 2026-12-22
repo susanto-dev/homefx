@@ -85,6 +85,10 @@ CATALOGUE_FEEDS = {
     'catalogue_next_30': 'Next 30 days',
     'catalogue_undated': 'Date unknown',
     'catalogue_single': 'Only in one list',
+    'catalogue_released_movies': 'Released movies — newest first',
+    'catalogue_released_shows': 'Premiered shows — newest first',
+    'catalogue_upcoming_movies': 'Upcoming movies — soonest first',
+    'catalogue_upcoming_shows': 'Upcoming show premieres — soonest first',
 }
 
 DASHBOARD_FEEDS = {

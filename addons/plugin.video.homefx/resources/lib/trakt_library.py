@@ -11,7 +11,7 @@ import time
 from .trakt_auth import AuthError, _number
 from .trakt_client import ApiError, ListRef, search_arguments, metadata_id, metadata_rows, season_arguments, episode_arguments, calendar_arguments
 from . import trakt_views, trakt_calendar
-from .trakt_preferences import CALENDAR_KINDS, CATALOGUE_FEEDS, CONTINUE_KINDS, DASHBOARD_FEEDS, EPISODE_WINDOWS, SELECTED_FEEDS, PreferencesError, account_uuid
+from .trakt_preferences import CALENDAR_KINDS, CATALOGUE_FEEDS, CATALOGUE_TYPED_DATES, CONTINUE_KINDS, DASHBOARD_FEEDS, EPISODE_WINDOWS, SELECTED_FEEDS, PreferencesError, account_uuid
 
 
 class MemoryCache:
@@ -507,7 +507,9 @@ class Library:
                     if members is not None:
                         members.setdefault(identity, []).append(key)
 
-            kind = {'catalogue_movies': 'movie', 'catalogue_shows': 'show'}.get(feed)
+            date_view, kind = CATALOGUE_TYPED_DATES.get(feed, (feed, None))
+            if kind is None:
+                kind = {'catalogue_movies': 'movie', 'catalogue_shows': 'show'}.get(feed)
             visible = [dict(row, list_count=counts[identity]) for identity, row in titles.items()
                        if (kind is None or row['kind'] == kind)
                        and (feed != 'catalogue_shared' or counts[identity] >= 2)
@@ -516,14 +518,14 @@ class Library:
             visible.sort(key=lambda row: (row['title'].casefold(), row['year'] or 10000,
                                           row['kind'], row['trakt_id']))
             # Stable sorting preserves the catalogue order for equal instants.
-            if feed == 'catalogue_released':
+            if date_view == 'catalogue_released':
                 visible = [row for row in visible if row['release_status'] == 'aired']
                 visible.sort(key=lambda row: row['release_at'], reverse=True)
-            elif feed in {'catalogue_upcoming', 'catalogue_next_30'}:
+            elif date_view in {'catalogue_upcoming', 'catalogue_next_30'}:
                 visible = [row for row in visible if row['release_status'] == 'upcoming'
-                           and (feed == 'catalogue_upcoming' or row['release_at'] - now <= timedelta(days=30))]
+                           and (date_view == 'catalogue_upcoming' or row['release_at'] - now <= timedelta(days=30))]
                 visible.sort(key=lambda row: row['release_at'])
-            elif feed == 'catalogue_undated':
+            elif date_view == 'catalogue_undated':
                 visible = [row for row in visible if row['release_at'] is None]
             result = self._page_result({'items': visible, 'guard': guard,
                                         'unsupported_count': unsupported}, page)
