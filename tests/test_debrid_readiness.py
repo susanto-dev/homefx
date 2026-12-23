@@ -26,7 +26,16 @@ def grant(name):
         refresh_token='synthetic-refresh-' + name, token_type='Bearer', expires_in=3600))
 
 
-class DebridReadinessTests(unittest.TestCase):
+def download_page(ids, total):
+    data = json.dumps([dict(id=str(i), filename=f'synthetic-file-{i}', filesize=100,
+                            download=f'https://cdn.example/private/{i}') for i in ids]).encode()
+    return wire(data, headers=[('Content-Length', str(len(data))), ('Content-Type', 'application/json'),
+                               ('X-Total-Count', str(total))])
+
+
+class DebridFixture:
+    """Shared synthetic login, fresh assemblies and connection guards."""
+
     def setUp(self):
         for name in ('socket.create_connection', 'socket.getaddrinfo'):
             guard = patch(name, side_effect=AssertionError('network forbidden'))
@@ -67,6 +76,8 @@ class DebridReadinessTests(unittest.TestCase):
         self.assertTrue(all(host == 'api.real-debrid.com' for host, _ in self.network.calls))
         self.assertFalse((self.fixture.profile / 'trakt').exists())
 
+
+class DebridReadinessTests(DebridFixture, unittest.TestCase):
     def reject_old_source(self):
         before = len(self.network.calls)
         with self.assertRaisesRegex(AuthError, '^session_changed$'):
@@ -208,25 +219,53 @@ class DebridReadinessTests(unittest.TestCase):
         self.assertIn(b'Bearer synthetic-access-second', b''.join(self.network.sockets[-1].sent))
         self.assertEqual(len(self.network.calls), 7)
 
-    def test_changed_download_total_fails_before_explicit_complete_reopen(self):
-        def page(start, end, total):
-            data = json.dumps([dict(id=str(i), filename='synthetic-private', filesize=100,
-                               download=f'https://cdn.example/private/{i}') for i in range(start, end)]).encode()
-            return wire(data, headers=[('Content-Length', str(len(data))), ('Content-Type', 'application/json'),
-                                       ('X-Total-Count', str(total))])
-        self.network.responses.extend([page(0, 100, 101), page(100, 102, 102)])
-        with self.assertRaises(DebridError) as error:
-            self.open().session.downloads()
-        self.assertEqual(error.exception.kind, 'changed_results')
-        self.assertEqual(len(self.network.calls), 5)
-        self.network.responses.extend([page(0, 100, 101), page(100, 101, 101)])
-        items = self.open().session.downloads()
-        self.assertEqual([item.id for item in items], [str(i) for i in range(101)])
-        self.assertNotIn('private/', repr(items))
-        self.assertEqual(len(self.network.calls), 7)
+    def read_downloads(self, pages, failure=None):
+        start = len(self.network.calls)
+        self.network.responses.extend(pages)
+        session = self.open().session
+        if failure:
+            with self.assertRaises(DebridError) as error:
+                session.downloads()
+            self.assertEqual(error.exception.kind, failure)
+            result = error.exception
+        else:
+            result = session.downloads()
+        self.assertEqual(len(self.network.calls) - start, len(pages))
+        for page, sock in enumerate(self.network.sockets[start:], 1):
+            head, body = b''.join(sock.sent).split(b'\r\n\r\n', 1)
+            lines = head.split(b'\r\n')
+            self.assertEqual(lines[0], f'GET /rest/1.0/downloads?page={page}&limit=100 HTTP/1.1'.encode())
+            self.assertEqual(lines.count(b'Authorization: Bearer synthetic-access-first'), 1)
+            self.assertFalse(body)
+        self.assertEqual(self.snapshot(), self.initial)
+        private = ('cdn.example', 'private/', 'synthetic-file-', 'download-key-')
+        rendered = repr(result)
+        self.assertFalse(any(marker in rendered for marker in private))
         for path in self.fixture.profile.rglob('*'):
-            if path.is_file():
-                self.assertNotIn(b'cdn.example', path.read_bytes())
+            data = path.name.encode() + (path.read_bytes() if path.is_file() else b'')
+            self.assertFalse(any(marker.encode() in data for marker in private))
+        return result
+
+    def test_changed_download_total_fails_before_explicit_complete_reopen(self):
+        first = download_page(range(100), 101)
+        self.read_downloads([first, download_page(range(100, 102), 102)], 'changed_results')
+        items = self.read_downloads([first, download_page([100], 101)])
+        self.assertEqual([item.id for item in items], [str(i) for i in range(101)])
+
+    def test_downloads_reject_last_page_damage_then_reopen_all_twenty_pages_in_provider_order(self):
+        ids = [f'download-key-{i}' for i in range(2000, 0, -1)]
+        pages = [download_page(ids[start:start + 100], 2000) for start in range(0, 2000, 100)]
+        duplicate = download_page(ids[-100:-1] + [ids[0]], 2000)
+        self.read_downloads(pages[:-1] + [duplicate], 'changed_results')
+        self.read_downloads(pages[:-1] + [pages[-1][:-8]], 'transport')
+        items = self.read_downloads(pages)
+        self.assertEqual([item.id for item in items], ids)
+        for item in items:
+            self.assertEqual(item.filename, 'synthetic-file-' + item.id)
+            self.assertEqual(item.url, 'https://cdn.example/private/' + item.id)
+
+    def test_download_total_above_limit_stops_on_page_one(self):
+        self.read_downloads([download_page(range(100), 2001)], 'result_limit')
 
     def test_process_exit_after_refresh_send_blocks_replay_and_requires_new_login(self):
         child = r"""
