@@ -236,8 +236,9 @@ installed. Get the Development Video ZIP and its checksum from the
 `.zip.sha256` file. Use regular files without symlinks. A matching checksum
 alone cannot establish the source of a download.
 
-Replace `VIDEO_ZIP` with the new ZIP path. To compare app identities, also
-supply the original trusted ZIP you installed, with its own checksum alongside.
+Replace `VIDEO_ZIP` with the new ZIP path. For a comparison, supply the
+original trusted ZIP you installed and its own checksum alongside. The
+pairs can be in different folders. Renamed downloads fail validation.
 Keep all files unchanged during the check.
 
 ```sh
@@ -245,19 +246,33 @@ python3 tools/check_video_update.py VIDEO_ZIP
 python3 tools/check_video_update.py VIDEO_ZIP --previous OLD_VIDEO_ZIP
 ```
 
-The check compares the new ZIP's code and assets with the checkout, validates
-the public configuration format and reports the source version and runtime
-fingerprint for [comparison on TV](install.md#check-the-installed-video-build).
-It reads the previous ZIP only to compare public configuration after checking
-its format, manifest and checksum. It cannot validate the old runtime against
-its original source. Neither archive runs. The check never reads Kodi profiles.
+The tool checks the new ZIP against the checkout and validates its public
+configuration format. Compare **ZIP SHA-256** with the download page, then
+check **Source version** and **Runtime fingerprint** [on TV](install.md#check-the-installed-video-build).
+All three values describe the new file.
 
-Read **Trakt app identity** even when the command succeeds. `changed` means
-the client ID or redirect URI differs. [Review the storage implications](development-video.md#limits-updates-and-removal)
-before updating. `unchanged` cannot confirm which build is installed or whether
-login still works. Without a previous ZIP the result is `not compared`.
-If verification fails, keep the current installation and recheck both download
-pairs and the checkout revision.
+With `--previous`, read each comparison even when the command succeeds.
+Without it, all three say `not compared`.
+
+| Comparison result | Next step |
+|---|---|
+| **ZIP bytes** unchanged | Skip reinstallation if that ZIP is already installed. |
+| **Trakt app identity** changed | The client ID or redirect URI differs. Keep the previous ZIP and [review the separate storage scope](development-video.md#limits-updates-and-removal), even if runtime files match. |
+| **Runtime files** changed, identity unchanged | Keep the old ZIP and saved rows. After a [manual update](install.md#development-zip-updates), restart Kodi and check the build fields. |
+| Only **ZIP bytes** changed | Recheck the published digest and review packaging or build metadata. Either can change the ZIP without changing runtime files. |
+
+Runtime comparison uses file names and uncompressed contents, including
+the manifest and licence. It excludes `resources/development.json` and
+`resources/build.json`. An older Video ZIP can lack the build record.
+Its absence alone leaves runtime files unchanged. A different set of
+modules in a supported older layout counts as a change. The comparison
+ignores the previous fingerprint.
+
+The tool checks the previous ZIP's structure and checksum without verifying
+it against historical source. Neither archive runs. The tool cannot tell
+which build Kodi has installed or whether login works. If verification
+fails, keep the working installation and recheck both file pairs and the
+checkout revision.
 
 ## Compare retained packages offline
 

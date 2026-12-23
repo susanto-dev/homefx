@@ -117,9 +117,11 @@ rows; metadata or an upcoming date never establishes playable availability. Choo
 or [Upcoming](calendar-widget.md) for the personal calendar. The calendar may
 not include every selected show.
 
-If you have both ZIPs and their checksums, [compare them offline](release-preparation.md#check-a-development-video-update-offline).
-Read **Trakt app identity** even if verification succeeds. A result of
-`not compared` leaves the old settings unknown.
+If you kept the original ZIP and checksum, [compare both downloads offline](release-preparation.md#check-a-development-video-update-offline)
+with `--previous`. An update can change **Runtime files** while keeping the
+same Trakt app, or change app settings alone. Check **Trakt app identity**
+even when the files match. A result of `not compared` leaves the old
+settings unknown.
 
 Changing either the public Trakt client ID or the redirect URI selects separate
 local storage. The new identity cannot reuse or erase the old credentials.

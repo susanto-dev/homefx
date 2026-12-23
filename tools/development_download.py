@@ -22,6 +22,15 @@ class VideoDownload(NamedTuple):
     runtime_sha256: str
 
 
+class VideoComparison(NamedTuple):
+    """Verified candidate and optional comparisons without either app configuration."""
+    download: VideoDownload
+    zip_sha256: str
+    same_zip: bool | None
+    same_runtime: bool | None
+    same_app: bool | None
+
+
 class DownloadError(ValueError):
     """Fixed diagnostics; never include configuration or archive contents."""
 
@@ -44,7 +53,7 @@ def verify_video(files):
 
 
 def _verify_current(files, video):
-    """Return the checked name, optional Video details and private comparison bytes.
+    """Return the checked name, optional Video details and verified member map.
 
     ZIP members are bounded and compared with the checked-out source at the
     publication revision, without executing archived code or rebuilding ZIP bytes.
@@ -65,19 +74,27 @@ def _verify_current(files, video):
         if video:
             record = json.loads(expected[addon_id + "/resources/build.json"])
             download = VideoDownload(name, record["source_version"], record["runtime_sha256"])
-            return name, download, canonical
-        return name, None, canonical
+            return name, download, expected
+        return name, None, expected
 
 
 def compare_video(files, previous=None):
-    """Verify the candidate against source. The earlier ZIP supplies only the app scope."""
+    """Keep the original candidate and optional app-scope comparison API."""
+    comparison = compare_video_details(files, previous)
+    return comparison.download, comparison.same_app
+
+
+def compare_video_details(files, previous=None):
+    """Compare ZIP bytes, bundled runtime and app scope independently of prior build claims."""
     _, download, current = _verify_current(files, True)
     _require(download is not None)
+    # _pair has already matched the entire ZIP to the digest in its filename.
+    digest = download.name.removesuffix(".zip").rsplit("-", 1)[1]
     if previous is None:
-        return download, None
+        return VideoComparison(download, digest, None, None, None)
     with _pair(previous, True) as pair:
         _require(pair is not None)
-        _, archive, prior = pair
+        name, archive, prior = pair
         prefix = builder.VIDEO_ID + "/"
         # Early builds lacked build.json and included some Preview modules.
         required = {"default.py", "resources/lib/development_video.py", "resources/lib/development_config.py"}
@@ -87,8 +104,15 @@ def compare_video(files, previous=None):
         _require({prefix + path for path in required} <= names <= {prefix + path for path in allowed})
         builder._manifest(archive.read(prefix + "addon.xml"), video=True)
         _require(archive.testzip() is None)
+        # Mirror the builder's runtime inputs. The old record can be absent or stale.
+        config = prefix + "resources/development.json"
+        excluded = {config, prefix + "resources/build.json"}
+        runtime = current.keys() - excluded
+        same_runtime = names - excluded == runtime and all(
+            archive.read(path) == current[path] for path in runtime)
         # Canonical schema and environment are fixed. Only client ID and redirect can vary.
-        return download, current == prior
+        return VideoComparison(download, digest, files[download.name] == previous[name],
+                               same_runtime, current[config] == prior)
 
 
 @contextmanager

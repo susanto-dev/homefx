@@ -1,4 +1,4 @@
-"""Check a local Development Video ZIP and optionally compare its Trakt app identity."""
+"""Verify a local Development Video ZIP and compare its bytes, runtime and Trakt app identity."""
 import argparse
 from pathlib import Path
 import sys
@@ -28,25 +28,38 @@ def main(argv=None):
     parser.add_argument("video_zip", type=Path, metavar="VIDEO_ZIP",
                         help="Current checkout's Video download with its adjacent .sha256")
     parser.add_argument("--previous", type=Path, metavar="OLD_VIDEO_ZIP",
-                        help="Known prior Video download and adjacent .sha256 for identity comparison only")
+                        help="Known prior Video download and adjacent .sha256 for offline comparison")
     args = parser.parse_args(argv)
     try:
         with warnings.catch_warnings():
             # Parser diagnostics can include file paths or input bytes.
             warnings.simplefilter("ignore", SyntaxWarning)
             warnings.simplefilter("ignore", DeprecationWarning)
-            download, same = development_download.compare_video(
+            result = development_download.compare_video_details(
                 _files(args.video_zip), _files(args.previous) if args.previous else None)
     except Exception:
         print("Development Video update check failed.", file=sys.stderr)
         return 1
-    print("Source version:", download.source_version)
-    print("Runtime fingerprint:", download.runtime_sha256)
-    print("Trakt app identity:", {None: "not compared", True: "unchanged", False: "changed"}[same])
-    if same is False:
+    print("ZIP SHA-256:", result.zip_sha256)
+    print("Source version:", result.download.source_version)
+    print("Runtime fingerprint:", result.download.runtime_sha256)
+    labels = {None: "not compared", True: "unchanged", False: "changed"}
+    print("ZIP bytes:", labels[result.same_zip])
+    print("Runtime files:", labels[result.same_runtime])
+    print("Trakt app identity:", labels[result.same_app])
+    if result.same_zip is None:
+        print("Use --previous with a known earlier ZIP before deciding whether to update.")
+    elif result.same_zip:
+        print("The ZIPs are identical. Skip reinstalling if this build is already installed.")
+    elif not result.same_app:
         print("Keep the previous ZIP. A different app identity uses a separate local profile scope.")
-    if same is not None:
-        print("The previous runtime was not checked against source.")
+        print("Pause before installing and review the Trakt app settings.")
+    elif result.same_runtime:
+        print("Only packaging or build metadata differs. Check the ZIP SHA-256 against HomeFX downloads.")
+    else:
+        print("Keep the previous ZIP and saved rows. After updating, restart Kodi and check both TV build fields.")
+    if result.same_zip is not None:
+        print("The previous ZIP was not verified against its original source revision.")
     print("Local files only. Installation and login remain unverified.")
     return 0
 

@@ -260,10 +260,11 @@ For real lists, use [Development Video](#optional-development-video-candidate).
    and [check the video ZIP](#check-the-video-zip). If the verified ZIP you
    installed has the same digest, [check the installed build](#check-the-installed-video-build)
    and skip to step 4.
-2. For a different ZIP, you can [compare the Trakt app settings offline](https://github.com/susanto-dev/homefx/blob/main/docs/release-preparation.md#check-a-development-video-update-offline).
-   A matching runtime fingerprint cannot confirm them. If the client ID or
-   redirect changed, pause and [review the profile implications](https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md#limits-updates-and-removal)
-   before replacing the build.
+2. For a different ZIP, you can [compare both downloads offline](https://github.com/susanto-dev/homefx/blob/main/docs/release-preparation.md#check-a-development-video-update-offline).
+   **ZIP bytes** can change while **Runtime files** stay the same. Check
+   **Trakt app identity** separately. If it changed, pause and
+   [review the profile implications](https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md#limits-updates-and-removal)
+   before replacing the build. If the check fails, keep the working installation.
 3. For an ordinary update, use **Add-ons → Install from zip file → HomeFX**
    to install the new video ZIP over the existing add-on. [Restart Kodi fully](#4-restart-kodi-fully)
    and [check the installed build](#check-the-installed-video-build).
