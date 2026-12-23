@@ -64,6 +64,29 @@ January 2, both links become unavailable. The movie enters Released exactly
 at midnight and the show premiered the previous noon. Each detail check
 and row refresh still makes seven GET attempts without reading history.
 
+## Five large lists and a shared cooldown
+
+Run `python3 tools/benchmark_catalogue_limits.py` to exercise the manual
+catalogue timer offline. Four personal lists and one liked list have 2,000
+entries each. Even when the liked list shares 1,000 titles with the first
+list, the timer reads all 20 pages of each list. Account settings and the
+two list indexes add three GETs. Setup and list selection are excluded.
+
+| List contents | Distinct titles | Shared | Only in one list | GETs |
+|---|---:|---:|---:|---:|
+| No overlap | 10,000 | 0 | 10,000 | 103 |
+| 1,000 titles shared | 9,000 | 1,000 | 8,000 | 103 |
+
+A simulated HTTP 429 on the final page suppresses the title counts after
+103 GETs. An immediate attempt in the same profile makes zero requests.
+Both samples report `null` for title counts, so neither means an empty list.
+At the end of the simulated 60-second wait, an explicit retry starts over
+and recovers all 9,000 titles in 103 GETs.
+
+Widgets in the same profile [share the cooldown](widget-load.md). The
+60 seconds come from the simulated `Retry-After` header. HomeFX assumes
+no fixed Trakt quota. These counts cannot predict TV load times.
+
 ## Optional timing check on the TV
 
 Use the **HomeFX Development Video** main menu with your existing Trakt connection
@@ -76,8 +99,12 @@ diagnostic. The offline benchmark above needs no account and provides no TV timi
 2. Record the first elapsed time and outcome privately. A successful read shows
    distinct titles, movie and show counts and skipped unsupported entries.
    Empty results have a separate message. Stop on failure and keep the fixed message.
-3. For an immediate repeat, leave the selection unchanged and choose the action
-   again. Each run needs separate confirmation. HomeFX saves no timing results.
+3. A repeat reads all pages again. For large lists, start with one sample.
+   If you need a comparison, let other rows finish and keep the selection
+   unchanged. Each run needs separate confirmation. HomeFX saves no timing results.
+   If you see **Service or account limit reached**, stop and try later.
+   The message covers [both 420 and 429](trakt-outcomes.md) and gives no
+   countdown. Avoid repeated checks to find when the limit clears.
 4. Check normal browsing separately under **Widget folders → Titles across
    selected lists → All**. Measure time until the row appears in the skin and
    you can move focus. Keep existing widgets and login in place.
@@ -85,7 +112,7 @@ diagnostic. The offline benchmark above needs no account and provides no TV timi
 The [new Development Video ZIP](install.md#development-zip-updates) also
 splits distinct titles into **Shared (2+ lists)** and **Only in one list**.
 A title in three selected lists counts once under Shared. In the two-list
-example above, 41 shared plus 120 in just one list gives 161 distinct titles.
+example at the top, 41 shared plus 120 in just one list gives 161 distinct titles.
 Both counts come from the same confirmed read, with no extra requests.
 Older reports may omit the split.
 
