@@ -127,6 +127,13 @@ keys and nonfinite numbers, and does not expose raw service failures. Socket I/O
 shares a deadline; cancellation is checked between blocking operations. DNS duration
 remains OS-bound, so actual cancellation/load behavior must be measured on TV.
 
+[Offline TLS tests](../tests/test_transport_tls.py) exercise both the Trakt
+and inactive Real-Debrid transports over local socket pairs. Both accept a
+temporary certificate trusted for its subject alternative name, `service.invalid`.
+Both reject an untrusted certificate and a trusted certificate for the wrong
+host before sending HTTP headers. Runtime trust settings stay unchanged.
+Live service and Android/Kodi TLS behavior still need separate verification.
+
 Session reads check credential generation around remote calls and cache hits. A
 401 clears only the generation used by that request, never a newer account. Conditional
 login installation prevents stale login completion from restoring a disconnected or

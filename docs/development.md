@@ -10,6 +10,11 @@ Build tools require defusedxml 0.7.1
 to reject unsafe XML, and pinned markdown-it-py/mdurl to render both guides. These dependencies are development-only; the Kodi add-on still uses no
 third-party Python packages. Ruff 0.17.4 provides a pinned, read-only correctness check; it is also development-only.
 
+The full test suite requires Unix socket pairs and OpenSSL 1.1.1 or newer
+on `PATH`. The [offline TLS tests](../tests/test_transport_tls.py) use
+`openssl req -addext` to generate a temporary key and certificate.
+Kodi needs no extra executable.
+
 ```sh
 python3 tools/check_dependencies.py
 python3 -m pip install --require-hashes -r tools/build-requirements.txt
@@ -31,7 +36,7 @@ Pure catalogue/routing logic lives under resources/lib; only default.py imports
 Kodi modules. Tests use the standard-library unittest runner and synthetic fixtures.
 Tests never log into services. This project does not need Docker, a server, or an
 Android application. Trakt transport/session/library tests use injected connections
-and fabricated responses. Local socket-pair tests exercise HTTP parsing without
+and fabricated responses. Local socket-pair tests exercise TLS and HTTP parsing without
 contacting online services. The Kodi adapter does not enable either provider network stack. Real-Debrid storage,
 transport and session tests use temporary SQLite stores and fabricated HTTP streams.
 Never use the cloud development environment or CI for real debrid account traffic.
