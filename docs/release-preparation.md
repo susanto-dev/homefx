@@ -130,15 +130,36 @@ temporary staging and leave inputs and the requested output untouched. Inventory
 package-count and aggregate-byte limits are the same as the release validators.
 This is local integrity evidence, not source approval, signatures or device testing.
 
-To measure the staged proposal before copying it, use the checkout that
-produced it. The proposal must preserve every record in the checkout's
-`releases/inventory.json` and match the updated runtime sources.
+### Rehearse the staged proposal
+
+Before copying anything, run both checks from the checkout that produced
+the proposal. Keep the checkout and staging directory unchanged and use a
+system temporary directory outside the checkout. The proposal must preserve
+every record in `releases/inventory.json` and match the updated sources.
 
 ```sh
 python3 tools/release_capacity.py --proposal /tmp/homefx-release-proposal/inventory.json --json
+python3 tools/rehearse_retention.py --proposal /tmp/homefx-release-proposal/inventory.json --json
 ```
 
-Neither capacity command compares against a Git base or changes the release gates.
+- **Capacity** measures package count, ZIP bytes and the staged inventory file.
+- **Rehearsal** builds the site with exactly those packages and fabricated
+  Development settings. It verifies the repository, packs and unpacks the
+  Pages artifact locally and compares every file and directory. Its
+  `inventory_bytes` measures the generated repository inventory. For example,
+  staging 0.17.41 and 0.2.0 unchanged gave 11,917 inventory bytes in staging
+  and 12,520 in the site because the add-on IDs replace `archives/` in the
+  paths. Both reports counted the same 55 ZIPs.
+
+In the rehearsal JSON, `synthetic: false` means the tool used the proposal
+without adding filler packages. `original_packages` counts the checkout
+records and `added_packages` counts new records. Check `usage` for remaining
+site files, tar members and byte allowances. A proposal can fit while leaving
+no slot for a packaged revert. Use the [full rehearsal](#rehearse-a-full-preview-offline)
+to test the overflow guard separately. Neither command checks a Git base
+or publishes files.
+
+### Integrate reviewed files
 
 Review the proposal and its difference from `releases/inventory.json`. Integrate only
 new archive files and the reviewed inventory update. Do not replace the whole
