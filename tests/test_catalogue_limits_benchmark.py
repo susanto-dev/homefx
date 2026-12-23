@@ -35,6 +35,25 @@ class CatalogueLimitWorkloadTests(unittest.TestCase):
         self.assertEqual(self.report['overlap'], dict(gets=103, item_reads=100, distinct=9000,
                                                       movies=4500, shows=4500, shared=1000, unique=8000))
 
+    def test_one_selected_list_reads_only_its_twenty_pages(self):
+        reads = []
+        invoke = benchmark.dev.DevelopmentVideoTests.invoke
+
+        def trace(client, query='', **kwargs):
+            start = len(client.service.requests)
+            result = invoke(client, query, **kwargs)
+            if query == '?action=time_list':
+                reads.extend(client.service.requests[start:])
+            return result
+
+        with patch.object(benchmark.dev.DevelopmentVideoTests, 'invoke', trace):
+            self.assertEqual(benchmark.measure_selected_list(), dict(gets=23, item_reads=20, titles=2000,
+                                                                     movies=1000, shows=1000, skipped=0))
+        paths = ['/users/settings', '/users/me/lists?page=1&limit=100', '/users/likes/lists?page=1&limit=100']
+        paths.extend(f'/users/synthetic-owner/lists/5/items?extended=full&page={page}&limit=100'
+                     for page in range(1, 21))
+        self.assertEqual(reads, [('api.trakt.tv', 'GET', path, None) for path in paths])
+
     def test_only_list_and_account_gets_occur_and_cooldown_opens_no_requests(self):
         # Inspect the real timer calls separately from the reported totals. A
         # history read substituted for a list page would have the same budget.

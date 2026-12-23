@@ -22,8 +22,9 @@ whether the skin restores that row and its focus.
    to the first point when you can navigate the row. Move past the first
    tile, open a movie's details and press Back. Check the focus position.
    Leave Home and immediately return. Time the same row to usable tiles again.
-   Both readings include skin work. Keep any [catalogue timer](development-video.md#optional-catalogue-timing)
-   result separate.
+   Both readings include skin work. If the row works but loads slowly,
+   try the [single-list timer](catalogue-workloads.md#one-selected-list)
+   afterwards. Keep its result separate from both Home readings.
 4. **Stop on failure.** If setup reappears, the row is missing, or tiles
    look stale, record the step and [check recovery](#if-several-rows-open-together).
    Keep the original profile and row. Never reconnect or clear data to force a pass.

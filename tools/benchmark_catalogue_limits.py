@@ -1,4 +1,6 @@
-"""Offline Development Video catalogue timing at the five-list boundary."""
+"""Offline Development Video list and catalogue timing at the five-list boundary."""
+import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -109,11 +111,12 @@ def _sample(client, phase):
     return sample
 
 
-def measure():
+@contextmanager
+def _five_lists():
     client = dev.DevelopmentVideoTests()
     try:
         client.setUp()
-        service = client.service = _Service(client)
+        client.service = _Service(client)
 
         def choose_all(screen):
             screen.answer = list(range(5))
@@ -124,16 +127,53 @@ def measure():
                 patch('resources.lib.trakt_views._now', return_value=midnight):
             client.assertTrue(client.invoke('?action=connect')[0])
             client.assertTrue(client.invoke('?action=choose', setup_screen=choose_all)[0])
-            report = {'distinct': _sample(client, 'distinct')}
-            service.lists[LISTS[-1]][:1000] = service.lists[LISTS[0]][:1000]
-            for phase in ('overlap', 'throttled', 'blocked'):
-                report[phase] = _sample(client, phase)
-            service.elapsed += 60
-            report['retry'] = _sample(client, 'retry')
-            return report
+            yield client
     finally:
         client.assertTrue(client.doCleanups(), 'Network guard or fixture cleanup failed')
 
 
+def measure():
+    with _five_lists() as client:
+        service = client.service
+        report = {'distinct': _sample(client, 'distinct')}
+        service.lists[LISTS[-1]][:1000] = service.lists[LISTS[0]][:1000]
+        for phase in ('overlap', 'throttled', 'blocked'):
+            report[phase] = _sample(client, phase)
+        service.elapsed += 60
+        report['retry'] = _sample(client, 'retry')
+        return report
+
+
+def measure_selected_list():
+    """Choose only the liked list, with all five saved in the same profile."""
+    with _five_lists() as client:
+        service = client.service
+        service.requests.clear()
+        service.sockets.clear()
+        ok, screen = client.invoke('?action=time_list', search_answers=[4])
+        expected = ACCOUNT + PAGES[-20:]
+        if service.requests != [('api.trakt.tv', 'GET', path, None) for path in expected]:
+            client.fail('Unexpected selected list request sequence')
+        client.assertEqual(len(service.sockets), len(expected))
+        client.assertTrue(all(sock.closed for sock in service.sockets))
+        client.assertTrue(ok)
+        [(heading, message)] = screen.details
+        client.assertEqual(heading, 'HomeFX Development Video — List timing')
+        match = re.fullmatch(
+            r'Loaded\. List load: \d+\.\d{2} seconds\.\n'
+            r'Titles: (\d+)\. Movies: (\d+)\. Shows: (\d+)\.\n'
+            r'Unsupported entries skipped: (\d+)\.\n'
+            r'Includes list lookup\. Excludes list choice, Kodi navigation and skin drawing\. '
+            r'Run again manually for a repeat reading\.', message)
+        client.assertIsNotNone(match, 'Unexpected selected list report')
+        values = tuple(map(int, match.groups()))
+        client.assertEqual(values, (2000, 1000, 1000, 0))
+        sample = dict(gets=len(service.requests), item_reads=sum(r[2] in PAGES for r in service.requests))
+        sample.update(zip(('titles', 'movies', 'shows', 'skipped'), values, strict=True))
+        return sample
+
+
 if __name__ == '__main__':
-    print(json.dumps(measure(), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--selected-list', action='store_true', help='time only the fifth saved list')
+    print(json.dumps(measure_selected_list() if parser.parse_args().selected_list else measure(), indent=2))

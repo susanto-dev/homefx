@@ -163,7 +163,7 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
-        self.assertEqual(len(screen.rows), 16)
+        self.assertEqual(len(screen.rows), 17)
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
         for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1',
@@ -199,6 +199,153 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual(self.paths, [])
         self.assertEqual(self.service.requests, [])
         self.assertFalse(self.profile.exists())
+
+    def test_list_timing_only_from_menu_with_explicit_consent(self):
+        (self.install / 'resources/development.json').unlink()
+        _, menu = self.invoke()
+        target, item, folder = menu.rows[-1]
+        self.assertEqual((target, item.label, folder), ('plugin://' + video.ADDON_ID + '/?action=time_list',
+                                                      'Time one selected list (reads Trakt)', False))
+        _, picker = self.invoke('?route=trakt_widget_menu')
+        self.assertFalse(any('time_list' in url for url, _, _ in picker.rows))
+        self.assertFalse(self.invoke('?action=time_list&ref=synthetic-private')[0])
+        for kwargs in ({'confirm': False}, {'confirm': 1}, {'abort_on_consent': True}):
+            success, screen = self.invoke('?action=time_list', **kwargs)
+            self.assertFalse(success)
+            [(kind, _, prompt)] = screen.events
+            self.assertEqual(kind, 'confirm')
+            self.assertIn('Trakt', prompt)
+            self.assertIn('No watch history', prompt)
+            self.assertEqual(screen.details, [])
+        self.assertEqual((self.paths, self.factories, self.service.requests), ([], [], []))
+        self.assertFalse(self.profile.exists())
+
+    def test_list_timing_uses_saved_order_excludes_picker_and_reads_one_list(self):
+        personal = self.catalogue_fixture()
+        personal.append({'type': 'person', 'person': {'ids': {'trakt': 121}}})
+        self.assertTrue(self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+        respond = self.service.hook
+
+        def delayed(host, method, path):
+            self.service.elapsed += 0.25
+            return respond(host, method, path)
+
+        def pause(screen):
+            self.service.elapsed += delay
+
+        self.service.hook = delayed
+        # A long pause expires the list directory cache. Include its refresh in
+        # elapsed time, still fetching only the chosen list's contents.
+        for choice, source, skipped, delay, gets in ((0, 'synthetic-owner/lists/2', 0, 2, 4),
+                                                     (1, 'me/lists/1', 1, 60, 6)):
+            start = len(self.service.requests)
+            success, screen = self.invoke('?action=time_list', search_answers=[choice], on_search_select=pause)
+            self.assertTrue(success)
+            self.assert_catalogue_reads(start)
+            self.assertEqual(len(self.service.requests) - start, gets)
+            items = [urlsplit(r[2]).path for r in self.service.requests[start:] if '/items?' in r[2]]
+            self.assertEqual(items, ['/users/' + source + '/items'])
+            self.assertEqual([e[0] for e in screen.events], ['confirm', 'open', 'update', 'close',
+                                                          'search_select', 'open', 'update', 'close'])
+            self.assertEqual(screen.events[4][2], ('List 1', 'List 2'))
+            self.assertEqual((screen.rows, screen.ends), ([], [(False, False)]))
+            [(_, report)] = screen.details
+            self.assertIn(f'List load: {gets * 0.25:.2f} seconds', report)
+            self.assertIn('Titles: 2. Movies: 1. Shows: 1.', report)
+            self.assertIn(f'Unsupported entries skipped: {skipped}', report)
+            self.assertNotRegex(repr((screen.events, screen.details)),
+                                r'(?i)synthetic|twin|another movie|/users/|plugin://|[a-f0-9]{64}')
+
+    def test_list_timing_can_reach_last_saved_list_beyond_catalogue_limit(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+
+        def directory(host, method, path):
+            if path.startswith('/users/me/lists?'):
+                return 200, [{'ids': {'trakt': i}, 'name': f'Synthetic {i}'} for i in range(10, 109)]
+
+        self.service.hook = directory
+        self.assertTrue(self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', list(range(100))))[0])
+        start = len(self.service.requests)
+        success, screen = self.invoke('?action=time_list', search_answers=[99])
+        self.assertTrue(success)
+        self.assertEqual(screen.events[4][2], tuple(f'List {i}' for i in range(1, 101)))
+        self.assert_catalogue_reads(start)
+        self.assertEqual(len(self.service.requests) - start, 4)
+        self.assertEqual(urlsplit(self.service.requests[-1][2]).path, '/users/synthetic-owner/lists/2/items')
+
+    def test_list_timing_distinguishes_no_selection_from_empty_and_unsupported(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        success, screen = self.invoke('?action=time_list')
+        self.assertFalse(success)
+        self.assertIn('No selected lists', screen.details[0][1])
+        self.assertNotIn('search_select', [e[0] for e in screen.events])
+        self.assertTrue(self.invoke('?action=choose')[0])
+        rows = []
+        self.service.hook = lambda host, method, path: (200, rows) if '/items?' in path else None
+        for skipped in (0, 1):
+            success, screen = self.invoke('?action=time_list', search_answers=[0])
+            self.assertTrue(success)
+            [(_, report)] = screen.details
+            self.assertIn('No supported titles', report)
+            self.assertIn('Titles: 0. Movies: 0. Shows: 0.', report)
+            self.assertIn(f'Unsupported entries skipped: {skipped}', report)
+            rows.append({'type': 'person', 'person': {'ids': {'trakt': 121}}})
+
+    def test_list_timing_back_invalid_choice_and_shutdown_never_fetch_titles(self):
+        self.catalogue_fixture()
+        for answer, abort in ((-1, False), (True, False), (2, False), (0, True)):
+            start = len(self.service.requests)
+            success, screen = self.invoke('?action=time_list', search_answers=[answer],
+                                          on_search_select=lambda s: setattr(s, 'abort', abort))
+            self.assertFalse(success)
+            self.assertEqual(screen.details, [])
+            self.assertEqual(screen.events.count(('close',)), 1)
+            self.assertEqual(len(self.service.requests) - start, 3)
+            self.assertFalse(any('/items?' in r[2] for r in self.service.requests[start:]))
+
+    def test_list_timing_rechecks_selection_at_picker_and_account_after_read(self):
+        self.catalogue_fixture()
+
+        def reorder(screen):
+            self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', [1, 0]))
+
+        start = len(self.service.requests)
+        success, screen = self.invoke('?action=time_list', search_answers=[0], on_search_select=reorder)
+        self.assertFalse(success)
+        self.assertFalse(any('/items?' in r[2] for r in self.service.requests[start:]))
+        self.assertIn('changed', screen.details[0][1])
+
+        def disconnect_on_close(screen):
+            screen.on_close = lambda: self.invoke('?action=disconnect')
+
+        success, screen = self.invoke('?action=time_list', search_answers=[0], on_search_select=disconnect_on_close)
+        self.assertFalse(success)
+        self.assertEqual(screen.events.count(('close',)), 2)
+        self.assertIn('changed', screen.details[0][1])
+        self.assertNotIn('Titles:', repr(screen.details))
+
+    def test_list_timing_cancellation_or_later_page_failure_discards_counts(self):
+        self.service = PagedFramedService(self)
+        self.assertTrue(self.invoke('?action=connect')[0])
+        self.assertTrue(self.invoke('?action=choose')[0])
+
+        def cancel_read(screen):
+            self.service.cancel_on_read = lambda: setattr(screen, 'cancel', True)
+
+        for cancel in (True, False):
+            start = len(self.service.requests)
+            self.service.fail_later_page = not cancel
+            success, screen = self.invoke('?action=time_list', search_answers=[1],
+                                          on_search_select=cancel_read if cancel else None)
+            self.assertFalse(success)
+            self.assert_catalogue_reads(start)
+            self.assertEqual(len(self.service.requests) - start, 4 if cancel else 5)
+            self.assertEqual(screen.events.count(('close',)), 2)
+            if cancel:
+                self.assertEqual(screen.details, [])
+            else:
+                self.assertEqual(len(screen.details), 1)
+                self.assertNotRegex(repr(screen.details), r'List load|Titles:|synthetic|/users/')
 
     def test_timing_is_one_complete_read_per_confirmation_and_aggregate_only(self):
         personal = self.catalogue_fixture()
@@ -2326,7 +2473,8 @@ sys.modules['xbmcvfs'] = types.SimpleNamespace(translatePath=forbidden)
 sys.path.insert(0, str(root))
 sys.argv = ['plugin://' + ident + '/', '1', '']
 exec(compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec'), {'__name__': '__main__'})
-assert len(rows) == 16 and ends == [(True, False)]
+assert len(rows) == 17 and ends == [(True, False)]
+assert rows[-1] == ('plugin://' + ident + '/?action=time_list', False)
 assert all(url.startswith('plugin://' + ident + '/?') for url, _ in rows)
 assert {url for url, folder in rows if folder} == {
     'plugin://' + ident + '/?route=trakt_sources',

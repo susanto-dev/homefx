@@ -145,11 +145,19 @@ Reading history is optional and separate.
 2. Move past the first tile. Open a movie's details and press **Back**.
    Check whether focus returns to that tile. Skip this step if there is no movie.
 3. Leave Home and immediately return. Time the same row again. Both readings
-   include skin work. Keep any separate catalogue timing out of these fields.
+   include skin work. Keep manual timer results out of these fields.
 
 **Stop** if setup returns, the row is missing, blank or stale, or a load
 times out. Note the step and [check local status](#check-the-local-connection).
 Keep the original row and login. A blank row alone cannot confirm an empty list.
+
+**Slow but usable row?** On newer builds, choose **Time one selected list
+(reads Trakt)** on the Development Video main menu. Confirm to check the
+account and list indexes. For one saved list, choose **List 1**. For several,
+use the original saved order. The skin may sort rows differently. If unsure
+of the position, press Back before fetching titles. The timer includes
+fetching that list's titles and excludes time in the picker and skin
+drawing. It reads no watch history.
 
 **Optional second row.** Once the first works, [choose a second saved list](#choose-a-row)
 in a free slot. Repeat the same steps with both rows visible. Time the
