@@ -8,11 +8,12 @@ python3 tools/run_tests.py --pattern test_progress_benchmark.py
 ```
 
 The workload drives HomeFX's Development directory renderer through the shared
-Kodi test doubles. It uses a temporary account profile, fabricated GET responses
-and a fixed view clock of 14 November 2026 at noon UTC. It opens each source,
-saves its folder URL in memory and renders that folder twice. Each render starts
-a fresh library and session against the same temporary stores. Setup and source
-picker calls are excluded from the counts.
+Kodi test doubles. It uses a temporary account profile and fabricated GET
+responses. Most samples use noon UTC on 14 November 2026. The four episode
+date folders also test how results change across midnight. Each render opens
+a fresh library and session against the same temporary stores. The workload
+reuses saved folder URLs and excludes setup and source picker calls from the
+counts.
 
 The [multi-widget workload](widget-load.md) compares three sequential and
 overlapping refreshes using the same Development Video profile. It also checks
@@ -58,6 +59,29 @@ The workload also opens two pages directly, once each. It checks the episode
 order against the corresponding slice of the full widget and excludes the
 navigation folder from the row count. Both pages still read the full selection.
 The JSON contains only aggregate counts.
+
+## Saved episode rows across midnight
+
+The workload opens the four [date folders](selected-series.md#which-row-to-use)
+at noon UTC on 14 November 2026 (`first`) and reopens the same URLs at
+midnight starting 15 November (`reopen`). Only the clock changes. Each of
+the ten shows has episodes at the window boundaries.
+
+| Folder | Tiles at noon | Tiles at midnight |
+|---|---:|---:|
+| Last 7 days (`selected_recent_7`) | 20 | 30 |
+| Last 30 days (`selected_recent_30`) | 40 | 50 |
+| Next 7 days (`selected_upcoming_7`) | 40 | 20 |
+| Today UTC (`selected_today`) | 30 | 10 |
+
+An episode airing at midnight moves from Next 7 days to Today and both
+recent rows. An episode airing at 18:00 with unknown watch status qualifies
+as upcoming at noon but stays out of the recent rows after it airs.
+
+Choose Today for the UTC day or Next 7 days for a rolling look ahead. Each
+open here takes 36 GETs, including ten watched progress reads and one pause
+snapshot. Opening both rows takes 72 GETs. A shorter row still checks all
+ten shows. The personal calendar below uses a different source.
 
 ## Personal calendar choices
 

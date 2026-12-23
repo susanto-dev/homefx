@@ -15,6 +15,15 @@ from resources.lib.trakt_widget_ui import WidgetDirectoryUI
 
 
 NOW = datetime(2026, 11, 14, 12, tzinfo=timezone.utc)
+MIDNIGHT = datetime(2026, 11, 15, tzinfo=timezone.utc)
+# Episode 1 is watched, 2–12 are unwatched and 13 has no progress entry.
+# Exercise exact cutoffs at both opens, including one second beyond the far edge.
+WINDOW_AIR_TIMES = (
+    '2026-11-14T00:00:00Z', '2026-11-08T00:00:00Z', '2026-10-15T12:00:00Z',
+    '2026-10-16T00:00:00Z', '2026-11-07T12:00:00Z', '2026-11-14T12:00:00Z',
+    '2026-11-14T23:59:59Z', '2026-11-15T00:00:00Z', '2026-11-21T12:00:00Z',
+    '2026-11-22T00:00:00Z', '2026-11-22T00:00:01Z', None, '2026-11-14T18:00:00Z',
+)
 LISTS = {1: range(1, 8), 2: range(4, 11)}
 SELECTION = ['trakt-list:1', 'trakt-list:2']
 CALENDAR = '/calendars/my/shows/2026-11-14/7?extended=full'
@@ -66,6 +75,7 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
         self.mixed_pauses = False
         self.failed_read = None
         self.dashboard_history = False
+        self.window_dates = False
         self.library = self.reopen()
         self.library.select_lists(SELECTION)
         self.ui = WidgetDirectoryUI(self, self.item, lambda: self, self, dialog=self,
@@ -109,6 +119,9 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
                 return Response(200, body=[{'number': 1, 'ids': {'trakt': ident + 500},
                                             'episode_count': 13}])
             if path.endswith('/seasons/1?extended=full'):
+                if self.window_dates:
+                    return Response(200, body=[episode(ident, n, stamp)
+                                               for n, stamp in enumerate(WINDOW_AIR_TIMES, 1)])
                 aired = [episode(ident, n) for n in range(1, 13)]
                 return Response(200, body=aired + [episode(ident, 13, '2026-11-16T10:00:00Z')])
             if path in EPISODE_DETAILS:
@@ -247,6 +260,28 @@ class Workload(WidgetDirectoryFixture, unittest.TestCase):
         for name, page, expected in [('first_page', 1, unwatched[:20]), ('last_page', 6, unwatched[100:])]:
             link = routes.url('trakt_selected_page', addon_id=target.netloc, page=page, **params)
             report[name] = self.sample(link, 'ready', len(expected), paged=True, expected=expected)
+        self.windows(feeds, report)
+
+    def windows(self, feeds, report):
+        # Reopen the same URLs and unchanged schedule. Episode 13 qualifies only
+        # while future. Midnight moves episode 8 from upcoming into aired and today.
+        expected = {
+            'selected_recent_7': ([6, 2], [8, 7, 6]),
+            'selected_recent_30': ([6, 2, 5, 4], [8, 7, 6, 2, 5]),
+            'selected_upcoming_7': ([13, 7, 8, 9], [9, 10]),
+            'selected_today': ([6, 13, 7], [8]),
+        }
+        with patch.object(self, 'window_dates', True):
+            for feed, (first, reopen) in expected.items():
+                report[feed] = {}
+                for phase, clock, numbers in [('first', NOW, first), ('reopen', MIDNIGHT, reopen)]:
+                    episodes = [(i, n) for n in numbers for i in range(1, 11)]
+                    with patch.object(trakt_views, '_now', return_value=clock):
+                        report[feed][phase] = self.sample(feeds[feed], 'ready', len(episodes), expected=episodes)
+                    ids = [int(item.tag.values['ids'][0]['trakt']) for _, item, _ in self.rows]
+                    self.assertEqual(ids, [100 * i + n for i, n in episodes])
+                    history = [int(path.split('/')[2]) for path in self.calls if '/progress/watched?' in path]
+                    self.assertEqual(sorted(history), list(range(1, 11)))
 
     def dashboard(self, report):
         self.dashboard_history = True
