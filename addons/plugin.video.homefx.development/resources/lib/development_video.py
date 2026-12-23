@@ -138,7 +138,7 @@ def _local_status(profile):
 
 
 class _ListChoices:
-    """Add a safeguard inside the existing account- and selection-guarded save."""
+    """Label choices and confirm removals inside the existing guarded save."""
     def __init__(self, library, dialog, cancelled):
         self._library, self._dialog, self._cancelled = library, dialog, cancelled
 
@@ -147,7 +147,15 @@ class _ListChoices:
 
     def choose_lists(self, chooser):
         def confirm(refs, selected):
-            chosen = chooser(refs, selected)
+            # Keep the index order and IDs. Only the picker sees these names,
+            # which pass through its normal Kodi markup escaping.
+            positions = {key: i for i, key in enumerate(selected, 1)}
+            display = []
+            for ref in refs:
+                owner = 'Personal' if ref.writable else 'Liked'
+                position = f'List {positions[ref.key]} — ' if ref.key in positions else ''
+                display.append(replace(ref, name=f'{position}{owner} — {ref.name}'))
+            chosen = chooser(tuple(display), selected)
             if chosen is None or self._cancelled():
                 return None
             missing = len(set(selected).difference(ref.key for ref in refs))

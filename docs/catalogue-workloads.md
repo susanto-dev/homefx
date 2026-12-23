@@ -109,14 +109,17 @@ starts login or saves measurements.
 
 ### One selected list
 
+**Need the list number?** On newer builds, open **Choose personal or liked
+lists** first. Find your list under **Personal** or **Liked** and note its
+saved number. For example, **List 2 — Liked — Name** means choose **List 2**
+in the timer, wherever that entry appears in the chooser. Cancel without
+saving. This adds a Trakt lookup before the timer's own requests.
+
 1. Choose **Time one selected list (reads Trakt)**. Decline to leave the
    profile unopened. Confirm to check the account and fetch the list indexes.
 2. Pick **List 1**, **List 2** and so on by position in your saved selection.
-   With one list, choose **List 1**. With several, use the original saved
-   order. If unsure, press Back before fetching titles. The skin can sort
-   rows differently. The timer supports up to 100 saved lists. With up to
-   five, [Show containing lists](selected-catalogue.md#find-the-lists-containing-a-title-01731)
-   on a known title shows saved positions but reads the catalogue again.
+   With one list, choose **List 1**. The timer supports up to 100 saved
+   lists. If unsure, press Back before fetching titles.
    Only the chosen list supplies titles to the timer. Cancel during loading
    to discard the measurement.
 3. **List load** includes the account and list lookup and the full read of

@@ -1139,6 +1139,45 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertNotRegex(str((prompts, screen.details)).lower(), r'synthetic|trakt-list|plugin://|[a-f0-9]{64}')
         return prompts, screen.details[-1][1]
 
+    def test_duplicate_choice_labels_show_saved_order_only_in_the_picker(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        start = len(self.service.requests)
+        name = '[B]Synthetic pair[/B]'
+        display = '(B)Synthetic pair(/B)'
+
+        def duplicates(host, method, path):
+            if path.startswith('/users/me/lists?'):
+                # A provider name can itself imitate a saved position.
+                return 200, [{'ids': {'trakt': 1}, 'name': name}, {'ids': {'trakt': 3}, 'name': 'List 2 — ' + name}]
+            if path.startswith('/users/likes/lists?'):
+                return 200, [{'list': {'ids': {'trakt': 2}, 'name': name,
+                                       'user': {'ids': {'slug': 'synthetic-owner'}}}}]
+
+        self.service.hook = duplicates
+        pickers = []
+        select = VideoScreen.multiselect
+
+        def capture(screen, title, labels, preselect):
+            pickers.append((list(labels), list(preselect)))
+            return select(screen, title, labels, preselect)
+
+        with patch.object(VideoScreen, 'multiselect', capture):
+            self.assertFalse(self.choose_with_warning([2, 0])[0])
+            self.assertFalse(self.choose_with_warning(None)[0])
+            prompts, _ = self.choose_with_warning([], confirm=False)
+            self.assertEqual(len(prompts), 1)
+        misleading = 'Personal — List 2 — ' + display
+        unsaved = ['Personal — ' + display, misleading, 'Liked — ' + display]
+        saved = ['List 2 — Personal — ' + display, misleading, 'List 1 — Liked — ' + display]
+        self.assertEqual(pickers, [(unsaved, []), (saved, [0, 2]), (saved, [0, 2])])
+        _, sources = self.invoke('?route=trakt_sources')
+        self.assertEqual([item.label for _, item, _ in sources.rows], [display, display])
+        for (url, _, _), owner in zip(sources.rows, ('synthetic-owner/lists/2', 'me/lists/1'), strict=True):
+            self.assertNotRegex(url, r'Synthetic|Personal|Liked|List')
+            self.assertTrue(self.invoke('?' + urlsplit(url).query)[0])
+            self.assertEqual(urlsplit(self.service.requests[-1][2]).path, '/users/' + owner + '/items')
+        self.assertTrue(all(method == 'GET' and body is None for _, method, _, body in self.service.requests[start:]))
+
     def test_missing_list_cancellation_preserves_saved_widget_until_explicit_replacement(self):
         self.assertTrue(self.invoke('?action=connect')[0])
         prompts, message = self.choose_with_warning([0, 1])

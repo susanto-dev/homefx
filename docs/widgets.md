@@ -155,8 +155,8 @@ Keep the original row and login. A blank row alone cannot confirm an empty list.
 **Slow but usable row?** On newer builds, choose **Time one selected list
 (reads Trakt)** on the Development Video main menu. Confirm to check the
 account and list indexes. For one saved list, choose **List 1**. For several,
-use the original saved order. The skin may sort rows differently. If unsure
-of the position, press Back before fetching titles. The timer includes
+use the [saved list number](#before-changing-saved-lists). The skin may sort
+rows differently. If unsure, press Back before fetching titles. The timer includes
 fetching that list's titles and excludes time in the picker and skin
 drawing. It reads no watch history.
 
@@ -271,7 +271,14 @@ Leave the list choices and skin settings unchanged during the check.
 
 ### Before changing saved lists
 
-In **Choose personal or liked lists**, cancel if a saved list is missing.
+To find a timer number, open **Choose personal or liked lists**. This makes
+an extra Trakt lookup. **Personal** means your list and **Liked** means a
+list you liked. On newer builds, **List 2 — Personal — Name** means the
+second saved list before edits, regardless of its position on screen.
+Unsaved entries start with **Personal** or **Liked**. Note the number and
+cancel without saving.
+
+If a saved list is missing, cancel the edit.
 On newer builds, **Replace saved list choices?** warns that saving would
 drop a list missing from this lookup. **Clear all saved list choices?**
 appears if you remove every saved choice. Decline to keep the original

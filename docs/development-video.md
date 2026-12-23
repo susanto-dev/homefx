@@ -95,8 +95,14 @@ For a new video profile, complete the following steps with the account holder's 
 
 ### Protect existing list choices
 
-**Choose personal or liked lists** checks the current list of folders from
-Trakt. A missing folder may be temporary. If a saved choice is missing from
+**Choose personal or liked lists** reads your list folders from Trakt.
+**Personal** identifies your own lists and **Liked** identifies lists you
+liked. On newer builds, a leading **List 2** marks the second saved choice
+before any edits. Unsaved entries start with **Personal** or **Liked**.
+To [time one list](catalogue-workloads.md#one-selected-list),
+note the number and cancel without saving. The timer makes its own requests.
+
+A missing folder may be temporary. If a saved choice is missing from
 this lookup or you clear a nonempty selection, newer builds ask again before
 saving. Compare the previous, missing and new counts. Decline if unsure.
 Ordinary edits still save directly. Saving changes only this account's
