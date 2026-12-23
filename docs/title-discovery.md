@@ -25,8 +25,10 @@ Clicking a result, including a show, opens read-only details. **Open source list
 returns to the saved list that supplied the source title. On a show result,
 **Browse seasons (reads Trakt history)** opens seasons and episodes from the
 context menu, including for shows outside the selected lists. Search results and
-title details use metadata reads. The season and episode views also read Trakt
-history. [Browse a show from search results](discovery-series.md)
+title details use metadata reads. The [season chooser](discovery-series.md)
+loads every regular season. Opening one season and then an episode repeats
+the search and history reads at each step. See the
+[5,000-episode example](discovery-series.md#offline-request-counts).
 
 Plugin URLs carry opaque references for the parent list, source title and result,
 plus a fixed mode. Paged result URLs also carry a page number. Older unpaged
@@ -80,9 +82,8 @@ latency, result relevance or skin behavior on a TV.
 
 ## Short TV check
 
-After merge and verified publication, update **Development Video** from the current
-checksum-named ZIP and fully restart Kodi. Keep the existing login and saved lists.
-[HomeFX source](https://susanto-dev.github.io/homefx/)
+[Check the installed Development Video build](install.md#check-the-installed-video-build).
+Keep the existing login and saved lists.
 
 1. In one saved list, run **Search this title (Trakt)** on a movie and a show. A
    title with punctuation can exercise the literal query. Check media kind and
