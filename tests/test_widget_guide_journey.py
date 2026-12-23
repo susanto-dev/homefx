@@ -114,6 +114,25 @@ class WidgetGuideJourneyTests(unittest.TestCase):
         self.assertIn('Reopening the row cannot sign you in', recovery)
         self.assertFalse(client.paths or client.factories or client.service.requests)
 
+    def test_phone_symptoms_match_the_offline_picker_and_its_viewers(self):
+        client = dev.DevelopmentVideoTests()
+        self.addCleanup(client.doCleanups)
+        client.setUp()
+        success, screen = client.invoke('?action=widget_help', search_answers=[4, 0, 1, 2, 3, 4, -1, -1])
+        self.assertTrue(success)
+        guide, lists = guide_text('widgets.md')
+        topics, first, *rest = screen.events
+        self.assertEqual(topics[2][4], 'Troubleshoot by symptom')
+        self.assertEqual(first[1], 'Widget setup — ' + topics[2][4])
+        symptoms = list(first[2])
+        self.assertIn(symptoms, lists)
+        self.assertEqual([title for title, _ in screen.details],
+                         ['Widget setup — ' + symptom for symptom in symptoms])
+        self.assertEqual(rest[-1][2], topics[2])
+        self.assertIn('Help only displays instructions.', guide)
+        self.assertFalse(client.paths or client.factories or client.service.requests)
+        self.assertFalse(client.profile.exists())
+
     def test_documented_picker_and_first_saved_list(self):
         client = dev.DevelopmentVideoTests()
         self.addCleanup(client.doCleanups)
