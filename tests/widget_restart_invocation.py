@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from functools import partial
 import json
+import os
 from pathlib import Path
 import socket
 import sys
@@ -148,6 +149,19 @@ def main():
 
     fixture.wire = framed
     screen = Plugin(service)
+    if options.get('interrupt_refresh'):
+        def interrupt():
+            # The memory socket has sent the whole POST, but has not returned a response byte.
+            request, = service.requests
+            sock, = service.sockets
+            check.assertEqual(request[:3], ('auth.trakt.tv', 'POST', '/oauth/token'))
+            head, body = b''.join(sock.sent).split(b'\r\n\r\n', 1)
+            check.assertTrue(head.startswith(b'POST /oauth/token '))
+            check.assertEqual(json.loads(body), request[3])
+            check.assertFalse(screen.rows or screen.ends or screen.details)
+            os._exit(23)
+
+        service.cancel_on_read = interrupt
     if options['choice'] is not None:
         screen.answer = options['choice']
 
@@ -166,6 +180,10 @@ def main():
                        xbmcplugin=screen, xbmcvfs=SimpleNamespace(translatePath=translate))
     service_runtime.build_trakt = partial(service_runtime.build_trakt,
         connection_factory=service, clock=service.wall, monotonic=lambda: service.elapsed)
+    # Local status opens the store directly, outside the clock-injected service factory.
+    if target.query == 'action=status':
+        tokens = service_runtime.trakt_tokens
+        tokens.TokenStore = partial(tokens.TokenStore, clock=service.wall)
     sys.argv = ['plugin://' + root.name + '/', '1', '?' + target.query]
     entry = root / 'default.py'
     with patch.object(socket, 'create_connection', side_effect=AssertionError) as network, \

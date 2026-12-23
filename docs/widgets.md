@@ -92,15 +92,32 @@ Older builds may lack newer filters.
   saving. Keep **Browse selected lists (20 per page)** for browsing.
 - **Heading won't open the list?** Try **Open full list** on a list title.
   For a separate menu shortcut, use **Create menu item to here**.
-- **Blank row?** Open the folder inside the add-on. A filter can have zero
-  matches. If a refresh is already running, let it finish and reopen once.
-  If Trakt asks you to wait, try later. Keep your login and check **Local
-  connection status (no network)** if prompted to sign in unexpectedly.
+- **Blank row or unexpected sign-in?** [Check the local connection](#check-the-local-connection)
+  before changing the row or login.
 - **Missing view?** Check **Device / build information (no network)**.
   For a manual update use the verified Development Video ZIP from
   [HomeFX downloads](https://susanto-dev.github.io/homefx/) and restart Kodi.
 - **Slow row?** Try a single list or one show. Progress views can read many
   seasons. Two rows can repeat requests.
+
+### Check the local connection
+
+In **HomeFX Development Video**, choose **Local connection status (no network)**
+and confirm the local storage check. Keep the original row and profile.
+
+- **credentials stored** — Kodi has local credentials. They may need a
+  refresh. If Trakt asked you to wait, let that period pass. Open the same
+  folder once inside the add-on. A filter can have zero matches.
+- **refresh in progress** — Another row may be refreshing the login. Let it
+  finish and check status once more. An interrupted refresh can later show
+  **login required**.
+- **login required** — Stop. Repeatedly opening the row cannot sign you in.
+- **disconnected** — Check the Kodi profile and
+  [installed build](https://susanto-dev.github.io/homefx/install.html#check-the-installed-video-build).
+  A different Trakt app identity uses separate local storage.
+
+If the check fails or the row stays blank, record the step and status.
+Do not replace the login, disconnect or clear storage to troubleshoot.
 
 ## Undo the change
 
