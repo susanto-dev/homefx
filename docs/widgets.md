@@ -129,6 +129,15 @@ can contact Trakt.
 
 See the [full folder names and scopes](https://github.com/susanto-dev/homefx/blob/main/docs/widget-setup.md#other-real-widget-folders).
 
+### Compare movie progress before choosing a row
+
+On newer builds, open **Compare movie progress (reads Trakt history)** from
+the Development Video main menu. Confirm to load your saved lists, watched
+movies and pauses. Pick a group to browse up to 20 movies per page. Open
+a title for its watched status, release date and any unfinished progress.
+Press **Back** twice to choose another group from the same snapshot. To
+save a row, use **Movies across selected lists** in **Widget folders**.
+
 ### Compare show progress before choosing a row
 
 On newer builds, open **Compare show progress (reads Trakt history)** from

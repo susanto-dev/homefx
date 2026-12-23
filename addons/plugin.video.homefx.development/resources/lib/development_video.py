@@ -25,7 +25,7 @@ TITLE = 'HomeFX Development Video'
 SEARCH_ACTIONS = {**TRAKT_SEARCH_ACTIONS, 'search_list': 'catalogue', 'find_list': 'lists',
                   'find_continue': 'continue'}
 ACTIONS = {'probe', 'status', 'connect', 'choose', 'check_lists', 'disconnect', 'widget_help',
-           'calendar_days', 'compare_shows', 'device_info', 'time_catalogue', 'time_list', *SEARCH_ACTIONS}
+           'calendar_days', 'compare_shows', 'compare_movies', 'device_info', 'time_catalogue', 'time_list', *SEARCH_ACTIONS}
 STATES = {
     'disconnected': ('disconnected', 'Check the Kodi profile and Device / build information (no network). '
                      'A different Trakt app can use separate storage.'),
@@ -499,6 +499,8 @@ class _ListChoices:
 class _SnapshotBrowser(TraktListUI):
     """Load a complete read-only view before opening any result dialog."""
 
+    _default_feed = None
+
     def _pick(self, heading, labels, focus=0):
         if self.cancelled():
             return None
@@ -521,7 +523,7 @@ class _SnapshotBrowser(TraktListUI):
                 if self.cancelled():
                     return False
                 sources = self._sources(library)
-                source, = [row for row in sources['items'] if row.get('feed', 'calendar') == feed]
+                source, = [row for row in sources['items'] if row.get('feed', self._default_feed) == feed]
                 sources['guard']()
                 if self.cancelled():
                     return False
@@ -547,6 +549,8 @@ class _SnapshotBrowser(TraktListUI):
 
 class _CalendarDays(_SnapshotBrowser):
     """Browse one authenticated calendar snapshot without rereading it on Back."""
+
+    _default_feed = 'calendar'
 
     @staticmethod
     def _sources(library):
@@ -622,8 +626,79 @@ class _CalendarDays(_SnapshotBrowser):
         return self._load(factory, feed, 'Loading the Trakt episode calendar…')
 
 
-class _ShowProgress(_SnapshotBrowser):
+class _ProgressComparison(_SnapshotBrowser):
+    """Compare several views of the same data without opening more folders."""
+
+    def _browse(self, result, feed):
+        groups = self._groups(result['items'])
+        skipped = result['unsupported_count']
+        if type(skipped) is not int or skipped < 0:
+            raise ValueError()
+        heading = self._heading + (' (unsupported entries skipped)' if skipped else '')
+        labels = [f'{name} ({len(entries)})' for _, name, entries in groups]
+        guard = result['guard']
+        group = 0
+        while True:
+            guard()
+            group = self._pick(heading, labels, group)
+            guard()
+            if group is None or group == -1:
+                return group == -1
+            key, name, entries = groups[group]
+            if not entries:
+                self._dialog.textviewer(name, self._empty)
+            elif not self._titles(key, name, entries, guard):
+                return False
+
+    def _titles(self, key, name, entries, guard):
+        page, focus = 0, 0
+        ranges = TraktSearchUI._ranges(len(entries))
+        while True:
+            start = page * 20
+            # Retain references to the filtered rows, formatting only this page.
+            items = [self._format(row, key) for row in entries[start:start + 20]]
+            labels = [label for label, _ in items]
+            previous = len(labels) if page else None
+            if previous is not None:
+                labels.append('Previous page')
+            following = len(labels) if start + len(items) < len(entries) else None
+            if following is not None:
+                labels.append('Next page')
+            jump = len(labels) if ranges else None
+            if jump is not None:
+                labels.append('Go to page…')
+            heading = name + f' — page {page + 1}' if self._paged else name
+            choice = self._pick(heading, labels, focus)
+            guard()
+            if choice is None or choice == -1:
+                return choice == -1
+            if choice == previous:
+                page, focus = page - 1, 0
+            elif choice == following:
+                page, focus = page + 1, 0
+            elif choice == jump:
+                destination = self._pick('Go to page', ranges, page)
+                guard()
+                if destination is None:
+                    return False
+                if destination == -1:
+                    focus = jump
+                else:
+                    page, focus = destination, 0
+            else:
+                focus = choice
+                label, body = items[choice]
+                self._dialog.textviewer('HomeFX — ' + self._heading, label + '\n' + body)
+                guard()
+
+
+class _ShowProgress(_ProgressComparison):
     """Compare overlapping dashboard groups using one selected-show snapshot."""
+
+    _heading = 'Show progress'
+    _paged = False
+    _format = staticmethod(_dashboard)
+    _empty = 'No shows in this group. Only selected shows and regular seasons count.'
 
     def browse(self, factory):
         prompt = ('Read your selected lists, watch history and pauses from this Trakt account? '
@@ -645,6 +720,8 @@ class _ShowProgress(_SnapshotBrowser):
     def _groups(rows):
         if type(rows) is not list or len(rows) > 10 or any(row['playable'] is not False for row in rows):
             raise ValueError()
+        for row in rows:
+            _dashboard(row, 'dashboard_all')  # Validate all summaries before displaying group counts.
         groups = []
         # dashboard_all already sorts by title then identity. Stable time
         # ordering preserves those same tie-breakers in the two ranked views.
@@ -654,40 +731,66 @@ class _ShowProgress(_SnapshotBrowser):
                 members.sort(key=lambda row: row['first_upcoming']['release_at'])
             elif feed == 'dashboard_paused':
                 members.sort(key=lambda row: row['latest_pause']['last_played'], reverse=True)
-            groups.append((name, [_dashboard(row, feed) for row in members]))
+            groups.append((feed, name, members))
         return groups
 
-    def _browse(self, result, feed):
-        groups = self._groups(result['items'])
-        skipped = result['unsupported_count']
-        if type(skipped) is not int or skipped < 0:
+
+class _MovieProgress(_ProgressComparison):
+    """Compare the combined movie folders after one complete history read."""
+
+    _default_feed = 'all'
+    _heading = 'Movie progress'
+    _empty = 'No movies in this group. Only movies in your selected lists count.'
+    _paged = True
+
+    def browse(self, factory):
+        prompt = ('Read your selected lists, watch history and pauses from this Trakt account? '
+                  'Loading these lists can take many requests. '
+                  'Compare up to 10,000 movies across up to 5 lists.')
+        if self.cancelled() or self._dialog.yesno(TITLE, prompt) is not True or self.cancelled():
+            return False
+        return self._load(factory, 'all', 'Loading movie progress from Trakt…')
+
+    @staticmethod
+    def _sources(library):
+        return library.widget_combined_sources()
+
+    @staticmethod
+    def _read(library, feed, ref):
+        return library.widget_combined_movies(ref, feed)
+
+    @staticmethod
+    def _groups(rows):
+        if type(rows) is not list or len(rows) > 10000:
             raise ValueError()
-        heading = 'Show progress' + (' (unsupported entries skipped)' if skipped else '')
-        labels = [f'{name} ({len(entries)})' for name, entries in groups]
-        guard = result['guard']
-        group = 0
-        while True:
-            guard()
-            group = self._pick(heading, labels, group)
-            guard()
-            if group is None or group == -1:
-                return group == -1
-            name, entries = groups[group]
-            if not entries:
-                self._dialog.textviewer(name, 'No shows in this group. Only selected shows and regular seasons count.')
-                continue
-            shows = [label for label, _ in entries]
-            focus = 0
-            while True:
-                focus = self._pick(name, shows, focus)
-                guard()
-                if focus is None:
-                    return False
-                if focus == -1:
-                    break
-                label, body = entries[focus]
-                self._dialog.textviewer('HomeFX — Show progress', label + '\n' + body)
-                guard()
+        for row in rows:
+            status, release = row['release_status'], row['release_at']
+            if (row['kind'] != 'movie' or row['playable'] is not False or row.get('pause_checked') is not True
+                    or type(row['watched']) is not bool or status not in ('aired', 'upcoming', 'unknown_date')
+                    or row['aired_unwatched'] is not (status == 'aired' and not row['watched'])
+                    or (release is None) != (status == 'unknown_date')
+                    or (release is not None and (type(release) is not datetime or release.tzinfo is not timezone.utc))):
+                raise ValueError()
+            _progress_text(row)  # Validate even off-page partial pauses before presenting counts.
+        return [(key, name, trakt_views.movie_filter(rows, key))
+                for key, name in routes.MOVIE_FILTERS.items()]
+
+    @staticmethod
+    def _format(row, key):
+        label = _text(row['title'])
+        if row['year'] is not None:
+            label += f" ({row['year']})"
+        watched = 'watched' if row['watched'] else 'unwatched'
+        if row['release_status'] == 'unknown_date':
+            release = 'Date unknown'
+        else:
+            prefix = {'aired': 'Released', 'upcoming': 'Upcoming'}[row['release_status']]
+            release = prefix + ' ' + row['release_at'].date().isoformat() + ' UTC'
+        body = f'Watch status: {watched}\n{release}'
+        progress = _progress_text(row)
+        if progress:
+            body += '\n' + progress
+        return label, body + '\nMetadata only. No playable availability is established.'
 
 
 class _SavedListCheck(TraktListUI):
@@ -1012,6 +1115,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Find in Continue watching (reads Trakt history)', 'find_continue'),
                 ('Browse episode calendar by day (UTC)', 'calendar_days'),
                 ('Compare show progress (reads Trakt history)', 'compare_shows'),
+                ('Compare movie progress (reads Trakt history)', 'compare_movies'),
                 ('Disconnect this video add-on locally', 'disconnect'),
                 ('Time one catalogue load (reads Trakt lists)', 'time_catalogue'),
                 ('Time one selected list (reads Trakt)', 'time_list')):
@@ -1092,8 +1196,9 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 return replace(runtime, library=_ListFolders(runtime.library))
             return runtime
 
-        if action in {'calendar_days', 'compare_shows'}:
-            browser = _CalendarDays if action == 'calendar_days' else _ShowProgress
+        if action in {'calendar_days', 'compare_shows', 'compare_movies'}:
+            browser = {'calendar_days': _CalendarDays, 'compare_shows': _ShowProgress,
+                       'compare_movies': _MovieProgress}[action]
             success = browser(dialog, progress_factory, monitor).browse(factory)
             _finish(plugin, handle, False)
             return success

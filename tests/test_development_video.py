@@ -167,7 +167,7 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
-        self.assertEqual(len(screen.rows), 23)
+        self.assertEqual(len(screen.rows), 24)
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
         for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1',
@@ -178,6 +178,7 @@ class DevelopmentVideoTests(unittest.TestCase):
                       '?action=check_lists&ref=synthetic-private',
                       '?action=calendar_days&feed=calendar_selected',
                       '?action=compare_shows&feed=dashboard_all',
+                      '?action=compare_movies&filter=watched',
                       '?action=find_continue&feed=continue_movies', '?action=find_continue&query=synthetic-private',
                       '?action=search_movies&query=synthetic-private', '?action=search_shows&route=trakt_sources'):
             self.assertFalse(self.invoke(query)[0])
@@ -2384,22 +2385,24 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertTrue(self.invoke('?action=choose')[0])
         return state
 
-    def test_compare_shows_requires_explicit_history_consent_before_access(self):
+    def test_compare_shows_and_movies_require_explicit_history_consent_before_access(self):
         (self.install / 'resources/development.json').unlink()
         _, menu = self.invoke()
-        self.assertEqual([(url, item.label, folder) for url, item, folder in menu.rows if 'compare_shows' in url],
-                         [('plugin://' + video.ADDON_ID + '/?action=compare_shows',
-                           'Compare show progress (reads Trakt history)', False)])
         _, widgets = self.invoke('?route=trakt_widget_menu')
-        self.assertFalse(any('compare_shows' in url for url, _, _ in widgets.rows))
-        for kwargs in ({'confirm': False}, {'confirm': 1}, {'abort_on_consent': True}):
-            ok, screen = self.invoke('?action=compare_shows', **kwargs)
-            self.assertFalse(ok)
-            [(event, _, prompt)] = screen.events
-            self.assertEqual(event, 'confirm')
-            for word in ('trakt', 'history', 'pauses', 'selected lists', 'many requests'):
-                self.assertIn(word, prompt.lower())
-            self.assertEqual(screen.ends, [(False, False)])
+        for media in ('show', 'movie'):
+            action = '?action=compare_' + media + 's'
+            self.assertEqual([(url, item.label, folder) for url, item, folder in menu.rows if action in url],
+                             [('plugin://' + video.ADDON_ID + '/' + action,
+                               f'Compare {media} progress (reads Trakt history)', False)])
+            self.assertFalse(any(action in url for url, _, _ in widgets.rows))
+            for kwargs in ({'confirm': False}, {'confirm': 1}, {'abort_on_consent': True}):
+                ok, screen = self.invoke(action, **kwargs)
+                self.assertFalse(ok)
+                [(event, _, prompt)] = screen.events
+                self.assertEqual(event, 'confirm')
+                for word in ('trakt', 'history', 'pauses', 'selected lists', 'many requests'):
+                    self.assertIn(word, prompt.lower())
+                self.assertEqual(screen.ends, [(False, False)])
         self.assertEqual((self.factories, self.paths, self.service.requests), ([], [], []))
         self.assertFalse(self.profile.exists())
 
@@ -3501,6 +3504,115 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertTrue(all(request[2] == '/users/settings' for request in self.service.requests[start:]))
         return views, pages
 
+    def test_compare_movies_preserves_all_widget_filters_and_reads_history_once(self):
+        views, _ = self.combined_movie_views()
+        entries = [{'type': 'movie', 'movie': {'ids': {'trakt': ident}, 'title': f'[B]Movie {ident}',
+                                                'released': date}}
+                   for ident, date in enumerate(('2019-01-01', '2021-01-01', '2020-01-01', None, '2099-01-01'), 1)]
+        entries.append({'type': 'person', 'person': {'ids': {'trakt': 12}}})
+
+        def respond(host, method, path):
+            if '/items?' in path:
+                return 200, entries
+            if path.startswith('/sync/playback?'):
+                return 200, [{'type': 'movie', 'movie': {'ids': {'trakt': ident}},
+                              'progress': 42, 'paused_at': '2022-01-01T00:00:00Z'} for ident in (1, 2)]
+            if path == '/users/me/watched/movies':
+                return 200, [{'movie': {'ids': {'trakt': 1}}, 'plays': 1}]
+        self.service.hook = respond
+        expected = []
+        for target in views.values():
+            ok, widget = self.invoke(target)
+            self.assertTrue(ok)
+            expected.append(tuple(item.label for _, item, _ in widget.rows))
+        self.assertEqual([len(group) for group in expected], [5, 4, 2, 1, 1, 1, 1, 1])
+        start = len(self.service.requests)
+        answers = [index for group in range(8) for index in (group, 0, -1)] + [-1]
+        ok, screen = self.invoke('?action=compare_movies', search_answers=answers)
+        self.assertTrue(ok)
+        paths = ('/users/settings', '/users/me/lists?page=1&limit=100', '/users/likes/lists?page=1&limit=100',
+                 '/users/me/lists/1/items?extended=full&page=1&limit=100',
+                 '/users/synthetic-owner/lists/2/items?extended=full&page=1&limit=100',
+                 '/sync/playback?page=1&limit=100', '/users/me/watched/movies')
+        self.assertEqual(self.service.requests[start:], [('api.trakt.tv', 'GET', path, None) for path in paths])
+        self.assertEqual((screen.rows, screen.folders, screen.ends), ([], [], [(False, False)]))
+        picks = [e for e in screen.events if e[0] == 'search_select']
+        self.assertIn('unsupported entries skipped', picks[0][1])
+        self.assertEqual(picks[0][2], tuple(f'{name} ({len(rows)})'
+                                           for name, rows in zip(routes.MOVIE_FILTERS.values(), expected, strict=True)))
+        self.assertEqual([e[2] for e in picks[1::3]], expected)
+        self.assertEqual([e[-1] for e in picks[3::3]], list(range(8)))
+        _, _, _, paused, upcoming, watched, unpaused, undated = [' '.join(pair) for pair in screen.details]
+        self.assertIn('Unfinished progress: 42%', paused)
+        self.assertIn('Upcoming 2099-01-01 UTC', upcoming)
+        self.assertIn('Watch status: watched', watched)
+        self.assertIn('(B)Movie 3', unpaused)
+        self.assertIn('Released 2020-01-01 UTC', unpaused)
+        self.assertIn('Date unknown', undated)
+        self.assertIn('Watch status: unwatched', undated)
+        self.assertNotIn('Unfinished progress', watched + unpaused + undated)
+        self.assertNotRegex(repr(screen.details), r'plugin://|synthetic-owner|\[B\]|[a-f0-9]{64}')
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(b'Movie 3', path.read_bytes())
+
+    def test_compare_movies_jumps_to_last_page_and_back_without_rereads(self):
+        self.service = PagedFramedService(self)
+        views, _ = self.combined_movie_views()
+        start = len(self.service.requests)
+        ok, widget = self.invoke(views['all'])
+        self.assertTrue(ok)
+        reads = self.service.requests[start:]
+        titles = tuple(item.label for _, item, _ in widget.rows)
+        self.assertEqual(len(titles), 100)
+        start = len(self.service.requests)
+        ok, screen = self.invoke('?action=compare_movies', search_answers=[0, 21, 4, 19, 20, 21, -1, 5, -1])
+        self.assertTrue(ok)
+        self.assertEqual(self.service.requests[start:], reads)
+        _, first, jump, last, back, previous, again, groups, after_empty = [
+            e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(first[2], titles[:20] + ('Next page', 'Go to page…'))
+        self.assertEqual(jump[2][-1], 'Page 5 — 81–100')
+        self.assertEqual(last[2], titles[-20:] + ('Previous page', 'Go to page…'))
+        self.assertEqual(back[2:], (last[2], 19))
+        self.assertEqual(previous[2][:20], titles[60:80])
+        self.assertEqual(again[2], last[2])
+        self.assertEqual(after_empty[2:], (groups[2], 5))
+        self.assertIn(titles[-1], ' '.join(screen.details[0]))
+        self.assertIn('No movies in this group', screen.details[1][1])
+
+    def test_compare_movies_invalid_jump_and_stale_selection_stop_before_page_or_details(self):
+        self.service = PagedFramedService(self)
+        self.combined_movie_views()
+        for answers, change in (([0, 21, True], None), ([0, 21, 5], None),
+                                ([0, 21, 4], 'choose'), ([0, 1], 'disconnect')):
+            def interrupt(screen):
+                if sum(e[0] == 'search_select' for e in screen.events) == len(answers) and change:
+                    self.assertTrue(self.invoke('?action=' + change, setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+            ok, screen = self.invoke('?action=compare_movies', search_answers=answers, on_search_select=interrupt)
+            self.assertFalse(ok)
+            self.assertEqual(sum(e[0] == 'search_select' for e in screen.events), len(answers))
+            self.assertNotIn('Paged synthetic', repr(screen.details))
+            if change:
+                self.assertIn('changed', screen.details[0][1])
+
+    def test_compare_movies_failed_or_cancelled_history_hides_all_counts(self):
+        self.combined_movie_views()
+        for cancel in (False, True):
+            def configure(screen):
+                def interrupt(host, method, path):
+                    if path == '/users/me/watched/movies':
+                        screen.cancel = cancel
+                        return (200, []) if cancel else (503, {'message': 'private failure'})
+                self.service.hook = interrupt
+            ok, screen = self.invoke('?action=compare_movies', setup_screen=configure)
+            self.assertFalse(ok)
+            self.assertEqual(self.service.requests[-1][2], '/users/me/watched/movies')
+            self.assertEqual(screen.events.count(('close',)), 1)
+            self.assertFalse(any(e[0] == 'search_select' for e in screen.events))
+            self.assertEqual(bool(screen.details), not cancel)
+            self.assertNotRegex(repr(screen.details), r'Synthetic movie|private failure|Unwatched movies')
+
     def test_progress_filters_match_on_single_and_combined_pages_and_recheck_details(self):
         views, pages = self.combined_movie_views()
         _, sources = self.invoke('?route=trakt_movie_sources')
@@ -3696,7 +3808,8 @@ sys.modules['xbmcvfs'] = types.SimpleNamespace(translatePath=forbidden)
 sys.path.insert(0, str(root))
 sys.argv = ['plugin://' + ident + '/', '1', '']
 exec(compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec'), {'__name__': '__main__'})
-assert len(rows) == 23 and ends == [(True, False)]
+assert len(rows) == 24 and ends == [(True, False)]
+assert ('plugin://' + ident + '/?action=compare_movies', False) in rows
 assert ('plugin://' + ident + '/?action=compare_shows', False) in rows
 assert ('plugin://' + ident + '/?action=find_continue', False) in rows
 assert ('plugin://' + ident + '/?action=calendar_days', False) in rows
@@ -3752,6 +3865,10 @@ sys.argv[2] = '?action=compare_shows'
 exec(entry, {'__name__': '__main__'})
 assert len(prompts) == 6 and 'history' in prompts[-1] and 'development.json' not in opens
 assert ends == [(True, False)] + [(False, False)] * 3
+sys.argv[2] = '?action=compare_movies'
+exec(entry, {'__name__': '__main__'})
+assert len(prompts) == 7 and 'history' in prompts[-1] and 'development.json' not in opens
+assert ends == [(True, False)] + [(False, False)] * 4
 sys.modules['xbmcgui'].Dialog = dialog
 sys.argv[2] = '?action=device_info'
 opens.clear()
