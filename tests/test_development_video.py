@@ -167,7 +167,7 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
-        self.assertEqual(len(screen.rows), 22)
+        self.assertEqual(len(screen.rows), 24)
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
         for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1',
@@ -177,6 +177,8 @@ class DevelopmentVideoTests(unittest.TestCase):
                       '?action=find_list&query=synthetic-private',
                       '?action=check_lists&ref=synthetic-private',
                       '?action=calendar_days&feed=calendar_selected',
+                      '?action=compare_shows&feed=dashboard_all',
+                      '?action=compare_movies&filter=watched',
                       '?action=find_continue&feed=continue_movies', '?action=find_continue&query=synthetic-private',
                       '?action=search_movies&query=synthetic-private', '?action=search_shows&route=trakt_sources'):
             self.assertFalse(self.invoke(query)[0])
@@ -2383,6 +2385,129 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertTrue(self.invoke('?action=choose')[0])
         return state
 
+    def test_compare_shows_and_movies_require_explicit_history_consent_before_access(self):
+        (self.install / 'resources/development.json').unlink()
+        _, menu = self.invoke()
+        _, widgets = self.invoke('?route=trakt_widget_menu')
+        for media in ('show', 'movie'):
+            action = '?action=compare_' + media + 's'
+            self.assertEqual([(url, item.label, folder) for url, item, folder in menu.rows if action in url],
+                             [('plugin://' + video.ADDON_ID + '/' + action,
+                               f'Compare {media} progress (reads Trakt history)', False)])
+            self.assertFalse(any(action in url for url, _, _ in widgets.rows))
+            for kwargs in ({'confirm': False}, {'confirm': 1}, {'abort_on_consent': True}):
+                ok, screen = self.invoke(action, **kwargs)
+                self.assertFalse(ok)
+                [(event, _, prompt)] = screen.events
+                self.assertEqual(event, 'confirm')
+                for word in ('trakt', 'history', 'pauses', 'selected lists', 'many requests'):
+                    self.assertIn(word, prompt.lower())
+                self.assertEqual(screen.ends, [(False, False)])
+        self.assertEqual((self.factories, self.paths, self.service.requests), ([], [], []))
+        self.assertFalse(self.profile.exists())
+
+    def test_compare_shows_matches_widget_order_and_overlaps_with_one_guarded_read(self):
+        state = self.next_fixture(second_show_episodes=3)
+        state['paused'] = True
+        original = self.service.respond
+
+        def respond(host, method, path, body, headers):
+            status, data = original(host, method, path, body, headers)
+            if path.startswith('/shows/30/progress/'):
+                data['seasons'][0]['episodes'].pop(0)  # Unknown E1 alongside paused E2.
+            if path == '/shows/30/seasons/1?extended=full':
+                data[2]['first_aired'] = '2098-01-01T00:00:00Z'
+            if path.startswith('/sync/playback?'):
+                data.append({'type': 'episode', 'progress': 30, 'paused_at': '2026-11-14T00:00:00Z',
+                             'episode': {'ids': {'trakt': 302}, 'season': 1, 'number': 2},
+                             'show': {'ids': {'trakt': 30}}})
+            if '/synthetic-owner/' in path:
+                data.append({'type': 'person', 'person': {'ids': {'trakt': 999}}})
+            return status, data
+
+        self.service.respond = respond
+        # Derive reference labels and one full-load request trace from the existing saved folders.
+        expected = []
+        for feed, target in self.dashboard_views().items():
+            start = len(self.service.requests)
+            ok, widget = self.invoke('?' + urlsplit(target).query)
+            self.assertTrue(ok)
+            if feed == 'dashboard_all':
+                reads = self.service.requests[start:]
+            expected.append(tuple(item.label for _, item, _ in widget.rows))
+        self.assertEqual([len(group) for group in expected], [2, 2, 0, 0, 2, 2, 1, 0])
+        self.assertIn('Synthetic show 20', expected[0][0])
+        for group in (4, 5, 6):
+            self.assertIn('Synthetic show 30', expected[group][0])
+        self.assertEqual(len(reads), 12)
+        self.assertTrue(all(r[1] == 'GET' and r[3] is None for r in reads))
+        start = len(self.service.requests)
+        answers = [0, 1, -1, 1, -1, 2, 3, 4, -1, 5, -1, 6, -1, 7, -1]
+        ok, screen = self.invoke('?action=compare_shows', search_answers=answers)
+        self.assertTrue(ok)
+        self.assertEqual(self.service.requests[start:], reads)
+        self.assertEqual((screen.rows, screen.folders, screen.ends), ([], [], [(False, False)]))
+        self.assertEqual(screen.events.count(('close',)), 1)
+        choices = [e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(len(choices), len(answers))
+        self.assertIn('unsupported entries skipped', choices[0][1])
+        self.assertEqual(choices[0][2], ('All (2)', 'In progress (2)', 'Not started (0)', 'Caught up (0)',
+                                        'With upcoming episodes (2)', 'With paused episodes (2)',
+                                        'Unknown watch status (1)', 'No known aired episodes (0)'))
+        for index, group in ((1, 0), (4, 1), (8, 4), (10, 5), (12, 6)):
+            self.assertEqual(choices[index][2], expected[group])
+        self.assertEqual(choices[2][2:], (expected[0], 1))
+        self.assertEqual([choices[i][-1] for i in (3, 5, 6, 7, 9, 11, 13, 14)], list(range(8)))
+        detail, *empty = screen.details
+        for field in ('Synthetic show 30', 'Unknown watch status: 1', 'Next S01E02',
+                      'Latest pause S01E02', 'Upcoming S01E03'):
+            self.assertIn(field, ' '.join(detail))
+        self.assertEqual(len(empty), 3)
+        for _, text in empty:
+            self.assertIn('No shows in this group', text)
+        self.assertNotRegex(repr((screen.events, screen.details)), r'plugin://|synthetic-owner|[a-f0-9]{64}')
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(b'Synthetic show', path.read_bytes())
+
+    def test_compare_shows_stale_selection_disconnect_and_invalid_answers_hide_details(self):
+        self.next_fixture()
+        for answers, change in (([False], None), ([8], None), ([0, 2], None), ([0, True], None),
+                                ([0], 'choose'), ([0, 0], 'abort'), ([0, 0], 'disconnect')):
+            def interrupt(screen):
+                if sum(e[0] == 'search_select' for e in screen.events) != len(answers):
+                    return
+                if change == 'choose':
+                    self.assertTrue(self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+                elif change == 'disconnect':
+                    self.assertTrue(self.invoke('?action=disconnect')[0])
+                elif change == 'abort':
+                    screen.abort = True
+            ok, screen = self.invoke('?action=compare_shows', search_answers=answers, on_search_select=interrupt)
+            self.assertFalse(ok)
+            self.assertEqual(sum(e[0] == 'search_select' for e in screen.events), len(answers))
+            self.assertNotRegex(repr(screen.details), r'Synthetic show|Remaining:|Next S')
+            if change == 'abort':
+                self.assertEqual(screen.details, [])
+            elif change:
+                self.assertIn('changed', screen.details[0][1])
+
+    def test_compare_shows_late_failure_and_cancel_hide_partial_results(self):
+        state = self.next_fixture()
+        for cancel in (False, True):
+            state['failed'] = not cancel
+            def configure(screen):
+                def interrupt(host, method, path):
+                    if cancel and path.startswith('/shows/30/progress/'):
+                        screen.cancel = True
+                self.service.hook = interrupt
+            ok, screen = self.invoke('?action=compare_shows', setup_screen=configure)
+            self.assertFalse(ok)
+            self.assertEqual(screen.events.count(('close',)), 1)
+            self.assertFalse(any(e[0] == 'search_select' for e in screen.events))
+            self.assertEqual(bool(screen.details), not cancel)
+            self.assertNotRegex(repr(screen.details), r'Synthetic show|Remaining:|Next S')
+
     def dashboard_views(self):
         before = len(self.service.requests)
         success, menu = self.invoke('?route=trakt_widget_menu')
@@ -3379,6 +3504,115 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertTrue(all(request[2] == '/users/settings' for request in self.service.requests[start:]))
         return views, pages
 
+    def test_compare_movies_preserves_all_widget_filters_and_reads_history_once(self):
+        views, _ = self.combined_movie_views()
+        entries = [{'type': 'movie', 'movie': {'ids': {'trakt': ident}, 'title': f'[B]Movie {ident}',
+                                                'released': date}}
+                   for ident, date in enumerate(('2019-01-01', '2021-01-01', '2020-01-01', None, '2099-01-01'), 1)]
+        entries.append({'type': 'person', 'person': {'ids': {'trakt': 12}}})
+
+        def respond(host, method, path):
+            if '/items?' in path:
+                return 200, entries
+            if path.startswith('/sync/playback?'):
+                return 200, [{'type': 'movie', 'movie': {'ids': {'trakt': ident}},
+                              'progress': 42, 'paused_at': '2022-01-01T00:00:00Z'} for ident in (1, 2)]
+            if path == '/users/me/watched/movies':
+                return 200, [{'movie': {'ids': {'trakt': 1}}, 'plays': 1}]
+        self.service.hook = respond
+        expected = []
+        for target in views.values():
+            ok, widget = self.invoke(target)
+            self.assertTrue(ok)
+            expected.append(tuple(item.label for _, item, _ in widget.rows))
+        self.assertEqual([len(group) for group in expected], [5, 4, 2, 1, 1, 1, 1, 1])
+        start = len(self.service.requests)
+        answers = [index for group in range(8) for index in (group, 0, -1)] + [-1]
+        ok, screen = self.invoke('?action=compare_movies', search_answers=answers)
+        self.assertTrue(ok)
+        paths = ('/users/settings', '/users/me/lists?page=1&limit=100', '/users/likes/lists?page=1&limit=100',
+                 '/users/me/lists/1/items?extended=full&page=1&limit=100',
+                 '/users/synthetic-owner/lists/2/items?extended=full&page=1&limit=100',
+                 '/sync/playback?page=1&limit=100', '/users/me/watched/movies')
+        self.assertEqual(self.service.requests[start:], [('api.trakt.tv', 'GET', path, None) for path in paths])
+        self.assertEqual((screen.rows, screen.folders, screen.ends), ([], [], [(False, False)]))
+        picks = [e for e in screen.events if e[0] == 'search_select']
+        self.assertIn('unsupported entries skipped', picks[0][1])
+        self.assertEqual(picks[0][2], tuple(f'{name} ({len(rows)})'
+                                           for name, rows in zip(routes.MOVIE_FILTERS.values(), expected, strict=True)))
+        self.assertEqual([e[2] for e in picks[1::3]], expected)
+        self.assertEqual([e[-1] for e in picks[3::3]], list(range(8)))
+        _, _, _, paused, upcoming, watched, unpaused, undated = [' '.join(pair) for pair in screen.details]
+        self.assertIn('Unfinished progress: 42%', paused)
+        self.assertIn('Upcoming 2099-01-01 UTC', upcoming)
+        self.assertIn('Watch status: watched', watched)
+        self.assertIn('(B)Movie 3', unpaused)
+        self.assertIn('Released 2020-01-01 UTC', unpaused)
+        self.assertIn('Date unknown', undated)
+        self.assertIn('Watch status: unwatched', undated)
+        self.assertNotIn('Unfinished progress', watched + unpaused + undated)
+        self.assertNotRegex(repr(screen.details), r'plugin://|synthetic-owner|\[B\]|[a-f0-9]{64}')
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(b'Movie 3', path.read_bytes())
+
+    def test_compare_movies_jumps_to_last_page_and_back_without_rereads(self):
+        self.service = PagedFramedService(self)
+        views, _ = self.combined_movie_views()
+        start = len(self.service.requests)
+        ok, widget = self.invoke(views['all'])
+        self.assertTrue(ok)
+        reads = self.service.requests[start:]
+        titles = tuple(item.label for _, item, _ in widget.rows)
+        self.assertEqual(len(titles), 100)
+        start = len(self.service.requests)
+        ok, screen = self.invoke('?action=compare_movies', search_answers=[0, 21, 4, 19, 20, 21, -1, 5, -1])
+        self.assertTrue(ok)
+        self.assertEqual(self.service.requests[start:], reads)
+        _, first, jump, last, back, previous, again, groups, after_empty = [
+            e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(first[2], titles[:20] + ('Next page', 'Go to page…'))
+        self.assertEqual(jump[2][-1], 'Page 5 — 81–100')
+        self.assertEqual(last[2], titles[-20:] + ('Previous page', 'Go to page…'))
+        self.assertEqual(back[2:], (last[2], 19))
+        self.assertEqual(previous[2][:20], titles[60:80])
+        self.assertEqual(again[2], last[2])
+        self.assertEqual(after_empty[2:], (groups[2], 5))
+        self.assertIn(titles[-1], ' '.join(screen.details[0]))
+        self.assertIn('No movies in this group', screen.details[1][1])
+
+    def test_compare_movies_invalid_jump_and_stale_selection_stop_before_page_or_details(self):
+        self.service = PagedFramedService(self)
+        self.combined_movie_views()
+        for answers, change in (([0, 21, True], None), ([0, 21, 5], None),
+                                ([0, 21, 4], 'choose'), ([0, 1], 'disconnect')):
+            def interrupt(screen):
+                if sum(e[0] == 'search_select' for e in screen.events) == len(answers) and change:
+                    self.assertTrue(self.invoke('?action=' + change, setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+            ok, screen = self.invoke('?action=compare_movies', search_answers=answers, on_search_select=interrupt)
+            self.assertFalse(ok)
+            self.assertEqual(sum(e[0] == 'search_select' for e in screen.events), len(answers))
+            self.assertNotIn('Paged synthetic', repr(screen.details))
+            if change:
+                self.assertIn('changed', screen.details[0][1])
+
+    def test_compare_movies_failed_or_cancelled_history_hides_all_counts(self):
+        self.combined_movie_views()
+        for cancel in (False, True):
+            def configure(screen):
+                def interrupt(host, method, path):
+                    if path == '/users/me/watched/movies':
+                        screen.cancel = cancel
+                        return (200, []) if cancel else (503, {'message': 'private failure'})
+                self.service.hook = interrupt
+            ok, screen = self.invoke('?action=compare_movies', setup_screen=configure)
+            self.assertFalse(ok)
+            self.assertEqual(self.service.requests[-1][2], '/users/me/watched/movies')
+            self.assertEqual(screen.events.count(('close',)), 1)
+            self.assertFalse(any(e[0] == 'search_select' for e in screen.events))
+            self.assertEqual(bool(screen.details), not cancel)
+            self.assertNotRegex(repr(screen.details), r'Synthetic movie|private failure|Unwatched movies')
+
     def test_progress_filters_match_on_single_and_combined_pages_and_recheck_details(self):
         views, pages = self.combined_movie_views()
         _, sources = self.invoke('?route=trakt_movie_sources')
@@ -3574,7 +3808,9 @@ sys.modules['xbmcvfs'] = types.SimpleNamespace(translatePath=forbidden)
 sys.path.insert(0, str(root))
 sys.argv = ['plugin://' + ident + '/', '1', '']
 exec(compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec'), {'__name__': '__main__'})
-assert len(rows) == 22 and ends == [(True, False)]
+assert len(rows) == 24 and ends == [(True, False)]
+assert ('plugin://' + ident + '/?action=compare_movies', False) in rows
+assert ('plugin://' + ident + '/?action=compare_shows', False) in rows
 assert ('plugin://' + ident + '/?action=find_continue', False) in rows
 assert ('plugin://' + ident + '/?action=calendar_days', False) in rows
 assert rows[-1] == ('plugin://' + ident + '/?action=time_list', False)
@@ -3624,6 +3860,15 @@ exec(entry, {'__name__': '__main__'})
 assert len(prompts) == 5 and 'Trakt history' in prompts[-2] and 'local' in prompts[-1]
 assert 'development.json' not in opens
 assert ends == [(True, False), (False, False), (False, False)]
+sys.modules['xbmcgui'].Dialog = lambda: types.SimpleNamespace(yesno=lambda title, text: prompts.append(text) or False)
+sys.argv[2] = '?action=compare_shows'
+exec(entry, {'__name__': '__main__'})
+assert len(prompts) == 6 and 'history' in prompts[-1] and 'development.json' not in opens
+assert ends == [(True, False)] + [(False, False)] * 3
+sys.argv[2] = '?action=compare_movies'
+exec(entry, {'__name__': '__main__'})
+assert len(prompts) == 7 and 'history' in prompts[-1] and 'development.json' not in opens
+assert ends == [(True, False)] + [(False, False)] * 4
 sys.modules['xbmcgui'].Dialog = dialog
 sys.argv[2] = '?action=device_info'
 opens.clear()

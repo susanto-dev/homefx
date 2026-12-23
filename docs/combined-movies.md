@@ -42,6 +42,38 @@ membership. For example, removing a movie
 from its last selected list can make an old detail link unavailable. Reopen the
 widget to refresh the results. A date or pause does not establish playability.
 
+## Compare movie groups
+
+On newer Development Video builds, choose **Compare movie progress (reads
+Trakt history)** from the main menu. Confirm to load the selected lists
+and movie progress. The same limits as the combined widget apply. A large
+selection can take many requests.
+
+The menu shows a count for each of the eight views above. A movie can
+qualify for several groups. For instance, an unfinished movie also counts
+toward released unwatched movies. Use **All movies with progress** for
+the distinct total.
+
+Choose a group to browse 20 movies per page. For more than three pages,
+choose **Go to page…** to jump directly to a range. Open a movie for its
+watch status, release date and any partial pause. Press **Back** to return
+to your place, then again to change groups. Moving between groups, pages
+and details reuses the same snapshot. Reopen the comparison to refresh.
+
+### Offline comparison
+
+Run `python3 tools/benchmark_movie_comparison.py`. Five synthetic lists
+contain 2,000 movies each. A thousand titles occur twice, leaving 9,000
+distinct movies across 450 pages. One of 99 partial pauses belongs to
+a watched movie. The remaining 98 appear in **Unfinished released movies**.
+Another 4,352 released unwatched movies have no partial pause.
+
+The comparison used 105 GETs after setup. Three checked the account and
+list names, 100 fetched list pages and two loaded pauses and watched movies.
+Jumping to the last page of each group, opening its last movie and returning
+added zero requests. The workload measures request counts. Device loading
+times and remote focus still need checking.
+
 ## Read scope and limits
 
 The chooser checks account identity. Opening a view reads the current selection
