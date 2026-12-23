@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -166,10 +167,17 @@ class VerificationTests(unittest.TestCase):
         self.rejected()
 
     def test_invalid_api_after_rehash(self):
+        self.retained_candidate(version="0.17.3")
+
         def change(contents):
             key = "plugin.video.homefx/addon.xml"
             contents[key] = contents[key].replace(b'version="3.0.1"', b'version="2.0.0"')
         self.rewrite_zip(change)
+        # Match the index to the invalid manifest so only the contract can
+        # reject this archive, whose Python matches a valid retained version.
+        index = (self.candidate / "addons.xml").read_bytes()
+        self.assertIn(b'version="3.0.1"', index)
+        self.index(index.replace(b'version="3.0.1"', b'version="2.0.0"'))
         self.rejected()
 
     def test_changed_licence_after_rehash(self):
@@ -242,11 +250,11 @@ class VerificationTests(unittest.TestCase):
         target.write_bytes(b"changed")
         self.rejected()
 
-    def retained_candidate(self, subset=False):
+    def retained_candidate(self, subset=False, version="0.0.1"):
         source = self.root / "older-source"
         shutil.copytree(package.ADDON, source)
         manifest = source / "addon.xml"
-        manifest.write_text(manifest.read_text().replace('version="' + package.validate() + '"', 'version="0.0.1"', 1))
+        manifest.write_text(manifest.read_text().replace('version="' + package.validate() + '"', f'version="{version}"', 1))
         archive = package.build(source, self.root / "older")
         if subset:
             with ZipFile(archive) as zipped:
@@ -259,7 +267,7 @@ class VerificationTests(unittest.TestCase):
                 for name, data in contents.items():
                     zipped.writestr(name, data)
         inventory = self.root / "retained.json"
-        inventory.write_text(json.dumps({"schema": 1, "packages": [{"id": "plugin.video.homefx", "version": "0.0.1", "path": "older/" + archive.name, "sha256": hashlib.sha256(archive.read_bytes()).hexdigest()}]}))
+        inventory.write_text(json.dumps({"schema": 1, "packages": [{"id": "plugin.video.homefx", "version": version, "path": "older/" + archive.name, "sha256": hashlib.sha256(archive.read_bytes()).hexdigest()}]}))
         self.candidate = self.root / "with-retained"
         repository.build(self.candidate, retain_manifest=inventory)
         return archive
@@ -267,6 +275,28 @@ class VerificationTests(unittest.TestCase):
     def test_retained_release_roundtrip(self):
         self.retained_candidate()
         self.assertEqual(verifier.verify(self.candidate)["retained"], 1)
+
+    def test_identical_python_is_parsed_once_per_verification_and_changes_are_checked(self):
+        # The two video archives have the same source and use the same grammar.
+        self.retained_candidate(version="0.17.3")
+        source = (package.ADDON / "default.py").read_bytes().decode("utf-8")
+        original = repository.ast.parse
+        policies = []
+
+        def parse(data, **kwargs):
+            if data == source:
+                policies.append(kwargs["feature_version"])
+            return original(data, **kwargs)
+
+        with patch.object(repository.ast, "parse", new=parse):
+            for count in (1, 2):
+                self.assertEqual(verifier.verify(self.candidate)["retained"], 1)
+                self.assertEqual(policies, [(3, 11)] * count)
+
+        # The retained archive comes first. Its success cannot excuse a changed
+        # file in the current archive, even with consistent hashes and sidecar.
+        self.rewrite_zip(lambda files: files.update({"plugin.video.homefx/default.py": b"if :\n"}))
+        self.rejected()
 
     def test_retained_historical_runtime_subset(self):
         self.retained_candidate(subset=True)

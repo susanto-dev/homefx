@@ -208,7 +208,31 @@ def _inventory(path):
     return records
 
 
-def _retained_contract(manifest, contents, ident):
+class _SyntaxChecks:
+    """Remember successful parses only for this inventory pass, never the AST."""
+
+    MAX_ENTRIES = 512
+    MAX_BYTES = 8 * 1024 * 1024
+
+    def __init__(self):
+        self._passed = set()
+        self._size = 0
+
+    def check(self, data, python_version):
+        key = (python_version, data)
+        if key in self._passed:
+            return
+        try:
+            ast.parse(data.decode("utf-8"), feature_version=python_version)
+        except (SyntaxError, UnicodeError, ValueError, RecursionError):
+            raise ValueError("Invalid retained Python syntax") from None
+        # Budget exhaustion only affects reuse. Every new input still gets parsed.
+        if len(self._passed) < self.MAX_ENTRIES and self._size + len(data) <= self.MAX_BYTES:
+            self._passed.add(key)
+            self._size += len(data)
+
+
+def _retained_contract(manifest, contents, ident, syntax_checks=None):
     """Check old package shape and syntax, never execute or approve retained code."""
     expected_point = ("xbmc.python.pluginsource" if ident == "plugin.video.homefx"
                       else "xbmc.addon.repository")
@@ -241,16 +265,16 @@ def _retained_contract(manifest, contents, ident):
     if (ident == "plugin.video.homefx"
             and _version(manifest.get("version")) > LEGACY_VIDEO_PYTHON_LAST_VERSION):
         python_version = (3, 11)
+    if syntax_checks is None:
+        syntax_checks = _SyntaxChecks()
     for name, data in contents.items():
         if name.endswith(".py"):
-            try:
-                ast.parse(data.decode("utf-8"), feature_version=python_version)
-            except (SyntaxError, UnicodeError, ValueError, RecursionError):
-                raise ValueError("Invalid retained Python syntax") from None
+            syntax_checks.check(data, python_version)
 
 
 def _retain(records, staged, current):
     total = 0
+    syntax_checks = _SyntaxChecks()
     for item, source in records:
         ident, version = item["id"], item["version"]
         if _version(version) > _version(current[ident]):
@@ -272,7 +296,7 @@ def _retain(records, staged, current):
         required = ("LICENSE", "addon.xml", "default.py", "resources/__init__.py",
                     "resources/lib/__init__.py") if ident == "plugin.video.homefx" else REPO_FILES
         manifest, contents = inspect_package(target, ident, version, allowed, required)
-        _retained_contract(manifest, contents, ident)
+        _retained_contract(manifest, contents, ident, syntax_checks=syntax_checks)
         target.with_suffix(".zip.sha256").write_text(
             item["sha256"] + "  " + target.name + "\n", encoding="ascii")
 

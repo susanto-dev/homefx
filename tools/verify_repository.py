@@ -86,7 +86,7 @@ def _inventory(data):
     return records
 
 
-def _archive(data, ident, version):
+def _archive(data, ident, version, *, syntax_checks=None):
     allowed = set(package.FILES if ident == IDS[0] else repository.REPO_FILES)
     required = {"LICENSE", "addon.xml", "default.py", "resources/__init__.py", "resources/lib/__init__.py"} if ident == IDS[0] else allowed
     if ident == IDS[0]:
@@ -108,7 +108,7 @@ def _archive(data, ident, version):
             contents[relative[entry.filename]] = archive.read(entry)
     manifest = repository._manifest(contents["addon.xml"], ident, version)
     _require(contents["LICENSE"] == (package.ROOT / "LICENSE").read_bytes(), "package licence")
-    repository._retained_contract(manifest, contents, ident)
+    repository._retained_contract(manifest, contents, ident, syntax_checks=syntax_checks)
     if ident == IDS[1]:
         extension = manifest.find("./extension[@point='xbmc.addon.repository']")
         _require(len(extension) == 1, "repository configuration")
@@ -154,6 +154,8 @@ def _verify(root, channel):
     expected = set(root_files)
     for ident in IDS:
         _require(indexed[ident].get("version") == latest[ident], "index latest version")
+    # Start fresh even when this process also built the repository.
+    syntax_checks = repository._SyntaxChecks()
     for item in records:
         path, ident, version = item["path"], item["id"], item["version"]
         sidecar = path + ".sha256"
@@ -162,7 +164,7 @@ def _verify(root, channel):
         digest = hashlib.sha256(files[path]).hexdigest()
         _require(digest == item["sha256"], "package checksum")
         _require(files[sidecar] == (digest + "  " + PurePosixPath(path).name + "\n").encode("ascii"), "package sidecar")
-        manifest, contents = _archive(files[path], ident, version)
+        manifest, contents = _archive(files[path], ident, version, syntax_checks=syntax_checks)
         if version == latest[ident]:
             _require(_semantic(manifest) == _semantic(indexed[ident]), "index package manifest")
             for asset in manifest.findall("./extension[@point='xbmc.addon.metadata']/assets/*"):
