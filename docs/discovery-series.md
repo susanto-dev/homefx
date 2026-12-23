@@ -25,20 +25,40 @@ result and recheck its season and episode membership as applicable. Removing the
 source show, deselecting its list or losing the result from the search can make
 an old link unavailable.
 
-The season chooser completes the bounded series join. It reads up to 50 regular
-seasons and 5,000 episodes, along with watched progress and paused progress. An
-episode list or detail view checks the show's season membership and reads the
-chosen season's episode metadata, watched progress and pauses. Each Kodi invocation
-can repeat account, selected-list and discovery reads. Existing workload limits
-can stop the operation sooner. Failed, incomplete or over-limit reads surface as
-failures. The feature uses the existing read-only Trakt connection and holds the
-series metadata and history for the current invocation.
+The chooser reads every regular season to show episode counts, up to 50
+seasons and 5,000 episodes. Other request limits can stop it sooner. Opening a
+season or an episode checks the season index again and loads episode metadata
+only for that season. Each of these views reads watched progress and pauses
+again. If you only need the show's metadata, click the search result directly
+to avoid reading history.
+
+## Offline request counts
+
+Run `python3 tools/benchmark_discovery_series.py` from the repository root
+with the [development dependencies](development.md). The simulated show has
+50 seasons of 100 episodes each, with one watched and 99 aired unwatched.
+Counts exclude setup and initial search navigation. TV timings remain unverified.
+
+| Action | GETs | Result |
+|---|---:|---|
+| Open the season chooser | 58 | 50 seasons |
+| Open it with a simulated 503 on season 50 | 56 | Failed before history reads, no rows |
+| Reopen after recovery | 58 | All 50 seasons restored |
+| Open season 50 | 9 | 100 episodes |
+| Open episode 100 | 9 | Watched status and details |
+| Reopen that episode after the show disappears from search | 5 | Unavailable before season or history reads |
+
+Each open starts with five GETs for the account, two list indexes, the source
+list and the search. A successful open adds the season index, one request
+per season needed and two history reads. Going from the chooser through a
+season to episode details takes 76 GETs in this example. Retrying the chooser
+after a failure starts over, even when only the last season failed.
 
 ## Short TV check
 
-After merge and verified publication, update Development Video from the current
-checksum-named ZIP in the existing HomeFX File manager source. Fully restart
-Kodi and keep the existing login and saved lists. [HomeFX source](https://susanto-dev.github.io/homefx/)
+[Check the installed Development Video build](install.md#check-the-installed-video-build).
+Keep the existing login and saved lists. Continue beyond show metadata only
+if you want to read Trakt history.
 
 1. On Kodi 21.2 with Arctic: Zephyr - Reloaded 3.0.3, use **Search this title
    (Trakt)** on a saved show. If possible, choose a result outside your selected
@@ -49,6 +69,6 @@ Kodi and keep the existing login and saved lists. [HomeFX source](https://susant
 3. Check where the remote's Back button returns and where focus lands. Use
    **Open search results** from the context menu to check the page-one fallback.
 
-Record pass, fail or not run and approximate first and repeat load times. The
-public checksum-named ZIP filename identifies the build. Keep titles, lists,
-history, credentials and raw logs private.
+Record pass, fail or not run. For first and repeat loads, time the chooser
+separately from opening a season and its episode details. Keep titles,
+lists, history, credentials and raw logs private.
