@@ -11,6 +11,27 @@ scrobbling stay disabled.
 | Continue watching — movies only | Paused movies, with no show progress or episode detail requests |
 | Continue watching — episodes only | Paused episodes, with no movie history or movie detail requests |
 
+## Find a paused title
+
+On newer Development Video builds, choose **Find in Continue watching
+(reads Trakt history)** on the main menu. This works without a widget.
+
+1. Choose **Movies and episodes**, **Movies only** or **Episodes only**.
+2. Enter part of the movie or episode title, up to 128 characters including
+   spaces. Series names may be unavailable. Matching ignores case and trims
+   outer spaces. Cancel either step or leave the keyboard blank to exit
+   before HomeFX makes any requests.
+3. Matches appear newest pause first. Open a title for the UTC pause time,
+   watched status and unfinished percentage. Unknown watch status can occur
+   for episodes. Press **Back** to return to the selection. Reopen the
+   finder to refresh.
+
+HomeFX keeps the query on the device and saves no search history.
+Each search still reads account-wide pauses and loads history and metadata
+for the chosen media types before matching. A narrower query alone cannot
+reduce these requests. The finder uses the same eligibility rules as the
+rows below. Opening details uses the loaded snapshot and offers no playback.
+
 ## Select the row
 
 After merge and verified publication, update Development Video from the current
@@ -60,6 +81,26 @@ Opaque folder/item references are bound to the folder, verified account and priv
 epoch. They survive normal restart/refresh for the same account, not disconnect or
 account replacement. They are locators, not authorization. No credential transfer,
 new account registration or list selection is required solely for this feature.
+
+## Offline search workload
+
+Run `python3 tools/benchmark_continue_search.py`. The synthetic account
+has 25 paused movies and 25 paused episodes from five shows. Each movie
+shares a numeric ID with an episode. The mixed-case query matches every
+title in the chosen scope.
+
+| Scope | Matches | GETs including account and pauses |
+|---|---:|---:|
+| Movies and episodes | 50 | 58 |
+| Movies only | 25 | 28 |
+| Episodes only | 25 | 32 |
+
+Each scope loads one detail per candidate of the requested types. Movies
+share one watched lookup. Episodes share one progress lookup per show.
+Opening the oldest match and returning adds zero requests. With 51
+unfinished candidates, even **Movies only** stops after two GETs, before
+any history enrichment or title results. These counts exclude sign-in.
+Device latency and remote-control focus still need checking.
 
 ## Offline restart coverage
 

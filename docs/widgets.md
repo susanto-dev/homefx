@@ -129,6 +129,16 @@ can contact Trakt.
 
 See the [full folder names and scopes](https://github.com/susanto-dev/homefx/blob/main/docs/widget-setup.md#other-real-widget-folders).
 
+### Find a paused title
+
+On newer Development Video builds, open **Find in Continue watching (reads
+Trakt history)** from the main menu. Choose movies, episodes or both.
+Type part of the movie or episode title. The query stays on the device.
+HomeFX reads pauses across the account, including outside your saved
+lists. Cancel the scope or leave the keyboard blank to exit before any
+request. Open a match to check the pause time and percentage. Press
+**Back** to return to that match. Playback stays disabled.
+
 ### Check one day of the episode calendar
 
 On newer builds, open **Browse episode calendar by day (UTC)** from the
