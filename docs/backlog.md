@@ -217,7 +217,7 @@ remain pending. See the [release record](releases.md).
 | B08 | Similar movies | [Related movie lookup](title-discovery.md) shipped in 0.17.19. Results are metadata only | Check relevance, entitlement and return navigation on TV |
 | B09 | Release dates and sorting | [UTC date views](selected-catalogue.md) include separate movie and show rows alongside the mixed folders | Check missing dates and the inclusive 30-day boundary. Decide regional release rules separately from source availability |
 | B10 | Skin and home layout | Existing skin retained. [Row setup](widgets.md) targets Arctic Zephyr Reloaded 3.0.3 | Check chooser labels, focus and clickable headings. Use a separate list shortcut if needed |
-| B11 | Upcoming personal episode calendar | The [personal calendar](calendar-widget.md) supports the whole account or selected shows only | Check entitlement and coverage. A selected-show intersection cannot establish a complete schedule |
+| B11 | Upcoming personal episode calendar | The [personal calendar](calendar-widget.md) supports the whole account or selected shows only. The [day picker](calendar-widget.md#browse-by-utc-date) reached episode 1,000 offline without another request | Check date and episode focus on TV, entitlement and coverage. A selected-show intersection cannot establish a complete schedule |
 
 ### Concurrent local demo edits (published in 0.17.2)
 

@@ -36,6 +36,38 @@ numbered fallback for a missing title. The UTC date may differ from your
 local date. Opening details checks the current schedule again, so a revised
 time can appear without changing the saved link.
 
+## Browse by UTC date
+
+On newer Development Video builds, choose **Browse episode calendar by day
+(UTC)** from the main menu. Press **Back** at the scope picker to leave
+before opening your profile or contacting Trakt.
+
+1. Choose **Personal calendar** to check the account calendar without
+   loading lists. Choose **Personal calendar — selected shows only (reads
+   lists)** to narrow the calendar to your saved shows.
+2. Pick one of seven dates. The number beside each date counts upcoming
+   episodes in this snapshot. A zero can mean the calendar has no coverage
+   for the shows you expect.
+3. Episodes appear in air-time order. Open a title for its scheduled UTC
+   time and episode number. Watched status stays unknown. Press **Back**
+   to return to that episode, then again to return to the selected date.
+
+Changing dates and opening metadata use the same snapshot. Reopen the
+action to refresh after a schedule change or UTC midnight. To save a row
+in your skin, use **Widget folders**.
+
+### Offline day picker check
+
+Run `python3 tools/benchmark_calendar_days.py`. The synthetic personal
+calendar sends 1,000 episodes in reverse order. The first six dates are
+empty. The last episode airs at 23:59 UTC on 31 December even though its
+source timestamp falls on 1 January at UTC+02:00.
+
+After setup the picker makes two GETs, one for account settings and one
+for the calendar. Opening the last episode and returning to the seventh
+date adds zero requests. A separate 1,001-entry response shows an error
+and no dates. TV focus and scrolling speed still need checking.
+
 ## Configure one existing-skin row
 
 After merge and verified publication, update Development Video using the current
