@@ -144,7 +144,7 @@ def _expected(site):
         # Match the complete guide so stale or duplicate identifiers cannot
         # accompany a valid reference, even in an artifact without a Video ZIP.
         guide = Path(page).stem
-        expected = guide_page.build(package.ROOT / 'docs' / (guide + '.md'), guide=guide, video=video_build)
+        expected = guide_page.build(build_site.ROOT / 'docs' / (guide + '.md'), guide=guide, video=video_build)
         _require(files[page] == expected.encode('utf-8'), 'local guide mismatch')
     return files
 
