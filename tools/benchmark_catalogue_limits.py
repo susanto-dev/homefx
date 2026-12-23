@@ -1,0 +1,122 @@
+"""Offline Development Video catalogue timing at the five-list boundary."""
+import json
+from pathlib import Path
+import re
+import ssl
+import sys
+from unittest.mock import patch
+from urllib.parse import urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tests'))
+import test_development_video as dev
+from test_trakt_transport import wire
+
+
+ACCOUNT = ['/users/settings', '/users/me/lists?page=1&limit=100', '/users/likes/lists?page=1&limit=100']
+LISTS = [f'/users/me/lists/{i}/items' for i in range(1, 5)] + ['/users/synthetic-owner/lists/5/items']
+PAGES = [f'{base}?extended=full&page={page}&limit=100' for base in LISTS for page in range(1, 21)]
+COUNTS = ('distinct', 'movies', 'shows', 'shared', 'unique')
+
+
+def _entry(index):
+    # A movie and a show can have the same Trakt ID without being the same title.
+    kind = 'movie' if index % 2 == 0 else 'show'
+    return {'type': kind, kind: {'ids': {'trakt': index // 2 + 1}, 'title': f'Synthetic title {index}'}}
+
+
+class _Service(dev.PagedFramedService):
+    def __init__(self, check):
+        super().__init__(check)
+        self.lists = {path: [_entry(i) for i in range(n * 2000, (n + 1) * 2000)]
+                      for n, path in enumerate(LISTS)}
+        self.throttle = False
+
+    def collection(self, path):
+        return self.lists.get(urlsplit(path).path)
+
+    def respond(self, host, method, path, body, headers):
+        status, data = super().respond(host, method, path, body, headers)
+        if path == ACCOUNT[1]:
+            data = [{'ids': {'trakt': i}, 'name': f'Synthetic list {i}'} for i in range(1, 5)]
+        elif path == ACCOUNT[2]:
+            data[0]['list']['ids']['trakt'] = 5
+        return status, data
+
+    def __call__(self, host, **kwargs):
+        connection = super().__call__(host, **kwargs)
+        request, memory = connection.request, self.sockets[-1]
+
+        def send(method, path, **options):
+            request(method, path, **options)
+            if self.throttle and path == PAGES[-1]:
+                memory.wire = wire(b'', status=429, headers=[('Content-Length', '0'), ('Retry-After', '60')])
+
+        connection.request = send
+        return connection
+
+
+def _sample(client, phase):
+    service = client.service
+    service.requests.clear()
+    service.sockets.clear()
+    service.throttle = phase == 'throttled'
+    ok, screen = client.invoke('?action=time_catalogue')
+    expected = [] if phase == 'blocked' else ACCOUNT + PAGES
+    if service.requests != [('api.trakt.tv', 'GET', path, None) for path in expected]:
+        client.fail('Unexpected catalogue request sequence: ' + phase)
+    client.assertEqual(len(service.sockets), len(expected))
+    client.assertTrue(all(sock.closed for sock in service.sockets))
+    client.assertEqual([e[0] for e in screen.events], ['confirm', 'open', 'update', 'close'])
+    client.assertFalse(screen.rows or screen.folders)
+    client.assertEqual(screen.ends, [(False, False)])
+    client.assertEqual(ok, phase not in ('throttled', 'blocked'))
+    [(heading, message)] = screen.details
+    client.assertEqual(heading, 'HomeFX Development Video — Catalogue timing')
+    sample = dict(gets=len(service.requests), item_reads=sum(r[2] in PAGES for r in service.requests))
+    if ok:
+        # Parse only the fixed report, never return the simulated clock or service content.
+        match = re.fullmatch(
+            r'Loaded\. Catalogue load: \d+\.\d{2} seconds\.\n'
+            r'Distinct titles: (\d+)\. Movies: (\d+)\. Shows: (\d+)\.\n'
+            r'Shared \(2\+ lists\): (\d+)\. Only in one list: (\d+)\.\n'
+            r'Unsupported entries skipped: 0\.\n'
+            r'Excludes Kodi navigation and skin drawing\. Run again manually for a repeat reading\.', message)
+        client.assertIsNotNone(match, 'Unexpected catalogue report')
+        sample.update(zip(COUNTS, map(int, match.groups()), strict=True))
+    else:
+        client.assertEqual(message, 'Service or account limit reached. Try again later.')
+        sample.update(dict.fromkeys(COUNTS))
+    for path in client.profile.rglob('*'):
+        if path.is_file():
+            data = path.read_bytes()
+            if any(marker in data for marker in (b'Synthetic title', b'Catalogue load:', b'Shared (2+ lists):')):
+                client.fail('Catalogue content or report persisted in the profile')
+    return sample
+
+
+def measure():
+    client = dev.DevelopmentVideoTests()
+    try:
+        client.setUp()
+        service = client.service = _Service(client)
+
+        def choose_all(screen):
+            screen.answer = list(range(5))
+
+        # In-memory sockets only. Reuse trust roots across the synthetic reads.
+        with patch('ssl.create_default_context', return_value=ssl.create_default_context()):
+            client.assertTrue(client.invoke('?action=connect')[0])
+            client.assertTrue(client.invoke('?action=choose', setup_screen=choose_all)[0])
+            report = {'distinct': _sample(client, 'distinct')}
+            service.lists[LISTS[-1]][:1000] = service.lists[LISTS[0]][:1000]
+            for phase in ('overlap', 'throttled', 'blocked'):
+                report[phase] = _sample(client, phase)
+            service.elapsed += 60
+            report['retry'] = _sample(client, 'retry')
+            return report
+    finally:
+        client.assertTrue(client.doCleanups(), 'Network guard or fixture cleanup failed')
+
+
+if __name__ == '__main__':
+    print(json.dumps(measure(), indent=2))

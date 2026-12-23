@@ -180,8 +180,10 @@ early, [check the recovery steps](#fix-a-row).
 - **Missing view?** Check **Device / build information (no network)**.
   For a manual update use the verified Development Video ZIP from
   [HomeFX downloads](https://susanto-dev.github.io/homefx/) and restart Kodi.
-- **Slow row?** Try a single list or one show. Progress views can read many
-  seasons. Two rows can repeat requests.
+- **Slow row?** Start with one list or one show. Let rows finish before
+  trying the optional [catalogue timer](https://github.com/susanto-dev/homefx/blob/main/docs/catalogue-workloads.md#five-large-lists-and-a-shared-cooldown).
+  Each run reads every selected list again. If limited, stop and try later.
+  A Trakt cooldown can affect other rows on the same profile.
 
 ### Check the local connection
 
