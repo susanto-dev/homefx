@@ -66,6 +66,34 @@ WIDGET_HELP = (
      'check the original folder once with the expected account. '
      'A blank row alone cannot confirm an empty list.\n\n'
      'If the heading won’t open the list, try Open full list on a title or a separate menu shortcut.'),
+    ('Troubleshoot by symptom', None),
+)
+
+WIDGET_SYMPTOMS = (
+    ('Missing list or blank row',
+     'Keep the row and your saved choices. Check Local connection status (no network) first.\n\n'
+     'After any wait ends, confirm the expected account before using Check saved lists (reads Trakt list names). '
+     'A missing position does not prove deletion. If all lists are found, check the original folder once.'),
+    ('Slow row or service wait',
+     'Open Local connection status (no network). Check Local Trakt wait and follow any wait requested by Trakt. '
+     'Pause online checks until it ends.\n\n'
+     'For a slow list, Time one selected list (reads Trakt) makes fresh requests. '
+     'Compare initial lookup and content load with the time until you can move along the Home row.'),
+    ('Unexpected sign-in',
+     'Stop before reconnecting or disconnecting. Keep the saved row. Check the Kodi profile and '
+     'Device / build information (no network).\n\n'
+     'Open Local connection status (no network). If a refresh is in progress, wait. '
+     'Stored credentials alone cannot verify the current login.'),
+    ('Wrong titles or progress',
+     'Check which folder you saved. A combined row follows your current lists. '
+     'Continue watching can include titles outside those lists.\n\n'
+     'Only compare progress with permission to read history. Next follows story order. '
+     'Continue follows dated pauses. Unknown watch status does not mean unwatched.'),
+    ('Back loses focus',
+     'Move past the first tile, open movie details and press Back once. '
+     'Check whether focus returns to that tile, the first tile or another row.\n\n'
+     'Keep the skin and row unchanged. Note where focus landed. '
+     'Leave out titles, account details, screenshots and logs.'),
 )
 
 
@@ -962,18 +990,28 @@ def _finish(plugin, handle, succeeded):
 
 def _widget_help(dialog, monitor):
     """Show fixed instructions without opening a profile or following a widget route."""
-    labels = [label for label, _ in WIDGET_HELP]
-    selected = 0
+    menus = ((TITLE + ' — Widget setup', WIDGET_HELP),
+             ('Widget setup — Troubleshoot by symptom', WIDGET_SYMPTOMS))
+    focus = [0, 0]
+    level = 0
     while monitor.abortRequested() is False:
-        choice = dialog.select(TITLE + ' — Widget setup', labels, preselect=selected)
+        heading, entries = menus[level]
+        labels = [label for label, _ in entries]
+        choice = dialog.select(heading, labels, preselect=focus[level])
         if monitor.abortRequested() is not False or type(choice) is not int:
             return False
         if choice == -1:
-            return True
-        if not 0 <= choice < len(WIDGET_HELP):
+            if level == 0:
+                return True
+            level = 0
+            continue
+        if not 0 <= choice < len(entries):
             return False
-        selected = choice
-        label, text = WIDGET_HELP[selected]
+        focus[level] = choice
+        label, text = entries[choice]
+        if text is None:
+            level = 1
+            continue
         dialog.textviewer('Widget setup — ' + label, text)
     return False
 
