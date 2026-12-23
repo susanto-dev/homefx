@@ -67,6 +67,28 @@ Tests use real temporary private stores and sessions with fabricated OAuth respo
 They cover polling, refusal, cancellation, replacement, stale disconnects and cleanup.
 No live credentials, Real-Debrid traffic, Kodi UI or TV acceptance is involved.
 
+## Reading download records offline
+
+The [pagination tests](../tests/test_debrid_readiness.py) read 2,000
+synthetic records in provider order through the inactive Real-Debrid
+session. A duplicate ID or truncated response on page 20 fails the whole
+read. An explicit retry starts at page one and takes 20 GETs of 100 records
+each. A reported total of 2,001 stops the read on page one.
+
+Consistent totals, page lengths and unique IDs cannot guarantee a stable
+snapshot. Records can change between requests without changing the count
+or repeating an ID.
+
+In the [account change tests](../tests/test_debrid_download_switch.py), a
+second session using the same temporary profile disconnects or replaces
+the account after the second GET but before its reply. The original read
+discards page one, reports `session_changed` and never requests page three.
+After disconnect, a new read stops before any request. A replacement login
+survives even a late 401. Its next explicit read starts at page one.
+
+The tests use synthetic HTTP responses. They never open the returned links
+or establish title identity, entitlement or playback availability.
+
 ## Reopening after an interrupted refresh
 
 The [process recovery tests](../tests/test_debrid_process_recovery.py) end a

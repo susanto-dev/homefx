@@ -248,10 +248,10 @@ confirmed credential generation. All six items below remain offline.
 | ID | Item | Status | Remaining work / acceptance |
 |---|---|---|---|
 | D01 | Open-source device authorization and refresh contracts | Fabricated grant, polling and refresh tested | Register the application and verify pending and denial responses before live use. Keep user credentials private |
-| D02 | Account/download/link-resolution contracts | Account and link contracts tested with fabricated responses | Confirm entitlement and support for an explicitly authorized link. Downloads do not establish title identity |
+| D02 | Account/download/link-resolution contracts | Offline [download checks](provider-account-flow.md#reading-download-records-offline) cover 2,000 records in 20 pages and reject partial results. Pagination cannot guarantee a stable snapshot | Confirm entitlement and support for an explicitly authorized link. Downloads do not establish title identity |
 | D03 | Separate private credential store and durable refresh claims | [Offline process tests](../tests/test_debrid_process_recovery.py) cover interrupted refresh, replacement and disconnect | Verify Android permissions, storage recovery and account isolation |
 | D04 | Fixed-host bounded HTTPS/form transport | [Local TLS tests](../tests/test_transport_tls.py) reject untrusted certificates and hostname mismatches before sending HTTP headers. Fixtures cover forms and interrupted reads | Verify TLS, DNS, redirects and cancellation on a device |
-| D05 | Session/login/refresh/read/resolve coordination | Inactive resolution requires the confirmed account generation. [Session tests](../tests/test_playback_journey.py) cover cancellation and disconnect | Check account binding through dispatch. Reconfirm after account change |
+| D05 | Session/login/refresh/read/resolve coordination | Offline [account changes](../tests/test_debrid_download_switch.py) interrupt paged reads. [Link resolution](../tests/test_playback_journey.py) requires the confirmed account generation | Check account binding through dispatch. Reconfirm after account change |
 | D06 | Real account UI and activation | Account flow and dialog adapter remain disconnected from live menus | Complete D01–D05 first. Resolve quota coordination, disconnect and service revocation |
 
 ## Sources and playback
