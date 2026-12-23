@@ -5,6 +5,7 @@ not establish Kodi installation, updates, navigation or playback. No retries are
 made: propagation failures require investigation before manually rerunning.
 """
 import argparse
+import hashlib
 from pathlib import Path
 import re
 import ssl
@@ -13,6 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+import build_site
 import package
 import guide_page
 import verify_repository
@@ -86,9 +88,11 @@ def _expected(site):
     roots = {'index.html', *guide_page.PAGES, 'LICENSE.txt', 'advanced/index.html'}
     current_video = 'plugin.video.homefx-' + result['current']['plugin.video.homefx'] + '.zip'
     advanced_names = {current_video}
-    for video, prefix in ((False, development_download.PREFIX),
-                          (True, development_download.builder.VIDEO_ID + '-')):
-        development_archive = development_download.verify(files, video=video)
+    program = development_download.verify(files)
+    video_build = development_download.verify_video(files)
+    for video, prefix, development_archive in (
+            (False, development_download.PREFIX, program),
+            (True, development_download.builder.VIDEO_ID + '-', video_build.name if video_build else None)):
         page = 'index.html' if video else 'advanced/index.html'
         if development_archive is not None:
             roots.update({development_archive, development_archive + '.sha256'})
@@ -123,6 +127,16 @@ def _expected(site):
     _require(0 < len(files['advanced/index.html']) <= guide_page.MAX_PAGE_BYTES, 'advanced page bounds')
     _require(files["LICENSE.txt"] == (package.ROOT / "LICENSE").read_bytes(), "local site licence")
     _require(bool(files["index.html"]), "local site page")
+    if video_build is not None:
+        # Bind the entire configured page to the verified ZIPs. A correct link
+        # alongside a stale or duplicate build record must not pass.
+        bootstrap = 'repository.homefx-' + result['current']['repository.homefx'] + '.zip'
+        expected = build_site._page(result['current']['plugin.video.homefx'], current_video, bootstrap,
+                                    hashlib.sha256(files[current_video]).hexdigest(), program, video_build)
+        _require(files['index.html'] == expected.encode('utf-8'), 'local Development Video build information')
+    else:
+        _require(b'Source version:' not in files['index.html'] and b'Runtime fingerprint:' not in files['index.html'],
+                 'unexpected Development Video build information')
     for page in guide_page.PAGES:
         _require(0 < len(files[page]) <= guide_page.MAX_PAGE_BYTES, "local guide bounds")
         _require(('href="' + page + '"').encode('ascii') in files['index.html'], 'local guide link')

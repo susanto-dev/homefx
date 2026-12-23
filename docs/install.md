@@ -95,20 +95,35 @@ For the app owner or invited Development users only. You can skip the Preview
 repository installation. Review the [ZIP safety steps](#3-install-the-repository-then-homefx-preview)
 before enabling Unknown sources.
 
-1. On the [download page](https://susanto-dev.github.io/homefx/), find the ZIP
-   starting with `plugin.video.homefx.development-`. Its filename includes a
-   SHA-256 digest that identifies this build, even if the version stays the same.
+1. On your phone, open the [download page](https://susanto-dev.github.io/homefx/)
+   and find the ZIP starting with `plugin.video.homefx.development-`. Its
+   filename includes the ZIP's SHA-256 digest. Keep the page open for the
+   build check.
 2. Choose **Add-ons → Install from zip file → HomeFX** and select that exact ZIP
    from the main folder. If it is missing, stop and check the download page.
    Neither the manual Preview ZIP nor the diagnostics program can substitute.
-3. Wait for installation, [restart Kodi](#4-restart-kodi-fully) and open
-   **Video add-ons → HomeFX Development Video**.
+3. Wait for installation, [restart Kodi](#4-restart-kodi-fully) and
+   [check the installed video build](#check-the-installed-video-build).
 4. **First connection in this video profile:** follow the
    [Development Video checklist](https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md#smallest-tv-checklist)
    for private storage, consent, login and list selection. The program's account
    does not transfer. Tokens are stored unencrypted in the video profile.
 5. **Already connected:** keep your login and saved lists. Go straight to
    [real-list widgets](#real-list-widget-mvp-candidate) instead of repeating setup.
+
+### Check the installed video build
+
+On the TV, open **Video add-ons → HomeFX Development Video → Device / build
+information (no network)**. Compare **Source version** and all 64 characters
+of **Runtime fingerprint** with the values beside the same Development Video
+ZIP on your phone. The fingerprint identifies the bundled code and artwork.
+The separate ZIP checksum covers the whole download, including Trakt app settings.
+
+If either field differs or shows **unavailable**, pause setup. Refresh the
+download page, check the full ZIP filename and confirm Kodi restarted fully.
+If you installed an older build, follow the [manual update steps](#development-zip-updates).
+If the mismatch persists, keep your profile and login intact and report
+which field differed. No reset or new login is needed to check a build.
 
 ## Optional Development account test
 
@@ -223,11 +238,14 @@ Development Video and the diagnostics program require manual ZIP updates.
 Compare the full filename against the [download page](https://susanto-dev.github.io/homefx/)
 for video or the [advanced folder](https://susanto-dev.github.io/homefx/advanced/)
 for diagnostics. A different digest identifies different bytes even when the
-version number stays the same. Install the matching new ZIP over the same add-on
-and [restart Kodi](#4-restart-kodi-fully). Keep working credentials and selections for an ordinary same-ID update.
-Do not uninstall, clear storage or reconnect just to update. If the Trakt app
-identity changes, follow the [profile and disconnect instructions](https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md#limits-updates-and-removal)
+version number stays the same. If the Trakt app identity changes, review
+the [profile and disconnect instructions](https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md#limits-updates-and-removal)
 before replacing the old ZIP.
+
+For an ordinary update, install the matching new ZIP over the same add-on
+and [restart Kodi](#4-restart-kodi-fully). For Development Video,
+[check the installed build](#check-the-installed-video-build). Keep your
+login and saved lists. Do not uninstall, clear storage or reconnect just to update.
 
 ### Preview repository updates
 

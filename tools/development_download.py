@@ -4,6 +4,7 @@ import io
 import json
 import re
 import stat
+from typing import NamedTuple
 from zipfile import ZipFile
 
 import build_development_test as builder
@@ -11,6 +12,12 @@ import build_development_test as builder
 PREFIX = builder.ADDON_ID + "-"
 CONFIG_PATH = builder.ADDON_ID + "/resources/development.json"
 MAX_CONFIG_BYTES = 4096
+
+
+class VideoDownload(NamedTuple):
+    name: str
+    source_version: str
+    runtime_sha256: str
 
 
 class DownloadError(ValueError):
@@ -23,7 +30,19 @@ def _require(condition):
 
 
 def verify(files, *, video=False):
-    """Return the optional ZIP name after checking its complete pair and contents.
+    """Return the optional ZIP name after checking its complete pair and contents."""
+    name, _ = _verify(files, video)
+    return name
+
+
+def verify_video(files):
+    """Return the optional verified Video download with the build fields shown on TV."""
+    _, download = _verify(files, True)
+    return download
+
+
+def _verify(files, video):
+    """Verify the ZIP pair and return its name and optional Video details.
 
     ZIP members are bounded and compared with the checked-out source at the
     publication revision, without executing archived code or rebuilding ZIP bytes.
@@ -37,7 +56,7 @@ def verify(files, *, video=False):
         config_path = addon_id + "/resources/development.json"
         names = {name for name in files if name.startswith(prefix)}
         if not names:
-            return None
+            return None, None
         archives = [name for name in names if name.endswith(".zip")]
         _require(len(archives) == 1)
         name = archives[0]
@@ -78,6 +97,10 @@ def verify(files, *, video=False):
             for entry in entries:
                 _require(entry.file_size == len(expected[entry.filename]))
                 _require(archive.read(entry) == expected[entry.filename])
-        return name
+            if video:
+                # Only expose the two public fields after matching every member.
+                record = json.loads(expected[addon_id + "/resources/build.json"])
+                return name, VideoDownload(name, record["source_version"], record["runtime_sha256"])
+        return name, None
     except Exception:
         raise DownloadError("invalid Development download") from None

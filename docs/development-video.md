@@ -17,9 +17,13 @@ token is embedded, requested by a build, or used in CI.
 
 Find the current video ZIP on the [main download page](https://susanto-dev.github.io/homefx/).
 It follows the pattern `plugin.video.homefx.development-0.1.0-<SHA-256>.zip`.
-Version 0.1.0 identifies the test harness. Compare the complete filename and
-checksum to identify a build. The filename changes when the bytes change.
-A source commit alone does not establish that a new download is available.
+Version 0.1.0 identifies the test harness. Match the full filename and
+SHA-256 checksum to identify the download. After restarting Kodi,
+[compare the TV with the download page](install.md#check-the-installed-video-build).
+**Source version** refers to the shared Preview source. **Runtime fingerprint**
+identifies the bundled code and assets. Changing just the Trakt app configuration
+can change the ZIP checksum while both displayed fields stay the same.
+A matching fingerprint cannot confirm the app identity.
 
 The **advanced/** folder is for manual Preview downloads and program diagnostics.
 Development Video stays outside the repository index and has no auto-updates.
@@ -60,7 +64,8 @@ does not establish faster loading. Measure first-open and repeat times on TV.
 
 **Already connected with a saved list?** For an ordinary same-ID update,
 install the [new checksum-named ZIP over the existing add-on](install.md#development-zip-updates)
-and restart Kodi fully. Keep your profile, login and selections. Go directly
+and restart Kodi fully. [Check the build](install.md#check-the-installed-video-build)
+and keep your profile, login and selections. Go directly
 to the [one-row check](testing-on-tv.md#development-video-on-kodi-212).
 If setup appears unexpectedly, [check local status](testing-on-tv.md#if-several-rows-open-together)
 before changing anything. If the app identity changed, review
@@ -70,7 +75,8 @@ For a new video profile, complete the following steps with the account holder's 
 
 1. [Install the verified Development Video ZIP](install.md#optional-development-video-candidate)
    from the main HomeFX folder. Keep Preview and the existing skin installed.
-2. Fully restart Kodi. Open **Video add-ons → HomeFX Development Video →
+2. Fully restart Kodi and [check the build](install.md#check-the-installed-video-build).
+   Open **Video add-ons → HomeFX Development Video →
    Test this video add-on's private storage**. Expect permissions, directory,
    SQLite and cleanup to pass. Stop on failure and report only fixed results.
 3. Choose **Connect Development Trakt**. Review the storage notice, then
@@ -159,11 +165,9 @@ work without opening account storage or initiating login. Account-bound list/sho
 choices then lead to the existing terminal content routes. This lets a skin picker
 reach cross-season views without relying on a context menu.
 
-Device information reads the installed public build record, source version and
-runtime fingerprint, plus sanitized Kodi/Python/active-skin versions. It does not
-read account configuration/profile files or test storage/network. The fingerprint
-identifies the bundled source/assets, not the ZIP checksum or a signature; installed
-runtime files are not rehashed. Never treat this display as an integrity proof.
+Device information reads the installed public build record and displays
+sanitized Kodi, Python and skin versions. It skips account files and network
+access. It does not rehash installed files or verify a signature.
 
 See the [exact-skin guide](widget-setup.md) and [MVP acceptance checklist](widget-mvp.md).
 Choosing lists in HomeFX and assigning skin rows remain separate operations.
