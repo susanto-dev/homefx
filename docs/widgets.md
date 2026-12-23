@@ -155,8 +155,8 @@ Keep the original row and login. A blank row alone cannot confirm an empty list.
 **Slow but usable row?** On newer builds, choose **Time one selected list
 (reads Trakt)** on the Development Video main menu. Confirm to check the
 account and list indexes. For one saved list, choose **List 1**. For several,
-use the original saved order. The skin may sort rows differently. If unsure
-of the position, press Back before fetching titles. The timer includes
+use the [saved list number](#before-changing-saved-lists). The skin may sort
+rows differently. If unsure, press Back before fetching titles. The timer includes
 fetching that list's titles and excludes time in the picker and skin
 drawing. It reads no watch history.
 
@@ -215,13 +215,28 @@ early, [check the recovery steps](#fix-a-row).
 ### Check the local connection
 
 In **HomeFX Development Video**, choose **Local connection status (no network)**
-and confirm the local storage check. Read the next step below the status
-or use the list here on older builds. This checks local storage only.
-Keep the original row and profile.
+and confirm the local storage check. Keep the original row and profile.
+
+On newer builds, check **Local Trakt wait** first. Rows using the same
+Development Video profile share this wait. Opening status sends no requests.
+
+- **Seconds remaining** or **more than one hour** — Pause browsing and
+  timing checks. The value is a snapshot. Close it and check local status
+  later. Another row can extend the wait.
+- **No record** — This profile has no saved wait information. Check the
+  Kodi profile and [installed build](https://susanto-dev.github.io/homefx/install.html#check-the-installed-video-build).
+  A new profile may have no record. Older builds may omit the line entirely.
+- **Unavailable** — Pause online checks and check local status later.
+  Storage may be busy or the device may lack a required database feature.
+- **None active** — No local wait was active when you checked. Trakt can
+  still limit the account. Always follow any longer wait Trakt gave you.
+
+Check the login status separately.
 
 - **credentials stored** — Kodi has local credentials. They may need a
-  refresh. If Trakt asked you to wait, let that period pass. Then
-  [check the row's source](#check-which-lists-the-row-uses).
+  refresh. Respect any wait from Trakt even if this build has no wait
+  information. Only [check the row's source](#check-which-lists-the-row-uses)
+  when you are sure of the account and any wait has passed.
 - **refresh in progress** — Another row may be refreshing the login. Let it
   finish and check status once more. An interrupted refresh can later show
   **login required**.
@@ -253,6 +268,23 @@ Open progress views only if you want to read history.
 
 If an old tile fails, check whether it still appears in the current folder.
 Leave the list choices and skin settings unchanged during the check.
+
+### Before changing saved lists
+
+To find a timer number, open **Choose personal or liked lists**. This makes
+an extra Trakt lookup. **Personal** means your list and **Liked** means a
+list you liked. On newer builds, **List 2 — Personal — Name** means the
+second saved list before edits, regardless of its position on screen.
+Unsaved entries start with **Personal** or **Liked**. Note the number and
+cancel without saving.
+
+If a saved list is missing, cancel the edit.
+On newer builds, **Replace saved list choices?** warns that saving would
+drop a list missing from this lookup. **Clear all saved list choices?**
+appears if you remove every saved choice. Decline to keep the original
+selection. Confirm only if you intend to save the new selection. Rows
+for removed lists may stop loading. HomeFX leaves the skin slots and
+your lists on Trakt intact.
 
 ## Undo the change
 

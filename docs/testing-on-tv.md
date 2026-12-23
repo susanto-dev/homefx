@@ -46,6 +46,7 @@ Remote during load (responsive / delayed) __   Back (same tile / moved / lost) _
 Stopped at step __   Row (usable / empty / missing / stale / unknown) __
 Fixed status if shown (busy / limited / offline / unavailable / login required / other) __
 Local status (credentials stored / refresh in progress / login required / disconnected / not run) __
+Local Trakt wait (active / none active / no record / unavailable / not run) __
 ```
 
 Keep titles, list names, account details, codes, URLs, profile paths,
@@ -95,10 +96,12 @@ provider responses are simulated.
 - A simulated HTTP 429 on an account settings read starts a shared
   150-second cooldown. Fresh widget invocations during that interval,
   including after access-token expiry, open no connections and keep the
-  stored credentials. Reopening at the deadline refreshes once and restores
+  stored credentials. Local status shows 60 and then 10 seconds remaining
+  without extending the wait. Reopening at the deadline refreshes once and restores
   all 237 tiles on the original URL. Another reopen needs no refresh.
 - A simulated HTTP 429 on the refresh POST itself leaves local status at
-  **login required**. The widget makes no further request after the cooldown.
+  **login required** even as the wait changes from 140 seconds remaining
+  to **none active**. The widget makes no further request after the cooldown.
   A dispatched refresh may have consumed the grant.
 - A process exits after sending a simulated refresh but before receiving
   a reply. Local status changes from **refresh in progress** to **login
@@ -186,12 +189,20 @@ Widget refreshes stay silent. A blank or stale row alone cannot establish
 whether a filter matched anything. Open **Local connection status (no network)**
 in Development Video and confirm the local storage check. Check that the
 guidance below the status matches the [phone recovery steps](widgets.md#check-the-local-connection).
-Older builds may show just the status and network notice.
+Older builds may show just the status and network notice. Record a missing
+**Local Trakt wait** line as **not run**.
 
-- **credentials stored** can appear even after access expires. Local status
-  does not test Trakt or show its cooldown. If a service limit appeared,
-  wait before opening the affected folder once.
-  [Check which lists the row uses](widgets.md#check-which-lists-the-row-uses)
+If you see seconds remaining or **more than one hour**, record **active**.
+Pause all row and timer checks. Reopen local status later for a fresh reading.
+For **no record**, check the profile and build. A new profile can have no
+record. For **unavailable**, pause online checks and check local status later.
+**None active** only describes this profile at the time of the check.
+Honor any wait from Trakt even if the line is absent. Never provoke a service
+limit to test this.
+
+- **credentials stored** can appear even after access expires. When you
+  are sure of the account and any wait has passed,
+  [check the affected folder once](widgets.md#check-which-lists-the-row-uses)
   and record whether it recovered.
 - **refresh in progress** can mean several rows are
   [sharing one refresh](widget-load.md). Let it finish. An interrupted
@@ -201,6 +212,7 @@ Older builds may show just the status and network notice.
   [compare the Trakt app identities](release-preparation.md#check-a-development-video-update-offline).
   Matching runtime fingerprints alone cannot confirm them.
 
+If a list is missing, [decline any change to saved choices](widgets.md#before-changing-saved-lists).
 Keep the profile intact. Never confirm account replacement, disconnect or
 clear storage to retry a widget. Starting a confirmed replacement removes
 the original login. Report only the fixed status, timing and step.

@@ -340,7 +340,7 @@ class WidgetRestartTests(unittest.TestCase):
             if path.is_file():
                 self.assertNotIn(b'Private fixture', path.read_bytes())
 
-    def assert_local_status(self, expected):
+    def assert_local_status(self, expected, wait=None):
         result = self.invoke(BASE + '?action=status')
         self.assertEqual(result['connections'], 0)
         self.assertEqual(result['requests'], [])
@@ -355,6 +355,10 @@ class WidgetRestartTests(unittest.TestCase):
         }
         self.assertTrue(message.startswith(f'Local status: {expected}. No network test was run.\n\n'))
         self.assertIn(guidance[expected], message)
+        if wait is not None:
+            self.assertIn(f'Local Trakt wait: {wait}.', message)
+            self.assertEqual('check the original folder once' in message,
+                             expected == 'credentials stored' and wait == 'none active')
         self.assertNotRegex(str(result['details']).lower(), r'synthetic|private|plugin://|https?://|special://')
         self.assertNotIn(str(self.install.parent), message)
 
@@ -371,7 +375,7 @@ class WidgetRestartTests(unittest.TestCase):
                 changed[key] += '-other'
                 with ZipFile(builder.build(root / key, changed, video=True)) as archive:
                     archive.extractall(root)
-                self.assert_local_status('disconnected')
+                self.assert_local_status('disconnected', 'no record')
                 blocked = self.directory(self.saved, success=False)
                 self.assertEqual(blocked['connections'], 0)
                 self.assertEqual(blocked['requests'], [])
@@ -399,20 +403,22 @@ class WidgetRestartTests(unittest.TestCase):
 
         # One fresh process inside the refresh margin, one after actual expiry.
         # Neither may open a connection or extend the original cooldown.
-        for elapsed in (3580, 3630):
+        for elapsed, remaining in ((3580, 60), (3630, 10)):
             with self.subTest(elapsed=elapsed):
                 self.elapsed = elapsed - 10
                 blocked = self.directory(self.saved, success=False)
                 self.assertEqual(blocked['connections'], 0)
                 self.assertEqual(blocked['requests'], [])
                 self.assertEqual(self.serial, original)
-                self.assert_local_status('credentials stored')
+                # Status runs ten seconds after each blocked read.
+                self.assert_local_status('credentials stored', f'{remaining} seconds remaining')
 
         recovered = self.directory(self.saved)
         self.assertEqual(self.elapsed, 3650)
         self.assertEqual(self.serial, original + 1)
         self.assertEqual(recovered['requests'], [['POST', '/oauth/token']] + initial['requests'])
         self.assertEqual(recovered['rows'], initial['rows'])
+        self.assert_local_status('credentials stored', 'none active')
         reopened = self.directory(self.saved)
         self.assertEqual(reopened['requests'], initial['requests'])
         self.assertEqual(reopened['rows'], initial['rows'])
@@ -570,12 +576,12 @@ class WidgetRestartTests(unittest.TestCase):
         rejected = self.directory(self.saved, success=False, limit_path='/oauth/token')
         self.assertEqual(rejected['connections'], 1)
         self.assertEqual(rejected['requests'], [['POST', '/oauth/token']])
-        self.assert_local_status('login required')
+        self.assert_local_status('login required', '140 seconds remaining')
         self.elapsed += 150
         stale = self.directory(self.saved, success=False)
         self.assertEqual(stale['connections'], 0)
         self.assertEqual(stale['requests'], [])
-        self.assert_local_status('login required')
+        self.assert_local_status('login required', 'none active')
 
     def test_last_page_and_detail_are_rejected_after_account_replacement(self):
         rows = self.directory(self.saved)['rows']
