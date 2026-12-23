@@ -65,6 +65,12 @@ take many requests. The same limits as the combined episode widgets apply.
   episode number. Shows with no qualifying episodes are absent. Numbers
   distinguish show names that look alike.
 
+If a show has qualifying episodes in more than one season, choose **Go to
+season…** below the episodes. Each season shows its count of aired unwatched
+episodes. Pick a season to move to its first qualifying episode, even if
+it starts partway down a page. Episodes from other seasons stay in the
+list. Press **Back** in the season picker to keep your current page.
+
 Each page holds up to 20 episodes. For more than three pages, use **Go to
 page…**. Select an episode for its UTC air time and any available partial
 progress. Press **Back** to return to your place, then again to switch
@@ -79,10 +85,12 @@ one with unknown watch status, one with no air date and one upcoming. The
 remaining 960 episodes span 48 pages. The workload checks the ordered labels
 of **All**, **Next** and **Continue** against the three saved widget views.
 For the tenth show, **Next** points to S1E2 while **Continue** shows a
-25% pause on S2E3. Jumping to the last page of that show reaches S2E47.
+25% pause on S2E3. After 49 qualifying episodes in season one, **Go to
+season…** lands on S2E1 in the tenth position on page three. Closing
+details restores that position. Jumping to the last page reaches S2E47.
 
 After setup, three separate row opens took 138 GETs in total. The browser
-took 46 GETs once. Paging, opening details and returning added zero. Actual
+took 46 GETs once. Season jumps, paging and details added zero. Actual
 widget refreshes still load independently. TV focus and latency need a
 device check.
 
