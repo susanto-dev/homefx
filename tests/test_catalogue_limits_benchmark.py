@@ -14,10 +14,11 @@ class CatalogueLimitWorkloadTests(unittest.TestCase):
 
         def trace(client, query='', **kwargs):
             start = len(client.service.requests)
+            before = client.service.elapsed
             result = invoke(client, query, **kwargs)
             if query == '?action=time_catalogue':
                 cls.reads.append(client.service.requests[start:])
-                cls.times.append(client.service.elapsed)
+                cls.times.append((before, client.service.elapsed))
             return result
 
         with patch.object(benchmark.dev.DevelopmentVideoTests, 'invoke', trace):
@@ -41,9 +42,15 @@ class CatalogueLimitWorkloadTests(unittest.TestCase):
 
         def trace(client, query='', **kwargs):
             start = len(client.service.requests)
+            before = client.service.elapsed
             result = invoke(client, query, **kwargs)
             if query == '?action=time_list':
                 reads.extend(client.service.requests[start:])
+                # Simulated time includes the user's pause, while the displayed load must exclude it.
+                self.assertEqual(client.service.elapsed - before, 15 + 23 * 0.25)
+                [(_, report)] = result[1].details
+                self.assertIn('List load: 5.75 seconds.', report)
+                self.assertIn('Initial lookup: 0.75 seconds. Content load: 5.00 seconds.', report)
             return result
 
         with patch.object(benchmark.dev.DevelopmentVideoTests, 'invoke', trace):
@@ -173,8 +180,9 @@ class CatalogueLimitWorkloadTests(unittest.TestCase):
 
     def test_last_page_throttle_hides_partial_counts_until_explicit_retry(self):
         _, _, throttled, blocked, retry = self.times
-        self.assertEqual(blocked, throttled)
-        self.assertEqual(retry - throttled, 60)
+        self.assertEqual([end - start for start, end in self.times], [25.75, 25.75, 25.75, 0, 25.75])
+        self.assertEqual(blocked[0], throttled[1])
+        self.assertEqual(retry[0] - throttled[1], 60)
         unavailable = dict(distinct=None, movies=None, shows=None, shared=None, unique=None)
         self.assertEqual(self.report['throttled'], dict(gets=103, item_reads=100, **unavailable))
         self.assertEqual(self.report['blocked'], dict(gets=0, item_reads=0, **unavailable))

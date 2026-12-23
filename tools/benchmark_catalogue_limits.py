@@ -40,6 +40,7 @@ class _Service(dev.PagedFramedService):
         self.lists = {path: [_entry(i) for i in range(n * 2000, (n + 1) * 2000)]
                       for n, path in enumerate(LISTS)}
         self.throttle = False
+        self.delay = 0
 
     def collection(self, path):
         return self.lists.get(urlsplit(path).path)
@@ -58,6 +59,7 @@ class _Service(dev.PagedFramedService):
 
         def send(method, path, **options):
             request(method, path, **options)
+            self.elapsed += self.delay
             if self.throttle and path == PAGES[-1]:
                 memory.wire = wire(b'', status=429, headers=[('Content-Length', '0'), ('Retry-After', '60')])
 
@@ -86,7 +88,8 @@ def _sample(client, phase):
     if ok:
         # Parse only the fixed report, never return the simulated clock or service content.
         match = re.fullmatch(
-            r'Loaded\. Catalogue load: \d+\.\d{2} seconds\.\n'
+            r'Loaded\. Catalogue load: 25\.75 seconds\.\n'
+            r'Initial lookup: 0\.25 seconds\. Content load: 25\.50 seconds\.\n'
             r'Distinct titles: (\d+)\. Movies: (\d+)\. Shows: (\d+)\.\n'
             r'Shared \(2\+ lists\): (\d+)\. Only in one list: (\d+)\.\n'
             r'Movies: (\d+) released, (\d+) upcoming, (\d+) date unknown\.\n'
@@ -100,7 +103,10 @@ def _sample(client, phase):
                           else (2250, 1350, 900, 2700, 450, 1350))
         client.assertEqual(values[len(COUNTS):], expected_dates)
     else:
-        client.assertEqual(message, 'Service or account limit reached. Try again later.')
+        stage = 'Initial lookup' if phase == 'blocked' else 'Content load'
+        client.assertEqual(message, f'{stage} failed. Service or account limit reached. Try again later. '
+                           'Open Local connection status (no network) to check the shared wait. '
+                           'Do not retry while a wait is active.')
         sample.update(dict.fromkeys(COUNTS))
     for path in client.profile.rglob('*'):
         if path.is_file():
@@ -145,6 +151,7 @@ def _saved_lists(service=_Service, count=5):
 def measure():
     with _saved_lists() as client:
         service = client.service
+        service.delay = 0.25
         report = {'distinct': _sample(client, 'distinct')}
         service.lists[LISTS[-1]][:1000] = service.lists[LISTS[0]][:1000]
         for phase in ('overlap', 'throttled', 'blocked'):
@@ -160,7 +167,13 @@ def measure_selected_list():
         service = client.service
         service.requests.clear()
         service.sockets.clear()
-        ok, screen = client.invoke('?action=time_list', search_answers=[4])
+        service.delay = 0.25
+
+        def pause(screen):
+            # Stay within the index cache lifetime. This delay must not appear in either stage.
+            service.elapsed += 15
+
+        ok, screen = client.invoke('?action=time_list', search_answers=[4], on_search_select=pause)
         expected = ACCOUNT + PAGES[-20:]
         if service.requests != [('api.trakt.tv', 'GET', path, None) for path in expected]:
             client.fail('Unexpected selected list request sequence')
@@ -170,8 +183,11 @@ def measure_selected_list():
         [(heading, message)] = screen.details
         client.assertEqual(heading, 'HomeFX Development Video — List timing')
         match = re.fullmatch(
-            r'Loaded\. List load: \d+\.\d{2} seconds\.\n'
+            r'Loaded\. List load: 5\.75 seconds\.\n'
+            r'Initial lookup: 0\.75 seconds\. Content load: 5\.00 seconds\.\n'
             r'Titles: (\d+)\. Movies: (\d+)\. Shows: (\d+)\.\n'
+            r'Movies: 500 released, 300 upcoming, 200 date unknown\.\n'
+            r'Shows: 600 premiered, 100 upcoming, 300 date unknown\.\n'
             r'Unsupported entries skipped: (\d+)\.\n'
             r'Includes list lookup\. Excludes list choice, Kodi navigation and skin drawing\. '
             r'Run again manually for a repeat reading\.', message)

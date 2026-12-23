@@ -78,19 +78,32 @@ two list indexes add three GETs. Setup and list selection are excluded.
 | 1,000 titles shared | 9,000 | 1,000 | 8,000 | 103 |
 
 Run `python3 tools/benchmark_catalogue_limits.py --selected-list` to pick
-the fifth list immediately with all five still saved. This takes 23 GETs
+the fifth list with all five still saved. This takes 23 GETs
 compared with 103 for the catalogue. Three fetch account settings and list
 indexes. The other 20 fetch only the liked list's pages. The report shows
 1,000 movies, 1,000 shows and no skipped entries. A long pause in the picker
 can cause another index lookup even though the timer excludes the pause.
 
+The simulated clock advances 0.25 seconds per GET. The single-list picker
+adds a 15-second pause outside the measurement. The benchmark checks the
+displayed times against this clock. These are synthetic checks only.
+
+| Timer | Initial lookup | Content load | Total |
+|---|---:|---:|---:|
+| One selected list | 0.75 s | 5.00 s | 5.75 s |
+| All five lists | 0.25 s | 25.50 s | 25.75 s |
+
 The benchmark checks the on-screen date counts separately from the JSON
 output. At midnight UTC on January 1, 2026, the 10,000-title sample has
 2,500 released movies and 3,000 premiered shows. A show starting one second
-later still counts as upcoming. The full read stays at 103 GETs.
+later still counts as upcoming. The full read stays at 103 GETs. On the
+single list, 500 movies have been released and 600 shows have premiered.
+Another 300 movies and 100 shows are upcoming. The remaining 200 movies
+and 300 shows have unknown dates.
 
-A simulated HTTP 429 on the final page suppresses the title counts after
-103 GETs. An immediate attempt in the same profile makes zero requests.
+A simulated HTTP 429 on the final page shows **Content load failed** and
+suppresses the title counts after 103 GETs. An immediate attempt in the
+same profile shows **Initial lookup failed** and makes zero requests.
 Both samples report `null` for title counts, so neither means an empty list.
 At the end of the simulated 60-second wait, an explicit retry starts over
 and recovers all 9,000 titles in 103 GETs.
@@ -150,6 +163,19 @@ If it works but feels slow, choose the check that matches the row. Both checks
 can refresh credentials and fetch multiple pages. Neither reads watch history,
 starts login or saves measurements.
 
+On newer builds, record the two stages alongside the total. The split
+depends on which timer you chose.
+
+| Timer | Initial lookup | Content load |
+|---|---|---|
+| One selected list | Set up the account and fetch the list names for the picker | Read the chosen list, including any refresh of the list names |
+| All selected lists | Set up the account and locate the catalogue | Check the list names, read each list and combine the titles |
+
+If a stage fails, note its name and the message. No partial result is shown.
+For a limit, stop and [check the shared wait](widgets.md#check-the-local-connection).
+If a selection changed or became unavailable, [check the saved lists](widgets.md#check-which-lists-the-row-uses)
+before replacing any choices. Keep the row and login in place.
+
 ### One selected list
 
 **Need the list number?** On newer builds, open **Choose personal or liked
@@ -167,8 +193,10 @@ saving. This adds a Trakt lookup before the timer's own requests.
    to discard the measurement.
 3. **List load** includes the account and list lookup and the full read of
    that list. It excludes time choosing the list and drawing the skin. Check
-   the movie, show and skipped counts. Zero supported titles with skipped
-   entries means the list contained items HomeFX could not display.
+   the movie, show and skipped counts. On newer builds, compare releases
+   and premieres with the dates you expect in UTC. Unknown dates count
+   separately. Zero supported titles with skipped entries means the list
+   contained items HomeFX could not display.
 
 If the read fails, keep the row and [check local status](testing-on-tv.md#if-several-rows-open-together).
 If Trakt asks you to wait, stop both checks. To repeat later, confirm again
