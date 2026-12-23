@@ -15,6 +15,7 @@ def main():
     root = Path(sys.argv[1])
     profile = root.parent / 'profile' / root.name
     options = json.load(sys.stdin)
+    overlap = options.get('overlap')
     target = urlsplit(options['target'])
     check = unittest.TestCase()
     check.assertEqual((target.scheme, target.netloc, target.path), ('plugin', root.name, '/'))
@@ -90,8 +91,27 @@ def main():
                     return 200, {'seasons': [{'number': 1, 'episodes': [
                         {'number': 1, 'completed': True}, {'number': 2, 'completed': False}]}]}
             status, response = super().respond(host, method, path, body, headers)
+            if overlap:
+                if path.startswith('/users/me/lists?'):
+                    response[0]['name'] = 'Private pair'
+                if path.startswith('/users/likes/lists?'):
+                    response[0]['list']['name'] = 'Private pair'
             if not urlsplit(path).path.endswith('/items'):
                 return status, response
+            if overlap:
+                check.assertIn(overlap, ('initial', 'changed'))
+
+                def movie(ident):
+                    return {'type': 'movie', 'movie': {'ids': {'trakt': ident},
+                            'title': f'Private movie {ident}', 'year': 2020}}
+
+                # Only the liked list changes. The shared ID stays the same but its type flips.
+                series = {'type': 'show', 'show': show(20)}
+                if path.startswith('/users/me/'):
+                    return 200, [movie(20), series]
+                if options['fail']:
+                    return 503, {}
+                return 200, [movie(20) if overlap == 'initial' else series, movie(30)]
             if options['calendar']:
                 return 200, [{'type': 'show', 'show': show(20 if path.startswith('/users/me/') else 30)}]
             if options['dashboard']:
@@ -120,7 +140,7 @@ def main():
         path = urlsplit(service.requests[-1][2])
         if status == 429:
             return wire(body, status, [('Retry-After', '150'), ('Content-Length', str(len(body)))])
-        if not path.path.endswith('/items') or options['calendar'] or options['dashboard']:
+        if not path.path.endswith('/items') or options['calendar'] or options['dashboard'] or overlap:
             return wire(body, status)
         return wire(body, status, [('Content-Type', 'application/json'),
             ('Content-Length', str(len(body))), ('X-Pagination-Page-Count', '3'),

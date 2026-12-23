@@ -28,6 +28,7 @@ class WidgetRestartTests(unittest.TestCase):
             archive.extractall(root)
         self.install = root / ADDON
         self.serial, self.elapsed, self.account = 0, 0, 'a'
+        self.overlap = None
         self.pauses = None
         self.calendar = self.dashboard = False
         self.login()
@@ -35,6 +36,8 @@ class WidgetRestartTests(unittest.TestCase):
         self.continue_sources = next(row['url'] for row in menu['rows'] if 'trakt_continue_sources' in row['url'])
         self.dashboard_sources = next(row['url'] for row in menu['rows'] if 'trakt_dashboard_sources' in row['url'])
         self.calendar_sources = next(row['url'] for row in menu['rows'] if 'trakt_calendar_sources' in row['url'])
+        self.catalogue_sources = next(row['url'] for row in menu['rows']
+                                      if row['label'] == 'Titles across selected lists')
         self.sources = next(row['url'] for row in menu['rows'] if row['label'] == 'Selected lists')
         self.saved = self.directory(self.sources)['rows'][0]['url']
 
@@ -42,7 +45,7 @@ class WidgetRestartTests(unittest.TestCase):
         self.elapsed += 10
         child = subprocess.run([sys.executable, '-I', str(ROOT / 'tests/widget_restart_invocation.py'),
                                 str(self.install)], text=True, capture_output=True, timeout=20,
-                               input=json.dumps(dict(target=target, account=self.account,
+                               input=json.dumps(dict(target=target, account=self.account, overlap=self.overlap,
                                    calendar=self.calendar, dashboard=self.dashboard, pauses=self.pauses, choice=choice,
                                    serial=self.serial, elapsed=self.elapsed, fail=fail, limit_path=limit_path)))
         self.assertEqual(child.returncode, 0, child.stderr)
@@ -55,8 +58,10 @@ class WidgetRestartTests(unittest.TestCase):
             self.assertTrue(all(command.startswith('Container.Update(' + BASE)
                                 for command in row['actions'].values()))
         self.assertNotRegex(child.stdout, r'synthetic-(access|refresh|device|account|private)')
-        if self.calendar or 'route' in parse_qs(urlsplit(target).query):
+        if self.calendar or self.overlap or 'route' in parse_qs(urlsplit(target).query):
             allowed = {'/users/settings', '/users/me/lists', '/users/likes/lists', '/users/me/lists/1/items'}
+            if self.overlap:
+                allowed.add('/users/synthetic-owner/lists/2/items')
             if self.calendar:
                 allowed.update({'/users/synthetic-owner/lists/2/items', urlsplit(CALENDAR).path})
             if self.pauses:
@@ -68,7 +73,7 @@ class WidgetRestartTests(unittest.TestCase):
                 for ident in (20, 30):
                     allowed.update(f'/shows/{ident}/{part}' for part in ('seasons', 'seasons/1', 'progress/watched'))
             for method, path in result['requests']:
-                if method == 'POST' and not (self.calendar or self.dashboard):
+                if method == 'POST' and not (self.calendar or self.dashboard or self.overlap):
                     self.assertEqual(path, '/oauth/token')
                 else:
                     self.assertEqual(method, 'GET')
@@ -89,6 +94,63 @@ class WidgetRestartTests(unittest.TestCase):
         if not success:
             self.assertEqual(result['rows'], [])
         return result
+
+    def test_saved_catalogue_and_containing_lists_recheck_membership_after_restart(self):
+        self.overlap = 'initial'
+        picker = self.directory(self.catalogue_sources)
+        sources = {row['label']: row['url'] for row in picker['rows']}
+        shared = sources['Shared (in 2 or more lists)']
+        unique = sources['Only in one list']
+
+        def action(row, name):
+            return row['actions'][name][len('Container.Update('):-1]
+
+        def labels(result):
+            return [row['label'] for row in result['rows']]
+
+        def item_reads(result):
+            paths = (urlsplit(path).path for _, path in result['requests'])
+            return [path for path in paths if path.endswith('/items')]
+
+        personal_items = '/users/me/lists/1/items'
+        both = [personal_items, '/users/synthetic-owner/lists/2/items']
+        movie, = self.directory(shared)['rows']
+        self.assertEqual(movie['label'], 'Private movie 20')
+        self.assertEqual(self.invoke(movie['url'])['details'][0][0], movie['label'])
+        self.assertCountEqual(labels(self.directory(unique)), ['Private show 20', 'Private movie 30'])
+        containing = action(movie, 'Show containing lists')
+        folders = self.directory(containing)
+        self.assertEqual(labels(folders), ['1. Personal — Private pair', '2. Liked — Private pair'])
+        personal, liked = folders['rows']
+        self.assertTrue(personal['folder'] and liked['folder'])
+        self.assertNotEqual(personal['url'], liked['url'])
+        self.assertEqual(labels(self.directory(personal['url'])), ['Private movie 20', 'Private show 20'])
+        liked_list = self.directory(liked['url'])
+        self.assertEqual(labels(liked_list), ['Private movie 20', 'Private movie 30'])
+        self.assertEqual(labels(self.directory(action(liked, 'Open paged list'))), labels(liked_list))
+        back = action(liked, 'Return to catalogue')
+        self.assertEqual(back, shared)
+
+        # A failed second list must not make every title from the first look unique.
+        failed = self.directory(unique, success=False, fail=True)
+        self.assertEqual(item_reads(failed), both)
+        # The liked list now contains show 20 instead of movie 20.
+        self.overlap = 'changed'
+        show, = self.directory(back)['rows']
+        self.assertEqual(show['label'], 'Private show 20')
+        self.assertNotEqual(show['url'], movie['url'])
+        self.assertCountEqual(labels(self.directory(unique)), ['Private movie 20', 'Private movie 30'])
+        stale = self.invoke(movie['url'])
+        self.assertIn('unavailable', str(stale['details']))
+        self.assertNotIn('Private', str(stale['details']))
+        self.assertEqual(item_reads(self.directory(containing, success=False)), both)
+
+        self.assertIn('select', self.invoke(BASE + '?action=choose', choice=[0])['events'])
+        empty = self.directory(shared)
+        self.assertEqual(empty['rows'], [])
+        self.assertEqual(item_reads(empty), [personal_items])
+        self.assertEqual(item_reads(self.directory(liked['url'], success=False)), [])
+        self.assertEqual(labels(self.directory(unique)), ['Private movie 20', 'Private show 20'])
 
     def test_continue_rows_survive_rotation_but_expired_episode_links_stop_at_pauses(self):
         self.pauses = 'both'
