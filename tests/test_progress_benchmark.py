@@ -6,6 +6,13 @@ from tools import benchmark_progress
 
 CALENDARS = {'calendar', 'calendar_selected'}
 ACCOUNT_CONTINUE = {'continue_mixed', 'continue_movies', 'continue_episodes'}
+# Rendered tiles across ten distinct shows at noon UTC and the next midnight.
+WINDOW_ROWS = {
+    'selected_recent_7': (20, 30),
+    'selected_recent_30': (40, 50),
+    'selected_upcoming_7': (40, 20),
+    'selected_today': (30, 10),
+}
 
 
 class ProgressWorkloadTests(unittest.TestCase):
@@ -37,7 +44,7 @@ class ProgressWorkloadTests(unittest.TestCase):
             self.assertLessEqual(sample['session_checks'], 346)
 
         for feed in ('next', 'selected_next', 'selected_continue', 'selected_upcoming',
-                     'selected_unwatched', 'dashboard_all', 'dashboard_started'):
+                     'selected_unwatched', 'dashboard_all', 'dashboard_started', *WINDOW_ROWS):
             for phase in ('first', 'reopen'):
                 with self.subTest(feed=feed, phase=phase):
                     check(self.report[feed][phase])
@@ -93,17 +100,26 @@ class ProgressWorkloadTests(unittest.TestCase):
                     self.assertEqual(failed_list['rows'], 0)
                     self.assertEqual(failed_list['calendar_reads'], 0)
 
+    def check_show_reads(self, feed, first, reopen):
+        for phase, rows in [('first', first), ('reopen', reopen)]:
+            with self.subTest(feed=feed, phase=phase):
+                sample = self.report[feed][phase]
+                self.assertEqual(sample['rows'], rows)
+                self.assertLessEqual(sample['gets'], 36)
+                self.assertEqual(sample['list_reads'], 2)
+                self.assertEqual(sample['history_reads'], 10)
+                self.assertEqual(sample['pause_reads'], 1)
+                for counter in ('calendar_reads', 'movie_history_reads', 'movie_detail_reads',
+                                'episode_detail_reads'):
+                    self.assertEqual(sample[counter], 0, counter)
+
     def test_dashboard_filter_reuses_pause_snapshot_and_checks_all_ten_shows(self):
-        for feed, count in [('dashboard_all', 10), ('dashboard_started', 7)]:
-            for phase in ('first', 'reopen'):
-                with self.subTest(feed=feed, phase=phase):
-                    sample = self.report[feed][phase]
-                    self.assertLessEqual(sample['gets'], 36)
-                    self.assertEqual(sample['list_reads'], 2)
-                    self.assertEqual(sample['history_reads'], 10)
-                    self.assertEqual(sample['pause_reads'], 1)
-                    self.assertEqual(sample['calendar_reads'], 0)
-                    self.assertEqual(sample['rows'], count)
+        self.check_show_reads('dashboard_all', 10, 10)
+        self.check_show_reads('dashboard_started', 7, 7)
+
+    def test_saved_windows_roll_over_without_extra_reads_at_utc_midnight(self):
+        for feed, (first, midnight) in WINDOW_ROWS.items():
+            self.check_show_reads(feed, first, midnight)
 
     def test_direct_pages_keep_full_join_and_exclude_navigation_rows(self):
         self.assertEqual(self.report['selected_next'], self.report['next'])
@@ -125,7 +141,7 @@ class ProgressWorkloadTests(unittest.TestCase):
         self.assertLess(reduced['gets'], self.report['next']['first']['gets'])
 
     def test_output_contains_only_known_aggregate_counts(self):
-        folders = CALENDARS | {'continue', 'next', 'selected_continue', 'selected_next',
+        folders = CALENDARS | WINDOW_ROWS.keys() | {'continue', 'next', 'selected_continue', 'selected_next',
                    'selected_upcoming', 'selected_unwatched', 'dashboard_all', 'dashboard_started'}
         self.assertEqual(set(self.report), folders | ACCOUNT_CONTINUE | {'offline', 'retry', 'stale', 'reselected',
                                                      'first_page', 'last_page'})
