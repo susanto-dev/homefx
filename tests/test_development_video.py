@@ -166,7 +166,7 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
-        self.assertEqual(len(screen.rows), 19)
+        self.assertEqual(len(screen.rows), 20)
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
         for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1',
@@ -174,6 +174,7 @@ class DevelopmentVideoTests(unittest.TestCase):
                       '?action=search_catalogue&query=synthetic-private',
                       '?action=search_list&query=synthetic-private',
                       '?action=find_list&query=synthetic-private',
+                      '?action=check_lists&ref=synthetic-private',
                       '?action=search_movies&query=synthetic-private', '?action=search_shows&route=trakt_sources'):
             self.assertFalse(self.invoke(query)[0])
         self.assertFalse(self.invoke('?action=connect', addon_id='plugin.video.homefx')[0])
@@ -647,26 +648,30 @@ class DevelopmentVideoTests(unittest.TestCase):
                 if answers == [-1]:
                     self.assertEqual(screen.details, [])
 
-    def test_find_list_cancelled_or_failed_index_does_not_show_partial_matches(self):
-        self.catalogue_fixture()
+    def interrupted_list_index(self, cancel):
         def interrupt(screen):
             def index(host, method, path):
                 if path.startswith('/users/likes/lists?'):
                     if cancel:
                         self.service.cancel_on_read = lambda: setattr(screen, 'cancel', True)
                     else:
-                        return 503, {}
+                        return 503, {'error': 'private upstream failure'}
             self.service.hook = index
+        return interrupt
+
+    def test_find_list_cancelled_or_failed_index_does_not_show_partial_matches(self):
+        self.catalogue_fixture()
         for cancel in (True, False):
             start = len(self.service.requests)
-            ok, result = self.invoke('?action=find_list', search_text='personal', setup_screen=interrupt)
+            ok, result = self.invoke('?action=find_list', search_text='personal',
+                                     setup_screen=self.interrupted_list_index(cancel))
             self.assertFalse(ok)
             self.assert_search_list_reads(start)
             self.assertEqual(result.events.count(('close',)), 1)
             self.assertFalse(any(event[0] == 'search_select' for event in result.events))
             self.assertEqual(result.folders, [])
             self.assertEqual(bool(result.details), not cancel)
-            self.assertNotIn('Synthetic personal', repr(result.details))
+            self.assertNotRegex(repr(result.details), r'private upstream|Synthetic personal')
 
     def test_find_list_rechecks_selection_and_account_after_both_dialogs(self):
         self.catalogue_fixture()
@@ -1564,6 +1569,86 @@ class DevelopmentVideoTests(unittest.TestCase):
         for path in self.profile.rglob('*'):
             if path.is_file():
                 self.assertNotIn(b'Independent', path.read_bytes())
+
+    def test_check_lists_requires_explicit_consent_before_storage_or_network(self):
+        (self.install / 'resources/development.json').unlink()
+        _, menu = self.invoke()
+        [(target, folder)] = [(url, folder) for url, item, folder in menu.rows
+                              if item.label == 'Check saved lists (reads Trakt list names)']
+        self.assertEqual((target, folder), ('plugin://' + video.ADDON_ID + '/?action=check_lists', False))
+        for kwargs in ({'confirm': False}, {'confirm': 1}, {'abort_on_consent': True}):
+            ok, screen = self.invoke('?action=check_lists', **kwargs)
+            self.assertFalse(ok)
+            [(kind, _, prompt)] = screen.events
+            self.assertEqual(kind, 'confirm')
+            self.assertIn('Trakt', prompt)
+            self.assertIn('No titles or watch history', prompt)
+            self.assertEqual((screen.details, screen.ends), ([], [(False, False)]))
+        self.assertEqual((self.paths, self.factories, self.service.requests), ([], [], []))
+        self.assertFalse(self.profile.exists())
+
+    def test_check_lists_reports_saved_positions_without_saving_or_substituting_names(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        def directory(host, method, path):
+            if path.startswith('/users/me/lists?'):
+                return 200, [{'ids': {'trakt': key}, 'name': 'Private collection'} for key in personal]
+        self.service.hook = directory
+        personal = [3601, 3602, 3603]
+
+        def report():
+            start = len(self.service.requests)
+            with patch('resources.lib.trakt_preferences.AccountPreferences.save') as save:
+                ok, screen = self.invoke('?action=check_lists')
+                save.assert_not_called()
+            self.assertTrue(ok)
+            self.assert_search_list_reads(start)
+            self.assertEqual((screen.rows, screen.folders, screen.ends), ([], [], [(False, False)]))
+            self.assertFalse(any(event[0] in {'select', 'search_select'} for event in screen.events))
+            self.assertNotRegex(repr((screen.details, screen.events)).lower(),
+                                r'private collection|synthetic|360[1-4]|trakt-list|plugin://|[a-f0-9]{64}')
+            self.assertNotIn(str(self.profile), repr(screen.details))
+            [(_, message)] = screen.details
+            return message
+
+        self.assertIn('No saved lists. Use Choose personal or liked lists first.', report())
+        self.choose_with_warning([2, 3, 0])
+        saved = [url for url, _, _ in self.invoke('?route=trakt_sources')[1].rows]
+        self.assertEqual(len(saved), 3)
+        all_found = report()
+        self.assertIn('Saved lists: 3\nFound: 3\nPersonal: 2\nLiked: 1', all_found)
+        self.assertIn('All saved lists found', all_found)
+        # The two missing personal lists share names with both a new and an unselected list.
+        personal = [3602, 3604]
+        missing = report()
+        self.assertIn('Saved lists: 3\nFound: 1\nPersonal: 0\nLiked: 1', missing)
+        self.assertIn('Missing saved positions: 1, 3', missing)
+        self.assertIn('Keep your choices', missing)
+        personal = [3603, 3602, 3601]
+        self.assertEqual(report(), all_found)
+        self.assertEqual([url for url, _, _ in self.invoke('?route=trakt_sources')[1].rows], saved)
+
+    def test_check_lists_suppresses_counts_after_selection_change_or_disconnect(self):
+        self.catalogue_fixture()
+        for change in ('?action=choose', '?action=disconnect'):
+            def configure(screen):
+                screen.on_close = lambda: self.invoke(change, setup_screen=lambda s: setattr(s, 'answer', [1, 0]))
+            ok, screen = self.invoke('?action=check_lists', setup_screen=configure)
+            self.assertFalse(ok)
+            self.assertEqual(screen.events.count(('close',)), 1)
+            [(_, message)] = screen.details
+            self.assertIn('changed', message)
+            self.assertNotIn('Saved lists:', message)
+
+    def test_check_lists_cancel_and_index_failure_never_report_partial_counts(self):
+        self.catalogue_fixture()
+        for cancel in (True, False):
+            start = len(self.service.requests)
+            ok, screen = self.invoke('?action=check_lists', setup_screen=self.interrupted_list_index(cancel))
+            self.assertFalse(ok)
+            self.assert_search_list_reads(start)
+            self.assertEqual(screen.events.count(('close',)), 1)
+            self.assertEqual(bool(screen.details), not cancel)
+            self.assertNotRegex(repr(screen.details), r'private upstream|Synthetic|Saved lists:|Missing saved')
 
     def test_missing_list_cancellation_preserves_saved_widget_until_explicit_replacement(self):
         self.assertTrue(self.invoke('?action=connect')[0])
@@ -3091,10 +3176,11 @@ sys.modules['xbmcvfs'] = types.SimpleNamespace(translatePath=forbidden)
 sys.path.insert(0, str(root))
 sys.argv = ['plugin://' + ident + '/', '1', '']
 exec(compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec'), {'__name__': '__main__'})
-assert len(rows) == 19 and ends == [(True, False)]
+assert len(rows) == 20 and ends == [(True, False)]
 assert rows[-1] == ('plugin://' + ident + '/?action=time_list', False)
 assert ('plugin://' + ident + '/?action=search_list', False) in rows
 assert ('plugin://' + ident + '/?action=find_list', False) in rows
+assert ('plugin://' + ident + '/?action=check_lists', False) in rows
 assert all(url.startswith('plugin://' + ident + '/?') for url, _ in rows)
 assert {url for url, folder in rows if folder} == {
     'plugin://' + ident + '/?route=trakt_sources',
@@ -3121,6 +3207,10 @@ sys.argv[2] = '?action=find_list'
 opens.clear()
 exec(entry, {'__name__': '__main__'})
 assert len(prompts) == 1 and 'development.json' not in opens and ends == [(True, False)]
+sys.modules['xbmcgui'].Dialog = lambda: types.SimpleNamespace(yesno=lambda title, text: prompts.append(text) or False)
+sys.argv[2] = '?action=check_lists'
+exec(entry, {'__name__': '__main__'})
+assert len(prompts) == 2 and 'development.json' not in opens and ends == [(True, False), (False, False)]
 sys.modules['xbmcgui'].Dialog = dialog
 sys.argv[2] = '?action=device_info'
 opens.clear()

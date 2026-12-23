@@ -291,9 +291,22 @@ Do not replace the login, disconnect or clear storage to troubleshoot.
 ### Check which lists the row uses
 
 Saved rows belong to the original account. Stop if the account changed
-unexpectedly. With the expected account, open **Widget folders (choose in
-your skin)** inside Development Video and check the current folder once.
-Open progress views only if you want to read history.
+unexpectedly. With the expected account, use **Check saved lists (reads
+Trakt list names)** on newer Development Video builds. Confirm to look up
+the account and list names. The report shows how many saved personal and
+liked lists HomeFX found. It leaves your choices alone and reads no titles
+or watch history.
+
+- **Missing saved positions** — These numbers refer to your saved order.
+  A list missing from this lookup may still exist. Keep the row and your
+  saved choices. Try again later.
+- **No saved lists** — For first setup, use **Choose personal or liked lists**.
+  If you already saved lists, check your Kodi profile and installed build.
+- **All saved lists found** — The check stops before loading any titles.
+  Open **Widget folders (choose in your skin)** and check the current
+  folder once. Open progress views only if you want to read history.
+
+Match the row to its source.
 
 - **One list** — Look under **Selected lists**. Reordering keeps the row
   tied to its original list. If that list is no longer selected, another list

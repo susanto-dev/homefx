@@ -14,7 +14,7 @@ from . import trakt_widget_routes as routes
 from .trakt_video import SEARCH_ACTIONS as TRAKT_SEARCH_ACTIONS, TraktVideo
 from .trakt_auth import AuthError
 from .trakt_client import ApiError, metadata_id, search_arguments
-from .trakt_list_ui import ListResult, _error_state
+from .trakt_list_ui import ListResult, TraktListUI, _error_state
 from .trakt_search_ui import TraktSearchUI
 from .trakt_widget_ui import WidgetDirectoryUI, _text
 from .account_flow import FlowResult
@@ -22,7 +22,8 @@ from .account_flow import FlowResult
 ADDON_ID = 'plugin.video.homefx.development'
 TITLE = 'HomeFX Development Video'
 SEARCH_ACTIONS = {**TRAKT_SEARCH_ACTIONS, 'search_list': 'catalogue', 'find_list': 'lists'}
-ACTIONS = {'probe', 'status', 'connect', 'choose', 'disconnect', 'widget_help', 'device_info', 'time_catalogue', 'time_list', *SEARCH_ACTIONS}
+ACTIONS = {'probe', 'status', 'connect', 'choose', 'check_lists', 'disconnect', 'widget_help',
+           'device_info', 'time_catalogue', 'time_list', *SEARCH_ACTIONS}
 STATES = {
     'disconnected': ('disconnected', 'Check the Kodi profile and Device / build information (no network). '
                      'A different Trakt app can use separate storage.'),
@@ -400,6 +401,87 @@ class _ListChoices:
         return self._library.choose_lists(confirm)
 
 
+class _SavedListCheck(TraktListUI):
+    """Inspect the selection even when missing lists prevent ordinary widget reads."""
+
+    @staticmethod
+    def _snapshot(library):
+        snapshots = []
+
+        def inspect(refs, selected):
+            available = {ref.key: ref.writable for ref in refs}
+            if (len(available) != len(refs) or any(type(flag) is not bool for flag in available.values())
+                    or len(selected) > 100 or len(set(selected)) != len(selected)):
+                raise ValueError()
+            snapshots.append(tuple((key, available.get(key)) for key in selected))
+            # None cancels the chooser. Even an empty selection must never be saved.
+            return None
+
+        if library.choose_lists(inspect) is not None or len(snapshots) != 1:
+            raise ValueError()
+        return snapshots[0]
+
+    @staticmethod
+    def _report(snapshot):
+        missing = [str(i) for i, (_, flag) in enumerate(snapshot, 1) if flag is None]
+        found = len(snapshot) - len(missing)
+        personal = sum(flag is True for _, flag in snapshot)
+        counts = (f'Saved lists: {len(snapshot)}\nFound: {found}\n'
+                  f'Personal: {personal}\nLiked: {found - personal}\n')
+        if not snapshot:
+            return counts + 'No saved lists. Use Choose personal or liked lists first.'
+        if missing:
+            return (counts + 'Missing saved positions: ' + ', '.join(missing) +
+                    '\nThis does not prove deletion. Keep your choices and retry later.')
+        return counts + 'All saved lists found. This does not test titles or widget loading.'
+
+    def check(self, factory):
+        heading = TITLE + ' — Check saved lists'
+        prompt = ('Read account and list names from Trakt to check your saved choices? '
+                  'No titles or watch history. Your choices will not change.')
+        if self.cancelled() or self._dialog.yesno(heading, prompt) is not True or self.cancelled():
+            return False
+        try:
+            self._progress = self._factory()
+            try:
+                self._progress.create(heading, 'Checking saved lists…')
+                self._progress.update(0)
+                if self.cancelled():
+                    return False
+                library = factory(cancelled=self.cancelled).library
+                if self.cancelled():
+                    return False
+                snapshot = self._snapshot(library)
+                guard = library.capture_view_guard()
+                if self.cancelled():
+                    return False
+            except Exception:
+                if self.cancelled():
+                    return False
+                raise
+            finally:
+                self._close()
+            if self.cancelled():
+                return False
+            guard()
+            # Closing progress can re-enter Kodi. Recheck ordered choices against
+            # the invocation's list index before reporting saved positions.
+            if self._snapshot(library) != snapshot:
+                raise ApiError('preferences_changed')
+            guard()
+            message = self._report(snapshot)
+        except Exception as error:
+            state = _error_state(error) if isinstance(error, (AuthError, ApiError)) else 'failed'
+            if not self.cancelled():
+                self._dialog.textviewer(heading, ListResult(state).message)
+            return False
+        if self.cancelled():
+            return False
+        self._dialog.textviewer(heading, message)
+        guard()
+        return not self.cancelled()
+
+
 def _finish(plugin, handle, succeeded):
     if type(handle) is int and handle >= 0:
         plugin.endOfDirectory(handle, succeeded=succeeded, cacheToDisc=False)
@@ -608,6 +690,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Local connection status (no network)', 'status'),
                 ('Connect Development Trakt', 'connect'),
                 ('Choose personal or liked lists', 'choose'),
+                ('Check saved lists (reads Trakt list names)', 'check_lists'),
                 ('Browse selected lists (20 per page)', 'browse_sources'),
                 ('Find saved list by name (local match)', 'find_list'),
                 ('Titles across selected lists', 'catalogue_sources'),
@@ -697,6 +780,10 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 return replace(runtime, library=_ListFolders(runtime.library))
             return runtime
 
+        if action == 'check_lists':
+            success = _SavedListCheck(dialog, progress_factory, monitor).check(factory)
+            _finish(plugin, handle, False)
+            return success
         if action in {'time_catalogue', 'time_list'}:
             success = _time_load(factory, dialog, progress_factory, monitor, clock, single=action == 'time_list')
             _finish(plugin, handle, False)

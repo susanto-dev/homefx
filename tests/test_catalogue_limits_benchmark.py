@@ -92,6 +92,49 @@ class CatalogueLimitWorkloadTests(unittest.TestCase):
         [folder] = folders
         self.assertNotRegex(folder.lower(), 'synthetic|collection|owner')
 
+    def test_check_lists_flags_first_and_last_missing_and_preserves_all_saved_links(self):
+        with benchmark._saved_lists(benchmark._ListIndex, 100) as client:
+            def links():
+                ok, picker = client.invoke('?route=trakt_browse_sources')
+                self.assertTrue(ok)
+                self.assertEqual(len(picker.rows), 100)
+                return [url for url, _, _ in picker.rows]
+
+            def check(expected):
+                start = len(client.service.requests)
+                ok, screen = client.invoke('?action=check_lists')
+                self.assertTrue(ok)
+                self.assertEqual(client.service.requests[start:], self.reads[0][:3])
+                self.assertFalse(screen.rows or screen.folders)
+                [(_, report)] = screen.details
+                self.assertEqual(report, expected)
+                self.assertNotRegex(repr((screen.events, screen.details)).lower(),
+                                    'synthetic|collection|90001|90100|plugin://|/users/')
+
+            before = links()
+            respond = client.service.respond
+
+            def replacements(host, method, path, body, headers):
+                status, data = respond(host, method, path, body, headers)
+                # Same names, different lists at both ends of the saved selection.
+                if path == benchmark.ACCOUNT[1]:
+                    data[0]['ids']['trakt'] = 90001
+                elif path == benchmark.ACCOUNT[2]:
+                    data[0]['list']['ids']['trakt'] = 90100
+                return status, data
+
+            with patch.object(client.service, 'respond', replacements):
+                check('Saved lists: 100\nFound: 98\nPersonal: 98\nLiked: 0\nMissing saved positions: 1, 100\n'
+                      'This does not prove deletion. Keep your choices and retry later.')
+            positions = ', '.join(str(i) for i in range(1, 101))
+            with patch.object(client.service, 'hook', lambda host, method, path:
+                              (200, []) if path in benchmark.ACCOUNT[1:] else None):
+                check(f'Saved lists: 100\nFound: 0\nPersonal: 0\nLiked: 0\nMissing saved positions: {positions}\n'
+                      'This does not prove deletion. Keep your choices and retry later.')
+            check('Saved lists: 100\nFound: 100\nPersonal: 99\nLiked: 1\n'
+                  'All saved lists found. This does not test titles or widget loading.')
+            self.assertEqual(links(), before)
+
     def test_list_search_reaches_page_100_with_only_the_chosen_list(self):
         result, reads, pages = self._trace_search('search_list', benchmark.measure_list_search)
         self.assertEqual(result, dict(gets=23, item_reads=20, navigation_gets=0, matches=2000, last_page=100))
