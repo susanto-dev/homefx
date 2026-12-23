@@ -2439,7 +2439,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual(self.factories, [])
         self.assertEqual(self.service.requests, [])
 
-    def test_packaged_native_entry_opens_only_own_menu_without_profile_or_network(self):
+    def test_packaged_native_menu_and_explicit_build_check_without_profile_or_network(self):
         archive = builder.build(self.root / 'native-package', ENV, video=True)
         with ZipFile(archive) as zipped:
             zipped.extractall(self.root / 'native')
@@ -2450,6 +2450,11 @@ from pathlib import Path
 root = Path(sys.argv[1])
 ident = 'plugin.video.homefx.development'
 rows, ends = [], []
+opens, messages = [], []
+def audit(event, args):
+    if event == 'open' and isinstance(args[0], str):
+        opens.append(Path(args[0]).name)
+sys.addaudithook(audit)
 def forbidden(*args, **kwargs): raise AssertionError('unexpected side effect')
 socket.create_connection = socket.getaddrinfo = forbidden
 class Addon:
@@ -2482,6 +2487,34 @@ assert {url for url, folder in rows if folder} == {
     'plugin://' + ident + '/?route=trakt_browse_sources',
     'plugin://' + ident + '/?route=trakt_catalogue_sources',
     'plugin://' + ident + '/?route=trakt_widget_menu'}
+assert 'build.json' not in opens and 'fanart.png' not in opens
+
+# Invoke the packaged action through Kodi's entry point with no working app configuration.
+class Installed(Addon):
+    def getAddonInfo(self, key):
+        return str(root) if key == 'path' else super().getAddonInfo(key)
+sys.modules['xbmcaddon'].Addon = Installed
+sys.modules['xbmc'].Monitor = lambda: types.SimpleNamespace(abortRequested=lambda: False)
+sys.modules['xbmcgui'].Dialog = lambda: types.SimpleNamespace(textviewer=lambda title, text: messages.append(text))
+(root / 'resources/development.json').write_text('DO-NOT-REPORT')
+(root / 'resources/private.txt').write_text('DO-NOT-REPORT')
+entry = compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec')
+sys.argv[2] = '?action=device_info'
+opens.clear()
+exec(entry, {'__name__': '__main__'})
+assert ends[-1] == (False, False)
+assert 'Installed runtime files: match' in messages.pop().splitlines()
+assert 'build.json' in opens and 'fanart.png' in opens
+assert 'development.json' not in opens and 'private.txt' not in opens
+
+def deny_artwork(event, args):
+    if event == 'open' and isinstance(args[0], str) and Path(args[0]).name == 'fanart.png':
+        raise PermissionError('DO-NOT-REPORT')
+sys.addaudithook(deny_artwork)
+exec(entry, {'__name__': '__main__'})
+report = messages.pop()
+assert 'Installed runtime files: unavailable' in report.splitlines()
+assert 'DO-NOT-REPORT' not in report and str(root) not in report
 """
         result = subprocess.run([sys.executable, '-c', child, str(installed)],
                                 capture_output=True, timeout=15, check=False)

@@ -1,17 +1,17 @@
 # Complete project backlog
 
-## Source checkpoint after PR #115
+## Source checkpoint after PR #125
 
-[PR #115](https://github.com/susanto-dev/homefx/pull/115) merged at `8792a32`.
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51274435161)
-matched all 238 public files (25,922,284 bytes) for synthetic Preview 0.17.41
+[PR #125](https://github.com/susanto-dev/homefx/pull/125) merged at `5be6a97`.
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51340217804)
+matched all 238 public files (25,937,632 bytes) for synthetic Preview 0.17.41
 and repository 0.2.0. The inventory used **55 of 56** package records.
 [Recent changes](#recent-development-video-changes) still need device checks.
 
 Jump to the [next TV checks](#next-checks-in-order), [41 active items](#how-to-read-the-backlog)
 or [milestone archive](milestone-archive.md).
 
-## Readiness after PR #115
+## Readiness after PR #125
 
 **Next milestone — one saved Trakt row returns after a full Kodi restart.**
 The owner selected and saved a real list and browsed more than 100 movies in
@@ -44,6 +44,11 @@ selections and Arctic Zephyr Reloaded 3.0.3 layout.
    separate decision. [TMDB artwork](tmdb-artwork.md) remains deferred.
 
 ### Build and publication evidence
+
+[PR #115](https://github.com/susanto-dev/homefx/pull/115) merged at `8792a32`.
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51274435161)
+matched all 238 public files (25,922,284 bytes) for synthetic Preview 0.17.41
+and repository 0.2.0. The inventory used **55 of 56** package records.
 
 [PR #83 merged](https://github.com/susanto-dev/homefx/pull/83) at
 `6008df3` with synthetic Preview 0.17.32 and repository 0.2.0. [Publication](https://github.com/susanto-dev/homefx/actions/runs/51111911974)
@@ -275,7 +280,7 @@ upgrade audit. Older tooling rejects inventories after record 48.
 
 | ID | Item | Status | Remaining work / acceptance |
 |---|---|---|---|
-| R01 | Reproducible manual ZIP and public Pages preview | [Identify Preview and repository ZIPs](release-preparation.md#identify-downloaded-zips-offline) by digest. [Compare Development Video ZIPs](release-preparation.md#check-a-development-video-update-offline) for Trakt client ID or redirect changes | Match the verified filename to the installed build before recording TV evidence |
+| R01 | Reproducible manual ZIP and public Pages preview | [Identify Preview and repository ZIPs](release-preparation.md#identify-downloaded-zips-offline) by digest. [Compare Development Video ZIPs](release-preparation.md#check-a-development-video-update-offline) for archive, runtime and Trakt app changes | [Check the installed files and build record](install.md#check-the-installed-video-build) on TV before recording widget evidence |
 | R02 | Index, packages and checksums | [Staged rehearsal](release-preparation.md#rehearse-the-staged-proposal) checks the proposed packages, site and artifact together | Recheck count, byte and artifact limits for each proposal. Preserve all published package paths and hashes |
 | R03 | Hosting, upgrades and rollback | [Upgrade audit](release-preparation.md#audit-an-upgrade-or-rollback-path-offline) reviews manifests and widget declarations across retained versions | Keep compatible rollback tooling. Test Preview origin, automatic updates and saved URLs on a disposable TV profile |
 | Q01 | Python 3.11/3.12, manifests and packaging | Automated checks include [catalogue](catalogue-workloads.md) and [progress](progress-workloads.md) workloads, real package fixtures and restart tests | Keep both Python suites and repeatability checks. Measure device latency separately |

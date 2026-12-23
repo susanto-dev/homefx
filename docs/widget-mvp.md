@@ -44,9 +44,9 @@ Record **pass / fail / not run**; no private names, contents or screenshots are 
 
 1. **Identify the build.** Open Development Video's **Device / build information (no network)**.
    Record **Source version**, **Runtime fingerprint**, **Kodi**, **Python**,
-   **Active skin** and **Skin version**. The fingerprint describes the build; it is
-   not the ZIP checksum, a signature or a recheck of installed files. Use the
-   published filename/checksum separately to identify the downloaded ZIP. A local
+   **Active skin** and **Skin version**. [Compare both build fields](install.md#check-the-installed-video-build)
+   with the download page and check **Installed runtime files** when available.
+   Use the published filename and checksum separately to identify the ZIP. A local
    presence/version result does not prove repository updates or widget compatibility.
 2. **Open the saved list.** Choose **Widget folders → Selected lists → saved list**.
    Expect the existing real titles. No new authorization or selection is required.
