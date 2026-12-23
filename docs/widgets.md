@@ -1,123 +1,106 @@
 # Set up HomeFX widgets on your TV
 
-Start with one saved Trakt list in one unused row. **HomeFX supplies the
-folder. Your skin puts it on Home.** Keep your working rows in place.
+**Start with one saved list in a free slot.** HomeFX supplies the folder.
+Your skin puts it on Home. Anyone looking at the TV can see the row.
 
-[Choose a row](#choose-a-row) · [Check the remote](#check-the-remote) ·
-[Fix a row](#fix-a-row) · [Undo the change](#undo-the-change)
+[Add one row](#add-one-row) · [Choose a row](#choose-a-row) ·
+[Check the remote](#check-the-remote) · [Fix a row](#fix-a-row) ·
+[Undo the change](#undo-the-change)
 
 ## Open your list first
 
-1. In Kodi, open **Video add-ons → HomeFX Development Video**. For a first
-   install or connection, follow the [installation guide](https://susanto-dev.github.io/homefx/install.html).
-   Already connected? Keep your login and selections.
-2. Open **Widget folders (choose in your skin) → Selected lists**. If you
-   haven't saved a list yet, go back to the add-on menu and use **Choose
-   personal or liked lists**.
-3. Open your saved list. Check that you see the titles you expect. Remember
-   this folder for the skin picker.
-
-**Trying the demo?** In **HomeFX Preview**, use **Select demo widget lists**.
-In the picker below, follow **HomeFX Preview → Widget sources** into a demo
-list or view. Preview shows synthetic titles and uses no Trakt account.
+1. Open **Video add-ons → HomeFX Development Video**. Already connected?
+   Keep your login and selections. For first setup, see the
+   [installation guide](https://susanto-dev.github.io/homefx/install.html).
+2. Open **Widget folders (choose in your skin) → Selected lists → your saved list**.
+   If you have no list yet, use **Choose personal or liked lists** in the
+   add-on menu first.
+3. Check that you see the expected titles. Pick this same folder in the skin.
 
 ## Add one row
 
-These steps use Kodi 21.2 and **Arctic: Zephyr - Reloaded 3.0.3** with the
-**Vertical Multi Widget Netflix** layout. Picker labels can vary by language
-and Skin Shortcuts version. The exact steps still need checking on the TV.
+These English labels are from **Arctic: Zephyr - Reloaded 3.0.3**, using
+**Vertical Multi Widget Netflix** on Kodi 21.2. They still need checking on
+the TV. Language and Skin Shortcuts version can change the labels.
 
 1. Go to **Skin settings → Home → Customise home menu**.
-2. Select the home menu item where the row belongs. Open **Widgets** and
-   pick a free slot, such as **Widget 1**. Select **Widget 1** again inside
-   that slot to choose the source.
+2. Select the menu item for your row. Open **Widgets** and choose a free
+   slot, such as **Widget 1**. Select **Widget 1** again inside that slot.
 3. Open **Video Library → Video Add-On → HomeFX Development Video**.
 4. Enter **Widget folders → Selected lists → your saved list**.
    Choose **Use as widget** inside the folder containing titles.
-5. Back out to Home. Let the skin rebuild, then select the menu item you
-   chose. Look for a row of titles. Use **Widget aspect** in the slot
-   settings to adjust the tile shape.
+5. Go back to Home. Let the skin rebuild, then select your menu item.
+   Look for the row. **Widget aspect** adjusts the tile shape.
+
+**Trying HomeFX Preview?** Use **Select demo widget lists** in Preview.
+In the skin picker, follow **HomeFX Preview → Widget sources → demo list or
+view**. Choose **Use as widget** there. Preview uses synthetic titles.
 
 ## Choose a row
 
-On a shared TV, anyone looking at Home may see titles and progress. Each
-refresh can make fresh Trakt requests, including history reads for progress
-rows. Opening the catalogue, episode, show progress, Continue watching or
-calendar picker checks your account and builds the folder choices together
-from local storage. It does not fetch list titles or watch history at this
-step. Open the final view in the picker before choosing **Use as widget**.
+Once your first row works, try another free slot. Start in **Widget folders**
+and enter the final view before choosing **Use as widget**. Each refresh
+can contact Trakt.
 
 **Without reading watch history**
 
-- **Selected lists → saved list** shows movies and shows. Loading this
-  basic row reads account and list data without fetching watch history.
+- **Selected lists → your saved list** shows movies and shows from one list.
   Opening a show's seasons can read history.
-- **Titles across selected lists** includes [date views](selected-catalogue.md)
-  for movie releases and show premieres. You can keep an existing mixed
-  row and add a second one for just movies or shows.
-- **Upcoming episodes (personal calendar)** offers the [whole calendar or
-  selected shows only](calendar-widget.md). Both cover future episodes within
-  seven UTC dates starting today. Watched status stays unknown. A selected
-  show may be missing from your personal calendar.
+- **Titles across selected lists → Upcoming movies — soonest first** combines
+  future releases. For new series, choose **Upcoming show premieres — soonest first**.
+- **Upcoming episodes (personal calendar)** covers the next seven UTC dates
+  starting today. Choose the full calendar or **Personal calendar — selected
+  shows only**. A selected show can be missing from Trakt's personal calendar.
 
 **Reads watch history**
 
-- **Movie progress → saved list → view** filters one list. For a combined
-  row, use **Movies across selected lists → Released unwatched movies**.
+- **Continue watching** includes pauses outside your lists. Choose **this
+  account** for a mixed row, **movies only** or **episodes only**.
+- **Movie progress → saved list → view** filters one list. For several lists
+  try **Movies across selected lists → Released unwatched movies**.
+- **Shows and episodes → saved list → show** offers views for one show.
+  To pin a season, enter **Seasons and episodes** and then the season.
 - **Show progress across selected lists → In progress** gives one tile per
   qualifying show. Choose **All** to include shows with unknown progress.
-- **Episodes across selected lists → Next aired unwatched episode** picks
-  the earliest known unwatched aired episode in story order per show.
-  Choose **Continue watching episodes** for paused episodes instead.
-  If you already use **Next aired episodes → Next aired unwatched —
-  selected shows**, you can keep that row.
-- **Shows and episodes → saved list → show** lets you pick a single show's
-  episode view. For just one season, enter **Seasons and episodes** and
-  then the season.
-- **Continue watching (account-wide; reads history) → Continue watching —
-  this account** can include paused movies and episodes outside your lists.
+- **Episodes across selected lists** offers **Continue watching episodes**,
+  recent aired episodes and rolling date windows. **Next aired unwatched
+  episode** picks one per show in story order. An existing **Next aired
+  episodes** row can stay in place.
+
+See the [full folder names and scopes](https://github.com/susanto-dev/homefx/blob/main/docs/widget-setup.md#other-real-widget-folders).
 
 ### Keep a row after an update
 
-Keep the same Development Video profile and Trakt account. A row for one
-list follows that list when you reorder your selections, even if two lists
-have the same name. A row across selected lists follows the current selection.
-After switching accounts, choose the folder again for the new account.
-If you return to an older build, check that its picker still offers your
-filter before saving the row again.
+Use the same profile and Trakt account. A saved list row follows that list
+when you reorder selections, even if two names match. Combined rows follow
+your current selection. After switching accounts, choose the folder again.
+Older builds may lack newer filters.
 
 ## Check the remote
 
-1. Move several tiles along the row. Open movie details or a show's seasons.
-   Press **Back** and check where focus returns. HomeFX provides metadata
-   and placeholder art. It does not play titles or write to Trakt.
-2. Reopen the source picker and cancel without saving. Check the row is
-   intact. If a folder offers cancellation during loading, try cancelling
-   once and reopening it.
-3. Fully quit and restart Kodi. Check that the list and row survive. Time
-   how long Home takes to show usable tiles, then reopen Home and time
-   it again. Try the same **Back** check.
-4. Once one row works, add a second list or view in another free slot.
-   Compare loading time and remote response with both rows visible.
+1. Move several tiles along the row. Open movie details, press **Back**
+   and check where focus returns. Expect metadata and placeholder art.
+   HomeFX does not play titles or write to Trakt.
+2. Reopen the picker and cancel without saving. Check that the row survives.
+3. Fully quit and restart Kodi. Check the row, time the first usable tiles
+   and repeat the **Back** check. Reopen Home and time it again.
+4. Compare both timings and remote response before adding another row.
 
 ## Fix a row
 
-- **Menu options or page links instead of titles?** Choose the source
-  again under **Widget folders**. Enter the actual list or view. Keep
-  **Browse selected lists (20 per page)** for browsing inside the add-on.
-- **The heading won't open the list?** Try **Open full list** on a list
-  title or open the list inside HomeFX. In the menu shortcut picker,
-  **Create menu item to here** adds a separate shortcut.
-- **Blank row or offline?** Open the same folder directly in the add-on.
-  A successful filter can have zero matches. A failed request tells you
-  nothing about the contents. Restore connectivity and reopen the folder.
-  **Local connection status (no network)** checks local state only.
+- **Menus or page links instead of titles?** Enter the list or view before
+  saving. Keep **Browse selected lists (20 per page)** for browsing.
+- **Heading won't open the list?** Try **Open full list** on a list title.
+  For a separate menu shortcut, use **Create menu item to here**.
+- **Blank row?** Open the folder inside the add-on. A filter can have zero
+  matches. If a refresh is already running, let it finish and reopen once.
+  If Trakt asks you to wait, try later. Keep your login and check **Local
+  connection status (no network)** if prompted to sign in unexpectedly.
 - **Missing view?** Check **Device / build information (no network)**.
-  Development Video updates manually. Use the verified checksum-named ZIP
-  from [HomeFX downloads](https://susanto-dev.github.io/homefx/) and
-  restart Kodi. Keep the same add-on and profile.
-- **Slow or oversized row?** Try a single list or one show. Progress views
-  may fetch many seasons, and two rows can repeat requests.
+  For a manual update use the verified Development Video ZIP from
+  [HomeFX downloads](https://susanto-dev.github.io/homefx/) and restart Kodi.
+- **Slow row?** Try a single list or one show. Progress views can read many
+  seasons. Two rows can repeat requests.
 
 ## Undo the change
 
@@ -126,6 +109,5 @@ the new slot or restore its previous source, then let Home rebuild.
 Leave your login, saved lists and other skin settings alone.
 
 For help, share the build version, failed step and approximate load times.
-Keep codes, credentials, list names, titles, history, screenshots and logs
-private. See the [TV checklist](https://github.com/susanto-dev/homefx/blob/main/docs/widget-mvp.md#one-list-one-row-tv-check)
-for a more detailed check.
+Keep credentials, list names, titles, history, screenshots and logs private.
+See the [TV checklist](https://github.com/susanto-dev/homefx/blob/main/docs/widget-mvp.md#one-list-one-row-tv-check).
