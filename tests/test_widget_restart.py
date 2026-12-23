@@ -28,9 +28,11 @@ class WidgetRestartTests(unittest.TestCase):
             archive.extractall(root)
         self.install = root / ADDON
         self.serial, self.elapsed, self.account = 0, 0, 'a'
+        self.pauses = None
         self.calendar = self.dashboard = False
         self.login()
         menu = self.directory(BASE + '?route=trakt_widget_menu')
+        self.continue_sources = next(row['url'] for row in menu['rows'] if 'trakt_continue_sources' in row['url'])
         self.dashboard_sources = next(row['url'] for row in menu['rows'] if 'trakt_dashboard_sources' in row['url'])
         self.calendar_sources = next(row['url'] for row in menu['rows'] if 'trakt_calendar_sources' in row['url'])
         self.sources = next(row['url'] for row in menu['rows'] if row['label'] == 'Selected lists')
@@ -41,7 +43,7 @@ class WidgetRestartTests(unittest.TestCase):
         child = subprocess.run([sys.executable, '-I', str(ROOT / 'tests/widget_restart_invocation.py'),
                                 str(self.install)], text=True, capture_output=True, timeout=20,
                                input=json.dumps(dict(target=target, account=self.account,
-                                   calendar=self.calendar, dashboard=self.dashboard, choice=choice,
+                                   calendar=self.calendar, dashboard=self.dashboard, pauses=self.pauses, choice=choice,
                                    serial=self.serial, elapsed=self.elapsed, fail=fail, limit_path=limit_path)))
         self.assertEqual(child.returncode, 0, child.stderr)
         self.assertEqual(child.stderr, '')
@@ -57,6 +59,10 @@ class WidgetRestartTests(unittest.TestCase):
             allowed = {'/users/settings', '/users/me/lists', '/users/likes/lists', '/users/me/lists/1/items'}
             if self.calendar:
                 allowed.update({'/users/synthetic-owner/lists/2/items', urlsplit(CALENDAR).path})
+            if self.pauses:
+                allowed = {'/users/settings', '/sync/playback', '/movies/21', '/users/me/watched/movies',
+                           '/shows/20/seasons/1/episodes/1', '/shows/20/progress/watched',
+                           '/shows/20/seasons', '/shows/20/seasons/1'}
             if self.dashboard:
                 allowed.update({'/users/synthetic-owner/lists/2/items', '/sync/playback'})
                 for ident in (20, 30):
@@ -83,6 +89,52 @@ class WidgetRestartTests(unittest.TestCase):
         if not success:
             self.assertEqual(result['rows'], [])
         return result
+
+    def test_continue_rows_survive_rotation_but_expired_episode_links_stop_at_pauses(self):
+        self.pauses = 'both'
+        picker = self.directory(self.continue_sources)
+        self.assertEqual(picker['requests'], [['GET', '/users/settings']])
+        mixed, movies, episodes = [row['url'] for row in picker['rows']]
+        self.assertNotIn('feed=', mixed)
+        self.assertIn('feed=continue_movies', movies)
+        self.assertIn('feed=continue_episodes', episodes)
+        common = ['/users/settings', '/sync/playback']
+        movie_reads = ['/movies/21', '/users/me/watched/movies']
+        episode_reads = ['/shows/20/seasons/1/episodes/1', '/shows/20/progress/watched']
+
+        def check_reads(result, expected):
+            self.assertCountEqual([urlsplit(path).path for _, path in result['requests']], expected)
+            return result['rows']
+
+        both = check_reads(self.directory(mixed), common + movie_reads + episode_reads)
+        film, = check_reads(self.directory(movies), common + movie_reads)
+        episode, = check_reads(self.directory(episodes), common + episode_reads)
+        self.assertEqual([row['label'] for row in both], [episode['label'], film['label']])
+        self.assertEqual(len({row['url'] for row in [*both, film, episode]}), 4)
+        seasons = episode['actions']['Browse seasons (reads Trakt history)'][len('Container.Update('):-1]
+
+        original = self.serial
+        self.elapsed = 3580
+        rotated = self.directory(episodes)
+        self.assertEqual(rotated['requests'][0], ['POST', '/oauth/token'])
+        self.assertEqual(self.serial, original + 1)
+        self.assertEqual(check_reads(rotated, ['/oauth/token'] + common + episode_reads), [episode])
+        self.assertEqual(check_reads(self.directory(mixed), common + movie_reads + episode_reads), both)
+        reopened = self.directory(seasons)
+        self.assertFalse(any('/movies' in path for _, path in reopened['requests']))
+        season, = reopened['rows']
+        self.assertIn('Container.Update(' + episodes + ')', season['actions'].values())
+
+        self.pauses = 'movie'
+        self.assertEqual(check_reads(self.directory(movies), common + movie_reads), [film])
+        self.assertEqual(check_reads(self.directory(mixed), common + movie_reads), both[1:])
+        self.assertEqual(check_reads(self.directory(episodes), common), [])
+        stale = self.invoke(episode['url'])
+        self.assertIn('unavailable', str(stale['details']))
+        self.assertNotIn('Synthetic episode', str(stale['details']))
+        check_reads(stale, common)
+        check_reads(self.directory(seasons, success=False), common)
+        self.assertEqual(self.serial, original + 1)
 
     def test_dashboard_nested_links_recheck_selection_and_account_after_restart(self):
         self.dashboard = True

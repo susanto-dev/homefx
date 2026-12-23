@@ -61,6 +61,16 @@ epoch. They survive normal restart/refresh for the same account, not disconnect 
 account replacement. They are locators, not authorization. No credential transfer,
 new account registration or list selection is required solely for this feature.
 
+## Offline restart coverage
+
+The [restart test](../tests/test_widget_restart.py) opens saved rows from an
+extracted Development Video ZIP in separate Python processes. A simulated
+movie and episode share a numeric ID. Their detail links stay distinct in
+the mixed and single-kind rows after token refresh. When the episode pause
+disappears, the mixed row keeps the movie and the episodes row becomes empty.
+The old episode detail and season links stop after the account and pause
+checks. The test uses simulated Kodi controls and service responses.
+
 ## Smallest TV check
 
 1. Open the feed using your existing connection. Privately check movie/episode

@@ -48,6 +48,26 @@ def main():
         def respond(self, host, method, path, body, headers):
             if path == options['limit_path']:
                 return 429, {'error': 'synthetic-private-limit'}
+            if options['pauses'] and host == 'api.trakt.tv':
+                check.assertEqual((method, body), ('GET', None))
+                check.assertEqual(headers['Authorization'], f'Bearer synthetic-access-{self.serial}')
+                # The movie and episode deliberately have the same numeric Trakt ID.
+                movie = {'ids': {'trakt': 21}, 'title': 'Private movie', 'released': '2020-01-01'}
+                episode = {'ids': {'trakt': 21}, 'title': 'Synthetic episode', 'season': 1,
+                           'number': 1, 'first_aired': '2020-01-01T00:00:00Z'}
+                if path.startswith('/sync/playback?'):
+                    pauses = [{'type': 'movie', 'movie': movie, 'progress': 50,
+                               'paused_at': '2020-03-01T00:00:00Z'}]
+                    if options['pauses'] == 'both':
+                        pauses.append({'type': 'episode', 'episode': episode, 'show': show(20),
+                                       'progress': 25, 'paused_at': '2020-04-01T00:00:00Z'})
+                    return 200, pauses
+                if path == '/users/me/watched/movies':
+                    return 200, []
+                if path == '/movies/21?extended=full':
+                    return 200, movie
+                if path == '/shows/20/seasons/1/episodes/1?extended=full':
+                    return 200, episode
             if options['calendar'] and path == '/calendars/my/shows/2026-12-31/7?extended=full':
                 check.assertEqual((host, method, body), ('api.trakt.tv', 'GET', None))
                 check.assertEqual(headers['Authorization'], f'Bearer synthetic-access-{self.serial}')
