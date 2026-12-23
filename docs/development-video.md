@@ -5,7 +5,7 @@ browse real Trakt lists and set up read-only widgets. It runs alongside the
 public demo. Use the [installation steps](install.md#optional-development-video-candidate)
 for a new installation or the [update steps](install.md#development-zip-updates)
 for a new build. Already connected? Keep your saved lists and go straight to
-the [one-row TV check](widget-mvp.md).
+the [one-row TV check](testing-on-tv.md#development-video-on-kodi-212).
 
 ## Delivery and approval
 
@@ -58,48 +58,36 @@ does not establish faster loading. Measure first-open and repeat times on TV.
 
 ## Smallest TV checklist
 
-For a new installation, start with step 1. If you already installed an update
-and restarted Kodi, open the saved list directly and continue at step 5.
-Repeat a setup step only if it is incomplete or requires troubleshooting.
+**Already connected with a saved list?** For an ordinary same-ID update,
+install the [new checksum-named ZIP over the existing add-on](install.md#development-zip-updates)
+and restart Kodi fully. Keep your profile, login and selections. Go directly
+to the [one-row check](testing-on-tv.md#development-video-on-kodi-212).
+If setup appears unexpectedly, [check local status](testing-on-tv.md#if-several-rows-open-together)
+before changing anything. If the app identity changed, review
+[the profile implications](#limits-updates-and-removal) before updating.
 
-1. **Install the verified candidate.** In Kodi choose Add-ons → Install
-   from zip file → HomeFX → the newly listed **plugin.video.homefx.development** ZIP.
-   Review the source/Unknown sources warning; do not bypass certificate or integrity
-   failures. Keep HomeFX Preview and the existing skin installed. This candidate is
-   deliberately absent from Install from repository and does not auto-update.
-2. **Fully restart Kodi.** Open Video add-ons → **HomeFX Development Video**. Run
-   **Test this video add-on's private storage**. Expect permissions, directory,
-   SQLite and cleanup to pass. If it fails, stop and return fixed results only.
-3. **Connect Development Trakt.** Confirm the own-profile credential-storage notice,
-   then authorize privately using the trusted address/code on your TV. Tokens are
-   stored unencrypted. The program test's credentials are not reused. No screenshot of a
-   code, account page, token, profile path or private list is needed.
-4. **Choose personal or liked lists.** Consent to read-only access and select one list
-   privately. Expect the saved-choices message. Open **Selected lists / widget sources**,
-   then the chosen list. Browse a title and, for a show, its seasons/episodes.
-   Rows are metadata with original placeholder artwork, not playable sources.
-5. **Assign a skin row separately.** In the existing Arctic Zephyr Reloaded 3.0.3
-   Vertical Multi Widget Netflix customization, select this video add-on's chosen
-   list folder as the widget source. Labels/menu placement still need device
-   confirmation; see [widget setup](widget-setup.md). Selecting a list in HomeFX
-   does not create a skin row. Use the full-list folder/context action when the skin
-   heading is not clickable. Do not replace working Preview rows until satisfied.
-6. **Check restart and navigation.** Fully restart Kodi again. Expect saved selections
-   and the candidate row to remain. Check focus, Back, return position and details.
-   Record approximate first/cold and immediate/warm row load times. If adding a
-   second row, record its effect separately; no speed improvement is presumed.
+For a new video profile, complete the following steps with the account holder's consent.
 
-Directory reads are silent so widget refreshes never display a login/progress/error
-dialog. Kodi owns the loading display. Empty, authorization-needed and offline
-outcomes use fixed directory status and do not silently substitute demo data.
-Cancellation through Kodi and actual skin behavior require this device acceptance.
-A widget read may refresh stored credentials automatically; it never initiates login.
-
-**Return only:** installed ZIP filename/checksum, storage and cleanup results,
-connected/saved/restarted outcomes, whether the list was empty,
-fixed error states, navigation observations and timings. Keep titles/list contents,
-identity, tokens, codes, profile paths, raw logs and backups private. Stop after a
-failure; do not repeatedly reconnect/refresh to hide it.
+1. [Install the verified Development Video ZIP](install.md#optional-development-video-candidate)
+   from the main HomeFX folder. Keep Preview and the existing skin installed.
+2. Fully restart Kodi. Open **Video add-ons → HomeFX Development Video →
+   Test this video add-on's private storage**. Expect permissions, directory,
+   SQLite and cleanup to pass. Stop on failure and report only fixed results.
+3. Choose **Connect Development Trakt**. Review the storage notice, then
+   authorize privately using the trusted address and code shown on your TV.
+   The video profile stores unencrypted tokens separately from the program.
+4. Open **Choose personal or liked lists** and save a list. Look for
+   **HomeFX list choices saved.** Open **Selected lists / widget sources**
+   and enter the chosen folder. **Browse selected lists (20 per page)**
+   opens a separate paged browser.
+5. In the [skin picker](widget-setup.md#real-lists-in-development-video), use
+   **Widget folders (choose in your skin) → Selected lists**. Enter the saved
+   list and choose **Use as widget**. Saving choices in HomeFX alone does
+   not assign a skin row.
+6. Follow the [restart and focus check](testing-on-tv.md#development-video-on-kodi-212)
+   and share only the [one-row result](testing-on-tv.md#one-row-result-to-share).
+   Keep a failed row intact. A widget can refresh credentials automatically
+   but never starts a new login or substitutes demo titles.
 
 ## Optional catalogue timing
 
@@ -120,9 +108,9 @@ rows; metadata or an upcoming date never establishes playable availability. Choo
 or [Upcoming](calendar-widget.md) for the personal calendar. The calendar may
 not include every selected show.
 
-To update this candidate, deliberately install its new checksum-named ZIP from the
-same source and restart Kodi. Changes to the public app identity use a different
-local scope; they do not silently reuse or erase the old identity's credentials.
+If the public Trakt app identity changes, keep the old ZIP before updating.
+The new identity uses a separate local scope. It cannot reuse or erase the
+old identity's credentials.
 Use **Disconnect this video add-on locally** before removing it if desired; this
 clears its credentials and choices, not the program/Preview profiles. Revoke app
 access separately in Trakt settings if wanted. Uninstall/local disconnect does not

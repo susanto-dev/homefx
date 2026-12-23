@@ -2,28 +2,50 @@
 
 ## Development Video on Kodi 21.2
 
-**First check — one real widget after restart.** Keep your existing login,
-saved lists and Arctic Zephyr Reloaded 3.0.3 layout. Use the verified
-[Development Video ZIP](development-video.md). Its version stays at 0.1.0
-across manual updates. Match its complete SHA-256 filename to the verified
-download and check **Device / build information (no network)**. The [build
-fingerprint](widget-mvp.md#one-list-one-row-tv-check) identifies the runtime
-separately from the ZIP checksum.
+**First check — one saved row after restart.** Keep the working login, saved
+lists and Arctic Zephyr Reloaded 3.0.3 layout. The owner already opened a
+saved list with over 100 movies in Development Video. The synthetic storage
+check and the separate program's account tests also passed. This check asks
+whether the skin restores that row and its focus.
 
-Already passed on this device — synthetic storage, the separate program's
-account lifecycle and opening a saved list with over 100 movies in Development
-Video. Skip those checks. If the video profile unexpectedly asks you to sign
-in or select lists again, record that result before changing anything.
+1. **Identify the build.** Use **Video add-ons → HomeFX Development Video →
+   Device / build information (no network)**. Match the downloaded ZIP
+   separately to the [verified filename](development-video.md#delivery-and-approval).
+   Development Video stays at 0.1.0 across manual updates. Its runtime
+   fingerprint and the ZIP checksum identify different things.
+2. **Use one existing list.** Open **Widget folders (choose in your skin) →
+   Selected lists → your saved list**. If the row is already assigned,
+   leave it in place. Otherwise enter that same list folder in the
+   [skin picker](widget-setup.md#real-lists-in-development-video) and choose
+   **Use as widget** in a free slot. Wait for the initial rebuild to finish.
+3. **Restart and time.** Fully quit and restart Kodi. Time from opening Home
+   to the first point when you can navigate the row. Move past the first
+   tile, open a movie's details and press Back. Check the focus position.
+   Leave Home and immediately return. Time the same row to usable tiles again.
+   Both readings include skin work. Keep any [catalogue timer](development-video.md#optional-catalogue-timing)
+   result separate.
+4. **Stop on failure.** If setup reappears, the row is missing, or tiles
+   look stale, record the step and [check recovery](#if-several-rows-open-together).
+   Keep the original profile and row. Never reconnect or clear data to force a pass.
 
-1. In the [skin picker](widget-mvp.md), use one existing saved list as a row.
-   Reuse the row if already assigned. Open a tile and press Back. Check whether
-   the same tile keeps focus and whether the remote responds during loading.
-2. Fully quit and restart Kodi. Time the row from opening Home until it finishes
-   loading. Confirm the same row and selection work without setup. Leave Home,
-   return immediately and time it again. Record a timeout or missing row as such.
-3. Stop here if the row fails. Report the build, skin version, step, fixed error
-   category, focus behavior and approximate seconds. Keep titles, list names,
-   queries, account details, screenshots and logs private.
+### One-row result to share
+
+Copy only the fields below. Use `not run` for skipped steps and `timeout` for
+an unfinished load. A blank row alone cannot confirm that the list is empty.
+
+```text
+ZIP digest matched (yes / no / unknown) __
+Source version __   Runtime fingerprint __
+Kodi __   Python __   Skin and version __
+Saved list opened (yes / no) __   Row restored without setup (yes / no) __
+First Home after restart (seconds) __   Immediate Home revisit (seconds) __
+Remote during load (responsive / delayed) __   Back (same tile / moved / lost) __
+Stopped at step __   Row (usable / empty / missing / stale / unknown) __
+Fixed status if shown (busy / limited / offline / unavailable / login required / other) __
+```
+
+Keep titles, list names, account details, codes, URLs, profile paths,
+screenshots, backups and logs private. Skip anything you cannot identify safely.
 
 ### What the offline restart tests cover
 
@@ -120,8 +142,11 @@ If a service limit appears, stop and try again later. Avoid repeated reloads.
 Record whether the skin kept stale tiles, showed an empty row or recovered.
 A failed read cannot establish that there are no matches.
 
-If Kodi asks for sign-in unexpectedly, stop and check **Local connection
-status (no network)**. Keep the profile intact. Do not start another login,
+For an unexpected sign-in prompt or stale row, open **Local connection
+status (no network)** in Development Video. **Credentials stored** only
+confirms local state. **Login required** is a reason to stop. An ordinary
+row read may refresh credentials, but it cannot start a new login.
+Keep the profile intact. Do not start another login,
 confirm account replacement, disconnect or clear storage to retry a widget.
 A replacement confirmation that times out leaves the original login intact.
 Starting a confirmed replacement removes it. Report only the fixed status,
@@ -168,18 +193,19 @@ scrobbling acceptance is part of this milestone.
 
 ## Current device candidate and timing record
 
-The hosted baseline checked on 13 November 2026 is **video 0.17.3 / repository 0.2.0**.
-The hosted index and indexed ZIP/checksum pairs matched the release inventory. Target Kodi **21.2**, Arctic Zephyr Reloaded **3.0.3**,
-**Vertical Multi Widget Netflix**. Keep the existing skin and saved routes.
-These download checks establish hosted bytes only; see the
-[installation guide](install.md) for the verified source and filenames. Device acceptance remains incomplete; the observed diagnostics are recorded below.
+For the current Development Video test, use the [one-row result](#one-row-result-to-share)
+above. For public Preview, see the [verified releases](releases.md#verified-publications-through-pr-98)
+and [installation guide](install.md). Keep the existing skin and saved routes.
 
-This public candidate tests synthetic navigation, local demo persistence and the
-optional temporary storage probe. It does **not** call the inactive account-bound
-renderer added in 0.16/0.17. A successful demo cannot validate real season/progress
-rendering, account isolation, login/refresh, TLS or stale-row removal in Kodi.
+### Historical Preview timing plan for 0.17.3
 
-After steps 1–3 above, use the same skin presentation and record three trials for
+On 13 November 2026, the hosted index and ZIP/checksum pairs matched the
+inventory for Preview 0.17.3 and repository 0.2.0. The target was Kodi 21.2,
+Arctic Zephyr Reloaded 3.0.3, Vertical Multi Widget Netflix. The planned
+check covered synthetic navigation, local persistence and an optional
+storage probe. The download check established hosted bytes only.
+
+For the historical demo comparison, the plan called for three trials for
 one demo row, then two selected-list rows plus Continue watching, Next aired and
 Upcoming. For each trial restart Kodi, time from opening the home screen until
 all configured HomeFX rows visibly finish loading, then leave and immediately
@@ -194,19 +220,10 @@ previous selection is retained. No target latency or improvement is claimed yet.
 | One demo row | 1–3, one record each | Not measured | Not measured | Not observed |
 | Five rows as above | 1–3, one record each | Not measured | Not measured | Not observed |
 
-Synthetic rows make no Trakt requests. These timings cannot characterize provider
-latency, request counts, rate limits or private metadata caching. The inactive
-service cache is invocation-local, not a persistent warm cache across Kodi plugin
-invocations. After authorized live activation, repeat the same measurements and
-separately verify bounded network requests, rate-limit/offline behavior and cache
-invalidation without exporting private data. Optimize only observed bottlenecks.
-
-Return the versions, fixed readiness/storage results (including cleanup), navigation
-outcomes and timing records. Keep actual list/title names, paths and account data
-private. After those results, the next bounded milestone is registered-client
-verification and an explicitly authorized development-device read-only connection;
-see [required owner input](account-setup.md#owner-input-for-the-read-only-milestone).
-No playback, writes, Real-Debrid or skin replacement is part of that milestone.
+Synthetic Preview rows make no Trakt requests. The timing plan cannot establish
+live service latency, request counts or the effect of caching. For a real
+row, keep the current login and follow the [Development Video check](#development-video-on-kodi-212).
+No playback, remote writes, Real-Debrid or skin replacement is involved.
 
 ## Observed device diagnostics and 0.17.3 rerun
 
