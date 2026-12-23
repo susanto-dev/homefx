@@ -135,9 +135,8 @@ Neither test contacts a service.
   press Back and check focus. Record unavailable history separately from no matches.
 - Check [Trakt search](title-search.md#smallest-tv-check), including keyboard
   cancellation, later pages and focus when starting a fresh search.
-- Test public Preview repository installation and updates separately on a
-  suitable clean profile. Preserve the working Development profile. Preview
-  uses synthetic data and cannot validate account reads.
+- Test [Preview repository updates](#repository-update-checkpoint) separately.
+  Preview uses synthetic data and cannot validate account reads.
 
 ### If several rows open together
 
@@ -274,23 +273,38 @@ storage or live service behavior.
 
 ## Repository update checkpoint
 
-Use the [update troubleshooting steps](install.md#7-update-or-uninstall). Confirm
-repository 0.2.0 is enabled, check Kodi's global update policy and HomeFX's
-Auto-update control, request **Check for updates**, then select the latest published
-HomeFX version explicitly from **HomeFX Preview Repository** in the version chooser.
-Do not reinstall or bump the repository merely because the video version changed.
+Use a disposable Kodi installation with its own add-ons, profile and skin
+settings. Keep the working Development installation untouched. Start with an
+already installed, verified Preview release. If no newer release is available,
+record the baseline and wait. Leave the device clock and update policy alone.
 
-Record only: installed video/repository versions, whether the HomeFX repository
-source appeared in the version chooser, refresh/install success or fixed failure
-category, and whether saved rows remain after restart. The origin and pin-rule
-behavior documented from Kodi source does not prove this TV's current state.
+1. **Save a baseline.** Record Preview and repository versions in **Device readiness**.
+   Select **My movie list** and **Weekend movies** in **Select demo widget lists**.
+   From Weekend movies, add **Tomorrow's Orchard** to My movie list and mark
+   **The Lantern Harbour** watched. These changes affect only local demo data.
+2. **Save the original shortcuts.** In the skin picker, choose
+   **HomeFX Preview → Widget sources → My movie list**.
+   From the Weekend movies context menu, open **Released unwatched titles**.
+   If the skin allows, save that filtered folder too. Confirm it includes
+   **A Map of Quiet Stars** and excludes both the watched and upcoming movies.
+   Restart and check both shortcuts before updating. Record any filter the skin
+   cannot save as untested.
+3. **Check the source.** Keep **HomeFX Preview Repository** 0.2.0 enabled.
+   For a manual update, follow the [version chooser steps](install.md#preview-repository-updates).
+   Record whether the chosen version explicitly names that repository. A video
+   ZIP install or a successful index refresh alone leaves that origin unverified.
+4. **Restart and compare.** Fully quit Kodi, reopen it and confirm the new
+   installed version. Open the original shortcuts before editing them. Check
+   the saved movie, watched override, both list selections and filter results.
+   Open a tile, press Back and check where focus returns. If a shortcut fails,
+   compare the same folder inside Preview and keep the original shortcut intact.
 
-A successful manual repository selection confirms that path only. With automatic
-updates enabled and the repository retained, a future newer published release must
-be observed installing through Kodi before automatic updates can be marked passed.
-Kodi's default recheck interval is 24 hours, subject to running/reachability and
-policy conditions; publication is not an immediate notification to the TV. Do not
-change the device clock or install an older version solely to simulate an update.
+Record manual and automatic updates separately. To verify automatic updates,
+observe a newer release install without manual selection while Kodi can reach
+the repository and Kodi's global and per-add-on settings permit it.
+Kodi's default 24-hour recheck interval gives no deadline for installation.
+Share only versions, source confirmation, update method and step outcomes.
+Omit URLs and logs.
 
 ## 0.17.1 repair acceptance — after verified publication
 
@@ -412,12 +426,22 @@ result separately from device observations. Confirm Kodi can browse the source U
 install the repository bootstrap, refresh its index and install the video add-on.
 No skin package is supplied; keep the existing skin installed separately.
 
-Using a disposable test profile, verify an upgrade from a retained reviewed version
-preserves selected demo lists, local overrides and saved widget routes. Confirm the
-index advertises only the current versions and that older ZIPs remain available at
-their immutable paths. Test offline/error behavior and checksum rejection only with
-controlled local test artifacts; never alter the public channel to simulate corruption.
-A manual downgrade requires a separate profile-compatibility check and is not automatic.
+Use the [repository update checkpoint](#repository-update-checkpoint) for the
+device check. Verify separately that the index advertises only current versions
+and older ZIPs remain at their immutable paths. Use controlled local artifacts
+for checksum rejection tests. Never change the public channel to simulate an error.
+
+The [offline Preview rehearsal](../tests/test_preview_restart.py) opens synthetic
+demo JSON and saved URLs from the format used in 0.17.1 and 0.17.4. Each
+invocation runs the extracted current build in a fresh process. It checks
+saved lists and filters, then verifies that the first edit creates the SQLite
+lock file while browsing and cancellation leave it absent. No archived Python
+code runs. Compatibility with an existing lock database, Kodi installation,
+repository origin, automatic updates and skin behavior remain unverified.
+
+**Rollback remains unverified.** [Audit the reverse move](release-preparation.md#audit-an-upgrade-or-rollback-path-offline)
+before a separate disposable test. An older build may lack a saved route or
+reject newer profile data. Never downgrade a working profile to test updates.
 
 Do not mark this section passed because a build, deployment or HTTP check succeeded.
 Live accounts, real title recommendations, playable sources, next-episode playback,
