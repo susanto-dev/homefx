@@ -15,13 +15,15 @@ from .trakt_video import SEARCH_ACTIONS as TRAKT_SEARCH_ACTIONS, TraktVideo
 from .trakt_auth import AuthError
 from .trakt_client import ApiError, metadata_id, search_arguments
 from .trakt_list_ui import ListResult, TraktListUI, _error_state
+from .trakt_preferences import CONTINUE_KINDS
 from .trakt_search_ui import TraktSearchUI
-from .trakt_widget_ui import WidgetDirectoryUI, _calendar_title, _text
+from .trakt_widget_ui import WidgetDirectoryUI, _calendar_title, _progress_text, _text
 from .account_flow import FlowResult
 
 ADDON_ID = 'plugin.video.homefx.development'
 TITLE = 'HomeFX Development Video'
-SEARCH_ACTIONS = {**TRAKT_SEARCH_ACTIONS, 'search_list': 'catalogue', 'find_list': 'lists'}
+SEARCH_ACTIONS = {**TRAKT_SEARCH_ACTIONS, 'search_list': 'catalogue', 'find_list': 'lists',
+                  'find_continue': 'continue'}
 ACTIONS = {'probe', 'status', 'connect', 'choose', 'check_lists', 'disconnect', 'widget_help',
            'calendar_days', 'device_info', 'time_catalogue', 'time_list', *SEARCH_ACTIONS}
 STATES = {
@@ -259,6 +261,99 @@ class _SavedListFinder(TraktSearchUI):
             params = {'page': 1} if route == 'trakt_list_page' else {}
             open_folder(route, ref=matches[selected][1], **params)
             return ListResult('ready')
+
+
+class _ContinueFinder(TraktSearchUI):
+    """Match only the completed, newest-first pause snapshot for the chosen scope."""
+
+    @staticmethod
+    def _matches(rows, needle, feed):
+        if type(rows) is not list or len(rows) > 50:
+            raise ValueError('invalid_search_result')
+        matches = []
+        for row in rows:
+            kind, title, watched = row['kind'], row['title'], row['watched']
+            progress = _progress_text(row)
+            if (kind not in CONTINUE_KINDS[feed]
+                    or row['playable'] is not False or row['release_status'] != 'aired'
+                    or (watched is not False and watched is not None) or not progress):
+                raise ValueError('invalid_search_result')
+            show = row.get('show_title') if kind == 'episode' else None
+            if needle not in title.casefold() and not (show and needle in show.casefold()):
+                continue
+            if kind == 'movie':
+                label = 'Movie — ' + _text(title)
+            else:
+                episode = _calendar_title(row) if show else f"S{row['season']}E{row['episode']} — {_text(title)}"
+                label = 'Episode — ' + episode
+            status = 'unknown' if watched is None else 'unwatched'
+            paused = row['last_played'].astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+            detail = (f'{label}\nLast paused: {paused}\nWatch status: {status}\n{progress}\n'
+                      'Metadata only. No playable source or playback action.')
+            matches.append((label, detail))
+        return matches
+
+    def _search(self, factory, kind, open_folder):
+        if kind != 'continue' or open_folder is not None:
+            raise ValueError('invalid_search_configuration')
+        if self.cancelled():
+            return ListResult('cancelled')
+        feeds = ('continue', 'continue_movies', 'continue_episodes')
+        scope = self._dialog.select('Continue watching — account-wide Trakt history',
+                                    ['Movies and episodes', 'Movies only', 'Episodes only'], preselect=0)
+        if self.cancelled() or (type(scope) is int and scope == -1):
+            return ListResult('cancelled')
+        if type(scope) is not int or not 0 <= scope < len(feeds):
+            raise ValueError('invalid_ui_result')
+        feed = feeds[scope]
+        query = self._dialog.input('Find by title (query stays local)')
+        if self.cancelled() or (type(query) is str and not query.strip()):
+            return ListResult('cancelled')
+        needle = search_arguments(query)[0].casefold()
+        self._progress = self._factory()
+        self._progress.create(TITLE, 'Loading Continue watching from Trakt…')
+        self._progress.update(0)
+        if self.cancelled():
+            return ListResult('cancelled')
+        library = factory(cancelled=self.cancelled).library
+        if self.cancelled():
+            return ListResult('cancelled')
+        sources = library.widget_continue_sources()
+        source, = [row for row in sources['items'] if row.get('feed', 'continue') == feed]
+        sources['guard']()
+        if self.cancelled():
+            return ListResult('cancelled')
+        result = library.widget_continue(source['ref'], feed=feed)
+        cancelled = self.cancelled()
+        self._close()
+        if cancelled or self.cancelled():
+            return ListResult('cancelled')
+        sources['guard']()
+        rows, guard = result['items'], result['guard']
+        matches = self._matches(rows, needle, feed)
+        guard()
+        if self.cancelled():
+            return ListResult('cancelled')
+        if not matches:
+            self._dialog.textviewer(TITLE, 'No matching titles in Continue watching.' if rows else
+                                    'No eligible pauses in this view.')
+            guard()
+            return ListResult('cancelled' if self.cancelled() else 'ready')
+
+        labels = [label for label, _ in matches]
+        focus = 0
+        while not self.cancelled():
+            focus = self._dialog.select('Continue watching — newest pauses first', labels, preselect=focus)
+            guard()
+            if self.cancelled():
+                return ListResult('cancelled')
+            if type(focus) is not int or not -1 <= focus < len(matches):
+                raise ValueError('invalid_ui_result')
+            if focus == -1:
+                return ListResult('ready')
+            self._dialog.textviewer('HomeFX — Continue watching', matches[focus][1])
+            guard()
+        return ListResult('cancelled')
 
 
 class _SingleListSearch(_CatalogueSearch):
@@ -831,6 +926,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Search one saved list (local match)', 'search_list'),
                 ('Selected lists / widget sources', 'sources'),
                 ('Movie progress views / widgets (reads Trakt history)', 'movie_sources'),
+                ('Find in Continue watching (reads Trakt history)', 'find_continue'),
                 ('Browse episode calendar by day (UTC)', 'calendar_days'),
                 ('Disconnect this video add-on locally', 'disconnect'),
                 ('Time one catalogue load (reads Trakt lists)', 'time_catalogue'),
@@ -942,7 +1038,10 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             details = route in routes.DETAIL_ROUTES
             result = app.dispatch('browse', handle=handle, query=query, widget=not details)
             return result.state in {'ready', 'partial', 'empty'}
-        if action == 'find_list':
+        if action == 'find_continue':
+            search = _ContinueFinder(dialog, progress_factory, monitor)
+            result = search.search(factory, SEARCH_ACTIONS[action])
+        elif action == 'find_list':
             search = _SavedListFinder(dialog, progress_factory, monitor)
             result = search.search(factory, SEARCH_ACTIONS[action], open_folder=navigate)
         elif action == 'search_list':

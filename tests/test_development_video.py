@@ -167,7 +167,7 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
-        self.assertEqual(len(screen.rows), 21)
+        self.assertEqual(len(screen.rows), 22)
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
         for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1',
@@ -177,6 +177,7 @@ class DevelopmentVideoTests(unittest.TestCase):
                       '?action=find_list&query=synthetic-private',
                       '?action=check_lists&ref=synthetic-private',
                       '?action=calendar_days&feed=calendar_selected',
+                      '?action=find_continue&feed=continue_movies', '?action=find_continue&query=synthetic-private',
                       '?action=search_movies&query=synthetic-private', '?action=search_shows&route=trakt_sources'):
             self.assertFalse(self.invoke(query)[0])
         self.assertFalse(self.invoke('?action=connect', addon_id='plugin.video.homefx')[0])
@@ -609,6 +610,8 @@ class DevelopmentVideoTests(unittest.TestCase):
         actions = {item.label: (target, folder) for target, item, folder in menu.rows
                    if item.label.startswith(('Search ', 'Find '))}
         self.assertEqual(actions, {
+            'Find in Continue watching (reads Trakt history)': (
+                'plugin://' + video.ADDON_ID + '/?action=find_continue', False),
             'Find saved list by name (local match)': ('plugin://' + video.ADDON_ID + '/?action=find_list', False),
             'Search movies (Trakt metadata)': ('plugin://' + video.ADDON_ID + '/?action=search_movies', False),
             'Search shows (Trakt metadata)': ('plugin://' + video.ADDON_ID + '/?action=search_shows', False),
@@ -1858,8 +1861,8 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual((self.program / 'sentinel').read_bytes(), b'synthetic unrelated profile')
         self.assertEqual(routes.url('trakt_sources'), 'plugin://plugin.video.homefx/?route=trakt_sources')
 
-    def test_account_continue_split_feeds_scope_history_and_recheck_nested_links(self):
-        self.invoke('?action=connect')
+    def continue_fixture(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
         original = self.service.respond
         episode = {'ids': {'trakt': 201}, 'season': 1, 'number': 1, 'title': 'Synthetic episode',
                    'first_aired': '2019-01-01T00:00:00Z'}
@@ -1884,6 +1887,148 @@ class DevelopmentVideoTests(unittest.TestCase):
                 return 200, episode
             return original(host, method, path, body, headers)
         self.service.respond = respond
+        return paused
+
+    def test_find_continue_requires_scope_and_valid_input_before_access(self):
+        (self.install / 'resources/development.json').unlink()
+        _, picker = self.invoke('?route=trakt_widget_menu')
+        self.assertFalse(any('find_continue' in url for url, _, _ in picker.rows))
+        for answer, text in ((-1, 'private'), (False, 'private'), (3, 'private'),
+                             (0, ''), (1, '   '), (2, 'x' * 129), (0, 'private\x00query')):
+            with self.subTest(answer=answer, text=text):
+                ok, screen = self.invoke('?action=find_continue', search_answers=[answer], search_text=text)
+                self.assertFalse(ok)
+                scope = screen.events[0]
+                self.assertIn('account-wide Trakt history', scope[1])
+                self.assertEqual(scope[2], ('Movies and episodes', 'Movies only', 'Episodes only'))
+                expected = ['search_select']
+                if type(answer) is int and 0 <= answer < 3:
+                    expected.append('input')
+                    self.assertIn('local', screen.events[1][1])
+                self.assertEqual([event[0] for event in screen.events], expected)
+                self.assertEqual((screen.rows, screen.folders, screen.ends), ([], [], []))
+                if answer == -1 or not text.strip():
+                    self.assertEqual(screen.details, [])
+        self.assertEqual((self.paths, self.factories, self.service.requests), ([], [], []))
+        self.assertFalse(self.profile.exists())
+
+    def assert_continue_reads(self, start, scope):
+        paths = ['/users/settings', '/sync/playback?page=1&limit=100']
+        if scope != 2:
+            paths.append('/users/me/watched/movies')
+        if scope != 1:
+            paths.extend(['/shows/20/progress/watched?hidden=false&specials=false',
+                          '/shows/20/seasons/1/episodes/1?extended=full'])
+        if scope != 2:
+            paths.append('/movies/201?extended=full')
+        self.assertEqual(self.service.requests[start:], [('api.trakt.tv', 'GET', path, None) for path in paths])
+
+    def test_find_continue_scopes_preserve_latest_order_progress_and_back_focus(self):
+        paused = self.continue_fixture()
+        # Same numeric ID in the two namespaces, with the newer pause returned last.
+        paused[1]['paused_at'] = '2020-02-29T22:15:00-03:00'
+        movie, episode = 'Movie — Synthetic movie', 'Episode — S1E1 — Synthetic episode'
+        for scope, labels in enumerate(((movie, episode), (movie,), (episode,))):
+            with self.subTest(scope=scope):
+                start = len(self.service.requests)
+                select = len(labels) - 1
+                ok, screen = self.invoke('?action=find_continue', search_text='   sYnThEtIC ',
+                                         search_answers=[scope, select, -1])
+                self.assertTrue(ok)
+                self.assert_continue_reads(start, scope)
+                self.assertEqual((screen.rows, screen.folders, screen.ends), ([], [], []))
+                _, before, after = [e for e in screen.events if e[0] == 'search_select']
+                self.assertEqual(before[2], labels)
+                self.assertEqual(after[2:], (labels, select))
+                [(_, detail)] = screen.details
+                self.assertIn(labels[select], detail)
+                if labels[select] == episode:
+                    self.assertIn('Watch status: unknown', detail)
+                    self.assertIn('Unfinished progress: 35%.', detail)
+                else:
+                    self.assertIn('Watch status: unwatched', detail)
+                    self.assertIn('Unfinished progress: 50%.', detail)
+                    self.assertIn('Last paused: 2020-03-01 01:15 UTC', detail)
+                self.assertIn('Metadata only', detail)
+                self.assertNotRegex(repr((screen.events, screen.details)), r'sYnThEtIC|plugin://|synthetic-access')
+
+    def test_find_continue_excludes_watched_movie_without_hiding_same_id_episode(self):
+        self.continue_fixture()
+        self.service.hook = lambda host, method, path: (
+            (200, [{'movie': {'ids': {'trakt': 201}}, 'plays': 1}]) if path == '/users/me/watched/movies' else None)
+        start = len(self.service.requests)
+        ok, screen = self.invoke('?action=find_continue', search_text='synthetic', search_answers=[0, -1])
+        self.assertTrue(ok)
+        self.assert_continue_reads(start, 0)
+        _, results = [e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(results[2], ('Episode — S1E1 — Synthetic episode',))
+        self.assertEqual(screen.details, [])
+
+    def test_find_continue_literal_escaped_private_match_and_empty_states(self):
+        paused = self.continue_fixture()
+        paused[0]['episode']['title'] = '[B]Straße+Moon'
+        paused[0]['progress'] = 99.99
+        query = 'STRASSE+Mo'
+        start = len(self.service.requests)
+        ok, screen = self.invoke('?action=find_continue', search_text=query, search_answers=[0, 0, -1])
+        self.assertTrue(ok)
+        self.assert_continue_reads(start, 0)
+        results = [event[2] for event in screen.events if event[0] == 'search_select']
+        self.assertEqual(results[1], ('Episode — S1E1 — (B)Straße+Moon',))
+        self.assertIn('Unfinished progress: 99.99%.', screen.details[0][1])
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(query.lower().encode(), path.read_bytes().lower())
+        for message in ('No matching titles', 'No eligible pauses'):
+            ok, screen = self.invoke('?action=find_continue', search_text='Private absent title', search_answers=[0])
+            self.assertTrue(ok)
+            self.assertEqual(len([e for e in screen.events if e[0] == 'search_select']), 1)
+            self.assertIn(message, screen.details[0][1])
+            self.assertNotIn('Private absent title', repr((screen.events, screen.details)))
+            paused.clear()
+
+    def test_find_continue_suppresses_stale_invalid_or_aborted_metadata(self):
+        self.continue_fixture()
+        for case, choice in (('invalid', True), ('range', 2), ('abort', 0), ('disconnect', 1)):
+            def change(screen):
+                if len([e for e in screen.events if e[0] == 'search_select']) == 2:
+                    if case == 'abort':
+                        screen.abort = True
+                    elif case == 'disconnect':
+                        self.assertTrue(self.invoke('?action=disconnect')[0])
+            ok, screen = self.invoke('?action=find_continue', search_text='synthetic',
+                                     search_answers=[0, choice], on_search_select=change)
+            self.assertFalse(ok)
+            self.assertEqual(len([e for e in screen.events if e[0] == 'search_select']), 2)
+            self.assertNotRegex(repr(screen.details), r'Synthetic|Unfinished progress|S1E1')
+            if case == 'abort':
+                self.assertEqual(screen.details, [])
+            if case == 'disconnect':
+                self.assertIn('changed', screen.details[0][1])
+
+    def test_find_continue_last_detail_failure_or_cancel_discards_all_matches(self):
+        self.continue_fixture()
+        for cancel in (True, False):
+            def configure(screen):
+                def interrupt(host, method, path):
+                    if path == '/movies/201?extended=full':
+                        if cancel:
+                            self.service.cancel_on_read = lambda: setattr(screen, 'cancel', True)
+                        else:
+                            return 503, {'error': 'private upstream failure'}
+                self.service.hook = interrupt
+            start = len(self.service.requests)
+            ok, screen = self.invoke('?action=find_continue', search_text='synthetic',
+                                     search_answers=[0], setup_screen=configure)
+            self.assertFalse(ok)
+            self.assert_continue_reads(start, 0)
+            self.assertEqual(screen.events.count(('close',)), 1)
+            self.assertEqual(len([e for e in screen.events if e[0] == 'search_select']), 1)
+            self.assertEqual(bool(screen.details), not cancel)
+            self.assertNotRegex(repr((screen.events, screen.details)), r'private upstream|Synthetic episode')
+
+    def test_account_continue_split_feeds_scope_history_and_recheck_nested_links(self):
+        paused = self.continue_fixture()
         start = len(self.service.requests)
         success, sources = self.invoke('?route=trakt_continue_sources')
         self.assertTrue(success)
@@ -3429,7 +3574,8 @@ sys.modules['xbmcvfs'] = types.SimpleNamespace(translatePath=forbidden)
 sys.path.insert(0, str(root))
 sys.argv = ['plugin://' + ident + '/', '1', '']
 exec(compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec'), {'__name__': '__main__'})
-assert len(rows) == 21 and ends == [(True, False)]
+assert len(rows) == 22 and ends == [(True, False)]
+assert ('plugin://' + ident + '/?action=find_continue', False) in rows
 assert ('plugin://' + ident + '/?action=calendar_days', False) in rows
 assert rows[-1] == ('plugin://' + ident + '/?action=time_list', False)
 assert ('plugin://' + ident + '/?action=search_list', False) in rows
@@ -3470,6 +3616,13 @@ sys.modules['xbmcgui'].Dialog = lambda: types.SimpleNamespace(
 sys.argv[2] = '?action=calendar_days'
 exec(entry, {'__name__': '__main__'})
 assert len(prompts) == 3 and 'Trakt' in prompts[-1] and 'development.json' not in opens
+sys.modules['xbmcgui'].Dialog = lambda: types.SimpleNamespace(
+    select=lambda heading, choices, **kwargs: prompts.append(heading) or 2,
+    input=lambda heading: prompts.append(heading) or '')
+sys.argv[2] = '?action=find_continue'
+exec(entry, {'__name__': '__main__'})
+assert len(prompts) == 5 and 'Trakt history' in prompts[-2] and 'local' in prompts[-1]
+assert 'development.json' not in opens
 assert ends == [(True, False), (False, False), (False, False)]
 sys.modules['xbmcgui'].Dialog = dialog
 sys.argv[2] = '?action=device_info'
