@@ -40,53 +40,119 @@ def _tree_bytes(root):
     return files, directories
 
 
+def _video_section(video):
+    # verify_video bound the final filename component to the complete ZIP bytes.
+    name = html.escape(video.name)
+    checksum = html.escape(Path(video.name).stem.rsplit('-', 1)[-1])
+    return f'''<section id="development" tabindex="-1">
+<h2>HomeFX Development Video</h2>
+<p><strong>Optional manual ZIP for the owner and invited testers only.</strong>
+Use this separate video add-on and profile for read-only Trakt metadata and widgets.
+No playback, remote writes or repository auto-updates.</p>
+<p><strong>Updating?</strong> Keep your login and lists when the add-on ID and Trakt app identity are unchanged.
+<a href="install.html#development-zip-updates">Check before updating</a>.</p>
+<h3>Verify the ZIP</h3>
+<p>You can skip the Preview repository. Once you’ve <a href="#source">added the HomeFX source</a>,
+open <strong>Add-ons → Install from zip file → HomeFX</strong>. Match this exact filename.</p>
+<p class="download"><a href="{name}">{name}</a></p>
+<div class="identity">
+<p>ZIP SHA-256: <code>{checksum}</code></p>
+<p>If you downloaded a copy, <a href="install.html#check-the-video-zip">check its SHA-256</a>
+against all 64 characters above. Stop if they differ.</p>
+<a href="{name}.sha256">Development Video ZIP SHA-256 checksum</a>
+</div>
+<h3>Check the installed build</h3>
+<p>Restart Kodi fully. Open <strong>Video add-ons → HomeFX Development Video →
+Device / build information (no network)</strong>. Compare both TV fields below.</p>
+<div class="identity">
+<p>Source version: <code>{html.escape(video.source_version)}</code></p>
+<p>Runtime fingerprint: <code>{html.escape(video.runtime_sha256)}</code></p>
+<p>The fingerprint identifies the bundled code and artwork. It differs from the ZIP checksum.</p>
+</div>
+<p>If either field differs or is unavailable, pause setup and
+<a href="install.html#check-the-installed-video-build">check the installed version</a>.</p>
+<p><strong>First connection</strong> requires the account holder’s consent and a separate login.
+Tokens are stored unencrypted in the video profile.</p>
+<a href="https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md">Video test checklist</a>
+</section>'''
+
+
 def _page(version, archive, bootstrap, digest, development_archive=None, video_archive=None):
     page = '''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HomeFX — Kodi preview repository</title>
-<style>body{font:18px/1.6 system-ui,sans-serif;background:#18263a;color:#eef5fa;max-width:48rem;margin:4rem auto;padding:0 1.5rem}a{color:#9ce3ef;overflow-wrap:anywhere}h1{font-size:3rem;line-height:1.1}code{overflow-wrap:anywhere}li{margin:.5rem 0}.download{display:inline-block;background:#9ce3ef;color:#18263a;padding:.8rem 1.2rem;border-radius:.4rem;font-weight:700}a:focus-visible{outline:3px solid white;outline-offset:5px}</style>
-</head><body><main><p>Kodi 21.2 · Personal home-screen widgets</p><h1>HomeFX Preview</h1>
+<title>HomeFX downloads for Kodi</title>
+<style>
+*{box-sizing:border-box}body{font:18px/1.6 system-ui,sans-serif;background:#18263a;color:#eef5fa;
+max-width:48rem;margin:auto;padding:clamp(1rem,4vw,2rem);overflow-wrap:anywhere}
+h1,h2,h3{line-height:1.2}h1{font-size:clamp(2rem,7vw,3rem);margin:.35rem 0 1.5rem}
+h2{font-size:1.55rem;margin:0 0 1rem}h3{font-size:1.2rem;margin:1.75rem 0 .75rem}
+section,footer{margin:2rem 0;padding-top:1.5rem;border-top:1px solid #65788f;scroll-margin-top:1rem}
+a{color:#9ce3ef;text-underline-offset:.2em}:focus-visible{outline:3px solid white;outline-offset:4px}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr));gap:.75rem}
+nav a,.identity{background:#22364f;border-radius:.5rem;padding:1rem}
+nav a{border:1px solid #65788f;text-decoration:none;color:inherit}
+nav strong{display:block;color:#9ce3ef;text-decoration:underline;font-size:1.15rem}
+nav a:hover{border-color:#9ce3ef}.links{display:flex;flex-wrap:wrap;column-gap:1.25rem;margin-top:.75rem}
+.links a,.identity>a,section>a{display:inline-block;min-height:48px;padding:.65rem 0}
+.download a{display:block;background:#9ce3ef;color:#18263a;padding:.85rem 1rem;border-radius:.4rem;font-weight:700}
+code{font-size:.95em;-webkit-user-select:all;user-select:all}.identity code,.source{display:block;background:#111d2d;
+padding:.65rem .8rem;border-radius:.3rem;margin-top:.4rem}
+.identity p{margin:0 0 .8rem}.identity p:last-child{margin:0}li{margin:.7rem 0}ol{padding-left:1.5rem}
+footer{font-size:.95rem}
+</style></head><body>
+<header>Kodi 21.2 · Android TV and Google TV
+<h1>HomeFX downloads</h1>
+<nav aria-label="Installation choices">
+<a href="#preview"><strong>Preview repository</strong>Demo lists · No account</a>
+{{VIDEO_LINK}}
+</nav>
+<div class="links"><a href="install.html">Installation and first-use guide</a>
+{{RESTART_LINK}}</div></header>
+<main>
+<section id="source" tabindex="-1"><h2>Add the HomeFX source once</h2>
+<p>On the TV, open <strong>Settings → File manager → Add source</strong>.
+Enter this address including the final slash and name it <strong>HomeFX</strong>.</p>
+<code class="source">https://susanto-dev.github.io/homefx/</code>
+<p>Before installing a ZIP, review Kodi’s Unknown sources warning. Continue only if you trust the source and its code.</p>
+</section>
+<section id="preview" tabindex="-1">
+<h2>HomeFX Preview</h2>
 <p>Video add-on version {{VERSION}} — movie lists, episode browsing and home-screen widgets.</p>
-<p><strong>Experimental repository. Synthetic data only.</strong> No Trakt login, playable sources or playback. Watched changes affect local demo data only. Repository auto-updates and the new source-folder navigation still need TV verification.</p>
-<p><a href="install.html" class="download">Installation and first-use guide</a></p>
-<p>New to Kodi? Follow the phone-friendly guide for Android/Google TV installation, restart, safe checks and demo widget setup.</p>
-<p><a href="widgets.html" class="download">Set up home-screen widgets</a></p>
-<p>Download the repository ZIP:</p>
-<p><a href="{{BOOTSTRAP}}" class="download">{{BOOTSTRAP}}</a></p>
-<p><a href="{{BOOTSTRAP}}.sha256">Repository ZIP SHA-256 checksum</a></p>
-<h2>Install the repository first</h2><ol>
-<li>In Kodi, open Settings → File manager → Add source. Enter <code>https://susanto-dev.github.io/homefx/</code> and name it HomeFX.</li>
-<li>Open Add-ons → Install from zip file → HomeFX, then select <code>{{BOOTSTRAP}}</code>. Review any Unknown sources prompt before proceeding. Alternatively, download that ZIP above and transfer it to the TV.</li>
-<li>Choose Install from repository → HomeFX Preview Repository → Video add-ons → HomeFX Preview → Install.</li>
-<li>Open HomeFX Preview and browse the demo lists. In your existing skin's widget settings, choose a HomeFX folder as a widget source.</li></ol>
-<p>The repository supplies HomeFX preview installation and updates. Keep your existing skin installed separately: this repository does not include or redistribute a skin. Availability of this website is not a successful Kodi installation or upgrade test.</p>
-<p><a href="advanced/">advanced/</a> — manual Preview installation and program diagnostics. Most users do not need these downloads.</p>
+<p><strong>Experimental repository. Synthetic data only.</strong> No Trakt login, playable sources or playback.
+Watched changes affect local demo data only.</p>
+<h3>Install the repository first</h3>
+<p>Once you’ve <a href="#source">added the HomeFX source</a>, open
+<strong>Add-ons → Install from zip file → HomeFX</strong> and select this repository ZIP.
+If the listing is missing, download this file and transfer it to the TV.</p>
+<p class="download"><a href="{{BOOTSTRAP}}">{{BOOTSTRAP}}</a></p>
+<a href="{{BOOTSTRAP}}.sha256">Repository ZIP SHA-256 checksum</a>
+<ol><li>Wait for the repository notification. Choose <strong>Install from repository → HomeFX Preview Repository →
+Video add-ons → HomeFX Preview → Install</strong>.</li>
+<li>Open HomeFX Preview and browse the demo lists. Choose a HomeFX folder in your existing skin’s widget settings.</li></ol>
+<p>The repository supplies Preview installation and updates. It does not include or redistribute a skin.
+Repository auto-updates and source-folder navigation still need TV verification.
+Availability of this website is not a successful Kodi installation or upgrade test.</p>
+</section>
 {{DEVELOPMENT}}
-<p><a href="https://github.com/susanto-dev/homefx/blob/main/docs/testing-on-tv.md">TV test checklist</a> · <a href="https://github.com/susanto-dev/homefx">Source and documentation</a></p>
+<section><h2>Guides and other downloads</h2>
+<div class="links"><a href="widgets.html">Set up home-screen widgets</a>
+<a href="https://github.com/susanto-dev/homefx/blob/main/docs/testing-on-tv.md">TV test checklist</a></div>
+<p><a href="advanced/">advanced/</a> — manual Preview installation{{DIAGNOSTICS}}. Most users do not need these downloads.</p>
+</section></main>
+<footer><a href="https://github.com/susanto-dev/homefx">Source and documentation</a>
 <p>Original code and HomeFX artwork. <a href="LICENSE.txt">MIT licence</a>. No paid plugin, analytics, external fonts or account credentials are used by this download page.</p>
-</main></body></html>'''
-    development = ""
+</footer></body></html>'''
+    video_link = restart_link = development = ''
     if video_archive is not None:
-        name = html.escape(video_archive.name)
-        development += ('<h2>Development video — owner testing only</h2>'
-            '<p>Separate video add-on and private profile for read-only Trakt metadata and widgets. '
-            'No playback, remote writes or repository auto-updates.</p>'
-            '<p><strong>First connection:</strong> Sign in separately with the account holder’s consent to read lists. '
-            '<strong>Updating?</strong> Keep your login and lists when the add-on ID and Trakt app identity are unchanged. '
-            '<a href="install.html#development-zip-updates">Check before updating</a>.</p>'
-            '<p><a href="' + name + '">' + name + '</a></p>'
-            '<p><a href="' + name + '.sha256">Development Video ZIP SHA-256 checksum</a></p>'
-            '<p>Install from zip file → HomeFX. Restart Kodi and open Video add-ons → HomeFX Development Video '
-            '→ Device / build information (no network). Compare both fields below.</p>'
-            '<p>Source version: <code>' + html.escape(video_archive.source_version) + '</code><br>'
-            'Runtime fingerprint: <code>' + html.escape(video_archive.runtime_sha256) + '</code></p>'
-            '<p>The fingerprint identifies the runtime only. Use the ZIP checksum above to verify the entire download.</p>'
-            '<p><a href="https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md">Video test checklist</a></p>')
-    page = page.replace("{{DEVELOPMENT}}", development)
-    for token, value in (("VERSION", version), ("ARCHIVE", archive),
-                         ("BOOTSTRAP", bootstrap), ("DIGEST", digest)):
-        page = page.replace("{{" + token + "}}", html.escape(value))
-    return page
+        video_link = '<a href="#development"><strong>Development Video</strong>Trakt lists · Invited testers only</a>'
+        restart_link = '<a href="widgets.html#check-a-saved-row-after-restart">Check a saved row after restart</a>'
+        development = _video_section(video_archive)
+    return (page.replace('{{VERSION}}', html.escape(version))
+            .replace('{{BOOTSTRAP}}', html.escape(bootstrap))
+            .replace('{{VIDEO_LINK}}', video_link)
+            .replace('{{RESTART_LINK}}', restart_link)
+            .replace('{{DIAGNOSTICS}}', ' and program diagnostics' if development_archive else '')
+            .replace('{{DEVELOPMENT}}', development))
 
 
 def _advanced_page(archive, development_archive=None):
@@ -94,7 +160,9 @@ def _advanced_page(archive, development_archive=None):
     if development_archive is not None:
         downloads.append((development_archive, 'Program diagnostics and local disconnect for its own profile; not the video add-on.'))
     notice = ('<p>Program diagnostics are experimental owner/invited Development testing only. '
-              'They contact Trakt only after explicit consent on the TV and have no repository auto-updates. '
+              'For real lists, check the main page for Development Video. The program cannot show your lists. '
+              'Program credentials are never copied to the video add-on.</p><p>'
+              'Diagnostics contact Trakt only after explicit consent on the TV and have no repository auto-updates. '
               'Older experimental candidate URLs may retire; digest-named bytes are never overwritten. '
               '<a href="https://github.com/susanto-dev/homefx/blob/main/docs/development-device-test.md">'
               'Program installation and privacy instructions</a>.</p>' if development_archive else '')
@@ -107,10 +175,9 @@ def _advanced_page(archive, development_archive=None):
             'max-width:48rem;margin:2rem auto;padding:0 1rem;background:#18263a;color:#eef5fa}'
             'a{color:#9ce3ef;overflow-wrap:anywhere}h2{font-size:1.2rem}</style></head><body>'
             '<h1>Advanced downloads</h1><p><a href="../">Back to HomeFX</a></p>'
-            '<p>Use the repository for normal Preview updates. Development Video is on the main source page. '
-            'Do not install the program test when you want real-list video browsing.</p>' + notice + links
+            '<p>Use the repository for normal Preview updates.</p>' + notice + links
             + '<p>These are byte-identical copies of the existing root downloads. Existing release URLs remain valid. '
-            'Program credentials are never copied to the video add-on. No playback is enabled.</p></body></html>')
+            'No playback is enabled.</p></body></html>')
 
 
 def build_site(output=None, package_output=None, retain_manifest=None, development_environment=None):

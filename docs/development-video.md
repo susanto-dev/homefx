@@ -15,15 +15,15 @@ shared runtime as HomeFX Preview, with a small video entry point. The program te
 add-on is not a dependency. Public configuration is downloadable; no secret or user
 token is embedded, requested by a build, or used in CI.
 
-Find the current video ZIP on the [main download page](https://susanto-dev.github.io/homefx/).
-It follows the pattern `plugin.video.homefx.development-0.1.0-<SHA-256>.zip`.
-Version 0.1.0 identifies the test harness. Match the full filename and
-SHA-256 checksum to identify the download. After restarting Kodi,
-[compare the TV with the download page](install.md#check-the-installed-video-build).
-**Source version** refers to the shared Preview source. **Runtime fingerprint**
-identifies the bundled code and assets. Changing just the Trakt app configuration
-can change the ZIP checksum while both displayed fields stay the same.
-A matching fingerprint cannot confirm the app identity.
+On the [main download page](https://susanto-dev.github.io/homefx/), use
+**HomeFX Development Video**. Version 0.1.0 identifies the test harness.
+
+- **Before installation**, [check the ZIP](install.md#check-the-video-zip).
+  **ZIP SHA-256** covers the entire file, including public Trakt settings.
+- **After restart**, [compare the TV fields](install.md#check-the-installed-video-build).
+  **Source version** refers to the shared Preview source. **Runtime fingerprint**
+  identifies bundled code and assets. Both can stay the same when only the
+  Trakt client ID or redirect changes.
 
 The **advanced/** folder is for manual Preview downloads and program diagnostics.
 Development Video stays outside the repository index and has no auto-updates.
@@ -63,14 +63,9 @@ does not establish faster loading. Measure first-open and repeat times on TV.
 
 ## Smallest TV checklist
 
-**Already connected with a saved list?** Before replacing the ZIP, you can
-[compare the two downloads offline](release-preparation.md#check-a-development-video-update-offline).
-If the Trakt app identity changed, [review the profile implications](#limits-updates-and-removal)
-first. For an ordinary same-ID update with unchanged app identity,
-install the [new checksum-named ZIP over the existing add-on](install.md#development-zip-updates)
-and restart Kodi fully. [Check the build](install.md#check-the-installed-video-build)
-and keep your profile, login and selections. Go directly
-to the [one-row check](testing-on-tv.md#development-video-on-kodi-212).
+**Already connected with a saved list?** Keep your profile, login and selections.
+For a new build, follow the [manual update steps](install.md#development-zip-updates).
+Otherwise go directly to the [one-row check](testing-on-tv.md#development-video-on-kodi-212).
 If setup appears unexpectedly, [check local status](testing-on-tv.md#if-several-rows-open-together)
 before changing anything.
 
@@ -116,6 +111,10 @@ rows; metadata or an upcoming date never establishes playable availability. Choo
 [Next aired](selected-next-widget.md) for eligible episodes across selected lists,
 or [Upcoming](calendar-widget.md) for the personal calendar. The calendar may
 not include every selected show.
+
+If you have both ZIPs and their checksums, [compare them offline](release-preparation.md#check-a-development-video-update-offline).
+Read **Trakt app identity** even if verification succeeds. A result of
+`not compared` leaves the old settings unknown.
 
 Changing either the public Trakt client ID or the redirect URI selects separate
 local storage. The new identity cannot reuse or erase the old credentials.

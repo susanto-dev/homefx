@@ -16,6 +16,45 @@ import check_published
 from site_fixtures import PreviewSiteTests
 
 
+class ListingLinks(HTMLParser):
+    """Collect browser links and the subset suitable for Kodi 21.2 HTTPDirectory.
+
+    Kodi expects href first and filename display text. This fixture checks those
+    constraints, without reproducing the parser or constituting a device test.
+    https://github.com/xbmc/xbmc/blob/21.2-Omega/xbmc/filesystem/HTTPDirectory.cpp
+    """
+    def __init__(self):
+        super().__init__()
+        self.active = None
+        self.kodi_names = set()
+        self.hrefs = []
+        self.ids = []
+        self.tags = []
+        self.viewport = None
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        self.tags.append(tag)
+        if 'id' in attributes:
+            self.ids.append(attributes['id'])
+        if tag == 'meta' and attributes.get('name') == 'viewport':
+            self.viewport = attributes.get('content')
+        if tag == 'a':
+            self.hrefs.append(attributes.get('href', ''))
+            self.active = [attrs[0][1], ''] if attrs and attrs[0][0] == 'href' else None
+
+    def handle_data(self, data):
+        if self.active is not None:
+            self.active[1] += data
+
+    def handle_endtag(self, tag):
+        if tag == 'a' and self.active is not None:
+            target, label = self.active
+            if target == label.strip():
+                self.kodi_names.add(target)
+            self.active = None
+
+
 class SiteBoundaryTests(PreviewSiteTests):
     def test_site_contains_verified_repository_and_matching_bootstrap(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -67,31 +106,6 @@ class SiteBoundaryTests(PreviewSiteTests):
             check_published._expected(site)
 
     def test_kodi_main_listing_keeps_only_repository_with_manual_zip_in_advanced(self):
-        # Kodi 21.2 HTTPDirectory requires href first and filename display text.
-        # This original HTMLParser fixture checks those documented constraints;
-        # it does not reproduce Kodi's parser or constitute a device test.
-        # https://github.com/xbmc/xbmc/blob/21.2-Omega/xbmc/filesystem/HTTPDirectory.cpp
-        class ListingLinks(HTMLParser):
-            def __init__(self):
-                super().__init__()
-                self.active = None
-                self.links = set()
-
-            def handle_starttag(self, tag, attrs):
-                if tag == 'a':
-                    self.active = [attrs[0][1], ''] if attrs and attrs[0][0] == 'href' else None
-
-            def handle_data(self, data):
-                if self.active is not None:
-                    self.active[1] += data
-
-            def handle_endtag(self, tag):
-                if tag == 'a' and self.active is not None:
-                    target, label = self.active
-                    if target == label.strip():
-                        self.links.add(target)
-                    self.active = None
-
         with tempfile.TemporaryDirectory() as temporary:
             site = self.copy_site(Path(temporary) / 'site')
             names = {path.name for path in site.glob('*.zip')}
@@ -100,11 +114,22 @@ class SiteBoundaryTests(PreviewSiteTests):
             parser.feed((site / 'index.html').read_text())
             bootstrap = 'repository.homefx-' + verify_repository.verify(site / 'repository', channel='preview')['current']['repository.homefx'] + '.zip'
             # Only one ZIP is offered on the unconfigured main source page.
-            self.assertEqual({name for name in parser.links if name.endswith('.zip')}, {bootstrap})
-            self.assertIn('advanced/', parser.links)
+            self.assertEqual({name for name in parser.kodi_names if name.endswith('.zip')}, {bootstrap})
+            self.assertIn('advanced/', parser.kodi_names)
+            self.assertEqual(parser.viewport, 'width=device-width,initial-scale=1')
+            self.assertIn('#preview', parser.hrefs)
+            self.assertEqual(parser.ids.count('preview'), 1)
+            self.assertNotIn('#development', parser.hrefs)
+            self.assertNotIn('development', parser.ids)
+            self.assertFalse(any('development' in href or 'check-a-saved-row-after-restart' in href
+                                 for href in parser.hrefs))
+            self.assertFalse({'form', 'script', 'iframe', 'input'} & set(parser.tags))
             advanced = ListingLinks()
-            advanced.feed((site / 'advanced/index.html').read_text())
-            self.assertEqual({name for name in advanced.links if name.endswith('.zip')},
+            advanced_page = (site / 'advanced/index.html').read_text()
+            self.assertNotIn('Development Video', advanced_page)
+            self.assertNotIn('Program diagnostics', advanced_page)
+            advanced.feed(advanced_page)
+            self.assertEqual({name for name in advanced.kodi_names if name.endswith('.zip')},
                              {'plugin.video.homefx-' + package.validate() + '.zip'})
             # Ensure the fixture rejects the two browser-valid failure modes.
             for name in names:
@@ -112,7 +137,7 @@ class SiteBoundaryTests(PreviewSiteTests):
                                 '<a href="{0}">Download repository ZIP</a>'):
                     rejected = ListingLinks()
                     rejected.feed(invalid.format(name))
-                    self.assertNotIn(name, rejected.links)
+                    self.assertNotIn(name, rejected.kodi_names)
 
     def test_identical_site_is_accepted_but_changed_destination_is_preserved(self):
         with tempfile.TemporaryDirectory() as temporary:

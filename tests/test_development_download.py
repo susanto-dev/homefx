@@ -1,7 +1,6 @@
 """Direct-source Development downloads use fabricated public configuration only."""
 from contextlib import redirect_stdout
 import hashlib
-from html.parser import HTMLParser
 import io
 import json
 from pathlib import Path
@@ -22,6 +21,8 @@ import check_published
 import check_reproducibility
 import development_download as download
 import unpack_site
+import verify_repository
+from test_site import ListingLinks
 
 CONFIG = {'HOMEFX_TRAKT_ENVIRONMENT': 'Development', 'TRAKT_CLIENT_ID': 'fabricated-public-id',
           'TRAKT_REDIRECT_URI': 'urn:homefx:fabricated'}
@@ -35,6 +36,8 @@ class DevelopmentDownloadTests(unittest.TestCase):
         cls.plain = build_site.build_site(cls.root / 'plain')
         cls.site = build_site.build_site(cls.root / 'configured', development_environment=CONFIG)
         cls.files, _ = build_site._tree_bytes(cls.site)
+        cls.current = verify_repository.verify(cls.site / 'repository', channel='preview')['current']
+        cls.bootstrap = 'repository.homefx-' + cls.current['repository.homefx'] + '.zip'
         cls.name = download.verify(cls.files)
         cls.pair = {name: cls.files[name] for name in (cls.name, cls.name + '.sha256')}
 
@@ -73,41 +76,61 @@ class DevelopmentDownloadTests(unittest.TestCase):
         self.assertNotIn(b'script.homefx.development', files['repository/addons.xml'])
         self.assertEqual(download.verify(plain_files), None)
 
-        class Links(HTMLParser):
-            def __init__(self):
-                super().__init__()
-                self.active = None
-                self.found = set()
-
-            def handle_starttag(self, tag, attrs):
-                if tag == 'a':
-                    self.active = [attrs[0][1], ''] if attrs and attrs[0][0] == 'href' else None
-
-            def handle_data(self, text):
-                if self.active is not None:
-                    self.active[1] += text
-
-            def handle_endtag(self, tag):
-                if tag == 'a' and self.active is not None:
-                    name, label = self.active
-                    if name == label.strip():
-                        self.found.add(name)
-                    self.active = None
-
-        links = Links()
+        links = ListingLinks()
         links.feed(files['index.html'].decode('utf-8'))
-        self.assertNotIn(self.name, links.found)
-        self.assertIn('advanced/', links.found)
-        self.assertEqual({name for name in links.found if name.endswith('.zip')},
-                         {video_name, 'repository.homefx-0.2.0.zip'})
-        advanced = Links()
+        self.assertNotIn(self.name, links.kodi_names)
+        self.assertIn('advanced/', links.kodi_names)
+        self.assertEqual({name for name in links.kodi_names if name.endswith('.zip')}, {video_name, self.bootstrap})
+        advanced = ListingLinks()
         advanced.feed(files['advanced/index.html'].decode('utf-8'))
-        self.assertIn(self.name, advanced.found)
+        self.assertIn(self.name, advanced.kodi_names)
         self.assertEqual(files['advanced/' + self.name], files[self.name])
-        self.assertIn(video_name, links.found)
+        self.assertIn(video_name, links.kodi_names)
         self.assertIn('Program diagnostics', files['advanced/index.html'].decode('utf-8'))
         self.assertNotIn(CONFIG['TRAKT_CLIENT_ID'], files['index.html'].decode('utf-8'))
         self.assertEqual(build_site.build_site(self.site, development_environment=CONFIG), self.site)
+
+    def test_channel_navigation_only_targets_available_downloads_and_guide_sections(self):
+        version = self.current['plugin.video.homefx']
+        archive = 'plugin.video.homefx-' + version + '.zip'
+        digest = hashlib.sha256(self.files[archive]).hexdigest()
+        video = download.verify_video(self.files)
+        guides = {}
+        for name in ('widgets.html', 'install.html'):
+            guides[name] = ListingLinks()
+            guides[name].feed(self.files[name].decode())
+
+        for program in (None, self.name):
+            for build in (None, video):
+                with self.subTest(program=bool(program), video=bool(build)):
+                    page = build_site._page(version, archive, self.bootstrap, digest, program, build)
+                    main = ListingLinks()
+                    main.feed(page)
+                    self.assertEqual(main.viewport, 'width=device-width,initial-scale=1')
+                    self.assertFalse({'form', 'script', 'iframe', 'input'} & set(main.tags))
+                    self.assertIn('#preview', main.hrefs)
+                    self.assertIn(self.bootstrap, main.kodi_names)
+                    self.assertIn(self.bootstrap + '.sha256', main.hrefs)
+                    self.assertIn('advanced/', main.kodi_names)
+                    self.assertEqual('program diagnostics' in page, bool(program))
+                    self.assertNotIn(self.name, main.hrefs)
+                    self.assertNotIn(archive, main.hrefs)
+                    self.assertTrue(set(guides) <= set(main.hrefs))
+                    for target in ('#development', 'widgets.html#check-a-saved-row-after-restart',
+                                   'install.html#check-the-installed-video-build', 'install.html#check-the-video-zip',
+                                   'install.html#development-zip-updates', video.name, video.name + '.sha256'):
+                        self.assertEqual(target in main.hrefs, bool(build), target)
+                    for href in main.hrefs:
+                        path, _, fragment = href.partition('#')
+                        if fragment and (not path or path in guides):
+                            destination = guides[path] if path else main
+                            self.assertEqual(destination.ids.count(fragment), 1, href)
+                    self.assertEqual(video.name in main.kodi_names, bool(build))
+                    self.assertEqual('ZIP SHA-256: <code>' in page, bool(build))
+                    advanced = ListingLinks()
+                    advanced.feed(build_site._advanced_page(archive, program))
+                    self.assertEqual(self.name in advanced.kodi_names, bool(program))
+                    self.assertNotIn(video.name, advanced.hrefs)
 
     def test_incomplete_extra_wrong_hash_and_checksum_pairs_fail(self):
         mutations = [
@@ -130,7 +153,10 @@ class DevelopmentDownloadTests(unittest.TestCase):
         page = self.files['index.html'].decode('utf-8')
         self.assertEqual(page.count('Source version: <code>' + record['source_version'] + '</code>'), 1)
         self.assertEqual(page.count('Runtime fingerprint: <code>' + record['runtime_sha256'] + '</code>'), 1)
-        self.assertNotEqual(record['runtime_sha256'], hashlib.sha256(self.files[name]).hexdigest())
+        digest = hashlib.sha256(self.files[name]).hexdigest()
+        self.assertNotEqual(record['runtime_sha256'], digest)
+        self.assertEqual(page.count('ZIP SHA-256: <code>' + digest + '</code>'), 1)
+        self.assertEqual(self.files[name + '.sha256'], (digest + '  ' + name + '\n').encode())
         self.assertIn('href="' + name + '.sha256"', page)
         self.assertIn('href="install.html#development-zip-updates"', page)
         self.assertIn(b'id="development-zip-updates"', self.files['install.html'])
@@ -139,6 +165,8 @@ class DevelopmentDownloadTests(unittest.TestCase):
         plain = (self.plain / 'index.html').read_bytes()
         self.assertNotIn(b'Source version:', plain)
         self.assertNotIn(b'Runtime fingerprint:', plain)
+        self.assertNotIn(b'ZIP SHA-256:', plain)
+        self.assertNotIn(digest.encode(), plain)
         self.assertNotIn(record['runtime_sha256'].encode(), plain)
 
     def test_build_record_drift_with_intact_download_fails_before_fetch(self):
@@ -146,8 +174,13 @@ class DevelopmentDownloadTests(unittest.TestCase):
         video = download.verify_video(self.files)
         source = b'Source version: <code>' + video.source_version.encode() + b'</code>'
         fingerprint = b'Runtime fingerprint: <code>' + video.runtime_sha256.encode() + b'</code>'
+        digest = hashlib.sha256(self.files[video.name]).hexdigest().encode()
+        zip_field = b'ZIP SHA-256: <code>' + digest + b'</code>'
         for label, fragment, replacement in [
                 ('missing source', source, b''), ('missing fingerprint', fingerprint, b''),
+                ('missing ZIP digest', zip_field, b''),
+                ('duplicate ZIP digest', zip_field, zip_field * 2),
+                ('runtime as ZIP digest', zip_field, zip_field.replace(digest, video.runtime_sha256.encode())),
                 ('stale source', source, b'Source version: <code>0.0.0</code>'),
                 ('wrong fingerprint', fingerprint, b'Runtime fingerprint: <code>' + b'0' * 64 + b'</code>'),
                 ('duplicate', fingerprint, fingerprint * 2)]:
@@ -155,6 +188,7 @@ class DevelopmentDownloadTests(unittest.TestCase):
                 self.assertIn(fragment, page)
                 self.reject_page(self.site, page.replace(fragment, replacement))
         self.reject_page(self.plain, (self.plain / 'index.html').read_bytes() + source + fingerprint)
+        self.reject_page(self.plain, (self.plain / 'index.html').read_bytes() + zip_field)
 
     def reject_page(self, source, page):
         with tempfile.TemporaryDirectory() as temporary:

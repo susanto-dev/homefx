@@ -91,20 +91,20 @@ see [release and integrity details](https://github.com/susanto-dev/homefx/blob/m
 
 ## Optional Development video candidate
 
-For the app owner or invited Development users only. You can skip the Preview
-repository installation. Review the [ZIP safety steps](#3-install-the-repository-then-homefx-preview)
+For the app owner or invited Development users only. **Updating an existing build?**
+Use the [manual update steps](#development-zip-updates). New users can skip
+the Preview repository. Review the [ZIP safety steps](#3-install-the-repository-then-homefx-preview)
 before enabling Unknown sources.
 
 1. On your phone, open the [download page](https://susanto-dev.github.io/homefx/)
-   and find the ZIP starting with `plugin.video.homefx.development-`. Its
-   filename includes the ZIP's SHA-256 digest. Keep the page open for the
-   build check.
-2. Choose **Add-ons → Install from zip file → HomeFX** and select that exact ZIP
-   from the main folder. If it is missing, stop and check the download page.
-   Neither the manual Preview ZIP nor the diagnostics program can substitute.
+   and find **HomeFX Development Video**. Keep it open. If the section is
+   missing, stop.
+2. [Check the video ZIP](#check-the-video-zip). On the TV choose **Add-ons →
+   Install from zip file → HomeFX** and select that exact ZIP in the main folder.
+   For a transferred copy, browse to it under **Install from zip file**.
 3. Wait for installation, [restart Kodi](#4-restart-kodi-fully) and
    [check the installed video build](#check-the-installed-video-build).
-4. **First connection in this video profile:** follow the
+4. **First connection in this video profile?** Follow the
    [Development Video checklist](https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md#smallest-tv-checklist)
    for private storage, consent, login and list selection. The program's account
    does not transfer. Tokens are stored unencrypted in the video profile.
@@ -113,13 +113,31 @@ before enabling Unknown sources.
    [check a saved row after restart](https://susanto-dev.github.io/homefx/widgets.html#check-a-saved-row-after-restart).
    The check includes a short result template and needs no history reads.
 
+### Check the video ZIP
+
+Under **Verify the ZIP**, match the full name
+`plugin.video.homefx.development-0.1.0-<SHA-256>.zip`. Compare all 64
+characters before `.zip` with **ZIP SHA-256** on your phone.
+The version can stay at 0.1.0 across different builds.
+
+Matching the name only identifies which file to choose. To check the bytes,
+calculate SHA-256 on the downloaded ZIP with a trusted checksum tool. Compare
+the entire result with **ZIP SHA-256** and transfer that verified file
+to the TV if installing from a local copy. Keep the ZIP and its `.zip.sha256`
+file together for future update checks.
+
+**Missing file or mismatch?** Stop before installing. Refresh the page and
+reopen the source. If the checksum still differs, keep the existing installation.
+Never rename a file to make it match.
+
 ### Check the installed video build
 
 On the TV, open **Video add-ons → HomeFX Development Video → Device / build
 information (no network)**. Compare **Source version** and all 64 characters
-of **Runtime fingerprint** with the values beside the same Development Video
-ZIP on your phone. The fingerprint identifies the bundled code and artwork.
-The separate ZIP checksum covers the whole download, including Trakt app settings.
+of **Runtime fingerprint** with **Check the installed build** for the same
+ZIP on your phone. The fingerprint identifies bundled code and artwork.
+The ZIP checksum also covers Trakt app settings. Compare each value with
+its own label.
 
 If either field differs or shows **unavailable**, pause setup. Refresh the
 download page, check the full ZIP filename and confirm Kodi restarted fully.
@@ -236,18 +254,26 @@ For real lists, use [Development Video](#optional-development-video-candidate).
 
 ### Development ZIP updates
 
-Development Video and the diagnostics program require manual ZIP updates.
-Compare the full filename against the [download page](https://susanto-dev.github.io/homefx/)
-for video or the [advanced folder](https://susanto-dev.github.io/homefx/advanced/)
-for diagnostics. A different digest identifies different bytes even when the
-version number stays the same. If the Trakt app identity changes, review
-the [profile and disconnect instructions](https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md#limits-updates-and-removal)
-before replacing the old ZIP.
+**Development Video** uses manual updates. Keep your profile, login and saved lists.
 
-For an ordinary update, install the matching new ZIP over the same add-on
-and [restart Kodi](#4-restart-kodi-fully). For Development Video,
-[check the installed build](#check-the-installed-video-build). Keep your
-login and saved lists. Do not uninstall, clear storage or reconnect just to update.
+1. Find **HomeFX Development Video** on the [download page](https://susanto-dev.github.io/homefx/)
+   and [check the video ZIP](#check-the-video-zip). If the verified ZIP you
+   installed has the same digest, [check the installed build](#check-the-installed-video-build)
+   and skip to step 4.
+2. For a different ZIP, you can [compare the Trakt app settings offline](https://github.com/susanto-dev/homefx/blob/main/docs/release-preparation.md#check-a-development-video-update-offline).
+   A matching runtime fingerprint cannot confirm them. If the client ID or
+   redirect changed, pause and [review the profile implications](https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md#limits-updates-and-removal)
+   before replacing the build.
+3. For an ordinary update, use **Add-ons → Install from zip file → HomeFX**
+   to install the new video ZIP over the existing add-on. [Restart Kodi fully](#4-restart-kodi-fully)
+   and [check the installed build](#check-the-installed-video-build).
+4. If you have a saved row, [check it after restart](https://susanto-dev.github.io/homefx/widgets.html#check-a-saved-row-after-restart).
+   If setup returns unexpectedly, [check local status](https://susanto-dev.github.io/homefx/widgets.html#check-the-local-connection).
+   Do not uninstall, clear storage or reconnect to troubleshoot.
+
+The **diagnostics program** uses a separate manual ZIP in the
+[advanced folder](https://susanto-dev.github.io/homefx/advanced/).
+Match its full filename and restart Kodi after installation.
 
 ### Preview repository updates
 
