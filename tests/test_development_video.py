@@ -35,7 +35,9 @@ CONFIG = {'schema': 1, 'environment': 'Development', 'client_id': 'synthetic-pub
 ENV = {'HOMEFX_TRAKT_ENVIRONMENT': 'Development', 'TRAKT_CLIENT_ID': CONFIG['client_id'],
        'TRAKT_REDIRECT_URI': CONFIG['redirect_uri']}
 WIDGET_TOPICS = ('Set up a saved list row', 'Choose a folder and check history use',
-                 'Check a row after restart', 'Fix a blank or stale row')
+                 'Check a row after restart', 'Fix a blank or stale row', 'Troubleshoot by symptom')
+WIDGET_SYMPTOMS = ('Missing list or blank row', 'Slow row or service wait', 'Unexpected sign-in',
+                   'Wrong titles or progress', 'Back loses focus')
 
 
 class VideoScreen(Screen):
@@ -1357,7 +1359,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual(self.service.requests, [])
         self.assertFalse(self.profile.exists())
 
-    def local_widget_help(self, **kwargs):
+    def local_widget_help(self, *, symptom_menus=(), **kwargs):
         (self.install / 'resources/development.json').unlink(missing_ok=True)
         with patch.object(video.development_config, 'load_config') as load:
             success, root = self.invoke()
@@ -1370,9 +1372,56 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertFalse(self.paths or self.factories or self.service.requests)
         self.assertFalse(screen.rows or screen.folders)
         self.assertEqual(screen.ends, [(False, False)])
-        for event in screen.events:
-            self.assertEqual(event[:3], ('search_select', 'HomeFX Development Video — Widget setup', WIDGET_TOPICS))
+        for index, event in enumerate(screen.events):
+            if index in symptom_menus:
+                self.assertEqual(event[:3], ('search_select', 'Widget setup — Troubleshoot by symptom',
+                                            WIDGET_SYMPTOMS))
+            else:
+                self.assertEqual(event[:3], ('search_select', 'HomeFX Development Video — Widget setup', WIDGET_TOPICS))
         return result, screen
+
+    def test_widget_help_symptoms_keep_focus_in_both_menus_without_account_access(self):
+        choices = [3, 0, 2, 4, 1]
+        success, screen = self.local_widget_help(
+            symptom_menus=(1, 2, 3, 4, 5, 6, 8), search_answers=[4, *choices, -1, 4, -1, -1])
+        self.assertTrue(success)
+        self.assertEqual([event[-1] for event in screen.events], [0, 0, *choices, 4, 1, 4])
+        self.assertEqual([title for title, _ in screen.details],
+                         ['Widget setup — ' + WIDGET_SYMPTOMS[i] for i in choices])
+        guidance = [('Check saved lists (reads Trakt list names)',), ('Local Trakt wait',),
+                    ('Device / build information (no network)',), ('Next', 'Continue'), ('Back', 'focus')]
+        for index, (_, body) in zip(choices, screen.details, strict=True):
+            for phrase in guidance[index]:
+                self.assertIn(phrase, body)
+        self.assertNotRegex(str(screen.details), r'synthetic|plugin://|https?://|special://')
+
+    def test_widget_help_invalid_symptom_stops_without_opening_a_viewer_or_returning_to_parent(self):
+        for answer in (-2, len(WIDGET_SYMPTOMS), True, False, None, 1.0, -1.0, 'synthetic-private'):
+            with self.subTest(answer=answer):
+                success, screen = self.local_widget_help(symptom_menus=(1,), search_answers=[4, answer, -1])
+                self.assertFalse(success)
+                self.assertEqual(len(screen.events), 2)
+                self.assertEqual(screen.details, [])
+
+    def test_widget_help_abort_in_symptom_picker_or_viewer_stops_both_menus(self):
+        def stop_in_picker(screen):
+            if len(screen.events) == 2:
+                screen.abort = True
+
+        def stop_in_viewer(screen):
+            viewer = screen.textviewer
+            def show(title, body):
+                viewer(title, body)
+                screen.abort = True
+            screen.textviewer = show
+
+        for setup, select, viewers in ((None, stop_in_picker, 0), (stop_in_viewer, None, 1)):
+            with self.subTest(viewers=viewers):
+                success, screen = self.local_widget_help(
+                    symptom_menus=(1,), search_answers=[4, 0, -1, -1],
+                    setup_screen=setup, on_search_select=select)
+                self.assertFalse(success)
+                self.assertEqual((len(screen.events), len(screen.details)), (2, viewers))
 
     def test_widget_help_returns_to_the_last_topic_then_back_exits_locally(self):
         seen = []
