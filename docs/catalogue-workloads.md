@@ -129,6 +129,19 @@ compared with 103 for the combined search. All 2,000 titles match.
 Jumping to page 100 adds no requests. The workload checks the exact reads
 and scans the temporary profile for the query, as in the combined search.
 
+## Find a saved list by name
+
+Run `python3 tools/benchmark_catalogue_limits.py --find-list`. The fixture
+saves 99 personal lists and one liked list. A mixed-case query matches all
+100 names. Choosing **List 100** and **Browse titles (20 per page)** gives
+Kodi the same page-one link as the ordinary saved list picker.
+
+The [finder](widgets.md#find-a-saved-list-by-name) makes three GETs in this
+fixture, one for the account and one for each list index. The workload checks
+the exact requests, scans the temporary profile for the query and stops when
+Kodi receives the link. Setup, the reference picker and loading titles in
+the destination folder are outside the count.
+
 ## Optional timing check on the TV
 
 Use the **HomeFX Development Video** main menu with your existing Trakt connection
