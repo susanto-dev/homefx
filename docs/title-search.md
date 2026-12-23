@@ -1,36 +1,36 @@
 # Search for a movie or show
 
-To search only your [selected lists](selected-catalogue.md) in the 0.17.29
-candidate, choose **Search selected lists (local match)**. HomeFX fetches titles
-from Trakt and keeps the query local. The two searches below send it to Trakt.
+Choose a search in **HomeFX Development Video** before typing.
 
-In **HomeFX Development Video**, choose **Search movies (Trakt metadata)** or **Search shows
-(Trakt metadata)** from the main menu. Enter a title using Kodi's keyboard. The title does
-not need to be in a saved list. HomeFX uses your existing Development Trakt
-connection and does not start login automatically.
+- **Find a saved list.** Use **Search selected lists (local match)**. HomeFX
+  fetches the titles from Trakt and keeps your query on the device. Select a
+  match → **Show containing lists** to [open a list](selected-catalogue.md#search-with-the-keyboard).
+- **Look up a title anywhere in Trakt.** **Search movies (Trakt metadata)**
+  and **Search shows (Trakt metadata)** send your query to Trakt using your
+  existing connection. You can look up titles outside your saved lists.
 
-The query is literal title text, up to 128 characters. Leading and trailing spaces
-are removed; punctuation does not enable search operators. Trakt chooses the
-matches and their relevance order. Cancelling the keyboard or submitting blank
-text opens no account storage and makes no network request for that search.
+Enter up to 128 characters including spaces. HomeFX trims surrounding spaces
+and treats punctuation literally. Cancelling Kodi's keyboard or submitting
+blank text opens no account storage and makes no request for that search.
 
 ## Results and details
 
-The result chooser shows up to 20 titles at a time, with a year when supplied.
+The rest of this guide covers only the two **Trakt metadata** searches.
+
+Trakt orders the matches by relevance. The chooser shows up to 20 titles at a time.
 Use **Next page** and **Previous page** where available. Select a title to open
 basic metadata details, then close details to return to the chooser. Closing the
 chooser ends the interaction. Back/focus behavior still needs checking on the TV.
 
-In the 0.17.25 candidate, for 61 or more matches choose **Go to page…** after the navigation entries.
+For 61 or more matches, choose **Go to page…** after the navigation entries.
 Each page number shows the range of results it contains. Select a page to
 start at its first title, or press Back to return to the same page with
 **Go to page…** focused. The picker uses the results already loaded for this
 search and sends no additional search request.
 
-These results contain title, media kind and an optional year. Watched status and
-release date remain unknown; no source or playable availability is established.
-There is no artwork, synopsis or rating lookup in this search. Selecting a result
-does not play it, add it to a list, change history, or open seasons.
+Details show the title, media kind and optional year. Watched status, release
+date and playable availability remain unknown. Selecting a result does not
+start playback, add it to a list, change history or open seasons.
 
 This dialog is separate from [searching a selected title](title-discovery.md).
 Use the saved-list context action when you want the existing folder-based results
@@ -39,32 +39,32 @@ Your existing saved-list and widget routes are unchanged.
 
 ## Loading and privacy
 
-HomeFX validates input before constructing the account runtime. Valid searches
-may contact Trakt for account/refresh work and title metadata through the existing
-HTTPS transport. A disconnected account produces an authorization-needed result;
-it does not silently open a login flow or substitute demo data.
+HomeFX may refresh your credentials but cannot start a new login from search.
+It loads all results before showing the first page, up to 20 service pages
+and 2,000 titles. Moving around the chooser and opening details reuse those
+results. A new search reads them again. If a read fails, even on the last
+service page, HomeFX hides the partial results. Try again after recovery.
 
-The client completes its existing bounded read, up to 20 service pages and 2,000
-results, before displaying the chooser. Twenty displayed titles therefore does not
-mean only twenty titles were fetched. Moving between chooser pages or opening the
-loaded details uses the same interaction's in-memory results, with account guards
-before display. A new search performs a new read. Existing request limits may stop
-the operation earlier; an incomplete or failed read is not a successful empty
-result. No TV speed improvement is claimed.
+An account change invalidates the loaded results. HomeFX keeps no search
+history or saved links containing the query. Fixed error messages omit search
+text and request URLs. Public Preview uses synthetic data.
 
-HomeFX keeps the query and results only for this interaction. It does not create
-search-history records, saved search URLs, or widget routes containing the query.
-The query is sent to Trakt to perform the search; this is not an offline lookup.
-Search text and request URLs are excluded from HomeFX's fixed error messages.
-Account changes invalidate the loaded view. Public Preview remains synthetic;
-there is no new provider, persistent cache, playback, remote write or scrobbling.
+### Offline workload
+
+Run `python3 tools/benchmark_title_search.py` to check both Trakt search
+choices with fabricated results. Each 2,000-title search used one account
+read and 20 search requests. Jumping to page 100, opening the last title,
+closing details and returning to page one added no requests.
+
+When service page 20 failed, the chooser stayed closed. An explicit retry
+made all 21 requests again. Cancelling at the keyboard made none. These
+counts exclude setup and cannot predict TV response times.
 
 ## Smallest TV check
 
-After merge and verified publication, update Development Video from the current
-checksum-named ZIP at the [existing HomeFX source](https://susanto-dev.github.io/homefx/)
-and fully restart Kodi. Keep your current login, saved lists and skin rows.
-Completed authentication/storage checks do not need repeating.
+Use your connected Development Video profile. If these choices are missing,
+[check the installed build](install.md#check-the-installed-video-build).
+Keep your current login, saved lists and skin rows.
 
 1. Cancel one search at the keyboard, then check that Kodi remains responsive and
    returns to the prior menu.

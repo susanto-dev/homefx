@@ -3,7 +3,8 @@
 **Start with one saved list in a free slot.** HomeFX supplies the folder.
 Your skin puts it on Home. Anyone looking at the TV can see the row.
 
-[Add one row](#add-one-row) · [Choose a row](#choose-a-row) ·
+[Find a list](#find-a-list-by-title) · [Add one row](#add-one-row) ·
+[Choose a row](#choose-a-row) ·
 [Check the remote](#check-the-remote) · [Fix a row](#fix-a-row) ·
 [Undo the change](#undo-the-change)
 
@@ -16,6 +17,20 @@ Your skin puts it on Home. Anyone looking at the TV can see the row.
    If you have no list yet, use **Choose personal or liked lists** in the
    add-on menu first.
 3. Check that you see the expected titles. Pick this same folder in the skin.
+
+### Find a list by title
+
+1. In the Development Video menu, choose **Search selected lists (local match)**.
+   Type part of a title. HomeFX fetches your selected lists from Trakt and
+   keeps the text you type on the device.
+2. Select a result → **Show containing lists**. This ends the search and
+   checks which lists still contain the title. Open the list you want.
+3. In the skin picker, choose that list under **Widget folders → Selected
+   lists**. You cannot save a search dialog as a row.
+
+**Search movies (Trakt metadata)** and **Search shows (Trakt metadata)**
+send your query to Trakt. Use them for [title details](https://github.com/susanto-dev/homefx/blob/main/docs/title-search.md)
+even when the title is outside your lists.
 
 ## Add one row
 
