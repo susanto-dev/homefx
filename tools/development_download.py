@@ -1,13 +1,15 @@
 """Validate the optional, content-addressed Development ZIP in a Pages artifact."""
+from contextlib import contextmanager
 import hashlib
 import io
 import json
 import re
 import stat
 from typing import NamedTuple
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import build_development_test as builder
+import package
 
 PREFIX = builder.ADDON_ID + "-"
 CONFIG_PATH = builder.ADDON_ID + "/resources/development.json"
@@ -31,24 +33,67 @@ def _require(condition):
 
 def verify(files, *, video=False):
     """Return the optional ZIP name after checking its complete pair and contents."""
-    name, _ = _verify(files, video)
+    name, _, _ = _verify_current(files, video)
     return name
 
 
 def verify_video(files):
     """Return the optional verified Video download with the build fields shown on TV."""
-    _, download = _verify(files, True)
+    _, download, _ = _verify_current(files, True)
     return download
 
 
-def _verify(files, video):
-    """Verify the ZIP pair and return its name and optional Video details.
+def _verify_current(files, video):
+    """Return the checked name, optional Video details and private comparison bytes.
 
     ZIP members are bounded and compared with the checked-out source at the
     publication revision, without executing archived code or rebuilding ZIP bytes.
     Public configuration is the sole variable input and must match the canonical
     Development schema. The caller separately rejects unrelated site files.
     """
+    with _pair(files, video) as pair:
+        if pair is None:
+            return None, None, None
+        name, archive, canonical = pair
+        addon_id = builder.VIDEO_ID if video else builder.ADDON_ID
+        expected = {addon_id + "/" + path: content for path, content in
+                    builder._sources(builder.ROOT, canonical, video).items()}
+        _require(set(archive.namelist()) == set(expected))
+        for entry in archive.infolist():
+            _require(entry.file_size == len(expected[entry.filename]))
+            _require(archive.read(entry) == expected[entry.filename])
+        if video:
+            record = json.loads(expected[addon_id + "/resources/build.json"])
+            download = VideoDownload(name, record["source_version"], record["runtime_sha256"])
+            return name, download, canonical
+        return name, None, canonical
+
+
+def compare_video(files, previous=None):
+    """Verify the candidate against source. The earlier ZIP supplies only the app scope."""
+    _, download, current = _verify_current(files, True)
+    _require(download is not None)
+    if previous is None:
+        return download, None
+    with _pair(previous, True) as pair:
+        _require(pair is not None)
+        _, archive, prior = pair
+        prefix = builder.VIDEO_ID + "/"
+        # Early builds lacked build.json and included some Preview modules.
+        required = {"default.py", "resources/lib/development_video.py", "resources/lib/development_config.py"}
+        allowed = set(package.FILES) | required | {
+            "resources/development.json", "resources/build.json", "resources/lib/development_info.py"}
+        names = set(archive.namelist())
+        _require({prefix + path for path in required} <= names <= {prefix + path for path in allowed})
+        builder._manifest(archive.read(prefix + "addon.xml"), video=True)
+        _require(archive.testzip() is None)
+        # Canonical schema and environment are fixed. Only client ID and redirect can vary.
+        return download, current == prior
+
+
+@contextmanager
+def _pair(files, video):
+    """Check the digest pair, bounded ZIP envelope and canonical public configuration."""
     try:
         _require(type(video) is bool)
         addon_id = builder.VIDEO_ID if video else builder.ADDON_ID
@@ -56,7 +101,8 @@ def _verify(files, video):
         config_path = addon_id + "/resources/development.json"
         names = {name for name in files if name.startswith(prefix)}
         if not names:
-            return None, None
+            yield None
+            return
         archives = [name for name in names if name.endswith(".zip")]
         _require(len(archives) == 1)
         name = archives[0]
@@ -76,13 +122,16 @@ def _verify(files, video):
             _require(sum(entry.file_size for entry in entries) <= builder.MAX_TOTAL)
             for entry in entries:
                 _require(0 <= entry.file_size <= builder.MAX_FILE
+                         and entry.filename == entry.orig_filename
+                         and entry.compress_type in (ZIP_DEFLATED, ZIP_STORED)
                          and not entry.is_dir() and not entry.flag_bits & 1
                          and stat.S_IFMT(entry.external_attr >> 16) == stat.S_IFREG
                          and entry.external_attr >> 16 == 0o100644
                          and not entry.extra and not entry.comment)
             config_entry = archive.getinfo(config_path)
             _require(config_entry.file_size <= MAX_CONFIG_BYTES)
-            config = json.loads(archive.read(config_entry).decode("utf-8"))
+            raw = archive.read(config_entry)
+            config = json.loads(raw.decode("utf-8"))
             _require(type(config) is dict
                      and set(config) == {"schema", "environment", "client_id", "redirect_uri"}
                      and type(config["schema"]) is int and config["schema"] == 1)
@@ -91,16 +140,7 @@ def _verify(files, video):
                 "TRAKT_CLIENT_ID": config["client_id"],
                 "TRAKT_REDIRECT_URI": config["redirect_uri"],
             })
-            expected = {addon_id + "/" + path: content for path, content in
-                        builder._sources(builder.ROOT, canonical, video).items()}
-            _require({entry.filename for entry in entries} == set(expected))
-            for entry in entries:
-                _require(entry.file_size == len(expected[entry.filename]))
-                _require(archive.read(entry) == expected[entry.filename])
-            if video:
-                # Only expose the two public fields after matching every member.
-                record = json.loads(expected[addon_id + "/resources/build.json"])
-                return name, VideoDownload(name, record["source_version"], record["runtime_sha256"])
-        return name, None
+            _require(raw == canonical)
+            yield name, archive, canonical
     except Exception:
         raise DownloadError("invalid Development download") from None

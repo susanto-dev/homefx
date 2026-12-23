@@ -27,8 +27,9 @@ A matching fingerprint cannot confirm the app identity.
 
 The **advanced/** folder is for manual Preview downloads and program diagnostics.
 Development Video stays outside the repository index and has no auto-updates.
-Older experimental download URLs may disappear. Keep the matching ZIP if you
-may need to disconnect that app identity later. The [release records](releases.md)
+Older experimental download URLs may disappear. Keep the original ZIP and its
+`.zip.sha256` file together for future comparisons and local disconnect.
+The [release records](releases.md)
 track publication separately from device acceptance.
 
 Installation does not initiate login. Connect and read lists only with the
@@ -62,14 +63,16 @@ does not establish faster loading. Measure first-open and repeat times on TV.
 
 ## Smallest TV checklist
 
-**Already connected with a saved list?** For an ordinary same-ID update,
+**Already connected with a saved list?** Before replacing the ZIP, you can
+[compare the two downloads offline](release-preparation.md#check-a-development-video-update-offline).
+If the Trakt app identity changed, [review the profile implications](#limits-updates-and-removal)
+first. For an ordinary same-ID update with unchanged app identity,
 install the [new checksum-named ZIP over the existing add-on](install.md#development-zip-updates)
 and restart Kodi fully. [Check the build](install.md#check-the-installed-video-build)
 and keep your profile, login and selections. Go directly
 to the [one-row check](testing-on-tv.md#development-video-on-kodi-212).
 If setup appears unexpectedly, [check local status](testing-on-tv.md#if-several-rows-open-together)
-before changing anything. If the app identity changed, review
-[the profile implications](#limits-updates-and-removal) before updating.
+before changing anything.
 
 For a new video profile, complete the following steps with the account holder's consent.
 
@@ -114,11 +117,14 @@ rows; metadata or an upcoming date never establishes playable availability. Choo
 or [Upcoming](calendar-widget.md) for the personal calendar. The calendar may
 not include every selected show.
 
-If the public Trakt app identity changes, keep the old ZIP before updating.
-The new identity uses a separate local scope. It cannot reuse or erase the
-old identity's credentials.
-Use **Disconnect this video add-on locally** before removing it if desired; this
-clears its credentials and choices, not the program/Preview profiles. Revoke app
+Changing either the public Trakt client ID or the redirect URI selects separate
+local storage. The new identity cannot reuse or erase the old credentials.
+If that change is unexpected, pause the update and confirm it with the app
+owner. Keep the working installation and its profile intact.
+
+If you intend to clear the old credentials and list choices, use
+**Disconnect this video add-on locally** while the old identity is still
+installed. This leaves the program and Preview profiles alone. Revoke app
 access separately in Trakt settings if wanted. Uninstall/local disconnect does not
 prove backup erasure or remote revocation. Stored tokens are unencrypted and may be
 accessible to other code running as Kodi or to profile backups.

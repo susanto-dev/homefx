@@ -325,6 +325,33 @@ class WidgetRestartTests(unittest.TestCase):
         self.assertEqual(result['requests'], [])
         self.assertIn('Local status: ' + expected + '.', str(result['details']))
 
+    def test_changed_app_identity_cannot_use_or_disconnect_the_original_widget_profile(self):
+        root = self.install.parent
+        original = builder.build(root / 'build', ENV, video=True)
+        rows = self.directory(self.saved)['rows']
+        self.assertEqual(len(rows), 237)
+        serial = self.serial
+        for key in ('TRAKT_CLIENT_ID', 'TRAKT_REDIRECT_URI'):
+            with self.subTest(key=key):
+                # Replace only the add-on, leaving Kodi's profile in the same directory.
+                changed = dict(ENV)
+                changed[key] += '-other'
+                with ZipFile(builder.build(root / key, changed, video=True)) as archive:
+                    archive.extractall(root)
+                self.assert_local_status('disconnected')
+                blocked = self.directory(self.saved, success=False)
+                self.assertEqual(blocked['connections'], 0)
+                self.assertEqual(blocked['requests'], [])
+                disconnected = self.invoke(BASE + '?action=disconnect')
+                self.assertIn('Connection: disconnected.', str(disconnected['details']))
+                self.assertEqual(disconnected['connections'], 0)
+
+                with ZipFile(original) as archive:
+                    archive.extractall(root)
+                self.assert_local_status('credentials stored')
+                self.assertEqual(self.directory(self.saved)['rows'], rows)
+                self.assertEqual(self.serial, serial)
+
     def test_shared_cooldown_spans_expiry_then_saved_widget_recovers_without_login(self):
         initial = self.directory(self.saved)
         self.assertEqual(len(initial['rows']), 237)

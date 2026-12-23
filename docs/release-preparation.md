@@ -216,8 +216,8 @@ python3 tools/identify_packages.py "$HOME/Downloads/HomeFX (1).zip" "$HOME/Downl
 The command verifies local release history and matches each file by SHA-256.
 A renamed copy still matches. Repacking can change the digest. An unknown
 file, a symlink in the path or invalid history fails the whole batch without
-a partial report. For [Development ZIPs](development.md#separate-development-device-test-download),
-use the checksum sidecar instead.
+a partial report. For Development Video, use the [update check](#check-a-development-video-update-offline)
+instead.
 
 Omit `--json` for a readable report. Each JSON list entry gives the input
 `position` (starting at 1), `addon`, matched `version`, checkout version
@@ -226,6 +226,38 @@ agrees with this checkout. Check the installed version in Kodi. For the same
 add-on, use that version first and the matched candidate second to
 [compare files](#compare-retained-packages-offline) and
 [audit the rollback](#audit-an-upgrade-or-rollback-path-offline).
+
+## Check a Development Video update offline
+
+Use a trusted checkout matching the new download with the [build dependencies](development.md)
+installed. Get the Development Video ZIP and its checksum from the
+[HomeFX download page](https://susanto-dev.github.io/homefx/). Keep the exact
+`plugin.video.homefx.development-0.1.0-<SHA-256>.zip` name and adjacent
+`.zip.sha256` file. Use regular files without symlinks. A matching checksum
+alone cannot establish the source of a download.
+
+Replace `VIDEO_ZIP` with the new ZIP path. To compare app identities, also
+supply the original trusted ZIP you installed, with its own checksum alongside.
+Keep all files unchanged during the check.
+
+```sh
+python3 tools/check_video_update.py VIDEO_ZIP
+python3 tools/check_video_update.py VIDEO_ZIP --previous OLD_VIDEO_ZIP
+```
+
+The check compares the new ZIP's code and assets with the checkout, validates
+the public configuration format and reports the source version and runtime
+fingerprint for [comparison on TV](install.md#check-the-installed-video-build).
+It reads the previous ZIP only to compare public configuration after checking
+its format, manifest and checksum. It cannot validate the old runtime against
+its original source. Neither archive runs. The check never reads Kodi profiles.
+
+Read **Trakt app identity** even when the command succeeds. `changed` means
+the client ID or redirect URI differs. [Review the storage implications](development-video.md#limits-updates-and-removal)
+before updating. `unchanged` cannot confirm which build is installed or whether
+login still works. Without a previous ZIP the result is `not compared`.
+If verification fails, keep the current installation and recheck both download
+pairs and the checkout revision.
 
 ## Compare retained packages offline
 
