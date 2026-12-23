@@ -344,7 +344,19 @@ class WidgetRestartTests(unittest.TestCase):
         result = self.invoke(BASE + '?action=status')
         self.assertEqual(result['connections'], 0)
         self.assertEqual(result['requests'], [])
-        self.assertIn('Local status: ' + expected + '.', str(result['details']))
+        self.assertEqual(result['rows'], [])
+        self.assertEqual(result['ends'], [[False, False]])
+        [(_, message)] = result['details']
+        guidance = {
+            'disconnected': 'Check the Kodi profile and Device / build information (no network).',
+            'credentials stored': 'This does not verify your login.',
+            'refresh in progress': 'Wait for the refresh to finish, then check status once more.',
+            'login required': 'Stop here. Reopening the row cannot sign you in.',
+        }
+        self.assertTrue(message.startswith(f'Local status: {expected}. No network test was run.\n\n'))
+        self.assertIn(guidance[expected], message)
+        self.assertNotRegex(str(result['details']).lower(), r'synthetic|private|plugin://|https?://|special://')
+        self.assertNotIn(str(self.install.parent), message)
 
     def test_changed_app_identity_cannot_use_or_disconnect_the_original_widget_profile(self):
         root = self.install.parent

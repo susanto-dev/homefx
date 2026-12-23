@@ -30,6 +30,42 @@ def guide_text(filename):
 
 
 class WidgetGuideJourneyTests(unittest.TestCase):
+    def test_local_help_matches_phone_topics_widget_folders_and_recovery_labels(self):
+        client = dev.DevelopmentVideoTests()
+        self.addCleanup(client.doCleanups)
+        client.setUp()
+        success, help_screen = client.local_widget_help(search_answers=[0, 1, 2, 3, -1])
+        self.assertTrue(success)
+        guide, lists = guide_text('widgets.md')
+        self.assertIn('HomeFX Development Video → Widget setup help', guide)
+        self.assertIn(list(help_screen.events[0][2]), lists)
+        setup, history, restart, recovery = [body for _, body in help_screen.details]
+
+        success, root = client.invoke()
+        self.assertTrue(success)
+        labels = {urlsplit(target).query: item.label for target, item, _ in root.rows}
+        self.assertIn(labels['action=choose'], setup)
+        self.assertIn(labels['action=status'], recovery)
+        self.assertIn(labels['action=device_info'], recovery)
+        success, picker = client.invoke('?route=trakt_widget_menu')
+        self.assertTrue(success)
+        folders = {dev.routes.parse(urlsplit(target).query)[0]: item.label.split(' (')[0]
+                   for target, item, folder in picker.rows if folder}
+        self.assertIn(labels['route=trakt_widget_menu'] + ' > ' + folders['trakt_sources'], setup)
+        self.assertIn('Use as widget', setup)
+        for route in ('trakt_sources', 'trakt_catalogue_sources', 'trakt_movie_sources',
+                      'trakt_show_sources', 'trakt_continue_sources'):
+            self.assertIn(folders[route], history)
+        self.assertIn('Neither needs watch history', history)
+        self.assertIn('reads history across the account', history)
+        for step in ('Fully restart Kodi', 'press Back', 'Time the same row again'):
+            self.assertIn(step, restart)
+        for status in ('credentials stored', 'refresh in progress', 'login required', 'disconnected'):
+            self.assertIn(status, guide)
+            self.assertIn(status, recovery)
+        self.assertIn('Reopening the row cannot sign you in', recovery)
+        self.assertFalse(client.paths or client.factories or client.service.requests)
+
     def test_documented_picker_and_first_saved_list(self):
         client = dev.DevelopmentVideoTests()
         self.addCleanup(client.doCleanups)

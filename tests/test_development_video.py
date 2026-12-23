@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'addons/plugin.video.homefx'))
 sys.path.insert(0, str(ROOT / 'tools'))
-from resources.lib import service_runtime, trakt_widget_routes as routes
+from resources.lib import service_runtime, trakt_library, trakt_widget_routes as routes
 from test_trakt_journey_integration import FramedService, Screen
 import build_development_test as builder
 import development_download
@@ -31,6 +31,8 @@ CONFIG = {'schema': 1, 'environment': 'Development', 'client_id': 'synthetic-pub
           'redirect_uri': 'urn:homefx:synthetic'}
 ENV = {'HOMEFX_TRAKT_ENVIRONMENT': 'Development', 'TRAKT_CLIENT_ID': CONFIG['client_id'],
        'TRAKT_REDIRECT_URI': CONFIG['redirect_uri']}
+WIDGET_TOPICS = ('Set up a saved list row', 'Choose a folder and check history use',
+                 'Check a row after restart', 'Fix a blank or stale row')
 
 
 class VideoScreen(Screen):
@@ -165,6 +167,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
         for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1',
+                      '?action=widget_help&topic=synthetic-private',
                       '?action=search_catalogue&query=synthetic-private',
                       '?action=search_movies&query=synthetic-private', '?action=search_shows&route=trakt_sources'):
             self.assertFalse(self.invoke(query)[0])
@@ -219,6 +222,8 @@ class DevelopmentVideoTests(unittest.TestCase):
             [(_, report)] = screen.details
             self.assertIn('1.25 seconds', report)
             self.assertIn('Distinct titles: 3. Movies: 2. Shows: 1.', report)
+            # The show is shared. A movie with the same numeric ID belongs only to one list.
+            self.assertIn('Shared (2+ lists): 1. Only in one list: 2.', report)
             self.assertIn('Unsupported entries skipped: 1', report)
             self.assertIn('skin drawing', report)
             for private in ('Twin', 'Another movie', 'Synthetic', 'synthetic', 'trakt.tv',
@@ -227,6 +232,43 @@ class DevelopmentVideoTests(unittest.TestCase):
             for path in self.profile.rglob('*'):
                 if path.is_file():
                     self.assertNotIn(b'1.25 seconds', path.read_bytes())
+
+    def test_timing_empty_lists_report_zero_memberships_without_extra_reads(self):
+        self.catalogue_fixture()
+        start = len(self.service.requests)
+        self.service.hook = lambda host, method, path: (200, []) if '/items?' in path else None
+        success, screen = self.invoke('?action=time_catalogue')
+        self.assertTrue(success)
+        self.assert_catalogue_reads(start)
+        self.assertEqual(len(self.service.requests) - start, 5)
+        [(_, report)] = screen.details
+        self.assertIn('No supported titles', report)
+        self.assertIn('Distinct titles: 0. Movies: 0. Shows: 0.', report)
+        self.assertIn('Shared (2+ lists): 0. Only in one list: 0.', report)
+
+    def test_timing_malformed_membership_suppresses_the_entire_report(self):
+        self.catalogue_fixture()
+        catalogue = trakt_library.Library.widget_catalogue
+
+        def damage_last_row(library, feed, ref):
+            result = catalogue(library, feed, ref)
+            last = result['items'][-1]
+            if count is None:
+                del last['list_count']
+            else:
+                last['list_count'] = count
+            return result
+
+        with patch.object(trakt_library.Library, 'widget_catalogue', damage_last_row):
+            for count in (None, 0, 6, True, 1.0, 'synthetic-private'):
+                with self.subTest(count=count):
+                    start = len(self.service.requests)
+                    success, screen = self.invoke('?action=time_catalogue')
+                    self.assertFalse(success)
+                    self.assertEqual(len(self.service.requests) - start, 5)
+                    self.assertEqual(screen.events.count(('close',)), 1)
+                    [(_, message)] = screen.details
+                    self.assertEqual(message, 'The view could not be loaded safely. No new results are shown.')
 
     def test_timing_cancel_during_request_closes_once_and_suppresses_report(self):
         self.catalogue_fixture()
@@ -664,7 +706,6 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual(len(menu.rows), 10)
         self.assertTrue(all(folder for _, _, folder in menu.rows))
         self.assertEqual(menu.details, [])
-        self.assertTrue(self.invoke('?action=widget_help')[0])
         success, info = self.invoke('?action=device_info', local_info=lambda: 'Local synthetic build information')
         self.assertTrue(success)
         self.assertEqual(info.details[-1][1], 'Local synthetic build information')
@@ -672,6 +713,75 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual(self.factories, [])
         self.assertEqual(self.service.requests, [])
         self.assertFalse(self.profile.exists())
+
+    def local_widget_help(self, **kwargs):
+        (self.install / 'resources/development.json').unlink(missing_ok=True)
+        with patch.object(video.development_config, 'load_config') as load:
+            success, root = self.invoke()
+            self.assertTrue(success)
+            (url, folder), = [(url, folder) for url, item, folder in root.rows if item.label == 'Widget setup help']
+            self.assertEqual((url, folder), ('plugin://' + video.ADDON_ID + '/?action=widget_help', False))
+            result, screen = self.invoke('?' + urlsplit(url).query, **kwargs)
+            load.assert_not_called()
+        self.assertFalse(self.profile.exists())
+        self.assertFalse(self.paths or self.factories or self.service.requests)
+        self.assertFalse(screen.rows or screen.folders)
+        self.assertEqual(screen.ends, [(False, False)])
+        for event in screen.events:
+            self.assertEqual(event[:3], ('search_select', 'HomeFX Development Video — Widget setup', WIDGET_TOPICS))
+        return result, screen
+
+    def test_widget_help_returns_to_the_last_topic_then_back_exits_locally(self):
+        seen = []
+        choices = [2, 0, 3, 1]
+        success, screen = self.local_widget_help(search_answers=choices + [-1],
+            on_search_select=lambda dialog: seen.append(len(dialog.details)))
+        self.assertTrue(success)
+        self.assertEqual(seen, [0, 1, 2, 3, 4])
+        self.assertEqual([event[-1] for event in screen.events], [0] + choices)
+        self.assertEqual([title for title, _ in screen.details],
+                         ['Widget setup — ' + WIDGET_TOPICS[i] for i in choices])
+        self.assertNotRegex(str(screen.details), r'synthetic|plugin://|https?://|special://')
+
+    def test_widget_help_back_and_invalid_topic_indexes_do_not_open_a_viewer(self):
+        for answer in (-1, -2, len(WIDGET_TOPICS), True, False, None, 1.0, -1.0, 'synthetic-private'):
+            with self.subTest(answer=answer):
+                success, screen = self.local_widget_help(search_answers=[answer, -1])
+                self.assertEqual(success, type(answer) is int and answer == -1)
+                self.assertEqual(len(screen.events), 1)
+                self.assertEqual(screen.details, [])
+
+    def test_widget_help_abort_suppresses_every_subsequent_dialog(self):
+        def abort(screen):
+            screen.abort = True
+
+        def stop_in_viewer(screen):
+            viewer = screen.textviewer
+            def show(title, body):
+                viewer(title, body)
+                abort(screen)
+            screen.textviewer = show
+
+        for setup, select, menus, viewers in ((abort, None, 0, 0), (None, abort, 1, 0), (stop_in_viewer, None, 1, 1)):
+            with self.subTest(menus=menus, viewers=viewers):
+                success, screen = self.local_widget_help(setup_screen=setup, on_search_select=select,
+                                                         search_answers=[0, -1])
+                self.assertFalse(success)
+                self.assertEqual((len(screen.events), len(screen.details)), (menus, viewers))
+
+    def test_status_uses_fixed_guidance_even_for_an_unrecognized_local_state(self):
+        for state, label, guidance in (
+                ('refresh_required', 'refresh required', 'The next online read may need to refresh your login.'),
+                ('synthetic-private', 'unavailable', 'Keep the row and note where the check failed.')):
+            with self.subTest(label=label), patch.object(video.trakt_tokens, 'TokenStore') as store:
+                store.return_value.snapshot.return_value.state = state
+                success, screen = self.invoke('?action=status')
+                self.assertTrue(success)
+                [(_, message)] = screen.details
+                self.assertIn(f'Local status: {label}. No network test was run.', message)
+                self.assertIn(guidance, message)
+                self.assertNotIn('synthetic', message)
+                self.assertFalse(self.factories or self.service.requests)
 
     def test_widget_picker_reaches_saved_show_terminal_and_reopens_after_restart(self):
         self.invoke('?action=connect')

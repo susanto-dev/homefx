@@ -3,6 +3,7 @@
 **Start with one saved list in a free slot.** HomeFX supplies the folder.
 Your skin puts it on Home. Anyone looking at the TV can see the row.
 
+Want instructions on the TV? [Open widget help](#use-help-on-the-tv).
 Already have a row? [Check it after restart](#check-a-saved-row-after-restart).
 If you only remember a title, [find its list](#find-a-list-by-title).
 
@@ -16,6 +17,22 @@ If you only remember a title, [find its list](#find-a-list-by-title).
    add-on menu first.
 3. Check that you see the expected titles. [Add one row](#add-one-row)
    using this same folder in the skin.
+
+### Use help on the TV
+
+Open **HomeFX Development Video → Widget setup help**. Choose a topic
+with the remote. Help works offline, leaves your account untouched and
+never edits your skin.
+
+- **Set up a saved list row** walks you through the [skin picker](#add-one-row).
+- **Choose a folder and check history use** explains [which rows read history](#choose-a-row).
+- **Check a row after restart** goes with the [timing sheet](#check-a-saved-row-after-restart).
+- **Fix a blank or stale row** explains [where to check status](#check-the-local-connection).
+
+Press **Back** to return to the topics. Your last choice should stay
+highlighted. Press **Back** again to exit. If you see a single help page,
+keep using this phone guide. The chooser requires the
+[new Development Video ZIP](https://susanto-dev.github.io/homefx/install.html#development-zip-updates).
 
 ### Find a list by title
 
@@ -169,7 +186,9 @@ early, [check the recovery steps](#fix-a-row).
 ### Check the local connection
 
 In **HomeFX Development Video**, choose **Local connection status (no network)**
-and confirm the local storage check. Keep the original row and profile.
+and confirm the local storage check. Read the next step below the status
+or use the list here on older builds. This checks local storage only.
+Keep the original row and profile.
 
 - **credentials stored** — Kodi has local credentials. They may need a
   refresh. If Trakt asked you to wait, let that period pass. Then

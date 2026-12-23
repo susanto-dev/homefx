@@ -48,6 +48,22 @@ Local status (credentials stored / refresh in progress / login required / discon
 Keep titles, list names, account details, codes, URLs, profile paths,
 screenshots, backups and logs private. Skip anything you cannot identify safely.
 
+### Check widget setup help
+
+This optional check needs no login or list changes. Use the new checksum-named
+[Development Video ZIP](development-video.md#unified-widget-setup-candidate).
+If an older build shows one help page, record the chooser as **not run**
+and use the [phone guide](widgets.md#use-help-on-the-tv).
+
+1. Open **HomeFX Development Video → Widget setup help**. Compare the four
+   topics with the phone guide. Check that the text fits or scrolls.
+2. Select **Check a row after restart** and press **Back**. Check whether
+   the chooser returns with that topic focused. Open **Fix a blank or stale
+   row** and confirm it shows guidance without running a storage check.
+3. Press **Back** twice to leave help. Record only readability, focus and
+   return behavior. Time the [saved row](#development-video-on-kodi-212)
+   separately.
+
 ### What the offline restart tests cover
 
 [Widget restart tests](../tests/test_widget_restart.py) extract the Development
@@ -165,8 +181,9 @@ Neither test contacts a service.
 
 Widget refreshes stay silent. A blank or stale row alone cannot establish
 whether a filter matched anything. Open **Local connection status (no network)**
-in Development Video and confirm the local storage check. Follow the
-[phone recovery steps](widgets.md#check-the-local-connection).
+in Development Video and confirm the local storage check. Check that the
+guidance below the status matches the [phone recovery steps](widgets.md#check-the-local-connection).
+Older builds may show just the status and network notice.
 
 - **credentials stored** can appear even after access expires. Local status
   does not test Trakt or show its cooldown. If a service limit appeared,
