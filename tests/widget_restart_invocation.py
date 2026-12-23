@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import socket
 import sys
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -149,8 +150,11 @@ def main():
 
     fixture.wire = framed
     screen = Plugin(service)
-    if options.get('interrupt_refresh'):
-        def interrupt():
+    hold_refresh = options.get('hold_refresh')
+    released = False
+    if options.get('interrupt_refresh') or hold_refresh:
+        def before_refresh_response():
+            nonlocal released
             # The memory socket has sent the whole POST, but has not returned a response byte.
             request, = service.requests
             sock, = service.sockets
@@ -159,9 +163,21 @@ def main():
             check.assertTrue(head.startswith(b'POST /oauth/token '))
             check.assertEqual(json.loads(body), request[3])
             check.assertFalse(screen.rows or screen.ends or screen.details)
-            os._exit(23)
+            if options.get('interrupt_refresh'):
+                os._exit(23)
 
-        service.cancel_on_read = interrupt
+            # The add-on's monotonic clock is frozen. Bound the test handshake in real time.
+            release = root.parent / 'refresh.release'
+            check.assertFalse(release.exists())
+            (root.parent / 'refresh.ready').touch(exist_ok=False)
+            deadline = time.perf_counter() + 30
+            while not release.exists():
+                if time.perf_counter() >= deadline:
+                    raise SystemExit('Timed out waiting for refresh release')
+                time.sleep(0.01)
+            released = True
+
+        service.cancel_on_read = before_refresh_response
     if options['choice'] is not None:
         screen.answer = options['choice']
 
@@ -192,6 +208,8 @@ def main():
         exec(compile(entry.read_bytes(), str(entry), 'exec'), {'__name__': '__main__'})
         network.assert_not_called()
         dns.assert_not_called()
+    if hold_refresh:
+        check.assertTrue(released, 'Missed the refresh response barrier')
     check.assertTrue(all(sock.closed for sock in service.sockets))
     for name, module in sys.modules.items():
         if name.startswith('resources.lib.'):

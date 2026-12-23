@@ -1,4 +1,5 @@
 """A saved skin URL crosses process boundaries without a live Kodi or Trakt account."""
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import closing
 import json
 from pathlib import Path
@@ -43,22 +44,32 @@ class WidgetRestartTests(unittest.TestCase):
         self.sources = next(row['url'] for row in menu['rows'] if row['label'] == 'Selected lists')
         self.saved = self.directory(self.sources)['rows'][0]['url']
 
-    def invoke(self, target, fail=False, *, limit_path=None, choice=None, interrupt_refresh=False):
+    def invocation(self, target, fail=False, *, limit_path=None, choice=None, interrupt_refresh=False,
+                   hold_refresh=False):
         self.elapsed += 10
-        child = subprocess.run([sys.executable, '-I', str(ROOT / 'tests/widget_restart_invocation.py'),
-                                str(self.install)], text=True, capture_output=True, timeout=20,
-                               input=json.dumps(dict(target=target, account=self.account, overlap=self.overlap,
-                                   interrupt_refresh=interrupt_refresh,
-                                   calendar=self.calendar, dashboard=self.dashboard, pauses=self.pauses, choice=choice,
-                                   serial=self.serial, elapsed=self.elapsed, fail=fail, limit_path=limit_path)))
+        options = dict(target=target, account=self.account, overlap=self.overlap,
+                       interrupt_refresh=interrupt_refresh, hold_refresh=hold_refresh,
+                       calendar=self.calendar, dashboard=self.dashboard, pauses=self.pauses, choice=choice,
+                       serial=self.serial, elapsed=self.elapsed, fail=fail, limit_path=limit_path)
+        return dict(args=[sys.executable, '-I', str(ROOT / 'tests/widget_restart_invocation.py'),
+                          str(self.install)], text=True, capture_output=True, timeout=40 if hold_refresh else 20,
+                    input=json.dumps(options))
+
+    def invoke(self, target, fail=False, *, limit_path=None, choice=None, interrupt_refresh=False):
+        child = subprocess.run(**self.invocation(target, fail, limit_path=limit_path, choice=choice,
+                                                interrupt_refresh=interrupt_refresh))
         if interrupt_refresh:
             self.assertEqual(child.returncode, 23, child.stderr)
             self.assertEqual((child.stdout, child.stderr), ('', ''))
             return
+        result = self.read_result(child, target)
+        self.serial = result['serial']
+        return result
+
+    def read_result(self, child, target):
         self.assertEqual(child.returncode, 0, child.stderr)
         self.assertEqual(child.stderr, '')
         result = json.loads(child.stdout)
-        self.serial = result['serial']
         for row in result['rows']:
             self.assertTrue(row['url'].startswith(BASE))
             self.assertNotRegex(str([row['url'], row['actions']]).lower(), r'synthetic|private|trakt-list|https:')
@@ -95,6 +106,9 @@ class WidgetRestartTests(unittest.TestCase):
 
     def directory(self, target, *, success=True, fail=False, limit_path=None):
         result = self.invoke(target, fail, limit_path=limit_path)
+        return self.assert_directory(result, success)
+
+    def assert_directory(self, result, success):
         self.assertEqual(result['ends'], [[success, False]])
         self.assertEqual(result['details'], [])
         self.assertLessEqual(set(result['events']), {'category', 'content'})
@@ -390,6 +404,84 @@ class WidgetRestartTests(unittest.TestCase):
         reopened = self.directory(self.saved)
         self.assertEqual(reopened['requests'], initial['requests'])
         self.assertEqual(reopened['rows'], initial['rows'])
+
+    def during_refresh(self, while_held, *, success):
+        self.elapsed = 3600
+        ready = self.install.parent / 'refresh.ready'
+        release = self.install.parent / 'refresh.release'
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            first = pool.submit(subprocess.run, **self.invocation(self.saved, hold_refresh=True))
+            try:
+                while not ready.exists():
+                    if first.done():
+                        self.fail('Widget exited before the refresh barrier: ' + first.result().stderr)
+                    wait([first], timeout=0.02)
+                # The mock server issued the rotation already. Reserve its serial
+                # so a replacement login cannot accidentally reuse the same token.
+                self.serial += 1
+                rotated = self.serial
+                self.assert_local_status('refresh in progress')
+                while_held()
+                self.assertFalse(first.done())
+            finally:
+                release.touch()
+            result = self.read_result(first.result(), self.saved)
+        self.assertEqual(result['serial'], rotated)
+        return self.assert_directory(result, success)
+
+    def test_overlapping_saved_widgets_share_one_refresh_then_reopen(self):
+        initial = self.directory(self.saved)
+        self.assertEqual(len(initial['rows']), 237)
+
+        def contender():
+            blocked = self.directory(self.saved, success=False)
+            self.assertEqual(blocked['connections'], 0)
+            self.assertEqual(blocked['requests'], [])
+            self.assertNotIn('Private fixture', str(blocked))
+
+        first = self.during_refresh(contender, success=True)
+        self.assertEqual(first['requests'], [['POST', '/oauth/token']] + initial['requests'])
+        self.assertEqual(first['rows'], initial['rows'])
+        reopened = self.directory(self.saved)
+        self.assertEqual(reopened['requests'], initial['requests'])
+        self.assertEqual(reopened['rows'], initial['rows'])
+
+    def disconnect_during_refresh(self):
+        disconnected = self.invoke(BASE + '?action=disconnect')
+        self.assertIn('Connection: disconnected.', str(disconnected['details']))
+        self.assertEqual(disconnected['connections'], 0)
+
+    def assert_late_refresh_rejected(self, result):
+        self.assertEqual(result['requests'], [['POST', '/oauth/token']])
+        self.assertEqual(result['connections'], 1)
+        self.assertNotIn('Private fixture', str(result))
+
+    def test_late_widget_refresh_cannot_restore_disconnected_credentials(self):
+        late = self.during_refresh(self.disconnect_during_refresh, success=False)
+        self.assert_late_refresh_rejected(late)
+        self.assert_local_status('disconnected')
+        blocked = self.directory(self.saved, success=False)
+        self.assertEqual(blocked['connections'], 0)
+        self.assertEqual(blocked['requests'], [])
+
+    def test_late_widget_refresh_cannot_overwrite_replacement_login(self):
+        def replace():
+            self.disconnect_during_refresh()
+            self.account = 'b'
+            self.login()
+
+        late = self.during_refresh(replace, success=False)
+        self.assert_late_refresh_rejected(late)
+        self.assert_local_status('credentials stored')
+        stale = self.directory(self.saved, success=False)
+        self.assertTrue(all(method == 'GET' and not urlsplit(path).path.endswith('/items')
+                            for method, path in stale['requests']))
+        self.assertNotIn('Private fixture', str(stale))
+        fresh = self.directory(self.sources)['rows'][0]['url']
+        self.assertNotEqual(fresh, self.saved)
+        rows = self.directory(fresh)['rows']
+        self.assertEqual(len(rows), 237)
+        self.assertTrue(all('Private fixture b ' in row['label'] for row in rows))
 
     def test_exit_after_refresh_send_never_replays_the_saved_widget_grant(self):
         self.assertEqual(len(self.directory(self.saved)['rows']), 237)
