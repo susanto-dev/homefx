@@ -84,8 +84,9 @@ def render(source, *, guide='install', video=None):
                 # Markdown headings consist of open, inline and close tokens.
                 insertion = index + 3
                 token.attrSet('tabindex', '-1')
-            if token.tag == 'h2':
+            if token.tag in ('h2', 'h3'):
                 token.attrSet('tabindex', '-1')
+            if token.tag == 'h2':
                 label = _section_label(tokens[index + 1]) or f'Section {len(sections) + 1}'
                 sections.append(f'<li><a href="#{anchor}">{label}</a></li>')
     contents = back = ''
