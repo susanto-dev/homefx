@@ -167,7 +167,7 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
-        self.assertEqual(len(screen.rows), 20)
+        self.assertEqual(len(screen.rows), 21)
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
         for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1',
@@ -176,6 +176,7 @@ class DevelopmentVideoTests(unittest.TestCase):
                       '?action=search_list&query=synthetic-private',
                       '?action=find_list&query=synthetic-private',
                       '?action=check_lists&ref=synthetic-private',
+                      '?action=calendar_days&feed=calendar_selected',
                       '?action=search_movies&query=synthetic-private', '?action=search_shows&route=trakt_sources'):
             self.assertFalse(self.invoke(query)[0])
         self.assertFalse(self.invoke('?action=connect', addon_id='plugin.video.homefx')[0])
@@ -1976,6 +1977,151 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertFalse(self.invoke('?' + urlsplit(feed).query)[0])
         self.assertEqual(len(self.service.requests), before)
 
+    def test_calendar_days_requires_explicit_scope_before_configuration_or_profile(self):
+        (self.install / 'resources/development.json').unlink()
+        _, menu = self.invoke()
+        self.assertEqual([(url, item.label, folder) for url, item, folder in menu.rows if 'calendar_days' in url],
+                         [('plugin://' + video.ADDON_ID + '/?action=calendar_days',
+                           'Browse episode calendar by day (UTC)', False)])
+        _, widgets = self.invoke('?route=trakt_widget_menu')
+        self.assertFalse(any('calendar_days' in url for url, _, _ in widgets.rows))
+        for answer in (-1, True, 2, -2, 0):
+            ok, screen = self.invoke('?action=calendar_days', search_answers=[answer],
+                on_search_select=(lambda s: setattr(s, 'abort', True)) if answer == 0 else None)
+            self.assertFalse(ok)
+            [(event, heading, choices, _)] = screen.events
+            self.assertEqual(event, 'search_select')
+            self.assertIn('Trakt', heading)
+            self.assertEqual(choices, ('Personal calendar', 'Personal calendar — selected shows only (reads lists)'))
+            self.assertEqual(screen.ends, [(False, False)])
+        self.assertEqual((self.paths, self.factories, self.service.requests), ([], [], []))
+        self.assertFalse(self.profile.exists())
+
+    def calendar_day_fixture(self, selected=False):
+        if selected:
+            personal = self.catalogue_fixture()
+            personal.append({'type': 'person', 'person': {'ids': {'trakt': 100}}})
+        else:
+            self.assertTrue(self.invoke('?action=connect')[0])
+        clock = patch('resources.lib.trakt_views._now', return_value=datetime(2026, 12, 29, 12, tzinfo=timezone.utc))
+        clock.start()
+        self.addCleanup(clock.stop)
+
+        def episode(show, number, stamp, title=None):
+            return {'first_aired': stamp, 'show': {'ids': {'trakt': show}, 'title': '[B]Show ' + str(show)},
+                    'episode': {'ids': {'trakt': 8000 + number}, 'title': title, 'season': 1, 'number': number}}
+
+        late = episode(20, 4, '2027-01-01T02:30:00+01:00', 'Private [CR] episode')
+        rows = [episode(20, 5, '2027-01-04T23:59:59Z'), late,
+                episode(31, 3, '2026-12-31T20:00:00-04:00'),
+                episode(20, 2, '2026-12-29T12:00:01Z'), episode(20, 1, '2026-12-29T12:00:00Z')]
+        previous = self.service.hook
+        self.service.hook = lambda host, method, path: ((200, rows) if path.startswith('/calendars/')
+                                                        else previous(host, method, path))
+        self.service.requests.clear()
+        return rows
+
+    def assert_calendar_day_reads(self, screen, selected=False):
+        paths = ['/users/settings']
+        if selected:
+            paths.extend(['/users/me/lists?page=1&limit=100', '/users/likes/lists?page=1&limit=100',
+                          '/users/me/lists/1/items?extended=full&page=1&limit=100',
+                          '/users/synthetic-owner/lists/2/items?extended=full&page=1&limit=100'])
+        paths.append('/calendars/my/shows/2026-12-29/7?extended=full')
+        self.assertEqual(self.service.requests, [('api.trakt.tv', 'GET', path, None) for path in paths])
+        self.assertEqual((screen.ends, screen.rows, screen.folders), ([(False, False)], [], []))
+        self.assertEqual(screen.events.count(('close',)), 1)
+        self.assertNotRegex(repr((screen.events, screen.details)), r'plugin://|synthetic-(account|owner|access)|8004')
+        return [e for e in screen.events if e[0] == 'search_select'][1:]
+
+    def test_calendar_days_year_rollover_order_boundaries_and_back_focus(self):
+        self.calendar_day_fixture()
+        ok, screen = self.invoke('?action=calendar_days', search_answers=[0, 3, 1, -1, 1, -1])
+        self.assertTrue(ok)
+        dates, episodes, again, back, after_empty = self.assert_calendar_day_reads(screen)
+        self.assertEqual(dates[2], ('2026-12-29 UTC (1)', '2026-12-30 UTC (0)', '2026-12-31 UTC (0)',
+                                    '2027-01-01 UTC (2)', '2027-01-02 UTC (0)', '2027-01-03 UTC (0)',
+                                    '2027-01-04 UTC (1)'))
+        self.assertEqual(episodes[1:3], ('2027-01-01 UTC', ('00:00 UTC — (B)Show 31 — S1E3 — Episode S01E03',
+                                                         '01:30 UTC — (B)Show 20 — S1E4 — Private (CR) episode')))
+        self.assertEqual(again[1:3], episodes[1:3])
+        self.assertEqual((again[-1], back[-1], after_empty[-1]), (1, 3, 1))
+        detail, empty = screen.details
+        self.assertIn('2027-01-01 01:30 UTC', ' '.join(detail))
+        self.assertIn('Private (CR) episode', ' '.join(detail))
+        self.assertIn('Watched status: unknown. No playable availability is established.', detail[1])
+        self.assertIn('No upcoming episodes', empty[1])
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(b'Private [CR] episode', path.read_bytes())
+
+    def test_calendar_days_selected_shows_exclude_movie_collision_and_report_skips(self):
+        self.calendar_day_fixture(selected=True)
+        ok, screen = self.invoke('?action=calendar_days', search_answers=[1, 3, -1, -1])
+        self.assertTrue(ok)
+        dates, episodes, _ = self.assert_calendar_day_reads(screen, selected=True)
+        self.assertIn('unsupported entries skipped', dates[1])
+        self.assertEqual(dates[2][3], '2027-01-01 UTC (1)')
+        self.assertEqual(episodes[2], ('01:30 UTC — (B)Show 20 — S1E4 — Private (CR) episode',))
+        self.assertNotIn('Show 31', repr(screen.events))
+
+    def test_calendar_days_empty_snapshot_still_offers_seven_dates(self):
+        self.calendar_day_fixture().clear()
+        ok, screen = self.invoke('?action=calendar_days', search_answers=[0, 6, -1])
+        self.assertTrue(ok)
+        dates, back = self.assert_calendar_day_reads(screen)
+        self.assertEqual(len(dates[2]), 7)
+        self.assertTrue(all(label.endswith(' UTC (0)') for label in dates[2]))
+        self.assertEqual(back[-1], 6)
+        self.assertIn('No upcoming episodes', screen.details[0][1])
+
+    def test_calendar_days_reject_invalid_answers_and_suppress_stale_metadata(self):
+        self.calendar_day_fixture(selected=True)
+        for answers in ([0, 7], [0, True], [0, 0, 1], [0, 0, False]):
+            self.service.requests.clear()
+            ok, screen = self.invoke('?action=calendar_days', search_answers=answers)
+            self.assertFalse(ok)
+            self.assertEqual(len(self.assert_calendar_day_reads(screen)), len(answers) - 1)
+            self.assertNotIn('S1E', repr(screen.details))
+
+        def change(screen):
+            if sum(e[0] == 'search_select' for e in screen.events) == len(answers):
+                if answers[0]:
+                    self.assertTrue(self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+                else:
+                    self.assertTrue(self.invoke('?action=disconnect')[0])
+
+        for answers in ([1, 3], [0, 3, 1]):
+            ok, screen = self.invoke('?action=calendar_days', search_answers=answers, on_search_select=change)
+            self.assertFalse(ok)
+            self.assertIn('changed', screen.details[0][1])
+            self.assertNotIn('Private', repr(screen.details))
+            self.assertEqual(len([e for e in screen.events if e[0] == 'search_select']), len(answers))
+
+    def test_calendar_days_cancel_invalid_window_duplicate_and_error_never_show_partial_results(self):
+        rows = self.calendar_day_fixture()
+        outside = dict(rows[0], first_aired='2027-01-05T00:00:00Z')
+        for case in ('outside', 'duplicate', 'cancel', 'failed'):
+            self.service.requests.clear()
+
+            def configure(screen):
+                def respond(host, method, path):
+                    if path.startswith('/calendars/'):
+                        if case == 'cancel':
+                            self.service.cancel_on_read = lambda: setattr(screen, 'cancel', True)
+                            return 200, rows
+                        if case == 'failed':
+                            return 503, {'error': 'Private failure'}
+                        return 200, rows + [outside if case == 'outside' else rows[0]]
+                self.service.hook = respond
+
+            with self.subTest(case=case):
+                ok, screen = self.invoke('?action=calendar_days', search_answers=[0], setup_screen=configure)
+                self.assertFalse(ok)
+                self.assertEqual(self.assert_calendar_day_reads(screen), [])
+                self.assertEqual(bool(screen.details), case != 'cancel')
+                self.assertNotIn('Private', repr(screen.details))
+
     def test_personal_calendar_reopens_without_lists_and_rechecks_current_details(self):
         self.invoke('?action=connect')
         original = self.service.respond
@@ -3283,7 +3429,8 @@ sys.modules['xbmcvfs'] = types.SimpleNamespace(translatePath=forbidden)
 sys.path.insert(0, str(root))
 sys.argv = ['plugin://' + ident + '/', '1', '']
 exec(compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec'), {'__name__': '__main__'})
-assert len(rows) == 20 and ends == [(True, False)]
+assert len(rows) == 21 and ends == [(True, False)]
+assert ('plugin://' + ident + '/?action=calendar_days', False) in rows
 assert rows[-1] == ('plugin://' + ident + '/?action=time_list', False)
 assert ('plugin://' + ident + '/?action=search_list', False) in rows
 assert ('plugin://' + ident + '/?action=find_list', False) in rows
@@ -3318,6 +3465,12 @@ sys.modules['xbmcgui'].Dialog = lambda: types.SimpleNamespace(yesno=lambda title
 sys.argv[2] = '?action=check_lists'
 exec(entry, {'__name__': '__main__'})
 assert len(prompts) == 2 and 'development.json' not in opens and ends == [(True, False), (False, False)]
+sys.modules['xbmcgui'].Dialog = lambda: types.SimpleNamespace(
+    select=lambda heading, choices, **kwargs: prompts.append(heading) or -1)
+sys.argv[2] = '?action=calendar_days'
+exec(entry, {'__name__': '__main__'})
+assert len(prompts) == 3 and 'Trakt' in prompts[-1] and 'development.json' not in opens
+assert ends == [(True, False), (False, False), (False, False)]
 sys.modules['xbmcgui'].Dialog = dialog
 sys.argv[2] = '?action=device_info'
 opens.clear()

@@ -129,6 +129,15 @@ can contact Trakt.
 
 See the [full folder names and scopes](https://github.com/susanto-dev/homefx/blob/main/docs/widget-setup.md#other-real-widget-folders).
 
+### Check one day of the episode calendar
+
+On newer builds, open **Browse episode calendar by day (UTC)** from the
+Development Video main menu. Choose the personal calendar or narrow it to
+selected shows. Pick a date to see the remaining episodes in air-time
+order. Open a title for details and press **Back** twice to return to the
+date. Reopen the action for a fresh snapshot. To save the row, use
+**Upcoming episodes (personal calendar)** under **Widget folders**.
+
 ### Choose a date row
 
 Open **Titles across selected lists** on the Development Video main menu

@@ -1,7 +1,7 @@
 """Deliberate Development video wiring using shared read-only components."""
 from contextlib import closing
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import math
 import sqlite3
 import stat
@@ -16,14 +16,14 @@ from .trakt_auth import AuthError
 from .trakt_client import ApiError, metadata_id, search_arguments
 from .trakt_list_ui import ListResult, TraktListUI, _error_state
 from .trakt_search_ui import TraktSearchUI
-from .trakt_widget_ui import WidgetDirectoryUI, _text
+from .trakt_widget_ui import WidgetDirectoryUI, _calendar_title, _text
 from .account_flow import FlowResult
 
 ADDON_ID = 'plugin.video.homefx.development'
 TITLE = 'HomeFX Development Video'
 SEARCH_ACTIONS = {**TRAKT_SEARCH_ACTIONS, 'search_list': 'catalogue', 'find_list': 'lists'}
 ACTIONS = {'probe', 'status', 'connect', 'choose', 'check_lists', 'disconnect', 'widget_help',
-           'device_info', 'time_catalogue', 'time_list', *SEARCH_ACTIONS}
+           'calendar_days', 'device_info', 'time_catalogue', 'time_list', *SEARCH_ACTIONS}
 STATES = {
     'disconnected': ('disconnected', 'Check the Kodi profile and Device / build information (no network). '
                      'A different Trakt app can use separate storage.'),
@@ -401,6 +401,117 @@ class _ListChoices:
         return self._library.choose_lists(confirm)
 
 
+class _CalendarDays(TraktListUI):
+    """Browse one authenticated calendar snapshot without rereading it on Back."""
+
+    def _pick(self, heading, labels, focus=0):
+        if self.cancelled():
+            return None
+        index = self._dialog.select(heading, labels, preselect=focus)
+        if self.cancelled():
+            return None
+        if type(index) is not int or not -1 <= index < len(labels):
+            raise ValueError('invalid_ui_result')
+        return index
+
+    @staticmethod
+    def _week(result):
+        start = date.fromisoformat(result['start_date'])
+        rows, skipped = result['items'], result['unsupported_count']
+        if (type(result['days']) is not int or result['days'] != 7
+                or type(rows) is not list or len(rows) > 1000 or type(skipped) is not int or skipped < 0):
+            raise ValueError()
+        dates = [(start + timedelta(days=i)).isoformat() for i in range(7)]
+        groups = [[] for _ in dates]
+        # The widget projection has already removed past episodes, deduplicated
+        # identities and sorted ties. Keep its order within each UTC date.
+        for row in rows:
+            stamp = row['release_at']
+            if (type(stamp) is not datetime or stamp.tzinfo is not timezone.utc
+                    or row['kind'] != 'episode' or row['release_status'] != 'upcoming'
+                    or row['watched'] is not None or row['playable'] is not False):
+                raise ValueError()
+            offset = (stamp.date() - start).days
+            if not 0 <= offset < 7:
+                raise ValueError()
+            groups[offset].append(stamp.strftime('%H:%M UTC') + ' — ' + _calendar_title(row))
+        return dates, groups
+
+    def _browse(self, result, feed):
+        dates, groups = self._week(result)
+        heading = 'Personal calendar' if feed == 'calendar' else 'Selected shows'
+        heading += ' — UTC dates'
+        if result['unsupported_count']:
+            heading += ' (unsupported entries skipped)'
+        labels = [f'{day} UTC ({len(entries)})' for day, entries in zip(dates, groups)]
+        guard = result['guard']
+        day = 0
+        while True:
+            guard()
+            day = self._pick(heading, labels, day)
+            guard()
+            if day is None or day == -1:
+                return day == -1
+            title = dates[day] + ' UTC'
+            episodes = groups[day]
+            if not episodes:
+                self._dialog.textviewer(title, 'No upcoming episodes in this calendar snapshot. '
+                                        'The personal calendar is not a complete schedule.')
+                continue
+            episode = 0
+            while True:
+                episode = self._pick(title, episodes, episode)
+                guard()
+                if episode is None:
+                    return False
+                if episode == -1:
+                    break
+                self._dialog.textviewer('HomeFX — Episode metadata', dates[day] + ' ' + episodes[episode] +
+                                        '\nWatched status: unknown. No playable availability is established.'
+                                        '\nReopen the calendar to refresh this snapshot.')
+                guard()
+
+    def browse(self, factory):
+        scope = self._pick('Trakt episode calendar — choose scope', [
+            'Personal calendar', 'Personal calendar — selected shows only (reads lists)'])
+        if scope is None or scope == -1:
+            return False
+        feed = ('calendar', 'calendar_selected')[scope]
+        try:
+            self._progress = self._factory()
+            try:
+                self._progress.create(TITLE, 'Loading the Trakt episode calendar…')
+                self._progress.update(0)
+                if self.cancelled():
+                    return False
+                library = factory(cancelled=self.cancelled).library
+                if self.cancelled():
+                    return False
+                sources = library.widget_calendar_sources()
+                source, = [row for row in sources['items'] if row.get('feed', 'calendar') == feed]
+                sources['guard']()
+                if self.cancelled():
+                    return False
+                result = library.widget_calendar(source['ref'], feed=feed)
+                if self.cancelled():
+                    return False
+            except Exception:
+                if self.cancelled():
+                    return False
+                raise
+            finally:
+                self._close()
+            if self.cancelled():
+                return False
+            sources['guard']()
+            return self._browse(result, feed)
+        except Exception as error:
+            state = _error_state(error) if isinstance(error, (AuthError, ApiError)) else 'failed'
+            if not self.cancelled():
+                self._dialog.textviewer(TITLE, ListResult(state).message)
+            return False
+
+
 class _SavedListCheck(TraktListUI):
     """Inspect the selection even when missing lists prevent ordinary widget reads."""
 
@@ -720,6 +831,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Search one saved list (local match)', 'search_list'),
                 ('Selected lists / widget sources', 'sources'),
                 ('Movie progress views / widgets (reads Trakt history)', 'movie_sources'),
+                ('Browse episode calendar by day (UTC)', 'calendar_days'),
                 ('Disconnect this video add-on locally', 'disconnect'),
                 ('Time one catalogue load (reads Trakt lists)', 'time_catalogue'),
                 ('Time one selected list (reads Trakt)', 'time_list')):
@@ -800,6 +912,10 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 return replace(runtime, library=_ListFolders(runtime.library))
             return runtime
 
+        if action == 'calendar_days':
+            success = _CalendarDays(dialog, progress_factory, monitor).browse(factory)
+            _finish(plugin, handle, False)
+            return success
         if action == 'check_lists':
             success = _SavedListCheck(dialog, progress_factory, monitor).check(factory)
             _finish(plugin, handle, False)
