@@ -52,6 +52,12 @@ keep using this phone guide. The chooser requires the
 3. In the skin picker, choose that list under **Widget folders → Selected
    lists**. You cannot save a search dialog as a row.
 
+Already know the list? On newer Development Video builds choose **Search
+one saved list (local match)**. Type part of the title, then pick by saved
+position and name. HomeFX checks the list names with Trakt and loads titles
+only from your choice. This works even with more than five lists saved.
+Select a match to read details. Use step 3 above to save the list as a row.
+
 **Search movies (Trakt metadata)** and **Search shows (Trakt metadata)**
 send your query to Trakt. Use them for [title details](https://github.com/susanto-dev/homefx/blob/main/docs/title-search.md)
 even when the title is outside your lists.

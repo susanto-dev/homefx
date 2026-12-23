@@ -92,15 +92,29 @@ nor streaming availability. These folders do not save movies or change lists.
 
 ## Search with the keyboard
 
-From the main menu, choose **Search selected lists (local match)**. Enter part
-of a title, up to 128 characters including spaces. HomeFX trims surrounding
-spaces and ignores case. Punctuation is literal. Cancel or submit blank text
-to leave without a request.
+Choose a local search from the main menu. Enter part of a title, up to 128
+characters including spaces. HomeFX trims surrounding spaces and ignores case.
+Punctuation is literal. Cancel or submit blank text to leave without a request.
 
-Local matching still needs a network connection. HomeFX fetches the list
-contents from Trakt and keeps your typed query on the device. It saves no
-search history or query links. Results show the kind, title, year when known
-and list count.
+Local matching needs a network connection to fetch lists from Trakt. Your
+query stays on the device. HomeFX saves no search history or query links.
+
+### Search one saved list
+
+If you know the list, choose **Search one saved list (local match)** on
+newer Development Video builds. After you type, HomeFX checks the account
+and loads the list names. Pick by saved position and name, even if you have
+more than five lists saved. Press Back here to leave before loading titles.
+
+Only the chosen list supplies titles. Use the movie, show and UTC date
+filters below or jump to a page. Select a match to see details directly.
+Closing details returns to the results. To compare membership or open a
+folder, use the combined search instead.
+
+### Search across lists
+
+Choose **Search selected lists (local match)** to compare up to five saved
+lists. Results show the kind, title, year when known and list count.
 
 ### Filter matches and open a folder (0.17.32)
 
@@ -125,7 +139,7 @@ A show can premiere later today. The groups use the full instant even
 though the label shows just the date. Repeat the search for a fresh snapshot.
 See the [10,000-match workload](catalogue-workloads.md#local-search-by-date).
 
-Select a title to choose an action.
+In the combined search, select a title to choose an action.
 
 - **Title details** displays metadata. Close it to resume at the same result.
 - **Show containing lists** opens the currently selected lists containing the
@@ -150,9 +164,9 @@ The original four folders, Only in one list and unfiltered local matches
 sort by title ignoring case, then year (missing years last), media kind and
 Trakt ID. Date folders and date filters use this order for ties before
 dividing results into pages. Movies and shows with the same numeric ID stay separate.
-Each new search or catalogue open, including a page or detail, can read all
+Each new combined search or catalogue open, including a page or detail, can read all
 selected lists again. Limits are **5 selected lists and 10,000 distinct titles**
-before filtering. For larger selections, browse a single list. Unsupported
+before filtering. For larger selections, browse or search one list. Unsupported
 entries are skipped. A failed list read or conflicting details for the same
 title identity stop the result, even on page one.
 
@@ -180,7 +194,9 @@ link was created. If it leaves that list, reopen the catalogue for a fresh link.
 6. Search for part of a title. Switch between Movies and Shows when available.
    Check focus after closing details, then open containing lists. If comfortable
    reading history, search again and open seasons on a show.
-7. Check offline failure and retry after reconnecting. Record timing and
+7. Search one saved list. Check the picker order, cancel it, then repeat and
+   choose a list. Check that closing details returns to the same match.
+8. Check offline failure and retry after reconnecting. Record timing and
    outcomes without sharing private titles, queries, URLs or account data.
 
 Live account and TV checks remain pending. This read-only feature adds no

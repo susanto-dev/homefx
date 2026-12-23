@@ -173,13 +173,52 @@ def measure_selected_list():
         return sample
 
 
+def _search(client, action, answers, pages):
+    service = client.service
+    service.requests.clear()
+    service.sockets.clear()
+    reads = []
+    query = 'sYnThEtIc TiTlE'
+    ok, screen = client.invoke(f'?action={action}', search_text=query, search_answers=answers,
+                               on_search_select=lambda _: reads.append(len(service.requests)))
+    client.assertTrue(ok)
+    client.assertFalse(screen.rows or screen.ends or screen.details or screen.folders)
+    expected = ACCOUNT + pages
+    if service.requests != [('api.trakt.tv', 'GET', path, None) for path in expected]:
+        client.fail('Unexpected local search request sequence')
+    client.assertEqual(len(service.sockets), len(expected))
+    client.assertTrue(all(sock.closed for sock in service.sockets))
+    dialogs = [event for event in screen.events if event[0] == 'search_select']
+    client.assertEqual(len(dialogs), len(answers))
+    # The single-list picker precedes item reads. All later dialogs reuse the loaded titles.
+    picker = [len(ACCOUNT)] if action == 'search_list' else []
+    client.assertEqual(reads, picker + [len(expected)] * (len(answers) - len(picker)))
+    client.assertNotIn(query, repr(screen.events))
+    for path in client.profile.rglob('*'):
+        if path.is_file() and query.encode().lower() in path.read_bytes().lower():
+            client.fail('Local query or title persisted in the profile')
+
+    return dialogs, dict(gets=len(service.requests), item_reads=sum(r[2] in PAGES for r in service.requests),
+                         navigation_gets=len(service.requests) - reads[len(picker)])
+
+
+def measure_list_search():
+    """Pick the fifth list after typing, then jump to the last page."""
+    with _five_lists() as client:
+        dialogs, sample = _search(client, 'search_list', [4, 21, 99, -1], PAGES[-20:])
+        picker, first, jump, last = dialogs
+        client.assertEqual(picker[1], 'Search one saved list')
+        client.assertEqual(len(picker[2]), 5)
+        client.assertEqual(first[1], 'Selected list results — All (2000) — page 1')
+        client.assertEqual(first[2][21], 'Go to page…')
+        client.assertEqual(jump[2][-1], 'Page 100 — 1981–2000')
+        client.assertEqual(last[1], 'Selected list results — All (2000) — page 100')
+        return dict(sample, matches=len(jump[2]) * 20, last_page=len(jump[2]))
+
+
 def measure_date_search():
     """Filter one local search and jump to the last page of each date group."""
     with _five_lists() as client:
-        service = client.service
-        service.requests.clear()
-        service.sockets.clear()
-        reads = []
         groups = (('Released — newest first', 5500, '2026-01-01 UTC', '2026-01-01 UTC'),
                   ('Upcoming — soonest first', 2000, '2026-01-01 UTC', '2026-01-02 UTC'),
                   ('Date unknown', 2500, 'Date unknown', 'Date unknown'))
@@ -189,23 +228,7 @@ def measure_date_search():
         for index, (_, count, _, _) in enumerate(groups, start=4):
             answers.extend([22, index, 21, count // 20 - 1])
         answers.append(-1)
-        query = 'sYnThEtIc TiTlE'
-        ok, screen = client.invoke('?action=search_catalogue', search_text=query, search_answers=answers,
-                                   on_search_select=lambda _: reads.append(len(service.requests)))
-        client.assertTrue(ok)
-        client.assertFalse(screen.rows or screen.ends or screen.details or screen.folders)
-        expected = ACCOUNT + PAGES
-        if service.requests != [('api.trakt.tv', 'GET', path, None) for path in expected]:
-            client.fail('Unexpected local search request sequence')
-        client.assertEqual(len(service.sockets), len(expected))
-        client.assertTrue(all(sock.closed for sock in service.sockets))
-        client.assertEqual(reads, [len(expected)] * len(answers))
-        client.assertNotIn(query, repr(screen.events))
-        for path in client.profile.rglob('*'):
-            if path.is_file() and query.encode().lower() in path.read_bytes().lower():
-                client.fail('Local query or title persisted in the profile')
-
-        dialogs = [event for event in screen.events if event[0] == 'search_select']
+        dialogs, sample = _search(client, 'search_catalogue', answers, PAGES)
         client.assertEqual(dialogs[0][1], 'Selected list results — All (10000) — page 1')
         counts = []
         for i, (label, count, first_date, last_date) in enumerate(groups):
@@ -218,8 +241,7 @@ def measure_date_search():
             client.assertTrue(all(title.endswith(first_date) for title in first[2][:20]))
             client.assertTrue(all(title.endswith(last_date) for title in last[2][:20]))
             counts.append(len(jump[2]) * 20)
-        return dict(gets=len(service.requests), item_reads=sum(r[2] in PAGES for r in service.requests),
-                    navigation_gets=len(service.requests) - reads[0], matches=sum(counts),
+        return dict(sample, matches=sum(counts),
                     released=counts[0], upcoming=counts[1], date_unknown=counts[2])
 
 
@@ -228,6 +250,8 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--selected-list', action='store_const', dest='run', const=measure_selected_list,
                       help='time only the fifth saved list')
+    mode.add_argument('--list-search', action='store_const', dest='run', const=measure_list_search,
+                      help='search only the fifth saved list and jump to page 100')
     mode.add_argument('--date-search', action='store_const', dest='run', const=measure_date_search,
                       help='filter 10,000 local matches and jump through their date groups')
     parser.set_defaults(run=measure)
