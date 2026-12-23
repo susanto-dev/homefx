@@ -1,17 +1,17 @@
 # Complete project backlog
 
-## Source checkpoint after PR #107
+## Source checkpoint after PR #115
 
-[PR #107](https://github.com/susanto-dev/homefx/pull/107) merged at `814f4cc`.
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51234801151)
-matched all 238 public files (25,918,745 bytes) for synthetic Preview 0.17.41
+[PR #115](https://github.com/susanto-dev/homefx/pull/115) merged at `8792a32`.
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51274435161)
+matched all 238 public files (25,922,284 bytes) for synthetic Preview 0.17.41
 and repository 0.2.0. The inventory used **55 of 56** package records.
 [Recent changes](#recent-development-video-changes) still need device checks.
 
 Jump to the [next TV checks](#next-checks-in-order), [41 active items](#how-to-read-the-backlog)
 or [milestone archive](milestone-archive.md).
 
-## Readiness after PR #107
+## Readiness after PR #115
 
 **Next milestone — one saved Trakt row returns after a full Kodi restart.**
 The owner selected and saved a real list and browsed more than 100 movies in
@@ -23,7 +23,7 @@ selections and Arctic Zephyr Reloaded 3.0.3 layout.
 |---|---|---|
 | One list on TV | Owner confirmed list selection, saving and browsing. The separate Development program passed its own account lifecycle. | A saved row loads in Development Video after restart without setup. Record focus, Back and both load times. |
 | Shared titles and search | [Saved rows](testing-on-tv.md#what-the-offline-restart-tests-cover) and [filtered search](../tests/test_catalogue_search_journey.py) recheck changed list membership offline. | Compare two known lists, open a containing list and return from details without losing position. |
-| Watch progress | Read-only movie and episode views have [synthetic workload coverage](progress-workloads.md). | With permission, compare one movie and one show with known progress. Distinguish unavailable history from an empty result. |
+| Watch progress | Offline checks cover [eight movie filters](progress-workloads.md#combined-movie-filters) and [four saved episode rows across UTC midnight](progress-workloads.md#saved-episode-rows-across-midnight). | With permission, compare one movie and one show with known progress. Distinguish unavailable history from an empty result. |
 | Preview distribution | Synthetic private storage passed on TV in 0.17.4. The [offline rehearsal](../tests/test_preview_restart.py) reopens old demo URLs with the current ZIP. | [Check update origin and saved rows](testing-on-tv.md#repository-update-checkpoint) on a disposable installation. Observe automatic updates separately. |
 | Sources and playback | Fabricated sessions, dispatch and player events run offline. Live playback stays disabled. | Choose a supported, authorized source path and one owner for resume and watch history before live testing. |
 
@@ -53,8 +53,9 @@ and the #82 Pages run was cancelled.
 
 [Development Video](development-video.md) uses a separate profile, manual ZIP
 updates and read-only Trakt browsing. Its displayed version stays at 0.1.0.
-Match the complete filename and SHA-256 before testing a newer build. The
-diagnostic program has a third profile. Its login and restart results apply
+Match the complete filename and SHA-256, then
+[compare the runtime fingerprint on TV](install.md#check-the-installed-video-build).
+The diagnostic program has a third profile. Its login and restart results apply
 only to that program.
 
 [PR #80 publication](https://github.com/susanto-dev/homefx/actions/runs/51101399060)
@@ -70,8 +71,9 @@ and subsequent scoped checks. See also [tooling maintenance](security.md#decembe
 [56 package records](release-preparation.md#package-limit-and-rollback).
 One slot remains. Updating either add-on would leave no room for a packaged
 revert. The [full rehearsal](release-preparation.md#rehearse-a-full-preview-offline)
-on the 0.17.41 baseline left seven tar members free. Check the
-[staged proposal](release-preparation.md#rehearse-the-staged-proposal) separately.
+filled all 56 slots with a synthetic update and rejected record 57 despite
+seven free tar entries. Check the [staged proposal](release-preparation.md#rehearse-the-staged-proposal)
+separately.
 
 ## How to read the backlog
 
@@ -206,7 +208,7 @@ remain pending. See the [release record](releases.md).
 | B04 | Continue, unfinished and next aired | [Combined movies](combined-movies.md), [selected episodes](selected-series.md), per-show and account-wide feeds use read-only progress | Verify ordering and partial progress separately from Next. Playback resume remains deferred |
 | B05 | Save movies and browse upcoming titles | Preview saves demo movies locally. Development date views read existing lists. Trakt list adds have offline tests only | Check upcoming titles on saved lists. Decide owned-list consent and how to reconcile uncertain saves |
 | B06 | Manual mark watched | Local demo overrides work. Remote history addition is inactive | Decide how to correct a play and distinguish marking unwatched from deleting history |
-| B07 | Title search | [Local matching](selected-catalogue.md) filters loaded titles. [Typed Trakt search](title-search.md) sends the query to Trakt | Check both keyboards, cancellation, result focus and paging. Verify folder actions recheck references and end local search |
+| B07 | Title search | [Local matching](selected-catalogue.md) keeps the query on device. Typed searches send it to Trakt. [Offline](title-search.md#offline-workload), 2,000 movies or shows took 21 GETs per search and paging added none | Check keyboard cancellation, result focus and paging on TV. Verify folder actions recheck references and end local search |
 | B08 | Similar movies | [Related movie lookup](title-discovery.md) shipped in 0.17.19. Results are metadata only | Check relevance, entitlement and return navigation on TV |
 | B09 | Release dates and sorting | [UTC date views](selected-catalogue.md) include separate movie and show rows alongside the mixed folders | Check missing dates and the inclusive 30-day boundary. Decide regional release rules separately from source availability |
 | B10 | Skin and home layout | Existing skin retained. [Row setup](widgets.md) targets Arctic Zephyr Reloaded 3.0.3 | Check chooser labels, focus and clickable headings. Use a separate list shortcut if needed |
@@ -226,10 +228,10 @@ This repair does not alter private account stores or enable live services.
 
 | ID | Item | Status | Remaining work / acceptance |
 |---|---|---|---|
-| T01 | Device login, refresh, protected token store, HTTPS/session guards | Program authorization, rotation and restart passed on TV. Development identity and redirect confirmed | Verify Video persistence without a new login. Live denial, expiry and interrupted refresh remain unverified |
+| T01 | Device login, refresh, protected token store, HTTPS/session guards | Program authorization, rotation and restart passed on TV. Offline tests cover [interrupted Video refresh](testing-on-tv.md#what-the-offline-restart-tests-cover) and [Trakt TLS verification](../tests/test_transport_tls.py) | Verify Video persistence without a new login. Live denial, expiry and interrupted refresh remain unverified |
 | T02 | Account connect/cancel/switch/disconnect UI | Program cancellation and disconnect passed. Development Video has independent account controls | Check Video switching and revocation separately under consent. Preserve the working account for widget checks |
 | T03 | Personal/liked lists and saved account-bound selections | Owner saved a real list. [Fresh-process tests](testing-on-tv.md#what-the-offline-restart-tests-cover) reject stale links after account replacement | Check saved selection and row restoration in the actual skin |
-| T04 | Movie watched and paused reads | Single-list and combined filters require complete snapshots | Check entitlement and filter accuracy. Distinguish a failed read from an unwatched title |
+| T04 | Movie watched and paused reads | A [missing pause page](progress-workloads.md#combined-movie-filters) suppressed all tiles offline. Reopening after recovery restored 40 qualifying movies | Check entitlement and filter accuracy. Distinguish a failed read from an unwatched title |
 | T05 | Read-only Trakt views | Development Video offers per-show, combined and account-wide feeds | Check calendar coverage and watched progress independently of successful list browsing |
 | T06 | Live history/list actions | Single-item list and history requests tested offline. No live action UI | Require explicit consent and outcome checks. Reconcile a lost response before any manual retry |
 | T07 | Persistent metadata cache, shared rate limiting and performance | Invocation cache, shared request limits and [optional timing](catalogue-workloads.md#optional-timing-check-on-the-tv) available. Persistent Trakt metadata caching deferred | Compare first and repeat catalogue reads with one-row and two-row display times before choosing cache policy |
@@ -248,7 +250,7 @@ confirmed credential generation. All six items below remain offline.
 | D01 | Open-source device authorization and refresh contracts | Fabricated grant, polling and refresh tested | Register the application and verify pending and denial responses before live use. Keep user credentials private |
 | D02 | Account/download/link-resolution contracts | Account and link contracts tested with fabricated responses | Confirm entitlement and support for an explicitly authorized link. Downloads do not establish title identity |
 | D03 | Separate private credential store and durable refresh claims | [Offline process tests](../tests/test_debrid_process_recovery.py) cover interrupted refresh, replacement and disconnect | Verify Android permissions, storage recovery and account isolation |
-| D04 | Fixed-host bounded HTTPS/form transport | Injected responses cover forms, interrupted requests and truncated replies | Verify TLS, DNS, redirects and cancellation on a device |
+| D04 | Fixed-host bounded HTTPS/form transport | [Local TLS tests](../tests/test_transport_tls.py) reject untrusted certificates and hostname mismatches before sending HTTP headers. Fixtures cover forms and interrupted reads | Verify TLS, DNS, redirects and cancellation on a device |
 | D05 | Session/login/refresh/read/resolve coordination | Inactive resolution requires the confirmed account generation. [Session tests](../tests/test_playback_journey.py) cover cancellation and disconnect | Check account binding through dispatch. Reconfirm after account change |
 | D06 | Real account UI and activation | Account flow and dialog adapter remain disconnected from live menus | Complete D01–D05 first. Resolve quota coordination, disconnect and service revocation |
 
@@ -273,7 +275,7 @@ upgrade audit. Older tooling rejects inventories after record 48.
 
 | ID | Item | Status | Remaining work / acceptance |
 |---|---|---|---|
-| R01 | Reproducible manual ZIP and public Pages preview | [Identify renamed Preview and repository ZIPs](release-preparation.md#identify-downloaded-zips-offline) by digest. Development downloads have separate checksums | Match the verified filename to the installed build before recording TV evidence |
+| R01 | Reproducible manual ZIP and public Pages preview | [Identify Preview and repository ZIPs](release-preparation.md#identify-downloaded-zips-offline) by digest. [Compare Development Video ZIPs](release-preparation.md#check-a-development-video-update-offline) for Trakt client ID or redirect changes | Match the verified filename to the installed build before recording TV evidence |
 | R02 | Index, packages and checksums | [Staged rehearsal](release-preparation.md#rehearse-the-staged-proposal) checks the proposed packages, site and artifact together | Recheck count, byte and artifact limits for each proposal. Preserve all published package paths and hashes |
 | R03 | Hosting, upgrades and rollback | [Upgrade audit](release-preparation.md#audit-an-upgrade-or-rollback-path-offline) reviews manifests and widget declarations across retained versions | Keep compatible rollback tooling. Test Preview origin, automatic updates and saved URLs on a disposable TV profile |
 | Q01 | Python 3.11/3.12, manifests and packaging | Automated checks include [catalogue](catalogue-workloads.md) and [progress](progress-workloads.md) workloads, real package fixtures and restart tests | Keep both Python suites and repeatability checks. Measure device latency separately |

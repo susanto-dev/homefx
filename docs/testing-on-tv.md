@@ -60,6 +60,11 @@ provider responses are simulated.
   refresh. Failure on the last provider page leaves both the widget and the
   first browsing page empty with failed directory status. An explicit reopen
   recovers without another login.
+- Two processes open the same saved row on one profile. While the first waits
+  for a simulated refresh reply, the second returns no tiles and opens no
+  connections. The first finishes with 237 tiles. Reopening the row needs
+  only GETs. If the account is disconnected or replaced during the wait,
+  the late reply cannot restore the old login or overwrite the new one.
 - A simulated HTTP 429 on an account settings read starts a shared
   150-second cooldown. Fresh widget invocations during that interval,
   including after access-token expiry, open no connections and keep the
@@ -102,9 +107,10 @@ provider responses are simulated.
 The 150 seconds come from the fixture's Retry-After header. Never induce
 rate limits or change the clock on a real device to reproduce these cases.
 
-The test supplies the saved URL itself. Only the TV check above can establish
-whether the installed skin saves and restores it, how the remote behaves and
-how long real rows take to load. Keep the current login for that check.
+The tests supply the saved URL and control when the two processes overlap.
+Only the TV check can establish how the skin restores and schedules rows,
+how the remote behaves and how long real rows take to load. Keep the
+current login for that check.
 
 Separate [refresh tests](../tests/test_refresh_deadlines.py) reopen temporary
 Trakt and inactive Real-Debrid stores with simulated HTTP. If a local cooldown
