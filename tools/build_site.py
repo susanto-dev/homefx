@@ -246,7 +246,7 @@ def build_site(output=None, package_output=None, retain_manifest=None, developme
         (staged / "index.html").write_text(
             _page(version, archive.name, bootstrap, digest, development_archive, video_archive), encoding="utf-8")
         for guide in guide_page.GUIDES:
-            page = guide_page.build(ROOT / "docs" / (guide + ".md"), guide=guide)
+            page = guide_page.build(ROOT / "docs" / (guide + ".md"), guide=guide, video=video_archive)
             (staged / (guide + ".html")).write_text(page, encoding="utf-8")
         if site.exists():
             if _tree_bytes(site) != _tree_bytes(staged):

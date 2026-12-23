@@ -141,6 +141,11 @@ def _expected(site):
     for page in guide_page.PAGES:
         _require(0 < len(files[page]) <= guide_page.MAX_PAGE_BYTES, "local guide bounds")
         _require(('href="' + page + '"').encode('ascii') in files['index.html'], 'local guide link')
+        # Match the complete guide so stale or duplicate identifiers cannot
+        # accompany a valid reference, even in an artifact without a Video ZIP.
+        guide = Path(page).stem
+        expected = guide_page.build(build_site.ROOT / 'docs' / (guide + '.md'), guide=guide, video=video_build)
+        _require(files[page] == expected.encode('utf-8'), 'local guide mismatch')
     return files
 
 

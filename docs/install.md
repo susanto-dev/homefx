@@ -134,18 +134,24 @@ Never rename a file to make it match.
 
 On the TV, open **Video add-ons → HomeFX Development Video → Device / build
 information (no network)**. Compare **Source version** and all 64 characters
-of **Runtime fingerprint** with **Check the installed build** for the same
-ZIP on your phone. The fingerprint identifies bundled code and artwork.
-The ZIP checksum also covers Trakt app settings. Compare each value with
-its own label.
+of **Runtime fingerprint** with the reference for the ZIP you installed.
+
+The phone guide shows **Current Development Video download** here when
+available. You can also find the values under **Check the installed build**
+on [HomeFX downloads](https://susanto-dev.github.io/homefx/).
+If you installed an earlier ZIP, use the values you kept for that download.
+The page can change while your TV stays on the same build.
+
+The fingerprint covers bundled code and artwork. **ZIP SHA-256** also
+covers Trakt app settings. Compare each value with its own label.
 
 On newer builds, also check **Installed runtime files**. Opening this screen
 compares the expected files on disk with the fingerprint in the local build record.
 
 - **match** means those files agree with the record. Still compare both TV
-  fields with the download page. An older installation can also match its record.
+  fields with the reference for your ZIP. An older build can also match its record.
 - **differ** means the files disagree with the record. Pause setup even if
-  the two TV fields match the download page.
+  the two TV fields match the reference for your ZIP.
 - **unavailable** means the comparison could not finish. A file may be
   missing or unreadable, or the platform may lack the required file checks.
   If the line is absent on an older build, record the check as **not run**.
