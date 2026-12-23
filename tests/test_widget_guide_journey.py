@@ -71,6 +71,18 @@ class WidgetGuideJourneyTests(unittest.TestCase):
         self.assertEqual(client.paged_titles(widget), widget.rows)
         self.assertEqual(len(widget.rows), len(client.service.list_rows))
         self.assertEqual([row[0] for row in widget.rows[:20]], [row[0] for row in titles])
+        # Follow the restart worksheet's non-first movie check. Actual remote
+        # focus after Back and elapsed time still need a TV and skin.
+        self.assertIn('Move past the first tile', short)
+        self.assertIn("Open a movie's details and press Back", short)
+        target, movie, folder = widget.rows[1]
+        self.assertFalse(folder)
+        self.assertEqual(movie.tag.values['type'], 'movie')
+        detail = follow(target)
+        self.assertFalse(detail.rows)
+        self.assertIn(client.service.list_rows[1]['movie']['title'], str(detail.details))
+        reopened = follow(saved)
+        self.assertEqual([row[0] for row in reopened.rows], [row[0] for row in widget.rows])
         for host, method, path, body in client.service.requests:
             self.assertEqual((host, method, body), ('api.trakt.tv', 'GET', None))
             self.assertIn(urlsplit(path).path, {'/users/settings', '/users/me/lists',

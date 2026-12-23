@@ -18,16 +18,58 @@ class PageElements(HTMLParser):
         self.links = []
         self.tags = []
         self.metadata = {}
+        self.sections = {}
+        self.blocks = {}
+        self.headings = []
+        self.contents = []
+        self.summaries = []
+        self.nav = None
+        self.section = None
+        self.captures = {}
+        self.event_handlers = []
 
     def handle_starttag(self, tag, attrs):
         attributes = dict(attrs)
         self.tags.append(tag)
+        self.event_handlers.extend(name for name in attributes if name.startswith('on'))
         if 'id' in attributes:
             self.ids.append(attributes['id'])
+        if tag == 'nav':
+            self.nav = attributes.get('aria-label')
+        if tag == 'h2':
+            self.section = attributes.get('id')
+            self.sections[self.section] = []
+            self.blocks[self.section] = []
+        if tag in ('h2', 'pre', 'summary') or (tag == 'a' and self.nav == 'Page sections'):
+            self.captures[tag] = (attributes, [])
         if tag == 'a':
             self.links.append(attributes.get('href', ''))
         if tag == 'meta' and 'name' in attributes:
             self.metadata[attributes['name']] = attributes.get('content', '')
+
+    def handle_data(self, data):
+        for _, words in self.captures.values():
+            words.append(data)
+        if self.section:
+            self.sections[self.section].append(data)
+
+    def handle_endtag(self, tag):
+        if tag == 'nav':
+            self.nav = None
+        if tag == 'main':
+            self.section = None
+        if tag not in self.captures:
+            return
+        attrs, words = self.captures.pop(tag)
+        text = ''.join(words)
+        if tag == 'a':
+            self.contents.append((attrs['href'], text))
+        elif tag == 'h2':
+            self.headings.append(('#' + attrs['id'], text))
+        elif tag == 'summary':
+            self.summaries.append(text)
+        elif tag == 'pre' and self.section:
+            self.blocks[self.section].append(text)
 
 
 class GuidePageTests(unittest.TestCase):
@@ -37,7 +79,9 @@ class GuidePageTests(unittest.TestCase):
         self.assertEqual(guide_page.render(source), page)
         parsed = PageElements()
         parsed.feed(page)
-        self.assertEqual(parsed.ids, ['install-homefx', '1-before-you-begin', 'repeat', 'repeat-1'])
+        self.assertEqual(parsed.ids, ['guide_top', 'install-homefx', '1-before-you-begin', 'repeat', 'repeat-1'])
+        self.assertEqual(parsed.contents, [('#1-before-you-begin', '1. Before you begin'),
+                                           ('#repeat', 'Repeat'), ('#repeat-1', 'Repeat')])
         self.assertEqual(parsed.metadata['viewport'], 'width=device-width,initial-scale=1')
         self.assertIn('#1-before-you-begin', parsed.links)
         self.assertIn('index.html', parsed.links)
@@ -46,12 +90,60 @@ class GuidePageTests(unittest.TestCase):
         self.assertIn('main', parsed.tags)
         self.assertNotIn('script', parsed.tags)
 
+    def test_short_page_has_no_empty_menu_and_long_page_links_only_second_level_headings(self):
+        for count in (0, 1, 120):
+            with self.subTest(count=count):
+                source = '# Guide\n\n### More information\n\n' + ''.join(
+                    f'## Step {n}\n\n### Details\n\n' for n in range(count))
+                parsed = PageElements()
+                parsed.feed(guide_page.render(source))
+                self.assertEqual(parsed.contents, [(f'#step-{n}', f'Step {n}') for n in range(count)])
+                self.assertEqual(parsed.contents, parsed.headings)
+                self.assertEqual(parsed.summaries, ['On this page'] if count else [])
+                self.assertEqual(parsed.links.count('#guide_top'), int(bool(count)))
+                self.assertEqual(parsed.ids.count('guide_top'), 1)
+
+    def test_section_links_use_plain_escaped_labels_even_for_markup_and_duplicate_slugs(self):
+        source = ('# Guide\n\n## **One** & [two](https://example.invalid) with `code`\n\n'
+                  '## </a><script>alert("unsafe")</script>\n\n## Repeat\n\n## Repeat-1\n\n## Repeat\n')
+        parsed = PageElements()
+        parsed.feed(guide_page.render(source, guide='widgets'))
+        self.assertEqual(parsed.contents, parsed.headings)
+        self.assertEqual(parsed.contents[0][1], 'One & two with code')
+        self.assertEqual(parsed.contents[1][1], '</a><script>alert("unsafe")</script>')
+        self.assertEqual(parsed.contents[-1], ('#repeat-2', 'Repeat'))
+        self.assertEqual(parsed.links.count('https://example.invalid'), 1)
+        self.assertNotIn('script', parsed.tags)
+        self.assertEqual(len(set(parsed.ids)), len(parsed.ids))
+
     def test_widget_page_uses_its_own_metadata_and_only_known_guide_names(self):
         page = guide_page.render('# Fixture', guide='widgets')
         self.assertIn('<title>Set up HomeFX widgets on your TV</title>', page)
         self.assertNotIn('Repository-first', page)
         with self.assertRaises(ValueError):
             guide_page.render('# Fixture', guide='../widgets')
+
+    def test_install_link_reaches_a_private_copyable_restart_worksheet(self):
+        install, widgets = PageElements(), PageElements()
+        install.feed(guide_page.build(ROOT / 'docs/install.md'))
+        widgets.feed(guide_page.build(ROOT / 'docs/widgets.md', guide='widgets'))
+        section = 'check-a-saved-row-after-restart'
+        self.assertIn('https://susanto-dev.github.io/homefx/widgets.html#' + section, install.links)
+        self.assertIn(('#' + section, 'Check a saved row after restart'), widgets.contents)
+        block, = widgets.blocks[section]
+        # Only the fixed fields belong in the note. Never solicit account or list identifiers.
+        fields = [part.strip().split(' (')[0] for part in block.split('__') if part.strip()]
+        self.assertCountEqual(fields, [
+            'Build matched', 'ZIP digest matched', 'Source version', 'Runtime fingerprint',
+            'Kodi', 'Python', 'Skin and version', 'Saved list opened', 'Restored without setup',
+            'First Home', 'Immediate revisit', 'Remote', 'Back', 'Row', 'Stopped at step',
+            'Fixed status', 'Local status', 'Two rows first Home', 'Two rows revisit',
+        ])
+        self.assertEqual(block.count('(seconds)'), 4)
+        text = ' '.join(''.join(widgets.sections[section]).lower().split())
+        for phrase in ('not run', 'timeout', 'never copy error text', 'private', 'titles',
+                       'list names', 'history', 'account details', 'codes', 'urls', 'screenshots', 'logs'):
+            self.assertIn(phrase, text)
 
     def test_raw_html_scripts_images_and_active_urls_are_not_embedded(self):
         page = guide_page.render('# Fixture\n\n<script>synthetic()</script>\n\n'
@@ -100,7 +192,12 @@ class GuidePageTests(unittest.TestCase):
                 parsed.feed(guide_page.build(ROOT / 'docs' / (name + '.md'), guide=name))
                 self.assertEqual(parsed.metadata['viewport'], 'width=device-width,initial-scale=1')
                 self.assertEqual(len(parsed.ids), len(set(parsed.ids)))
+                self.assertTrue(parsed.headings)
+                self.assertEqual(parsed.contents, parsed.headings)
+                self.assertEqual(parsed.links.count('#guide_top'), 1)
                 for target in parsed.links:
                     if target.startswith('#'):
                         self.assertIn(target[1:], parsed.ids)
-                self.assertFalse({'script', 'iframe', 'img', 'form'} & set(parsed.tags))
+                self.assertFalse({'script', 'iframe', 'img', 'form', 'input', 'button', 'select',
+                                  'textarea', 'object', 'embed'} & set(parsed.tags))
+                self.assertFalse(parsed.event_handlers)
