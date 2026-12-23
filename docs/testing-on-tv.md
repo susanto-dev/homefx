@@ -70,6 +70,10 @@ provider responses are simulated.
 - The first and last browsing pages match the widget. After disconnect and a
   replacement login, old widget, page and detail links cannot expose the new
   account's list items even when the provider IDs match.
+- Two lists with the same name share a movie, then share a show with the
+  same numeric ID instead. Reopening **Shared** and **Only in one list**
+  reflects the change. The movie's old **Show containing lists** link from
+  Shared no longer opens.
 - The [show dashboard](show-dashboard.md) reads two overlapping lists and
   checks watched progress once per distinct show. A failed history read for
   the second show leaves the whole row empty. Reopening the same URL restores
@@ -103,8 +107,10 @@ Neither test contacts a service.
 ## Follow-up checks once the row works
 
 - Try a second row and record the same timings. Compare [Shared and All](selected-catalogue.md)
-  if two selected lists overlap. Compare **Only in one list** and **Show
-  containing lists**.
+  if two selected lists overlap. From **Shared** and **Only in one list**,
+  choose **Show containing lists**. Expect at least two folders for a shared
+  title and one for a title in only one selected list. If names match, use
+  the Personal or Liked label and selection number to open the intended list.
 - In **Titles across selected lists**, save one [movie release or show
   premiere row](selected-catalogue.md#separate-movies-and-shows-01740) in a
   free slot. Keep any mixed row. After restart, check the row still contains
