@@ -135,11 +135,15 @@ before editing the skin.
 ## Check a saved row after restart
 
 Use one **Selected lists** row in Development Video. Keep the same login,
-profile and skin. [Check the build](https://susanto-dev.github.io/homefx/install.html#check-the-installed-video-build)
-before timing. On newer builds, look for **Installed runtime files: match**.
-Stop if a build check fails or is unavailable. Then open the [saved list](#open-your-list-first).
-Continue only if it opens. Skip progress views and seasons. Reading history
-is optional and separate.
+profile and skin. Before timing, open **Device / build information (no network)**
+and [check the build](https://susanto-dev.github.io/homefx/install.html#check-the-installed-video-build).
+If this phone guide shows **Current Development Video download**, compare
+the TV's source version and full runtime fingerprint here. For an older ZIP,
+use the reference you saved with that download. On newer builds, also
+check **Installed runtime files**. Stop if a build check fails or is unavailable.
+
+Open the [saved list](#open-your-list-first). Continue only if it opens.
+Skip progress views and seasons. Reading history is optional and separate.
 
 1. Fully quit and restart Kodi. Start timing when Home opens. Stop when
    you can move along the row. Notice whether the remote responds during loading.
@@ -165,17 +169,21 @@ in a free slot. Repeat the same steps with both rows visible. Time the
 original row to compare it with the one-row readings. You can
 [undo the extra row](#undo-the-change) afterwards.
 
-Copy the block into a private note. Use `not run` for skipped checks,
-`timeout` for unfinished loads and `unknown` if unsure. For status, use only
-the [local labels](#check-the-local-connection) or a fixed category such as
-busy, limited, offline, unavailable or login required. Never copy error text.
-Mark the ZIP digest `not run` if you only compared the runtime fingerprint.
+Copy the blank block into a private note. Record what the TV shows. To
+avoid retyping the fingerprint, copy it from the reference only after
+checking all 64 characters against the TV. Mark the ZIP digest `not run`
+unless you checked the downloaded file's bytes.
+
+Use `not run` for skipped or absent checks, `timeout` for unfinished loads
+and `unknown` if unsure. For [Local Trakt wait](#check-the-local-connection),
+record `active` for any remaining wait. Never copy error text.
 
 ```text
 Build matched (yes/no) __
 ZIP digest matched (yes/no) __
 Source version __
 Runtime fingerprint __
+Installed runtime files (match/differ/unavailable/not run) __
 Kodi __  Python __
 Skin and version __
 Saved list opened (yes/no) __
@@ -184,10 +192,11 @@ First Home (seconds) __
 Immediate revisit (seconds) __
 Remote (responsive/delayed) __
 Back (same tile/moved/lost) __
-Row (usable/empty/missing/stale) __
+Row (usable/empty/missing/stale/unknown) __
 Stopped at step __
-Fixed status __
-Local status __
+Fixed status (busy/limited/offline/unavailable/login required/other) __
+Local status (credentials stored/refresh required/refresh in progress/login required/disconnected/unavailable/not run) __
+Local Trakt wait (active/none active/no record/unavailable/not run) __
 Two rows first Home (seconds) __
 Two rows revisit (seconds) __
 ```
@@ -207,10 +216,11 @@ early, [check the recovery steps](#fix-a-row).
 - **Missing view?** Check **Device / build information (no network)**.
   For a manual update use the verified Development Video ZIP from
   [HomeFX downloads](https://susanto-dev.github.io/homefx/) and restart Kodi.
-- **Slow row?** Start with one list or one show. Let rows finish before
-  trying the optional [catalogue timer](https://github.com/susanto-dev/homefx/blob/main/docs/catalogue-workloads.md#five-large-lists-and-a-shared-cooldown).
-  Each run reads every selected list again. If limited, stop and try later.
-  A Trakt cooldown can affect other rows on the same profile.
+- **Slow row?** Let rows finish loading first. For one saved list, try
+  **Time one selected list (reads Trakt)**. For a combined catalogue row,
+  the [catalogue timer](https://github.com/susanto-dev/homefx/blob/main/docs/catalogue-workloads.md#optional-timing-check-on-the-tv)
+  reads every selected list again. If limited, stop and
+  [check the local wait](#check-the-local-connection).
 
 ### Check the local connection
 
@@ -237,6 +247,8 @@ Check the login status separately.
   refresh. Respect any wait from Trakt even if this build has no wait
   information. Only [check the row's source](#check-which-lists-the-row-uses)
   when you are sure of the account and any wait has passed.
+- **refresh required** — Keep the row. The next online read may need to
+  refresh your login. Wait for any Trakt limit to pass first.
 - **refresh in progress** — Another row may be refreshing the login. Let it
   finish and check status once more. An interrupted refresh can later show
   **login required**.

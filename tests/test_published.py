@@ -39,8 +39,9 @@ class PublishedTests(unittest.TestCase):
         for suffix in ('', '.sha256'):
             shutil.copyfile(site / (video + suffix), advanced / (video + suffix))
         (advanced / 'index.html').write_text(build_site._advanced_page(video))
-        (site / "install.html").write_text("<!doctype html><title>HomeFX installation guide</title>")
-        (site / "widgets.html").write_text("<!doctype html><title>HomeFX widget guide</title>")
+        for guide in ('install', 'widgets'):
+            content = published.guide_page.build(ROOT / 'docs' / (guide + '.md'), guide=guide)
+            (site / (guide + '.html')).write_text(content, encoding='utf-8')
         cls.baseline = site
         cls.baseline_bytes = published.verify_repository._snapshot(site)[0]
 

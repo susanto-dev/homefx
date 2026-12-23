@@ -22,6 +22,8 @@ class PageElements(HTMLParser):
         self.sections = {}
         self.blocks = {}
         self.headings = []
+        self.heading_id = None
+        self.definitions = []
         self.contents = []
         self.summaries = []
         self.nav = None
@@ -39,11 +41,13 @@ class PageElements(HTMLParser):
                 self.focus_targets.append('#' + attributes['id'])
         if tag == 'nav':
             self.nav = attributes.get('aria-label')
+        if tag in ('h2', 'h3'):
+            self.heading_id = attributes.get('id')
         if tag == 'h2':
             self.section = attributes.get('id')
             self.sections[self.section] = []
             self.blocks[self.section] = []
-        if tag in ('h2', 'pre', 'summary') or (tag == 'a' and self.nav == 'Page sections'):
+        if tag in ('h2', 'pre', 'summary', 'dt', 'dd') or (tag == 'a' and self.nav == 'Page sections'):
             self.captures[tag] = (attributes, [])
         if tag == 'a':
             self.links.append(attributes.get('href', ''))
@@ -69,6 +73,8 @@ class PageElements(HTMLParser):
             self.contents.append((attrs['href'], text))
         elif tag == 'h2':
             self.headings.append(('#' + attrs['id'], text))
+        elif tag in ('dt', 'dd'):
+            self.definitions.append((self.heading_id, tag, text.strip()))
         elif tag == 'summary':
             self.summaries.append(text)
         elif tag == 'pre' and self.section:
@@ -145,9 +151,9 @@ class GuidePageTests(unittest.TestCase):
         self.assertEqual(block.count('__'), len(fields))
         self.assertCountEqual(fields, [
             'Build matched', 'ZIP digest matched', 'Source version', 'Runtime fingerprint',
-            'Kodi', 'Python', 'Skin and version', 'Saved list opened', 'Restored without setup',
+            'Installed runtime files', 'Kodi', 'Python', 'Skin and version', 'Saved list opened', 'Restored without setup',
             'First Home', 'Immediate revisit', 'Remote', 'Back', 'Row', 'Stopped at step',
-            'Fixed status', 'Local status', 'Two rows first Home', 'Two rows revisit',
+            'Fixed status', 'Local status', 'Local Trakt wait', 'Two rows first Home', 'Two rows revisit',
         ])
         self.assertEqual(block.count('(seconds)'), 4)
         text = ' '.join(''.join(widgets.sections[section]).lower().split())

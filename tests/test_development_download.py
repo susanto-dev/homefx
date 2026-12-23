@@ -20,8 +20,10 @@ import build_site
 import check_published
 import check_reproducibility
 import development_download as download
+import guide_page
 import unpack_site
 import verify_repository
+from test_guide_page import PageElements
 from test_site import ListingLinks
 
 CONFIG = {'HOMEFX_TRAKT_ENVIRONMENT': 'Development', 'TRAKT_CLIENT_ID': 'fabricated-public-id',
@@ -71,7 +73,7 @@ class DevelopmentDownloadTests(unittest.TestCase):
         self.assertEqual(set(files) - set(plain_files), set(self.pair) | {'advanced/' + name for name in self.pair} | {video_name, video_name + '.sha256'})
         self.assertNotIn(b'plugin.video.homefx.development', files['repository/addons.xml'])
         for name, data in plain_files.items():
-            if name not in {'index.html', 'advanced/index.html'}:
+            if name not in {'index.html', 'advanced/index.html', 'install.html', 'widgets.html'}:
                 self.assertEqual(files[name], data)
         self.assertNotIn(b'script.homefx.development', files['repository/addons.xml'])
         self.assertEqual(download.verify(plain_files), None)
@@ -169,6 +171,75 @@ class DevelopmentDownloadTests(unittest.TestCase):
         self.assertNotIn(digest.encode(), plain)
         self.assertNotIn(record['runtime_sha256'].encode(), plain)
 
+    def test_guide_checks_match_the_archive_and_keep_the_worksheet_blank(self):
+        name = download.verify(self.files, video=True)
+        with ZipFile(io.BytesIO(self.files[name])) as archive:
+            record = json.loads(archive.read(builder.VIDEO_ID + '/resources/build.json'))
+        digest = hashlib.sha256(self.files[name]).hexdigest()
+        self.assertEqual(self.files[name + '.sha256'], (digest + '  ' + name + '\n').encode())
+
+        # Changing only the public app settings must not change the TV fingerprint.
+        other = dict(CONFIG, TRAKT_CLIENT_ID='second-fabricated-application')
+        path = builder.build(self.root / 'other-app', other, video=True)
+        changed = download.verify_video({p.name: p.read_bytes() for p in path.parent.iterdir()})
+        new_digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertNotEqual(digest, new_digest)
+
+        for guide, anchor in (('install', 'check-the-installed-video-build'),
+                              ('widgets', 'check-a-saved-row-after-restart')):
+            source = ROOT / 'docs' / (guide + '.md')
+            filename = guide + '.html'
+            plain = (self.plain / filename).read_text(encoding='utf-8')
+            self.assertEqual(plain, guide_page.build(source, guide=guide))
+            baseline = PageElements()
+            baseline.feed(plain)
+            self.assertFalse(baseline.definitions)
+            self.assertNotIn(record['runtime_sha256'], plain)
+            self.assertNotIn(digest, plain)
+            for page, checksum in ((self.files[filename].decode(), digest),
+                                   (guide_page.build(source, guide=guide, video=changed), new_digest)):
+                with self.subTest(guide=guide, changed=checksum == new_digest):
+                    parsed = PageElements()
+                    parsed.feed(page)
+                    self.assertEqual(parsed.ids, baseline.ids)
+                    self.assertIn('#' + anchor, parsed.focus_targets)
+                    self.assertEqual(parsed.contents, baseline.contents)
+                    self.assertEqual(parsed.blocks, baseline.blocks)
+                    self.assertIn('index.html#development', parsed.links)
+                    self.assertFalse({'script', 'form', 'input', 'iframe'} & set(parsed.tags))
+                    self.assertFalse(parsed.event_handlers)
+                    self.assertEqual(parsed.definitions, [
+                        (anchor, 'dt', 'Source version'), (anchor, 'dd', record['source_version']),
+                        (anchor, 'dt', 'Runtime fingerprint'), (anchor, 'dd', record['runtime_sha256']),
+                        (anchor, 'dt', 'ZIP SHA-256'), (anchor, 'dd', checksum),
+                    ])
+                    for value in (CONFIG['TRAKT_CLIENT_ID'], CONFIG['TRAKT_REDIRECT_URI'], other['TRAKT_CLIENT_ID']):
+                        self.assertNotIn(value, page)
+
+    def test_guide_rejects_missing_targets_and_invalid_build_fields(self):
+        video = download.verify_video(self.files)
+        for guide in ('install', 'widgets'):
+            with self.assertRaises(ValueError):
+                guide_page.render('# No matching heading', guide=guide, video=video)
+        for invalid in (video._replace(source_version='<script>'),
+                        video._replace(runtime_sha256='a' * 63),
+                        video._replace(name='../' + video.name),
+                        video._replace(name=video.name[:-4] + '"><script>.zip')):
+            with self.assertRaises(ValueError):
+                guide_page.build(ROOT / 'docs/install.md', video=invalid)
+
+    def test_staged_guide_drift_or_unexpected_record_fails_before_fetch(self):
+        video = download.verify_video(self.files)
+        digest = hashlib.sha256(self.files[video.name]).hexdigest().encode()
+        fingerprint = video.runtime_sha256.encode()
+        for filename, field, replacement in (('install.html', digest, fingerprint),
+                                             ('widgets.html', fingerprint, digest)):
+            with self.subTest(guide=filename):
+                page = self.files[filename]
+                self.assertEqual(page.count(field), 1)
+                self.reject_page(self.site, page.replace(field, replacement), filename)
+                self.reject_page(self.plain, page, filename)
+
     def test_build_record_drift_with_intact_download_fails_before_fetch(self):
         page = self.files['index.html']
         video = download.verify_video(self.files)
@@ -190,11 +261,11 @@ class DevelopmentDownloadTests(unittest.TestCase):
         self.reject_page(self.plain, (self.plain / 'index.html').read_bytes() + source + fingerprint)
         self.reject_page(self.plain, (self.plain / 'index.html').read_bytes() + zip_field)
 
-    def reject_page(self, source, page):
+    def reject_page(self, source, page, filename='index.html'):
         with tempfile.TemporaryDirectory() as temporary:
             site = Path(temporary) / 'site'
             shutil.copytree(source, site)
-            (site / 'index.html').write_bytes(page)
+            (site / filename).write_bytes(page)
             fetch = Mock()
             with self.assertRaisesRegex(check_published.PublishedCheckError, '^local site verification failed$'):
                 check_published.check(site, fetch=fetch)

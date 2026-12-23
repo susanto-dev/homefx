@@ -33,7 +33,9 @@ whether the skin restores that row and its focus.
 ### One-row result to share
 
 Copy only the fields below. Use `not run` for skipped steps and `timeout` for
-an unfinished load. A blank row alone cannot confirm that the list is empty.
+an unfinished load. For the source version and fingerprint, record the
+values observed on the TV. The [phone worksheet](https://susanto-dev.github.io/homefx/widgets.html#check-a-saved-row-after-restart)
+can show a newer download. A blank row alone cannot confirm that the list is empty.
 
 ```text
 ZIP digest matched (yes / no / unknown) __
@@ -45,7 +47,7 @@ First Home after restart (seconds) __   Immediate Home revisit (seconds) __
 Remote during load (responsive / delayed) __   Back (same tile / moved / lost) __
 Stopped at step __   Row (usable / empty / missing / stale / unknown) __
 Fixed status if shown (busy / limited / offline / unavailable / login required / other) __
-Local status (credentials stored / refresh in progress / login required / disconnected / not run) __
+Local status (credentials stored / refresh required / refresh in progress / login required / disconnected / unavailable / not run) __
 Local Trakt wait (active / none active / no record / unavailable / not run) __
 ```
 
