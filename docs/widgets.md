@@ -8,6 +8,8 @@ Already have a row? [Check it after restart](#check-a-saved-row-after-restart).
 Find a saved list [by name](#find-a-saved-list-by-name) or
 [by a title it contains](#find-a-list-by-title).
 
+[Jump to searches, progress and troubleshooting](#find-the-right-check).
+
 ## Open your list first
 
 1. Open **Video add-ons → HomeFX Development Video**. Already connected?
@@ -95,6 +97,39 @@ the TV. Language and Skin Shortcuts version can change the labels.
 **Trying HomeFX Preview?** Use **Select demo widget lists** in Preview.
 In the skin picker, follow **HomeFX Preview → Widget sources → demo list or
 view**. Choose **Use as widget** there. Preview uses synthetic titles.
+
+## Find the right check
+
+Use the **HomeFX Development Video** main menu to explore a snapshot.
+Reopen it to refresh. For a row that refreshes on Home, [choose a folder](#choose-a-row)
+and [save it in your skin](#add-one-row).
+
+**Without watch history**
+
+- [Find a saved list by name](#find-a-saved-list-by-name) using list names alone.
+- [Search one or several lists by title](#find-a-list-by-title). Local matching
+  fetches titles from Trakt and keeps your query on the device.
+- [Check a release or premiere](#choose-a-date-row) using saved lists.
+- [See episodes by day](#check-one-day-of-the-episode-calendar) on the personal
+  calendar. Only the selected shows option also reads your lists.
+
+**With Trakt history**
+
+- [Compare movie groups](#compare-movie-progress-before-choosing-a-row)
+  across saved lists.
+- [Compare shows](#compare-show-progress-before-choosing-a-row) by watched
+  counts, pauses or upcoming episodes.
+- [Find the next unwatched episode](#find-the-next-unwatched-episode-of-a-show)
+  in story order. It can differ from the latest pause.
+- [Find a paused title](#find-a-paused-title) anywhere on the account,
+  including outside your lists.
+
+**If a row stops working**
+
+1. [Check for a wait or login issue offline](#check-the-local-connection).
+2. Once any wait ends and the account is correct, [check the row’s source](#check-which-lists-the-row-uses).
+3. [Review saved positions](#before-changing-saved-lists) before editing choices.
+   For a slow row or a heading that won’t open, [try the row fixes](#fix-a-row).
 
 ## Choose a row
 
