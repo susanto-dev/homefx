@@ -15,6 +15,7 @@ class PageElements(HTMLParser):
     def __init__(self):
         super().__init__()
         self.ids = []
+        self.focus_targets = []
         self.links = []
         self.tags = []
         self.metadata = {}
@@ -34,6 +35,8 @@ class PageElements(HTMLParser):
         self.event_handlers.extend(name for name in attributes if name.startswith('on'))
         if 'id' in attributes:
             self.ids.append(attributes['id'])
+            if attributes.get('tabindex') == '-1':
+                self.focus_targets.append('#' + attributes['id'])
         if tag == 'nav':
             self.nav = attributes.get('aria-label')
         if tag == 'h2':
@@ -103,6 +106,12 @@ class GuidePageTests(unittest.TestCase):
                 self.assertEqual(parsed.links.count('#guide_top'), int(bool(count)))
                 self.assertEqual(parsed.ids.count('guide_top'), 1)
 
+    def test_empty_headings_keep_distinct_named_navigation_targets(self):
+        parsed = PageElements()
+        parsed.feed(guide_page.render('# Guide\n\n##\n\n##\n'))
+        self.assertEqual(parsed.contents, [('#section', 'Section 1'), ('#section-1', 'Section 2')])
+        self.assertTrue(all(target in parsed.focus_targets for target, _ in parsed.contents))
+
     def test_section_links_use_plain_escaped_labels_even_for_markup_and_duplicate_slugs(self):
         source = ('# Guide\n\n## **One** & [two](https://example.invalid) with `code`\n\n'
                   '## </a><script>alert("unsafe")</script>\n\n## Repeat\n\n## Repeat-1\n\n## Repeat\n')
@@ -133,6 +142,7 @@ class GuidePageTests(unittest.TestCase):
         block, = widgets.blocks[section]
         # Only the fixed fields belong in the note. Never solicit account or list identifiers.
         fields = [part.strip().split(' (')[0] for part in block.split('__') if part.strip()]
+        self.assertEqual(block.count('__'), len(fields))
         self.assertCountEqual(fields, [
             'Build matched', 'ZIP digest matched', 'Source version', 'Runtime fingerprint',
             'Kodi', 'Python', 'Skin and version', 'Saved list opened', 'Restored without setup',
@@ -195,6 +205,8 @@ class GuidePageTests(unittest.TestCase):
                 self.assertTrue(parsed.headings)
                 self.assertEqual(parsed.contents, parsed.headings)
                 self.assertEqual(parsed.links.count('#guide_top'), 1)
+                self.assertIn('#guide_top', parsed.focus_targets)
+                self.assertTrue(all(target in parsed.focus_targets for target, _ in parsed.contents))
                 for target in parsed.links:
                     if target.startswith('#'):
                         self.assertIn(target[1:], parsed.ids)
