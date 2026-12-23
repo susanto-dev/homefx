@@ -107,6 +107,31 @@ two temporary site/package/candidate trees and compares their paths and bytes; n
 run writes to the ordinary dist output. This checks one source revision and local
 toolchain, not reproducibility between different platforms or toolchain versions.
 
+## Retained package syntax checks
+
+Run `python3 tools/benchmark_retention.py` separately from CI to count Python
+parses during Preview repository generation and verification. The command
+builds two temporary repositories from the local release inventory. The first
+parses every Python member. The second reuses successful checks only when
+both the source bytes and the required Python grammar match. The command
+compares all file paths and bytes and both verification results before
+printing aggregate counts.
+
+For the 55 packages at video 0.17.41 and repository 0.2.0, both outputs
+contained the same 115 files.
+
+| Repository step | Parses without reuse | Parses with reuse |
+|---|---:|---:|
+| Build retained packages | 1,793 | 248 |
+| Verify all packages | 1,830 | 250 |
+
+The verifier starts fresh and includes the current packages. The counts
+exclude the separate syntax checks on current add-on sources during packaging.
+Each pass can remember up to 512 entries and 8 MiB of source bytes. Inputs
+that do not fit still get parsed. Every archive retains its checksum, member
+and manifest checks. These counts measure parser calls only. Use the separate
+repeatability check above for the complete site.
+
 ## Release history and deployed bytes
 
 For video 0.17.2 and repository 0.2.0, record both current ZIPs and every retained
