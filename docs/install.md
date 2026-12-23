@@ -139,11 +139,25 @@ ZIP on your phone. The fingerprint identifies bundled code and artwork.
 The ZIP checksum also covers Trakt app settings. Compare each value with
 its own label.
 
-If either field differs or shows **unavailable**, pause setup. Refresh the
-download page, check the full ZIP filename and confirm Kodi restarted fully.
-If you installed an older build, follow the [manual update steps](#development-zip-updates).
-If the mismatch persists, keep your profile and login intact and report
-which field differed. No reset or new login is needed to check a build.
+On newer builds, also check **Installed runtime files**. Opening this screen
+compares the expected files on disk with the fingerprint in the local build record.
+
+- **match** means those files agree with the record. Still compare both TV
+  fields with the download page. An older installation can also match its record.
+- **differ** means the files disagree with the record. Pause setup even if
+  the two TV fields match the download page.
+- **unavailable** means the comparison could not finish. A file may be
+  missing or unreadable, or the platform may lack the required file checks.
+  If the line is absent on an older build, record the check as **not run**.
+
+This check skips Trakt settings and extra files. It cannot verify a signature
+or tell which code Kodi already loaded.
+
+If any check fails or is unavailable, pause setup. Refresh the download page,
+check the full ZIP filename and restart Kodi fully. For an older or mixed
+installation, follow the [manual update steps](#development-zip-updates).
+If the problem persists, keep your profile and login intact. Report only the
+affected field and result. No reset or new login is needed to check a build.
 
 ## Optional Development account test
 

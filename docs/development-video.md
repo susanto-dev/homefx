@@ -188,9 +188,13 @@ for the local status without verifying the login with Trakt.
 access. Selecting a list or show can then contact Trakt. The skin picker
 can reach cross-season views without relying on a context menu.
 
-Device information reads the installed public build record and displays
-sanitized Kodi, Python and skin versions. It skips account files and network
-access. It does not rehash installed files or verify a signature.
+Opening **Device / build information (no network)** displays the public build
+record and sanitized Kodi, Python and skin versions. **Installed runtime files**
+compares the expected files with the record using fixed paths. Missing, linked,
+oversized or unreadable files can make the check **unavailable**. It skips
+extra files, app settings and account data. A match cannot establish authenticity
+or identify code already in memory. [Compare the record with the download](install.md#check-the-installed-video-build)
+after a full restart.
 
 See the [exact-skin guide](widget-setup.md) and [MVP acceptance checklist](widget-mvp.md).
 Choosing lists in HomeFX and assigning skin rows remain separate operations.

@@ -249,7 +249,8 @@ python3 tools/check_video_update.py VIDEO_ZIP --previous OLD_VIDEO_ZIP
 The tool checks the new ZIP against the checkout and validates its public
 configuration format. Compare **ZIP SHA-256** with the download page, then
 check **Source version** and **Runtime fingerprint** [on TV](install.md#check-the-installed-video-build).
-All three values describe the new file.
+All three values describe the new file. The TV checks **Installed runtime files**
+against its local build record separately. A match alone cannot identify the ZIP.
 
 With `--previous`, read each comparison even when the command succeeds.
 Without it, all three say `not compared`.

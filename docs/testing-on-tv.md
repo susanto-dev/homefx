@@ -12,7 +12,8 @@ whether the skin restores that row and its focus.
    in **HomeFX Development Video → Device / build information (no network)**.
    Match the downloaded ZIP separately to the [verified filename](development-video.md#delivery-and-approval).
    Development Video stays at 0.1.0 across manual updates. Its runtime
-   fingerprint and the ZIP checksum identify different things.
+   fingerprint and the ZIP checksum identify different things. Record
+   **Installed runtime files** separately. Use **not run** if the line is absent.
 2. **Use one existing list.** Open **Widget folders (choose in your skin) →
    Selected lists → your saved list**. If the row is already assigned,
    leave it in place. Otherwise enter that same list folder in the
@@ -37,6 +38,7 @@ an unfinished load. A blank row alone cannot confirm that the list is empty.
 ```text
 ZIP digest matched (yes / no / unknown) __
 Source version __   Runtime fingerprint __
+Installed runtime files (match / differ / unavailable / not run) __
 Kodi __   Python __   Skin and version __
 Saved list opened (yes / no) __   Row restored without setup (yes / no) __
 First Home after restart (seconds) __   Immediate Home revisit (seconds) __

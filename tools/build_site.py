@@ -69,7 +69,8 @@ Device / build information (no network)</strong>. Compare both TV fields below.<
 <p>Runtime fingerprint: <code>{html.escape(video.runtime_sha256)}</code></p>
 <p>The fingerprint identifies the bundled code and artwork. It differs from the ZIP checksum.</p>
 </div>
-<p>If either field differs or is unavailable, pause setup and
+<p>Also look for <strong>Installed runtime files: match</strong> on the TV.
+If any result differs or is unavailable, pause setup and
 <a href="install.html#check-the-installed-video-build">check the installed version</a>.</p>
 <p><strong>First connection</strong> requires the account holder’s consent and a separate login.
 Tokens are stored unencrypted in the video profile.</p>

@@ -136,9 +136,10 @@ before editing the skin.
 
 Use one **Selected lists** row in Development Video. Keep the same login,
 profile and skin. [Check the build](https://susanto-dev.github.io/homefx/install.html#check-the-installed-video-build)
-and open the [saved list](#open-your-list-first) before timing. Stop if the
-build differs or the list fails to open. Skip progress views and seasons.
-Reading history is optional and separate.
+before timing. On newer builds, look for **Installed runtime files: match**.
+Stop if a build check fails or is unavailable. Then open the [saved list](#open-your-list-first).
+Continue only if it opens. Skip progress views and seasons. Reading history
+is optional and separate.
 
 1. Fully quit and restart Kodi. Start timing when Home opens. Stop when
    you can move along the row. Notice whether the remote responds during loading.
