@@ -1,4 +1,5 @@
 """Offline Development Video catalogue timing at the five-list boundary."""
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
@@ -21,7 +22,14 @@ COUNTS = ('distinct', 'movies', 'shows', 'shared', 'unique')
 def _entry(index):
     # A movie and a show can have the same Trakt ID without being the same title.
     kind = 'movie' if index % 2 == 0 else 'show'
-    return {'type': kind, kind: {'ids': {'trakt': index // 2 + 1}, 'title': f'Synthetic title {index}'}}
+    item = {'ids': {'trakt': index // 2 + 1}, 'title': f'Synthetic title {index}'}
+    # Use distinct category sizes so swapped date buckets cannot pass.
+    slot = index // 2 % 10
+    if kind == 'movie' and slot < 8:
+        item['released'] = '2026-01-01' if slot < 5 else '2026-01-02'
+    elif kind == 'show' and slot < 7:
+        item['first_aired'] = '2026-01-01T01:00:00+01:00' if slot < 6 else '2026-01-01T00:00:01Z'
+    return {'type': kind, kind: item}
 
 
 class _Service(dev.PagedFramedService):
@@ -79,17 +87,24 @@ def _sample(client, phase):
             r'Loaded\. Catalogue load: \d+\.\d{2} seconds\.\n'
             r'Distinct titles: (\d+)\. Movies: (\d+)\. Shows: (\d+)\.\n'
             r'Shared \(2\+ lists\): (\d+)\. Only in one list: (\d+)\.\n'
+            r'Movies: (\d+) released, (\d+) upcoming, (\d+) date unknown\.\n'
+            r'Shows: (\d+) premiered, (\d+) upcoming, (\d+) date unknown\.\n'
             r'Unsupported entries skipped: 0\.\n'
             r'Excludes Kodi navigation and skin drawing\. Run again manually for a repeat reading\.', message)
         client.assertIsNotNone(match, 'Unexpected catalogue report')
-        sample.update(zip(COUNTS, map(int, match.groups()), strict=True))
+        values = tuple(map(int, match.groups()))
+        sample.update(zip(COUNTS, values[:len(COUNTS)], strict=True))
+        expected_dates = ((2500, 1500, 1000, 3000, 500, 1500) if phase == 'distinct'
+                          else (2250, 1350, 900, 2700, 450, 1350))
+        client.assertEqual(values[len(COUNTS):], expected_dates)
     else:
         client.assertEqual(message, 'Service or account limit reached. Try again later.')
         sample.update(dict.fromkeys(COUNTS))
     for path in client.profile.rglob('*'):
         if path.is_file():
             data = path.read_bytes()
-            if any(marker in data for marker in (b'Synthetic title', b'Catalogue load:', b'Shared (2+ lists):')):
+            if any(marker in data for marker in (b'Synthetic title', b'Catalogue load:', b'Shared (2+ lists):',
+                                                 b'date unknown.')):
                 client.fail('Catalogue content or report persisted in the profile')
     return sample
 
@@ -104,7 +119,9 @@ def measure():
             screen.answer = list(range(5))
 
         # In-memory sockets only. Reuse trust roots across the synthetic reads.
-        with patch('ssl.create_default_context', return_value=ssl.create_default_context()):
+        midnight = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        with patch('ssl.create_default_context', return_value=ssl.create_default_context()), \
+                patch('resources.lib.trakt_views._now', return_value=midnight):
             client.assertTrue(client.invoke('?action=connect')[0])
             client.assertTrue(client.invoke('?action=choose', setup_screen=choose_all)[0])
             report = {'distinct': _sample(client, 'distinct')}

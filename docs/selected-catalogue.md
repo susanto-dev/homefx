@@ -6,9 +6,14 @@ reading watch history.
 
 ## Browse or save a widget
 
-Open **Widget folders → Titles across selected lists**. Choose **All**, **Movies**,
-**Shows** or **Shared (in 2 or more lists)**. A movie or show gets one tile even
-if it appears on several lists. Select a tile to see how many selected lists
+Open **Titles across selected lists** directly from the Development Video
+main menu. On older builds, **Widget folders → Titles across selected lists**
+opens the same choices. The folder menu checks the account. Opening a view
+reads the selected lists.
+
+Choose **All**, **Movies**, **Shows** or **Shared (in 2 or more lists)**.
+A movie or show gets one tile even if it appears on several lists.
+Select a tile to see how many selected lists
 contain it. With one selected list, Shared will be empty.
 
 For a home-screen row, enter the desired view in the [skin picker](widget-mvp.md)
@@ -56,10 +61,20 @@ For individual episodes, use [show progress](show-progress.md).
 
 ### Separate movies and shows (0.17.40)
 
-To pin one kind of title, use one of the four folders at the end of the menu.
-**Released movies** and **Premiered shows** run newest first. **Upcoming movies**
-and **Upcoming show premieres** run soonest first, including dates beyond the
-next 30 days. All four omit unknown dates and read only the catalogue.
+Pick a folder directly, or use the [optional catalogue timing report](catalogue-workloads.md#optional-timing-check-on-the-tv)
+to see which groups contain titles. Confirming the timer reads your lists
+once. Opening a folder can read them again.
+
+| Report count | Folder under **Titles across selected lists** |
+|---|---|
+| Movies, released | **Released movies — newest first** |
+| Movies, upcoming | **Upcoming movies — soonest first** |
+| Shows, premiered | **Premiered shows — newest first** |
+| Shows, upcoming | **Upcoming show premieres — soonest first** |
+| Either kind, date unknown | **Date unknown** combines both kinds |
+
+Both upcoming folders include dates beyond the next 30 days. All four
+chronological folders omit unknown dates and read only the catalogue.
 For example, **Upcoming movies** here needs no watch history. The similarly
 named [movie progress folder](combined-movies.md) also checks watched status.
 
@@ -133,8 +148,10 @@ link was created. If it leaves that list, reopen the catalogue for a fresh link.
 
 ## TV check after publication
 
-1. Install the verified [Development Video package](development-video.md).
-   Keep existing widget rows. Compare All and Shared for two overlapping lists.
+1. Keep existing rows and [check the Development Video build](install.md#check-the-installed-video-build).
+   Check that **Titles across selected lists** offers the same folders from
+   the main menu and **Widget folders**. Compare All and Shared for two
+   overlapping lists.
 2. Save a view, restart Kodi and confirm the row returns without page links.
    Try paging separately and record the time to first display and refresh.
 3. Search for part of a known title in mixed case. Check the count against the

@@ -1,5 +1,7 @@
 """Follow the documented Development Video widget choices with synthetic lists."""
+from datetime import datetime, timezone
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from markdown_it import MarkdownIt
@@ -30,6 +32,52 @@ def guide_text(filename):
 
 
 class WidgetGuideJourneyTests(unittest.TestCase):
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    def test_main_menu_date_rows_follow_the_guide_and_stay_with_the_original_account(self, _clock):
+        client = dev.DevelopmentVideoTests()
+        self.addCleanup(client.doCleanups)
+        client.setUp()
+        guide, _ = guide_text('widgets.md')
+        success, root = client.invoke()
+        self.assertTrue(success)
+        shortcut, = [url for url, item, folder in root.rows if folder and item.label == 'Titles across selected lists']
+        self.assertIn('Open Titles across selected lists on the Development Video main menu', guide)
+        self.assertFalse(client.paths or client.factories or client.service.requests)
+
+        selected = client.catalogue_fixture()
+        selected[0]['movie']['released'] = '2026-01-02'
+        selected[1]['show']['first_aired'] = '2026-01-02T01:00:00Z'
+        start = len(client.service.requests)
+        success, choices = client.invoke('?' + urlsplit(shortcut).query)
+        self.assertTrue(success)
+        links = {item.label: '?' + urlsplit(url).query for url, item, folder in choices.rows if folder}
+        for label, kind in [('Upcoming movies — soonest first', 'movie'),
+                            ('Upcoming show premieres — soonest first', 'tvshow'), ('Date unknown', 'movie')]:
+            self.assertIn(label, guide)
+            success, titles = client.invoke(links[label])
+            self.assertTrue(success)
+            [(_, item, folder)] = titles.rows
+            self.assertFalse(folder)
+            self.assertEqual(item.tag.values['type'], kind)
+        client.assert_catalogue_reads(start)
+
+        client.invoke('?action=disconnect')
+        client.service.account = 'b'
+        client.catalogue_fixture()
+        start = len(client.service.requests)
+        success, stale = client.invoke(links['Date unknown'])
+        self.assertFalse(success)
+        self.assertFalse(stale.rows or stale.details)
+        self.assertTrue(all(path == '/users/settings' for _, _, path, _ in client.service.requests[start:]))
+        success, replacement = client.invoke('?' + urlsplit(shortcut).query)
+        self.assertTrue(success)
+        fresh, = ['?' + urlsplit(url).query for url, item, folder in replacement.rows
+                  if folder and item.label == 'Date unknown']
+        self.assertNotEqual(fresh, links['Date unknown'])
+        success, titles = client.invoke(fresh)
+        self.assertTrue(success)
+        self.assertEqual(len(titles.rows), 3)
+
     def test_local_help_matches_phone_topics_widget_folders_and_recovery_labels(self):
         client = dev.DevelopmentVideoTests()
         self.addCleanup(client.doCleanups)

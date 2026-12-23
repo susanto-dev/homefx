@@ -95,10 +95,15 @@ For a new video profile, complete the following steps with the account holder's 
 
 ## Optional catalogue timing
 
+For browsing, open **Titles across selected lists** from the main menu.
+The existing **Widget folders → Titles across selected lists** path still
+works on builds without the shortcut. Keep your saved rows.
+
 Choose **Time one catalogue load (reads Trakt lists)** on the main menu to
 measure a single load with your current connection. Confirm each run separately.
-This reads selected list metadata without watch history. Cancel during loading
-to suppress the report. The [timing guide](catalogue-workloads.md#optional-timing-check-on-the-tv)
+This reads selected list metadata without watch history. Movie release and
+series premiere counts help you [choose a date folder](selected-catalogue.md#separate-movies-and-shows-01740).
+Cancel during loading to suppress the report. The [timing guide](catalogue-workloads.md#optional-timing-check-on-the-tv)
 explains how to compare first and repeat readings and measure normal widget
 navigation separately. The check never runs during a widget refresh.
 

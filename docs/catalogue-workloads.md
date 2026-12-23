@@ -77,6 +77,11 @@ two list indexes add three GETs. Setup and list selection are excluded.
 | No overlap | 10,000 | 0 | 10,000 | 103 |
 | 1,000 titles shared | 9,000 | 1,000 | 8,000 | 103 |
 
+The benchmark checks the on-screen date counts separately from the JSON
+output. At midnight UTC on January 1, 2026, the 10,000-title sample has
+2,500 released movies and 3,000 premiered shows. A show starting one second
+later still counts as upcoming. The full read stays at 103 GETs.
+
 A simulated HTTP 429 on the final page suppresses the title counts after
 103 GETs. An immediate attempt in the same profile makes zero requests.
 Both samples report `null` for title counts, so neither means an empty list.
@@ -105,16 +110,23 @@ diagnostic. The offline benchmark above needs no account and provides no TV timi
    If you see **Service or account limit reached**, stop and try later.
    The message covers [both 420 and 429](trakt-outcomes.md) and gives no
    countdown. Avoid repeated checks to find when the limit clears.
-4. Check normal browsing separately under **Widget folders → Titles across
-   selected lists → All**. Measure time until the row appears in the skin and
-   you can move focus. Keep existing widgets and login in place.
+4. Check normal browsing separately under **Titles across selected lists →
+   All**. On earlier builds start in **Widget folders**. Measure time until
+   the row appears in the skin and you can move focus. Keep existing widgets
+   and login in place.
 
 The [new Development Video ZIP](install.md#development-zip-updates) also
 splits distinct titles into **Shared (2+ lists)** and **Only in one list**.
 A title in three selected lists counts once under Shared. In the two-list
 example at the top, 41 shared plus 120 in just one list gives 161 distinct titles.
 Both counts come from the same confirmed read, with no extra requests.
-Older reports may omit the split.
+
+Use the **Movies** and **Shows** lines to
+[choose a date folder](selected-catalogue.md#separate-movies-and-shows-01740).
+For example, if Shows has upcoming titles, **Upcoming show premieres —
+soonest first** lists future series debuts. Dates use UTC. Unknown dates
+count separately for each kind. Older reports may omit these counts.
+Opening a folder reads the lists again, so results can change.
 
 The timer starts before account setup for this read and stops once the library
 has checked the complete catalogue against the account and selection. One run
