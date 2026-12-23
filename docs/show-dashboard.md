@@ -26,6 +26,35 @@ unwatched and unknown aired episodes appears in both **In progress** and
 both **With upcoming episodes** and **No known aired episodes**. A missing
 air date cannot establish that a show has yet to premiere.
 
+## Compare the eight groups
+
+On newer Development Video builds, choose **Compare show progress (reads
+Trakt history)** from the main menu. Confirm to load one snapshot across
+your saved lists. This can read many pages of season data, watched progress
+and pauses. The same selection limits as the dashboard apply.
+
+Each group shows its count. A show can belong to several groups, so use
+**All** for the distinct total. Open a group and select a show for its
+progress and episode highlights. Press **Back** to return to that show,
+then again to return to its group. Changing groups uses the same snapshot.
+Reopen the comparison to refresh. Use the widget folders for season
+navigation or to pin a row.
+
+### Offline comparison
+
+Run `python3 tools/benchmark_show_comparison.py`. Two overlapping synthetic
+lists contain ten distinct shows with twelve episodes each. The comparison
+reproduced the order and labels of all eight dashboard folders, including
+tied air times and pauses. One show with missing watch evidence also
+appeared in **In progress**. A future-only show appeared in both **With
+upcoming episodes** and **No known aired episodes**.
+
+Opening each saved folder separately took 36 GETs per folder, 288 in total.
+The comparison took 36 GETs once. Switching groups, opening details and
+returning added zero. These totals exclude sign-in, list selection and
+finding the widget links. This measures simulated requests. Existing widget
+refreshes remain independent and TV latency still needs checking.
+
 ## Reading a tile
 
 **1/2 aired watched — Next S01E02** means one watched episode out of two

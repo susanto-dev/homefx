@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
 
-from . import development_config, request_limits, service_runtime, storage_probe, trakt_tokens
+from . import development_config, request_limits, service_runtime, storage_probe, trakt_tokens, trakt_views
 from . import trakt_widget_routes as routes
 from .trakt_video import SEARCH_ACTIONS as TRAKT_SEARCH_ACTIONS, TraktVideo
 from .trakt_auth import AuthError
@@ -17,7 +17,7 @@ from .trakt_client import ApiError, metadata_id, search_arguments
 from .trakt_list_ui import ListResult, TraktListUI, _error_state
 from .trakt_preferences import CONTINUE_KINDS
 from .trakt_search_ui import TraktSearchUI
-from .trakt_widget_ui import WidgetDirectoryUI, _calendar_title, _progress_text, _text
+from .trakt_widget_ui import WidgetDirectoryUI, _calendar_title, _dashboard, _progress_text, _text
 from .account_flow import FlowResult
 
 ADDON_ID = 'plugin.video.homefx.development'
@@ -25,7 +25,7 @@ TITLE = 'HomeFX Development Video'
 SEARCH_ACTIONS = {**TRAKT_SEARCH_ACTIONS, 'search_list': 'catalogue', 'find_list': 'lists',
                   'find_continue': 'continue'}
 ACTIONS = {'probe', 'status', 'connect', 'choose', 'check_lists', 'disconnect', 'widget_help',
-           'calendar_days', 'device_info', 'time_catalogue', 'time_list', *SEARCH_ACTIONS}
+           'calendar_days', 'compare_shows', 'device_info', 'time_catalogue', 'time_list', *SEARCH_ACTIONS}
 STATES = {
     'disconnected': ('disconnected', 'Check the Kodi profile and Device / build information (no network). '
                      'A different Trakt app can use separate storage.'),
@@ -496,8 +496,8 @@ class _ListChoices:
         return self._library.choose_lists(confirm)
 
 
-class _CalendarDays(TraktListUI):
-    """Browse one authenticated calendar snapshot without rereading it on Back."""
+class _SnapshotBrowser(TraktListUI):
+    """Load a complete read-only view before opening any result dialog."""
 
     def _pick(self, heading, labels, focus=0):
         if self.cancelled():
@@ -508,6 +508,53 @@ class _CalendarDays(TraktListUI):
         if type(index) is not int or not -1 <= index < len(labels):
             raise ValueError('invalid_ui_result')
         return index
+
+    def _load(self, factory, feed, message):
+        try:
+            self._progress = self._factory()
+            try:
+                self._progress.create(TITLE, message)
+                self._progress.update(0)
+                if self.cancelled():
+                    return False
+                library = factory(cancelled=self.cancelled).library
+                if self.cancelled():
+                    return False
+                sources = self._sources(library)
+                source, = [row for row in sources['items'] if row.get('feed', 'calendar') == feed]
+                sources['guard']()
+                if self.cancelled():
+                    return False
+                result = self._read(library, feed, source['ref'])
+                if self.cancelled():
+                    return False
+            except Exception:
+                if self.cancelled():
+                    return False
+                raise
+            finally:
+                self._close()
+            if self.cancelled():
+                return False
+            sources['guard']()
+            return self._browse(result, feed)
+        except Exception as error:
+            state = _error_state(error) if isinstance(error, (AuthError, ApiError)) else 'failed'
+            if not self.cancelled():
+                self._dialog.textviewer(TITLE, ListResult(state).message)
+            return False
+
+
+class _CalendarDays(_SnapshotBrowser):
+    """Browse one authenticated calendar snapshot without rereading it on Back."""
+
+    @staticmethod
+    def _sources(library):
+        return library.widget_calendar_sources()
+
+    @staticmethod
+    def _read(library, feed, ref):
+        return library.widget_calendar(ref, feed=feed)
 
     @staticmethod
     def _week(result):
@@ -572,39 +619,75 @@ class _CalendarDays(TraktListUI):
         if scope is None or scope == -1:
             return False
         feed = ('calendar', 'calendar_selected')[scope]
-        try:
-            self._progress = self._factory()
-            try:
-                self._progress.create(TITLE, 'Loading the Trakt episode calendar…')
-                self._progress.update(0)
-                if self.cancelled():
-                    return False
-                library = factory(cancelled=self.cancelled).library
-                if self.cancelled():
-                    return False
-                sources = library.widget_calendar_sources()
-                source, = [row for row in sources['items'] if row.get('feed', 'calendar') == feed]
-                sources['guard']()
-                if self.cancelled():
-                    return False
-                result = library.widget_calendar(source['ref'], feed=feed)
-                if self.cancelled():
-                    return False
-            except Exception:
-                if self.cancelled():
-                    return False
-                raise
-            finally:
-                self._close()
-            if self.cancelled():
-                return False
-            sources['guard']()
-            return self._browse(result, feed)
-        except Exception as error:
-            state = _error_state(error) if isinstance(error, (AuthError, ApiError)) else 'failed'
-            if not self.cancelled():
-                self._dialog.textviewer(TITLE, ListResult(state).message)
+        return self._load(factory, feed, 'Loading the Trakt episode calendar…')
+
+
+class _ShowProgress(_SnapshotBrowser):
+    """Compare overlapping dashboard groups using one selected-show snapshot."""
+
+    def browse(self, factory):
+        prompt = ('Read your selected lists, watch history and pauses from this Trakt account? '
+                  'Looking up regular seasons can take many requests. '
+                  'Compare up to 10 shows across up to 5 lists.')
+        if self.cancelled() or self._dialog.yesno(TITLE, prompt) is not True or self.cancelled():
             return False
+        return self._load(factory, 'dashboard_all', 'Loading show progress from Trakt…')
+
+    @staticmethod
+    def _sources(library):
+        return library.widget_dashboard_sources()
+
+    @staticmethod
+    def _read(library, feed, ref):
+        return library.widget_selected_episodes(feed, ref)
+
+    @staticmethod
+    def _groups(rows):
+        if type(rows) is not list or len(rows) > 10 or any(row['playable'] is not False for row in rows):
+            raise ValueError()
+        groups = []
+        # dashboard_all already sorts by title then identity. Stable time
+        # ordering preserves those same tie-breakers in the two ranked views.
+        for feed, name in routes.DASHBOARD_FEEDS.items():
+            members = [row for row in rows if trakt_views.dashboard_matches(row, feed)]
+            if feed == 'dashboard_upcoming':
+                members.sort(key=lambda row: row['first_upcoming']['release_at'])
+            elif feed == 'dashboard_paused':
+                members.sort(key=lambda row: row['latest_pause']['last_played'], reverse=True)
+            groups.append((name, [_dashboard(row, feed) for row in members]))
+        return groups
+
+    def _browse(self, result, feed):
+        groups = self._groups(result['items'])
+        skipped = result['unsupported_count']
+        if type(skipped) is not int or skipped < 0:
+            raise ValueError()
+        heading = 'Show progress' + (' (unsupported entries skipped)' if skipped else '')
+        labels = [f'{name} ({len(entries)})' for name, entries in groups]
+        guard = result['guard']
+        group = 0
+        while True:
+            guard()
+            group = self._pick(heading, labels, group)
+            guard()
+            if group is None or group == -1:
+                return group == -1
+            name, entries = groups[group]
+            if not entries:
+                self._dialog.textviewer(name, 'No shows in this group. Only selected shows and regular seasons count.')
+                continue
+            shows = [label for label, _ in entries]
+            focus = 0
+            while True:
+                focus = self._pick(name, shows, focus)
+                guard()
+                if focus is None:
+                    return False
+                if focus == -1:
+                    break
+                label, body = entries[focus]
+                self._dialog.textviewer('HomeFX — Show progress', label + '\n' + body)
+                guard()
 
 
 class _SavedListCheck(TraktListUI):
@@ -928,6 +1011,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Movie progress views / widgets (reads Trakt history)', 'movie_sources'),
                 ('Find in Continue watching (reads Trakt history)', 'find_continue'),
                 ('Browse episode calendar by day (UTC)', 'calendar_days'),
+                ('Compare show progress (reads Trakt history)', 'compare_shows'),
                 ('Disconnect this video add-on locally', 'disconnect'),
                 ('Time one catalogue load (reads Trakt lists)', 'time_catalogue'),
                 ('Time one selected list (reads Trakt)', 'time_list')):
@@ -1008,8 +1092,9 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 return replace(runtime, library=_ListFolders(runtime.library))
             return runtime
 
-        if action == 'calendar_days':
-            success = _CalendarDays(dialog, progress_factory, monitor).browse(factory)
+        if action in {'calendar_days', 'compare_shows'}:
+            browser = _CalendarDays if action == 'calendar_days' else _ShowProgress
+            success = browser(dialog, progress_factory, monitor).browse(factory)
             _finish(plugin, handle, False)
             return success
         if action == 'check_lists':

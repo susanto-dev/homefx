@@ -167,7 +167,7 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
-        self.assertEqual(len(screen.rows), 22)
+        self.assertEqual(len(screen.rows), 23)
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
         for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1',
@@ -177,6 +177,7 @@ class DevelopmentVideoTests(unittest.TestCase):
                       '?action=find_list&query=synthetic-private',
                       '?action=check_lists&ref=synthetic-private',
                       '?action=calendar_days&feed=calendar_selected',
+                      '?action=compare_shows&feed=dashboard_all',
                       '?action=find_continue&feed=continue_movies', '?action=find_continue&query=synthetic-private',
                       '?action=search_movies&query=synthetic-private', '?action=search_shows&route=trakt_sources'):
             self.assertFalse(self.invoke(query)[0])
@@ -2383,6 +2384,127 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertTrue(self.invoke('?action=choose')[0])
         return state
 
+    def test_compare_shows_requires_explicit_history_consent_before_access(self):
+        (self.install / 'resources/development.json').unlink()
+        _, menu = self.invoke()
+        self.assertEqual([(url, item.label, folder) for url, item, folder in menu.rows if 'compare_shows' in url],
+                         [('plugin://' + video.ADDON_ID + '/?action=compare_shows',
+                           'Compare show progress (reads Trakt history)', False)])
+        _, widgets = self.invoke('?route=trakt_widget_menu')
+        self.assertFalse(any('compare_shows' in url for url, _, _ in widgets.rows))
+        for kwargs in ({'confirm': False}, {'confirm': 1}, {'abort_on_consent': True}):
+            ok, screen = self.invoke('?action=compare_shows', **kwargs)
+            self.assertFalse(ok)
+            [(event, _, prompt)] = screen.events
+            self.assertEqual(event, 'confirm')
+            for word in ('trakt', 'history', 'pauses', 'selected lists', 'many requests'):
+                self.assertIn(word, prompt.lower())
+            self.assertEqual(screen.ends, [(False, False)])
+        self.assertEqual((self.factories, self.paths, self.service.requests), ([], [], []))
+        self.assertFalse(self.profile.exists())
+
+    def test_compare_shows_matches_widget_order_and_overlaps_with_one_guarded_read(self):
+        state = self.next_fixture(second_show_episodes=3)
+        state['paused'] = True
+        original = self.service.respond
+
+        def respond(host, method, path, body, headers):
+            status, data = original(host, method, path, body, headers)
+            if path.startswith('/shows/30/progress/'):
+                data['seasons'][0]['episodes'].pop(0)  # Unknown E1 alongside paused E2.
+            if path == '/shows/30/seasons/1?extended=full':
+                data[2]['first_aired'] = '2098-01-01T00:00:00Z'
+            if path.startswith('/sync/playback?'):
+                data.append({'type': 'episode', 'progress': 30, 'paused_at': '2026-11-14T00:00:00Z',
+                             'episode': {'ids': {'trakt': 302}, 'season': 1, 'number': 2},
+                             'show': {'ids': {'trakt': 30}}})
+            if '/synthetic-owner/' in path:
+                data.append({'type': 'person', 'person': {'ids': {'trakt': 999}}})
+            return status, data
+
+        self.service.respond = respond
+        # Derive reference labels and one full-load request trace from the existing saved folders.
+        expected = []
+        for feed, target in self.dashboard_views().items():
+            start = len(self.service.requests)
+            ok, widget = self.invoke('?' + urlsplit(target).query)
+            self.assertTrue(ok)
+            if feed == 'dashboard_all':
+                reads = self.service.requests[start:]
+            expected.append(tuple(item.label for _, item, _ in widget.rows))
+        self.assertEqual([len(group) for group in expected], [2, 2, 0, 0, 2, 2, 1, 0])
+        self.assertIn('Synthetic show 20', expected[0][0])
+        for group in (4, 5, 6):
+            self.assertIn('Synthetic show 30', expected[group][0])
+        self.assertEqual(len(reads), 12)
+        self.assertTrue(all(r[1] == 'GET' and r[3] is None for r in reads))
+        start = len(self.service.requests)
+        answers = [0, 1, -1, 1, -1, 2, 3, 4, -1, 5, -1, 6, -1, 7, -1]
+        ok, screen = self.invoke('?action=compare_shows', search_answers=answers)
+        self.assertTrue(ok)
+        self.assertEqual(self.service.requests[start:], reads)
+        self.assertEqual((screen.rows, screen.folders, screen.ends), ([], [], [(False, False)]))
+        self.assertEqual(screen.events.count(('close',)), 1)
+        choices = [e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(len(choices), len(answers))
+        self.assertIn('unsupported entries skipped', choices[0][1])
+        self.assertEqual(choices[0][2], ('All (2)', 'In progress (2)', 'Not started (0)', 'Caught up (0)',
+                                        'With upcoming episodes (2)', 'With paused episodes (2)',
+                                        'Unknown watch status (1)', 'No known aired episodes (0)'))
+        for index, group in ((1, 0), (4, 1), (8, 4), (10, 5), (12, 6)):
+            self.assertEqual(choices[index][2], expected[group])
+        self.assertEqual(choices[2][2:], (expected[0], 1))
+        self.assertEqual([choices[i][-1] for i in (3, 5, 6, 7, 9, 11, 13, 14)], list(range(8)))
+        detail, *empty = screen.details
+        for field in ('Synthetic show 30', 'Unknown watch status: 1', 'Next S01E02',
+                      'Latest pause S01E02', 'Upcoming S01E03'):
+            self.assertIn(field, ' '.join(detail))
+        self.assertEqual(len(empty), 3)
+        for _, text in empty:
+            self.assertIn('No shows in this group', text)
+        self.assertNotRegex(repr((screen.events, screen.details)), r'plugin://|synthetic-owner|[a-f0-9]{64}')
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(b'Synthetic show', path.read_bytes())
+
+    def test_compare_shows_stale_selection_disconnect_and_invalid_answers_hide_details(self):
+        self.next_fixture()
+        for answers, change in (([False], None), ([8], None), ([0, 2], None), ([0, True], None),
+                                ([0], 'choose'), ([0, 0], 'abort'), ([0, 0], 'disconnect')):
+            def interrupt(screen):
+                if sum(e[0] == 'search_select' for e in screen.events) != len(answers):
+                    return
+                if change == 'choose':
+                    self.assertTrue(self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+                elif change == 'disconnect':
+                    self.assertTrue(self.invoke('?action=disconnect')[0])
+                elif change == 'abort':
+                    screen.abort = True
+            ok, screen = self.invoke('?action=compare_shows', search_answers=answers, on_search_select=interrupt)
+            self.assertFalse(ok)
+            self.assertEqual(sum(e[0] == 'search_select' for e in screen.events), len(answers))
+            self.assertNotRegex(repr(screen.details), r'Synthetic show|Remaining:|Next S')
+            if change == 'abort':
+                self.assertEqual(screen.details, [])
+            elif change:
+                self.assertIn('changed', screen.details[0][1])
+
+    def test_compare_shows_late_failure_and_cancel_hide_partial_results(self):
+        state = self.next_fixture()
+        for cancel in (False, True):
+            state['failed'] = not cancel
+            def configure(screen):
+                def interrupt(host, method, path):
+                    if cancel and path.startswith('/shows/30/progress/'):
+                        screen.cancel = True
+                self.service.hook = interrupt
+            ok, screen = self.invoke('?action=compare_shows', setup_screen=configure)
+            self.assertFalse(ok)
+            self.assertEqual(screen.events.count(('close',)), 1)
+            self.assertFalse(any(e[0] == 'search_select' for e in screen.events))
+            self.assertEqual(bool(screen.details), not cancel)
+            self.assertNotRegex(repr(screen.details), r'Synthetic show|Remaining:|Next S')
+
     def dashboard_views(self):
         before = len(self.service.requests)
         success, menu = self.invoke('?route=trakt_widget_menu')
@@ -3574,7 +3696,8 @@ sys.modules['xbmcvfs'] = types.SimpleNamespace(translatePath=forbidden)
 sys.path.insert(0, str(root))
 sys.argv = ['plugin://' + ident + '/', '1', '']
 exec(compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec'), {'__name__': '__main__'})
-assert len(rows) == 22 and ends == [(True, False)]
+assert len(rows) == 23 and ends == [(True, False)]
+assert ('plugin://' + ident + '/?action=compare_shows', False) in rows
 assert ('plugin://' + ident + '/?action=find_continue', False) in rows
 assert ('plugin://' + ident + '/?action=calendar_days', False) in rows
 assert rows[-1] == ('plugin://' + ident + '/?action=time_list', False)
@@ -3624,6 +3747,11 @@ exec(entry, {'__name__': '__main__'})
 assert len(prompts) == 5 and 'Trakt history' in prompts[-2] and 'local' in prompts[-1]
 assert 'development.json' not in opens
 assert ends == [(True, False), (False, False), (False, False)]
+sys.modules['xbmcgui'].Dialog = lambda: types.SimpleNamespace(yesno=lambda title, text: prompts.append(text) or False)
+sys.argv[2] = '?action=compare_shows'
+exec(entry, {'__name__': '__main__'})
+assert len(prompts) == 6 and 'history' in prompts[-1] and 'development.json' not in opens
+assert ends == [(True, False)] + [(False, False)] * 3
 sys.modules['xbmcgui'].Dialog = dialog
 sys.argv[2] = '?action=device_info'
 opens.clear()

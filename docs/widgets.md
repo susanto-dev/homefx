@@ -129,6 +129,16 @@ can contact Trakt.
 
 See the [full folder names and scopes](https://github.com/susanto-dev/homefx/blob/main/docs/widget-setup.md#other-real-widget-folders).
 
+### Compare show progress before choosing a row
+
+On newer builds, open **Compare show progress (reads Trakt history)** from
+the Development Video main menu. Confirm to load your selected shows,
+regular seasons, watched progress and pauses. This can take many requests.
+Pick a group, then a show for its counts. Press **Back** twice to choose
+another group without loading everything again. Reopen the comparison for
+fresh results. To save your preferred row, use **Show progress across
+selected lists** in **Widget folders**.
+
 ### Find a paused title
 
 On newer Development Video builds, open **Find in Continue watching (reads
