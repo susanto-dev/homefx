@@ -60,6 +60,44 @@ order against the corresponding slice of the full widget and excludes the
 navigation folder from the row count. Both pages still read the full selection.
 The JSON contains only aggregate counts.
 
+## Combined movie filters
+
+Run this separate workload for the eight [combined movie views](combined-movies.md).
+
+```sh
+python3 tools/benchmark_movies.py
+python3 tools/run_tests.py --pattern test_movie_benchmark.py
+```
+
+Two fabricated lists contain 101 movies each and share 42. The combined
+row shows 160 distinct movies. Each filter takes ten GETs after setup and
+folder selection. Three check account settings and list indexes, four fetch
+list items, one reads watched movies (`history_reads` in this report) and
+two fetch pauses.
+
+| Filter | Tiles |
+|---|---:|
+| All movies with progress | 160 |
+| Unwatched movies | 120 |
+| Released unwatched movies | 80 |
+| Unfinished released movies | 40 |
+| Upcoming movies | 30 |
+| Watched movies | 40 |
+| Released unwatched without a partial pause | 40 |
+| Undated unwatched movies | 20 |
+
+The two 40-tile released unwatched groups cover the same movies as the
+80-tile row. Opening both separately takes 20 GETs here. Upcoming includes
+ten watched movies, so the eight counts overlap.
+
+The second pause page adds a partial pause for one released movie and
+replaces another movie's partial pause with 0%. The two titles swap groups
+without changing either total. The workload checks movie IDs as well as
+counts. When that page fails (`offline`), the row without a partial pause
+reports failure and submits no tiles. It stops after nine GET attempts,
+before requesting watched movies. Reopening the same folder after recovery
+(`retry`) takes ten GETs and restores all 40 qualifying movies.
+
 ## Saved episode rows across midnight
 
 The workload opens the four [date folders](selected-series.md#which-row-to-use)
