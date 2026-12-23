@@ -3,7 +3,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 import sys
 import unittest
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from markdown_it import MarkdownIt
 
@@ -72,18 +72,37 @@ class DocumentationTests(unittest.TestCase):
         landing = Elements()
         landing.feed(build_site._page('0.0.0', 'plugin.video.homefx-0.0.0.zip',
                                       'repository.homefx-0.0.0.zip', '0' * 64))
+        pages = {'/homefx/index.html': landing, '/homefx/LICENSE.txt': Elements()}
+        advanced = Elements()
+        advanced.feed(build_site._advanced_page('plugin.video.homefx-0.0.0.zip'))
+        pages['/homefx/advanced/index.html'] = advanced
+        for name in guide_page.GUIDES:
+            guide = Elements()
+            guide.feed(guide_page.build(ROOT / 'docs' / (name + '.md'), guide=name))
+            pages['/homefx/' + name + '.html'] = guide
         for name, other in [('install', 'widgets'), ('widgets', 'install')]:
             with self.subTest(guide=name):
                 self.assertIn(name + '.html', landing.links)
-                guide = Elements()
-                guide.feed(guide_page.build(ROOT / 'docs' / (name + '.md'), guide=name))
+                guide = pages['/homefx/' + name + '.html']
                 self.assertIn('index.html', guide.links)
                 self.assertIn('LICENSE.txt', guide.links)
                 self.assertIn(other + '.html', guide.links)
                 self.assertIn('https://github.com/susanto-dev/homefx/blob/main/docs/' + name + '.md', guide.links)
-                for href in guide.links:
-                    if href.startswith('#'):
-                        self.assertIn(unquote(href[1:]), guide.ids)
+
+        # A Markdown file can exist in the checkout without being shipped by Pages.
+        for filename in guide_page.PAGES:
+            source = '/homefx/' + filename
+            for href in pages[source].links:
+                with self.subTest(source=source, href=href):
+                    target = urlsplit(urljoin('https://susanto-dev.github.io' + source, href))
+                    if target.hostname != 'susanto-dev.github.io':
+                        continue
+                    path = unquote(target.path)
+                    if path.endswith('/'):
+                        path += 'index.html'
+                    self.assertIn(path, pages, 'Missing published file')
+                    if target.fragment:
+                        self.assertIn(unquote(target.fragment), pages[path].ids, 'Missing published anchor')
 
     def test_markdown_links_include_reference_links_but_ignore_code_examples(self):
         source = '[Read][guide]\n\n[guide]: guide.md#start\n\n`[not a link](missing.md)`\n'
