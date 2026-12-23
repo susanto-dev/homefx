@@ -99,6 +99,25 @@ Widgets in the same profile [share the cooldown](widget-load.md). The
 60 seconds come from the simulated `Retry-After` header. HomeFX assumes
 no fixed Trakt quota. These counts cannot predict TV load times.
 
+## Local search by date
+
+Run `python3 tools/benchmark_catalogue_limits.py --date-search` to search
+the same five synthetic lists without overlap. The query matches all
+10,000 titles. The [local search dialog](selected-catalogue.md#search-with-the-keyboard)
+loads them in 103 GETs. Switching groups and jumping to the final page in
+each group adds no requests.
+
+| Filter | Matches | Last page |
+|---|---:|---:|
+| Released — newest first | 5,500 | 275 |
+| Upcoming — soonest first | 2,000 | 100 |
+| Date unknown | 2,500 | 125 |
+
+The workload checks the request paths and empty bodies, scans the temporary
+profile for the query and reports counts only. No history is read. The first
+Upcoming page shows premieres one second after midnight UTC. The last shows
+movies released the next day. Actual device timing and focus need a TV check.
+
 ## Optional timing check on the TV
 
 Use the **HomeFX Development Video** main menu with your existing Trakt connection

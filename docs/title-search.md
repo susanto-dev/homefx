@@ -3,8 +3,10 @@
 Choose a search in **HomeFX Development Video** before typing.
 
 - **Find a saved list.** Use **Search selected lists (local match)**. HomeFX
-  fetches the titles from Trakt and keeps your query on the device. Select a
-  match → **Show containing lists** to [open a list](selected-catalogue.md#search-with-the-keyboard).
+  fetches the titles from Trakt and keeps your query on the device. Use
+  [local filters](selected-catalogue.md#search-with-the-keyboard) to narrow
+  matches by kind, list membership or release date. Select a match →
+  **Show containing lists** to open a list.
 - **Look up a title anywhere in Trakt.** **Search movies (Trakt metadata)**
   and **Search shows (Trakt metadata)** send your query to Trakt using your
   existing connection. You can look up titles outside your saved lists.

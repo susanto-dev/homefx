@@ -172,8 +172,10 @@ Neither test contacts a service.
   seasons** unless you choose to read watch history.
 - Try [local matching](selected-catalogue.md#search-with-the-keyboard) and
   [page shortcuts](paged-browsing.md). On builds with **Filter results…**,
-  change groups and open details. Check your position on return. Opening a
-  containing list ends the search. Skip season browsing unless you want
+  try **Upcoming — soonest first** if present. Check movie release and
+  show premiere dates in UTC. A show premiering later today can appear
+  here. Try **Go to page…** for more than 60 matches, open details and
+  check your position on return. Opening a containing list ends the search. Skip season browsing unless you want
   to read history.
 - For a slow row, compare the optional [catalogue read timing](catalogue-workloads.md#optional-timing-check-on-the-tv)
   with time to usable tiles. The two measurements cover different work.
