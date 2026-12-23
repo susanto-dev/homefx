@@ -37,11 +37,21 @@ never edits your skin.
 - **Choose a folder and check history use** explains [which rows read history](#choose-a-row).
 - **Check a row after restart** goes with the [timing sheet](#check-a-saved-row-after-restart).
 - **Fix a blank or stale row** explains [where to check status](#check-the-local-connection).
+- **Troubleshoot by symptom** opens a second menu on newer builds.
 
-Press **Back** to return to the topics. Your last choice should stay
-highlighted. Press **Back** again to exit. If you see a single help page,
-keep using this phone guide. The chooser requires the
-[new Development Video ZIP](https://susanto-dev.github.io/homefx/install.html#development-zip-updates).
+Choose the symptom closest to what you see. Help only displays instructions.
+It never opens your profile, checks your account or starts a repair.
+
+- **Missing list or blank row** — [Check the row’s source](#check-which-lists-the-row-uses) before changing saved choices.
+- **Slow row or service wait** — [Check the shared wait](#check-the-local-connection) before loading another row.
+- **Unexpected sign-in** — Keep your login and [check the local connection](#check-the-local-connection).
+- **Wrong titles or progress** — [Match the row to its folder](#choose-a-row). Account-wide results can include titles outside your lists.
+- **Back loses focus** — [Check the remote](#check-the-remote) and note which tile is highlighted when you return.
+
+Press **Back** to return to the symptoms, again for the topics and once
+more to exit. Reopening **Troubleshoot by symptom** during the same visit
+should highlight your last symptom. If your build lacks this topic, use
+the links above or [check for a Development Video update](https://susanto-dev.github.io/homefx/install.html#development-zip-updates).
 
 ### Find a saved list by name
 
