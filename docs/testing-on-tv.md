@@ -187,6 +187,46 @@ Neither test contacts a service.
 - Test [Preview repository updates](#repository-update-checkpoint) separately.
   Preview uses synthetic data and cannot validate account reads.
 
+### Check one interactive view
+
+After the [one-row check](#development-video-on-kodi-212) passes, pick **one**
+task on the installed Development Video build. Keep the saved row, login and
+list choices unchanged. Skip unavailable actions. Stop on a login prompt,
+failed load or service wait and [check recovery](#if-several-rows-open-together).
+Do not repeat a load to force a match.
+
+- **Find a title without reading history.** Choose [Search one saved list
+  (local match)](selected-catalogue.md#search-one-saved-list). Pick the
+  working list by saved position and name. HomeFX fetches titles from Trakt
+  and keeps the query on the device. The separate movie and show **Trakt
+  metadata** searches send the query to Trakt. Skip those for this check.
+- **Check a calendar date.** Choose **Browse episode calendar by day (UTC)**
+  and select the personal calendar. Try a populated day if available. A
+  zero means no qualifying episodes in that snapshot. It cannot establish
+  that a show has no upcoming episodes.
+- **Compare progress only with permission to read history.** Choose **Compare
+  movie progress**, **Compare show progress** or **Browse unwatched episodes
+  by show**. Compare one group with the corresponding row you already saw.
+  **Next** follows story order. **Continue** follows dated pauses. They can
+  point to different episodes. **Find in Continue watching** also reads
+  history and includes pauses outside selected lists.
+
+Open a result past the first one if possible. Press **Back** and check the
+highlight. For a calendar or progress group, press **Back** again and check
+the date or group. Navigation reuses one snapshot. The saved row refreshes
+independently, so changed results alone do not prove a fault.
+
+Share only these categories. Omit search text, titles, account information,
+progress values, screenshots and logs.
+
+```text
+Task (list / calendar / movies / shows / episodes / not run) __
+Load (results / empty / stopped / not run) __
+Back to item (same / moved / lost / not run) __
+Back to date or group (same / moved / lost / not run) __
+Existing row (consistent / differs / not compared) __
+```
+
 ### If several rows open together
 
 Widget refreshes stay silent. A blank or stale row alone cannot establish
