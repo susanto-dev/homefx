@@ -9,12 +9,15 @@ ROOT = Path(__file__).resolve().parents[1]
 ADDON = ROOT / "addons/plugin.video.homefx"
 sys.path.insert(0, str(ADDON))
 from resources.lib.trakt_auth import TokenSet, refresh_tokens
+from resources.lib.trakt_client import Response
+from resources.lib.trakt_library import Library
+from resources.lib.trakt_preferences import AccountPreferences
+from resources.lib.trakt_session import Session
 from resources.lib.trakt_tokens import TokenStore
 
 
 # Exit without exception handling, context-manager cleanup or atexit handlers.
-# The callback boundaries stand in for an unknown provider outcome and a received
-# replacement grant. Neither mode creates a network connection.
+# Interrupt the fabricated request or exit on either side of the real SQLite commit.
 CHILD = r'''
 import os
 import socket
@@ -31,9 +34,13 @@ socket.create_connection = forbidden_network
 
 class InterruptedStore(TokenStore):
     def complete_refresh(self, claim, tokens):
-        assert sys.argv[3] == "before_commit"
         assert tokens.access_token == "synthetic-replacement-access"
         assert tokens.refresh_token == "synthetic-replacement-refresh"
+        if sys.argv[3] == "after_commit":
+            if not super().complete_refresh(claim, tokens):
+                raise AssertionError("rotation was not committed")
+        else:
+            assert sys.argv[3] == "before_commit"
         os._exit(23)
 
 def request(method, path, body):
@@ -53,6 +60,54 @@ raise AssertionError("interruption was not reached")
 
 
 class ProcessRecoveryTests(unittest.TestCase):
+    def _interrupt_refresh(self, profile, boundary):
+        child = subprocess.run(
+            [sys.executable, "-c", CHILD, str(ADDON), profile, boundary],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15, check=False)
+        self.assertEqual(child.returncode, 23)
+        self.assertEqual(child.stdout, b"")
+        self.assertEqual(child.stderr, b"")
+
+    def test_exit_after_commit_keeps_rotated_grant_and_saved_widget_without_replay(self):
+        with tempfile.TemporaryDirectory() as profile:
+            store = TokenStore(profile, clock=lambda: 1000, claim_ttl=10)
+            store.install(TokenSet("synthetic-original-access", "synthetic-original-refresh", 1001))
+            account = "synthetic-uuid-a"
+            preferences = AccountPreferences(profile)
+            preferences.save(account, ["trakt-list:7"])
+            _, _, (saved_ref,) = preferences.widget_snapshot(account)
+            self._interrupt_refresh(profile, "after_commit")
+
+            # Reopen past both the original token expiry and the claim deadline.
+            reopened = TokenStore(profile, clock=lambda: 1011, claim_ttl=10)
+            snapshot = reopened.snapshot()
+            self.assertEqual((snapshot.state, snapshot.generation), ("ready", 2))
+            self.assertEqual(snapshot.tokens, TokenSet("synthetic-replacement-access",
+                                                       "synthetic-replacement-refresh", 4600))
+            requests = []
+
+            def no_refresh(*args):
+                requests.append("unexpected OAuth")
+                raise AssertionError("committed refresh must not be replayed")
+
+            def read(method, path, headers, body):
+                endpoint = path.partition("?")[0]
+                requests.append((method, endpoint, headers["Authorization"], body))
+                if endpoint == "/users/settings":
+                    return Response(200, body={"user": {"ids": {"uuid": account}}})
+                if endpoint == "/users/me/lists":
+                    return Response(200, body=[{"ids": {"trakt": 7}, "name": "Synthetic"}])
+                return Response(200, body=[])
+
+            session = Session(reopened, no_refresh, read, "synthetic-client",
+                              "urn:homefx:synthetic", clock=lambda: 1011)
+            library = Library(session, preferences=AccountPreferences(profile))
+            self.assertEqual(library.widget_sources()["items"], [{"name": "Synthetic", "ref": saved_ref}])
+            self.assertEqual(requests, [
+                ("GET", path, "Bearer synthetic-replacement-access", None)
+                for path in ("/users/settings", "/users/me/lists", "/users/likes/lists")])
+            self.assertEqual(reopened.snapshot(), snapshot)
+
     def test_abrupt_refresh_exit_never_replays_and_recovers_with_new_login(self):
         for boundary in ("during_request", "before_commit"):
             with self.subTest(boundary=boundary), tempfile.TemporaryDirectory() as profile:
@@ -60,12 +115,7 @@ class ProcessRecoveryTests(unittest.TestCase):
                 store = TokenStore(profile, clock=lambda: now[0], claim_ttl=10)
                 store.install(TokenSet("synthetic-original-access",
                                        "synthetic-original-refresh", 2000))
-                child = subprocess.run(
-                    [sys.executable, "-c", CHILD, str(ADDON), profile, boundary],
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15, check=False)
-                self.assertEqual(child.returncode, 23)
-                self.assertEqual(child.stdout, b"")
-                self.assertEqual(child.stderr, b"")
+                self._interrupt_refresh(profile, boundary)
 
                 calls = []
 

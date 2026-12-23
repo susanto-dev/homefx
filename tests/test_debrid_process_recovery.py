@@ -1,6 +1,7 @@
-"""Crash the inactive provider's refresh path with temporary stores and memory sockets."""
-from contextlib import closing
+"""Interrupt the inactive provider's refresh path with temporary stores and memory sockets."""
+from contextlib import closing, contextmanager
 from pathlib import Path
+import multiprocessing
 import os
 import sqlite3
 import subprocess
@@ -22,36 +23,61 @@ ROTATED = Tokens("synthetic-rotated", "synthetic-next", 4600)
 EXIT = 23
 
 
-def crash():
-    """Exit without running the session's error handlers or any cleanup."""
-    profile, boundary = sys.argv[1:]
+def refresh_session(profile, checkpoint):
     check = unittest.TestCase()
 
     def receiving():
         sent = b"".join(network.sockets[0].sent)
         check.assertTrue(sent.startswith(b"POST /oauth/v2/token "))
         check.assertIn(b"code=synthetic-refresh", sent)
-        if boundary == "receiving":
-            os._exit(EXIT)
+        checkpoint("receiving")
 
     class InterruptedStore(CredentialStore):
         def complete_refresh(self, claim, tokens):
             check.assertEqual(tokens, ROTATED)
             check.assertEqual(len(network.calls), 1)
-            if boundary == "before_commit":
-                os._exit(EXIT)
-            check.assertEqual(boundary, "after_commit")
-            check.assertTrue(super().complete_refresh(claim, tokens))
-            os._exit(EXIT)
+            checkpoint("before_commit")
+            committed = super().complete_refresh(claim, tokens)
+            if committed:
+                checkpoint("after_commit")
+            return committed
 
     network = Connections([wire(b'{"access_token":"synthetic-rotated","refresh_token":"synthetic-next",'
                                 b'"token_type":"Bearer","expires_in":3600}')], tick=receiving)
     limits = RequestLimits(profile, "realdebrid", clock=lambda: 1000)
     transport = Transport(connection_factory=network, rate_limits=limits)
     store = InterruptedStore(profile, clock=lambda: 1000, claim_ttl=10)
-    Session(store, transport.oauth_request, transport.api_request,
-            "synthetic-public", clock=lambda: 1000).account()
+    return Session(store, transport.oauth_request, transport.api_request,
+                   "synthetic-public", clock=lambda: 1000), network
+
+
+def crash():
+    """Exit without running the session's error handlers or any cleanup."""
+    profile, boundary = sys.argv[1:]
+
+    def checkpoint(stage):
+        if stage == boundary:
+            os._exit(EXIT)
+
+    session, _ = refresh_session(profile, checkpoint)
+    session.account()
     raise AssertionError("Expected an abrupt process exit")
+
+
+def delayed_refresh(profile, boundary, paused, resume):
+    check = unittest.TestCase()
+
+    def checkpoint(stage):
+        if stage == boundary:
+            paused.set()
+            check.assertTrue(resume.wait(15), "Parent did not release refresh")
+
+    session, network = refresh_session(profile, checkpoint)
+    reason = "cancelled" if boundary == "receiving" else "session_changed"
+    with check.assertRaisesRegex(AuthError, "^" + reason + "$"):
+        session.account()
+    # No retry or account GET under either the old or replacement grant.
+    check.assertEqual(len(network.calls), 1)
 
 
 class DebridProcessRecoveryTests(unittest.TestCase):
@@ -91,6 +117,62 @@ class DebridProcessRecoveryTests(unittest.TestCase):
         sent = b"".join(network.sockets[0].sent)
         self.assertTrue(sent.startswith(b"GET /rest/1.0/user "))
         self.assertIn(b"Bearer " + access.encode("ascii"), sent)
+
+    @contextmanager
+    def paused_refresh(self, boundary):
+        context = multiprocessing.get_context("spawn")
+        paused, resume = context.Event(), context.Event()
+        worker = context.Process(target=delayed_refresh, args=(self.profile, boundary, paused, resume))
+        worker.start()
+        try:
+            self.assertTrue(paused.wait(15), "Child did not reach refresh boundary")
+            yield
+            resume.set()
+            worker.join(15)
+            self.assertEqual(worker.exitcode, 0)
+        finally:
+            resume.set()
+            if worker.is_alive():
+                worker.kill()
+                worker.join(5)
+            worker.close()
+
+    def test_concurrent_process_cannot_replay_or_restore_superseded_refresh(self):
+        self.now = 1000
+        replacement = Credentials("synthetic-other", "synthetic-other-secret")
+        fresh = Tokens("synthetic-fresh", "synthetic-fresh-refresh", 5000)
+        for boundary in ("receiving", "before_commit"):
+            for action in ("replace", "disconnect"):
+                with self.subTest(boundary=boundary, action=action), tempfile.TemporaryDirectory() as directory:
+                    self.profile = Path(directory)
+                    self.assertTrue(self.reopen().install(ORIGINAL, OLD))
+                    network = Connections([])
+                    with self.paused_refresh(boundary):
+                        pending = self.reopen().snapshot()
+                        self.assertEqual((pending.state, pending.generation), ("refreshing", 1))
+                        self.assertIsNone(pending.credentials)
+                        self.assertIsNone(pending.tokens)
+                        reader = self.session(network)
+                        with self.assertRaisesRegex(AuthError, "^refresh_busy$"):
+                            reader.account()
+                        if action == "replace":
+                            self.assertTrue(self.reopen().install(replacement, fresh, expected_generation=1))
+                        else:
+                            self.assertTrue(reader.disconnect(expected_generation=1))
+
+                    current = self.reopen().snapshot()
+                    self.assertEqual(current.generation, 2)
+                    if action == "replace":
+                        self.assertEqual(current.state, "ready")
+                        self.assertEqual((current.credentials, current.tokens), (replacement, fresh))
+                        self.assert_account_read(fresh.access_token)
+                    else:
+                        self.assertEqual(current.state, "disconnected")
+                        self.assertIsNone(current.credentials)
+                        self.assertIsNone(current.tokens)
+                        with self.assertRaisesRegex(AuthError, "^reauthentication_required$"):
+                            self.session(network).account()
+                    self.assertFalse(network.calls)
 
     def test_abandoned_claim_blocks_replay_and_late_completion_after_new_login(self):
         for boundary in ("receiving", "before_commit"):
