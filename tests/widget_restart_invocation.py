@@ -151,33 +151,50 @@ def main():
     fixture.wire = framed
     screen = Plugin(service)
     hold_refresh = options.get('hold_refresh')
+    hold_get = options.get('hold_get')
     released = False
-    if options.get('interrupt_refresh') or hold_refresh:
-        def before_refresh_response():
+    if options.get('interrupt_refresh') or hold_refresh or hold_get:
+        def before_response():
             nonlocal released
-            # The memory socket has sent the whole POST, but has not returned a response byte.
-            request, = service.requests
-            sock, = service.sockets
-            check.assertEqual(request[:3], ('auth.trakt.tv', 'POST', '/oauth/token'))
+            # The memory socket has sent the request but has not returned a response byte.
+            request = service.requests[-1]
+            sock = service.sockets[-1]
+            check.assertTrue(sock.wire.startswith(b'HTTP/1.1 200 '))
             head, body = b''.join(sock.sent).split(b'\r\n\r\n', 1)
-            check.assertTrue(head.startswith(b'POST /oauth/token '))
-            check.assertEqual(json.loads(body), request[3])
-            check.assertFalse(screen.rows or screen.ends or screen.details)
+            if hold_get:
+                check.assertEqual(request, ('api.trakt.tv', 'GET', hold_get, None))
+                check.assertEqual(head.split(b'\r\n', 1)[0], f'GET {hold_get} HTTP/1.1'.encode('ascii'))
+                check.assertFalse(body)
+            else:
+                check.assertEqual(len(service.requests), 1)
+                check.assertEqual(len(service.sockets), 1)
+                check.assertEqual(request[:3], ('auth.trakt.tv', 'POST', '/oauth/token'))
+                check.assertTrue(head.startswith(b'POST /oauth/token '))
+                check.assertEqual(json.loads(body), request[3])
+            check.assertFalse(screen.events or screen.rows or screen.ends or screen.details)
             if options.get('interrupt_refresh'):
                 os._exit(23)
 
             # The add-on's monotonic clock is frozen. Bound the test handshake in real time.
-            release = root.parent / 'refresh.release'
+            release = root.parent / 'request.release'
             check.assertFalse(release.exists())
-            (root.parent / 'refresh.ready').touch(exist_ok=False)
+            (root.parent / 'request.ready').touch(exist_ok=False)
             deadline = time.perf_counter() + 30
             while not release.exists():
                 if time.perf_counter() >= deadline:
-                    raise SystemExit('Timed out waiting for refresh release')
+                    raise SystemExit('Timed out waiting for request release')
                 time.sleep(0.01)
             released = True
 
-        service.cancel_on_read = before_refresh_response
+        if hold_get:
+            check.assertFalse(hold_refresh or options.get('interrupt_refresh'))
+
+            def arm_get(host, method, path):
+                if path == hold_get and not released:
+                    service.cancel_on_read = before_response
+            service.hook = arm_get
+        else:
+            service.cancel_on_read = before_response
     if options['choice'] is not None:
         screen.answer = options['choice']
 
@@ -208,8 +225,8 @@ def main():
         exec(compile(entry.read_bytes(), str(entry), 'exec'), {'__name__': '__main__'})
         network.assert_not_called()
         dns.assert_not_called()
-    if hold_refresh:
-        check.assertTrue(released, 'Missed the refresh response barrier')
+    if hold_refresh or hold_get:
+        check.assertTrue(released, 'Missed the response barrier')
     check.assertTrue(all(sock.closed for sock in service.sockets))
     for name, module in sys.modules.items():
         if name.startswith('resources.lib.'):

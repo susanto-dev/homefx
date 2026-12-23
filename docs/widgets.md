@@ -86,10 +86,9 @@ See the [full folder names and scopes](https://github.com/susanto-dev/homefx/blo
 
 ### Keep a row after an update
 
-Use the same profile and Trakt account. A saved list row follows that list
-when you reorder selections, even if two names match. Combined rows follow
-your current selection. After switching accounts, choose the folder again.
-Older builds may lack newer filters.
+Keep the same Kodi profile, Trakt account and saved rows. Older builds may
+lack newer filters. If a row looks different, [check the connection](#check-the-local-connection)
+before editing the skin.
 
 ## Check the remote
 
@@ -107,7 +106,7 @@ Older builds may lack newer filters.
   saving. Keep **Browse selected lists (20 per page)** for browsing.
 - **Heading won't open the list?** Try **Open full list** on a list title.
   For a separate menu shortcut, use **Create menu item to here**.
-- **Blank row or unexpected sign-in?** [Check the local connection](#check-the-local-connection)
+- **Blank row, old tiles or unexpected sign-in?** [Check the local connection](#check-the-local-connection)
   before changing the row or login.
 - **Missing view?** Check **Device / build information (no network)**.
   For a manual update use the verified Development Video ZIP from
@@ -121,8 +120,8 @@ In **HomeFX Development Video**, choose **Local connection status (no network)**
 and confirm the local storage check. Keep the original row and profile.
 
 - **credentials stored** — Kodi has local credentials. They may need a
-  refresh. If Trakt asked you to wait, let that period pass. Open the same
-  folder once inside the add-on. A filter can have zero matches.
+  refresh. If Trakt asked you to wait, let that period pass. Then
+  [check the row's source](#check-which-lists-the-row-uses).
 - **refresh in progress** — Another row may be refreshing the login. Let it
   finish and check status once more. An interrupted refresh can later show
   **login required**.
@@ -133,6 +132,27 @@ and confirm the local storage check. Keep the original row and profile.
 
 If the check fails or the row stays blank, record the step and status.
 Do not replace the login, disconnect or clear storage to troubleshoot.
+
+### Check which lists the row uses
+
+Saved rows belong to the original account. Stop if the account changed
+unexpectedly. With the expected account, open **Widget folders (choose in
+your skin)** inside Development Video and check the current folder once.
+Open progress views only if you want to read history.
+
+- **One list** — Look under **Selected lists**. Reordering keeps the row
+  tied to its original list. If that list is no longer selected, another list
+  with the same name cannot take its place.
+- **Across selected lists** — The same folder follows your current selection.
+  A filter can have zero matches.
+- **Personal calendar — selected shows only** — Compare with the first folder
+  under **Upcoming episodes (personal calendar)**. The episode must still
+  be upcoming on that calendar and its show must be in a selected list.
+- **Account-wide** — The full personal calendar and all three folders under
+  **Continue watching** work independently of the selected lists.
+
+If an old tile fails, check whether it still appears in the current folder.
+Leave the list choices and skin settings unchanged during the check.
 
 ## Undo the change
 

@@ -45,15 +45,15 @@ class WidgetRestartTests(unittest.TestCase):
         self.saved = self.directory(self.sources)['rows'][0]['url']
 
     def invocation(self, target, fail=False, *, limit_path=None, choice=None, interrupt_refresh=False,
-                   hold_refresh=False):
+                   hold_refresh=False, hold_get=None):
         self.elapsed += 10
         options = dict(target=target, account=self.account, overlap=self.overlap,
-                       interrupt_refresh=interrupt_refresh, hold_refresh=hold_refresh,
+                       interrupt_refresh=interrupt_refresh, hold_refresh=hold_refresh, hold_get=hold_get,
                        calendar=self.calendar, dashboard=self.dashboard, pauses=self.pauses, choice=choice,
                        serial=self.serial, elapsed=self.elapsed, fail=fail, limit_path=limit_path)
         return dict(args=[sys.executable, '-I', str(ROOT / 'tests/widget_restart_invocation.py'),
-                          str(self.install)], text=True, capture_output=True, timeout=40 if hold_refresh else 20,
-                    input=json.dumps(options))
+                          str(self.install)], text=True, capture_output=True,
+                    timeout=40 if hold_refresh or hold_get else 20, input=json.dumps(options))
 
     def invoke(self, target, fail=False, *, limit_path=None, choice=None, interrupt_refresh=False):
         child = subprocess.run(**self.invocation(target, fail, limit_path=limit_path, choice=choice,
@@ -405,29 +405,37 @@ class WidgetRestartTests(unittest.TestCase):
         self.assertEqual(reopened['requests'], initial['requests'])
         self.assertEqual(reopened['rows'], initial['rows'])
 
-    def during_refresh(self, while_held, *, success):
-        self.elapsed = 3600
-        ready = self.install.parent / 'refresh.ready'
-        release = self.install.parent / 'refresh.release'
+    def during_request(self, target, while_held, *, success, hold_refresh=False, hold_get=None):
+        ready = self.install.parent / 'request.ready'
+        release = self.install.parent / 'request.release'
+        invocation = self.invocation(target, hold_refresh=hold_refresh, hold_get=hold_get)
         with ThreadPoolExecutor(max_workers=1) as pool:
-            first = pool.submit(subprocess.run, **self.invocation(self.saved, hold_refresh=True))
+            first = pool.submit(subprocess.run, **invocation)
             try:
                 while not ready.exists():
                     if first.done():
-                        self.fail('Widget exited before the refresh barrier: ' + first.result().stderr)
+                        self.fail('Widget exited before the request barrier: ' + first.result().stderr)
                     wait([first], timeout=0.02)
-                # The mock server issued the rotation already. Reserve its serial
-                # so a replacement login cannot accidentally reuse the same token.
-                self.serial += 1
-                rotated = self.serial
-                self.assert_local_status('refresh in progress')
                 while_held()
                 self.assertFalse(first.done())
             finally:
                 release.touch()
-            result = self.read_result(first.result(), self.saved)
-        self.assertEqual(result['serial'], rotated)
+            result = self.read_result(first.result(), target)
         return self.assert_directory(result, success)
+
+    def during_refresh(self, while_held, *, success):
+        self.elapsed = 3600
+        rotated = self.serial + 1
+
+        def after_post():
+            # Reserve the issued serial so a replacement login cannot reuse it.
+            self.serial = rotated
+            self.assert_local_status('refresh in progress')
+            while_held()
+
+        result = self.during_request(self.saved, after_post, success=success, hold_refresh=True)
+        self.assertEqual(result['serial'], rotated)
+        return result
 
     def test_overlapping_saved_widgets_share_one_refresh_then_reopen(self):
         initial = self.directory(self.saved)
@@ -446,7 +454,7 @@ class WidgetRestartTests(unittest.TestCase):
         self.assertEqual(reopened['requests'], initial['requests'])
         self.assertEqual(reopened['rows'], initial['rows'])
 
-    def disconnect_during_refresh(self):
+    def disconnect(self):
         disconnected = self.invoke(BASE + '?action=disconnect')
         self.assertIn('Connection: disconnected.', str(disconnected['details']))
         self.assertEqual(disconnected['connections'], 0)
@@ -457,21 +465,19 @@ class WidgetRestartTests(unittest.TestCase):
         self.assertNotIn('Private fixture', str(result))
 
     def test_late_widget_refresh_cannot_restore_disconnected_credentials(self):
-        late = self.during_refresh(self.disconnect_during_refresh, success=False)
+        late = self.during_refresh(self.disconnect, success=False)
         self.assert_late_refresh_rejected(late)
         self.assert_local_status('disconnected')
         blocked = self.directory(self.saved, success=False)
         self.assertEqual(blocked['connections'], 0)
         self.assertEqual(blocked['requests'], [])
 
-    def test_late_widget_refresh_cannot_overwrite_replacement_login(self):
-        def replace():
-            self.disconnect_during_refresh()
-            self.account = 'b'
-            self.login()
+    def replace_account(self):
+        self.disconnect()
+        self.account = 'b'
+        self.login()
 
-        late = self.during_refresh(replace, success=False)
-        self.assert_late_refresh_rejected(late)
+    def assert_replacement_widget(self):
         self.assert_local_status('credentials stored')
         stale = self.directory(self.saved, success=False)
         self.assertTrue(all(method == 'GET' and not urlsplit(path).path.endswith('/items')
@@ -482,6 +488,43 @@ class WidgetRestartTests(unittest.TestCase):
         rows = self.directory(fresh)['rows']
         self.assertEqual(len(rows), 237)
         self.assertTrue(all('Private fixture b ' in row['label'] for row in rows))
+
+    def test_late_widget_refresh_cannot_overwrite_replacement_login(self):
+        late = self.during_refresh(self.replace_account, success=False)
+        self.assert_late_refresh_rejected(late)
+        self.assert_replacement_widget()
+
+    def assert_interrupted_get(self, target, path, change, initial):
+        self.assertEqual(len(initial['requests']), 6)
+        self.assertEqual(initial['requests'].count(['GET', path]), 1)
+        self.assertEqual(initial['requests'][-1], ['GET', path])
+        late = self.during_request(target, change, success=False, hold_get=path)
+        self.assertEqual(late['requests'], initial['requests'])
+        self.assertEqual(late['connections'], len(initial['requests']))
+        self.assertNotIn('Private', str(late))
+
+    def test_account_switch_during_final_list_get_discards_all_three_pages(self):
+        initial = self.directory(self.saved)
+        self.assertEqual(len(initial['rows']), 237)
+        pages = [parse_qs(urlsplit(path).query)['page'][0] for _, path in initial['requests'] if '/items?' in path]
+        self.assertEqual(pages, ['1', '2', '3'])
+        self.assert_interrupted_get(self.saved, '/users/me/lists/1/items?extended=full&page=3&limit=100',
+                                    self.replace_account, initial)
+        self.assert_replacement_widget()
+
+    def test_reselection_during_calendar_get_discards_the_old_membership(self):
+        _, selected = self.calendar_links()
+        initial = self.directory(selected)
+        self.assertEqual([row['ident'] for row in initial['rows']], ['21', '31'])
+
+        def select_liked_only():
+            self.assertIn('select', self.invoke(BASE + '?action=choose', choice=[1])['events'])
+
+        self.assert_interrupted_get(selected, CALENDAR, select_liked_only, initial)
+        reopened = self.directory(selected)
+        self.assertEqual(reopened['rows'], initial['rows'][1:])
+        self.assertEqual(reopened['requests'], [request for request in initial['requests']
+                                                if '/lists/1/items' not in request[1]])
 
     def test_exit_after_refresh_send_never_replays_the_saved_widget_grant(self):
         self.assertEqual(len(self.directory(self.saved)['rows']), 237)

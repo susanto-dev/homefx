@@ -65,6 +65,14 @@ provider responses are simulated.
   connections. The first finishes with 237 tiles. Reopening the row needs
   only GETs. If the account is disconnected or replaced during the wait,
   the late reply cannot restore the old login or overwrite the new one.
+- A second process replaces the test account while the third and final
+  list page is loading. The original process returns no tiles, including
+  those from the first two pages. A fresh folder for the replacement
+  account shows only its own 237 movies.
+- A second process changes the saved selection while **Personal calendar —
+  selected shows only** waits for its calendar reply. The old load fails
+  without tiles. Reopening the same row shows one matching episode and
+  skips the removed list's items.
 - A simulated HTTP 429 on an account settings read starts a shared
   150-second cooldown. Fresh widget invocations during that interval,
   including after access-token expiry, open no connections and keep the
@@ -162,7 +170,9 @@ in Development Video and confirm the local storage check. Follow the
 
 - **credentials stored** can appear even after access expires. Local status
   does not test Trakt or show its cooldown. If a service limit appeared,
-  wait before opening the affected folder once. Record whether it recovered.
+  wait before opening the affected folder once.
+  [Check which lists the row uses](widgets.md#check-which-lists-the-row-uses)
+  and record whether it recovered.
 - **refresh in progress** can mean several rows are
   [sharing one refresh](widget-load.md). Let it finish. An interrupted
   exchange may leave **login required** even after a cooldown ends.
