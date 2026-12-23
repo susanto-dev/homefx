@@ -1,10 +1,14 @@
 """Deliberate Development video wiring using shared read-only components."""
+from contextlib import closing
+from dataclasses import replace
 import math
+import sqlite3
+import stat
 import time
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
 
-from . import development_config, service_runtime, storage_probe, trakt_tokens
+from . import development_config, request_limits, service_runtime, storage_probe, trakt_tokens
 from . import trakt_widget_routes as routes
 from .trakt_video import SEARCH_ACTIONS, TraktVideo
 from .trakt_auth import AuthError
@@ -19,8 +23,7 @@ ACTIONS = {'probe', 'status', 'connect', 'choose', 'disconnect', 'widget_help', 
 STATES = {
     'disconnected': ('disconnected', 'Check the Kodi profile and Device / build information (no network). '
                      'A different Trakt app can use separate storage.'),
-    'ready': ('credentials stored', 'This does not verify your login. If Trakt asked you to wait, let that time pass. '
-              'With the expected account, check the original folder once.'),
+    'ready': ('credentials stored', 'This does not verify your login.'),
     'refresh_required': ('refresh required', 'The next online read may need to refresh your login. Keep the saved row.'),
     'refreshing': ('refresh in progress', 'Wait for the refresh to finish, then check status once more.'),
     'reauth': ('login required', 'Stop here. Reopening the row cannot sign you in. Keep the row and check the Kodi profile.'),
@@ -52,10 +55,111 @@ WIDGET_HELP = (
      '• refresh in progress — wait, then check again.\n'
      '• login required — stop. Reopening the row cannot sign you in.\n'
      '• disconnected — check the Kodi profile and Device / build information (no network).\n'
-     '• credentials stored — with the expected account, check the original folder once. '
+     '• credentials stored — check Local Trakt wait first. If none active and any requested wait has passed, '
+     'check the original folder once with the expected account. '
      'A blank row alone cannot confirm an empty list.\n\n'
      'If the heading won’t open the list, try Open full list on a title or a separate menu shortcut.'),
 )
+
+
+def _limit_file(path):
+    # Check the parent chain again after the credential lookup. Refuse even
+    # ordinary sidecars rather than recovering a pending transaction.
+    for parent in reversed(path.parents):
+        try:
+            if not stat.S_ISDIR(parent.lstat().st_mode):
+                raise ValueError()
+        except FileNotFoundError:
+            return None
+    for suffix in ('-journal', '-wal', '-shm'):
+        try:
+            Path(str(path) + suffix).lstat()
+        except FileNotFoundError:
+            continue
+        raise ValueError()
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 1024 * 1024:
+        raise ValueError()
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _trakt_wait(profile):
+    """Snapshot an existing cooldown without initializing or reserving a request."""
+    path = profile / 'limits' / 'requests.sqlite3'
+    before = _limit_file(path)
+    if before is None:
+        return None
+    uri = path.as_uri() + '?mode=ro'
+    # Even a read-only WAL connection can create sidecars. Check only the
+    # header via SQLite first, avoiding a raw close that could release another
+    # connection's POSIX locks. Never use the unlocked copy for status.
+    with closing(sqlite3.connect(uri + '&immutable=1', uri=True, timeout=0)) as probe:
+        size = probe.execute('PRAGMA page_size').fetchone()[0]
+        pages = probe.execute('PRAGMA page_count').fetchone()[0]
+        if size * pages != before[2] or probe.serialize()[18:20] != b'\x01\x01':
+            raise ValueError()
+    if before != _limit_file(path):
+        raise ValueError()
+    with closing(sqlite3.connect(uri, uri=True, timeout=0)) as db:
+        db.execute('BEGIN')
+        request_limits.RequestLimits._schema(db)
+        states, _ = request_limits.RequestLimits._read(db)
+        deadline, last = states['trakt']
+        now = time.time()
+        if (not request_limits._number(now, request_limits.MAX_CLOCK)
+                or now < last or before != _limit_file(path)):
+            raise ValueError()
+        return max(0, math.ceil(deadline - now))
+
+
+def _local_status(profile):
+    status = trakt_tokens.TokenStore(profile).snapshot().state
+    label, guidance = STATES.get(status, ('unavailable', 'Keep the row and note where the check failed.'))
+    try:
+        seconds = _trakt_wait(profile)
+    except Exception:
+        wait = 'unavailable. Keep the row and check local status later.'
+    else:
+        if seconds is None:
+            wait = 'no record. Follow any wait requested by Trakt.'
+        elif not seconds:
+            wait = 'none active. Follow any wait requested by Trakt.'
+            if status == 'ready':
+                wait += ' If the account is correct and any wait has passed, check the original folder once.'
+        elif seconds > request_limits.MAX_WAIT:
+            wait = 'more than one hour. Pause online reads and check local status later.'
+        else:
+            unit = 'second' if seconds == 1 else 'seconds'
+            wait = f'{seconds} {unit} remaining. Pause online reads until the wait ends.'
+    return f'Local status: {label}. No network test was run.\n\n{guidance}\n\nLocal Trakt wait: {wait}'
+
+
+class _ListChoices:
+    """Add a safeguard inside the existing account- and selection-guarded save."""
+    def __init__(self, library, dialog, cancelled):
+        self._library, self._dialog, self._cancelled = library, dialog, cancelled
+
+    def capture_view_guard(self):
+        return self._library.capture_view_guard()
+
+    def choose_lists(self, chooser):
+        def confirm(refs, selected):
+            chosen = chooser(refs, selected)
+            if chosen is None or self._cancelled():
+                return None
+            missing = len(set(selected).difference(ref.key for ref in refs))
+            if missing or (selected and not chosen):
+                question = 'Replace saved list choices?' if chosen else 'Clear all saved list choices?'
+                prompt = (f'{question}\nPreviously saved: {len(selected)}. Missing from this lookup: {missing}. '
+                          f'New selection: {len(chosen)}.\nRows for removed lists may stop working. '
+                          'Choose No to keep your saved choices. Trakt lists will not change.')
+                if self._dialog.yesno(TITLE, prompt) is not True or self._cancelled():
+                    return None
+            return chosen
+        return self._library.choose_lists(confirm)
 
 
 def _finish(plugin, handle, succeeded):
@@ -330,9 +434,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             if action == 'probe':
                 message = probe(profile)
             else:
-                status = trakt_tokens.TokenStore(profile).snapshot().state
-                label, guidance = STATES.get(status, ('unavailable', 'Keep the row and note where the check failed.'))
-                message = f'Local status: {label}. No network test was run.\n\n{guidance}'
+                message = _local_status(profile)
             dialog.textviewer(TITLE, message)
             _finish(plugin, handle, False)
             return True
@@ -348,7 +450,10 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                     raise ValueError()
             if cancelled():
                 raise ValueError()
-            return runtime_factory(profile, config['client_id'], config['redirect_uri'], cancelled=cancelled)
+            runtime = runtime_factory(profile, config['client_id'], config['redirect_uri'], cancelled=cancelled)
+            if action == 'choose':
+                return replace(runtime, library=_ListChoices(runtime.library, dialog, cancelled))
+            return runtime
 
         if action in {'time_catalogue', 'time_list'}:
             success = _time_load(factory, dialog, progress_factory, monitor, clock, single=action == 'time_list')

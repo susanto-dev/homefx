@@ -142,8 +142,10 @@ Choose **Time one catalogue load (reads Trakt lists)** for a combined row.
    If you need a comparison, let other rows finish and keep the selection
    unchanged. Each run needs separate confirmation. HomeFX saves no timing results.
    If you see **Service or account limit reached**, stop and try later.
-   The message covers [both 420 and 429](trakt-outcomes.md) and gives no
-   countdown. Avoid repeated checks to find when the limit clears.
+   The message covers [both 420 and 429](trakt-outcomes.md). Use
+   [Local connection status](widgets.md#check-the-local-connection) to
+   check for a recorded 429 wait without loading more titles. A 420
+   account limit can apply even when no local wait is active.
 4. Check normal browsing separately under **Titles across selected lists →
    All**. On earlier builds start in **Widget folders**. Measure time until
    the row appears in the skin and you can move focus. Keep existing widgets

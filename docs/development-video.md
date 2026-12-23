@@ -93,6 +93,16 @@ For a new video profile, complete the following steps with the account holder's 
    Keep a failed row intact. A widget can refresh credentials automatically
    but never starts a new login or substitutes demo titles.
 
+### Protect existing list choices
+
+**Choose personal or liked lists** checks the current list of folders from
+Trakt. A missing folder may be temporary. If a saved choice is missing from
+this lookup or you clear a nonempty selection, newer builds ask again before
+saving. Compare the previous, missing and new counts. Decline if unsure.
+Ordinary edits still save directly. Saving changes only this account's
+selection in HomeFX. [Check which rows depend on it](widgets.md#check-which-lists-the-row-uses)
+before removing a choice.
+
 ## Optional list and catalogue timing
 
 For browsing, open **Titles across selected lists** from the main menu.
@@ -180,9 +190,16 @@ new [checksum-named Development Video ZIP](install.md#development-zip-updates)
 and restart Kodi. Updating Preview or program diagnostics leaves Video unchanged.
 Keep existing login, selections and skin rows for the [remote check](testing-on-tv.md#check-widget-setup-help).
 
-**Local connection status (no network)** is a separate, confirmed storage
-check. It suggests a [next step](widgets.md#check-the-local-connection)
-for the local status without verifying the login with Trakt.
+**Local connection status (no network)** checks local credentials and any
+Trakt wait recorded for this Development Video profile after confirmation.
+It reads the existing request limits without reserving a request, changing
+the wait or refreshing the login. **Local Trakt wait** rounds remaining
+seconds up and groups waits over an hour. The value can change after opening.
+Follow the [recovery steps](widgets.md#check-the-local-connection) for both
+lines. Neither establishes that Trakt will accept the next request.
+**No record** means the local request database is absent. **Unavailable**
+can indicate a busy database, a clock that moved backwards or a Kodi
+Python build without SQLite `Connection.serialize()` support.
 
 **Widget folders (choose in your skin)** opens a static menu without account
 access. Selecting a list or show can then contact Trakt. The skin picker

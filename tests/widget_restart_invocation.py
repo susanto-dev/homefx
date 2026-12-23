@@ -1,4 +1,5 @@
 """Run one extracted Development Video invocation in an isolated interpreter."""
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from functools import partial
 import json
@@ -213,15 +214,17 @@ def main():
                        xbmcplugin=screen, xbmcvfs=SimpleNamespace(translatePath=translate))
     service_runtime.build_trakt = partial(service_runtime.build_trakt,
         connection_factory=service, clock=service.wall, monotonic=lambda: service.elapsed)
-    # Local status opens the store directly, outside the clock-injected service factory.
+    # Local status reads the token store and the wait outside the service factory.
+    wall = nullcontext()
     if target.query == 'action=status':
+        wall = patch('time.time', service.wall)
         tokens = service_runtime.trakt_tokens
         tokens.TokenStore = partial(tokens.TokenStore, clock=service.wall)
     sys.argv = ['plugin://' + root.name + '/', '1', '?' + target.query]
     entry = root / 'default.py'
     with patch.object(socket, 'create_connection', side_effect=AssertionError) as network, \
             patch.object(socket, 'getaddrinfo', side_effect=AssertionError) as dns, \
-            patch('time.monotonic', lambda: service.elapsed):
+            patch('time.monotonic', lambda: service.elapsed), wall:
         exec(compile(entry.read_bytes(), str(entry), 'exec'), {'__name__': '__main__'})
         network.assert_not_called()
         dns.assert_not_called()

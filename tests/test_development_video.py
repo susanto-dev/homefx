@@ -1,4 +1,5 @@
 """Real Development video adapter with fabricated grants and isolated profiles."""
+from contextlib import closing
 from datetime import datetime, timezone
 import hashlib
 import io
@@ -6,7 +7,9 @@ import subprocess
 from zipfile import ZipFile, ZIP_DEFLATED
 import importlib.util
 import json
+import os
 import runpy
+import sqlite3
 from types import SimpleNamespace
 from pathlib import Path
 import sys
@@ -966,6 +969,97 @@ class DevelopmentVideoTests(unittest.TestCase):
                 self.assertNotIn('synthetic', message)
                 self.assertFalse(self.factories or self.service.requests)
 
+    def assert_wait(self, expected, now=1000):
+        before = len(self.factories), len(self.service.requests)
+        with patch.object(video.time, 'time', return_value=now):
+            success, screen = self.invoke('?action=status')
+        self.assertTrue(success)
+        self.assertEqual(before, (len(self.factories), len(self.service.requests)))
+        [(_, message)] = screen.details
+        self.assertIn(f'Local Trakt wait: {expected}.', message)
+        self.assertNotIn(str(self.root), message)
+        self.assertNotRegex(message.lower(), r'synthetic|private|sqlite|realdebrid|https?://')
+        if expected != 'none active':
+            self.assertNotIn('check the original folder once', message)
+
+    def test_local_wait_requires_consent_and_does_not_create_a_missing_limiter(self):
+        for kwargs in ({'confirm': False}, {'confirm': 1}, {'abort_on_consent': True}):
+            success, screen = self.invoke('?action=status', **kwargs)
+            self.assertFalse(success)
+            self.assertFalse(screen.details or self.paths or self.profile.exists())
+        self.assert_wait('no record')
+        profile = video.development_config.scoped_profile(self.profile, CONFIG)
+        self.assertFalse((profile / 'limits').exists())
+
+    def test_local_wait_uses_trakt_deadline_only_and_never_reserves_or_changes_limits(self):
+        profile = video.development_config.scoped_profile(self.profile, CONFIG)
+        other = service_runtime.RequestLimits(profile, 'realdebrid', clock=lambda: 1000)
+        self.assertEqual(other.reserve(), 0)
+        other.observe(429, {'Retry-After': '9000'})
+        self.assert_wait('none active')
+        trakt = service_runtime.RequestLimits(profile, 'trakt', clock=lambda: 1000)
+        trakt.observe(429, {'Retry-After': '3601'})
+        path = profile / 'limits/requests.sqlite3'
+        original = path.read_bytes()
+        for now, expected in ((999, 'unavailable'), (1000, 'more than one hour'),
+                              (1001, '3600 seconds remaining'), (4559.75, '42 seconds remaining'),
+                              (4600.75, '1 second remaining'), (4601, 'none active')):
+            with self.subTest(now=now):
+                self.assert_wait(expected, now)
+                self.assertTrue(original == path.read_bytes())
+        self.assertEqual(trakt.reserve(), 3600)
+
+    def test_local_wait_busy_sidecar_or_damaged_store_never_claims_clearance(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        path = self.factories[-1] / 'limits/requests.sqlite3'
+        with closing(sqlite3.connect(path)) as db:
+            db.execute('BEGIN EXCLUSIVE')
+            self.assert_wait('unavailable', self.service.wall())
+            db.rollback()
+        for suffix in ('-journal', '-wal', '-shm'):
+            sidecar = path.with_name(path.name + suffix)
+            sidecar.write_bytes(b'synthetic-private')
+            self.assert_wait('unavailable', self.service.wall())
+            self.assertEqual(sidecar.read_bytes(), b'synthetic-private')
+            sidecar.unlink()
+        with closing(sqlite3.connect(path)) as db:
+            db.execute("UPDATE state SET cooldown=-1 WHERE provider='trakt'")
+            db.commit()
+        self.assert_wait('unavailable', self.service.wall())
+        path.write_bytes(b'synthetic-private')
+        self.assert_wait('unavailable', self.service.wall())
+        self.assertEqual(path.read_bytes(), b'synthetic-private')
+
+    def test_local_wait_leaves_wal_database_without_sidecars_untouched(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        path = self.factories[-1] / 'limits/requests.sqlite3'
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(db.execute('PRAGMA journal_mode=WAL').fetchone(), ('wal',))
+        self.assertEqual(list(path.parent.iterdir()), [path])
+        original = path.read_bytes()
+        # Detect even a transient sidecar created and removed during the read.
+        os.utime(path.parent, (1000, 1000))
+        stamp = path.parent.stat().st_mtime_ns
+        self.assert_wait('unavailable', self.service.wall())
+        self.assertEqual(path.parent.stat().st_mtime_ns, stamp)
+        self.assertEqual(list(path.parent.iterdir()), [path])
+        self.assertTrue(original == path.read_bytes())
+
+    def test_local_status_rejects_unsafe_database_or_sidecar_before_access(self):
+        profile = video.development_config.scoped_profile(self.profile, CONFIG)
+        directory = profile / 'limits'
+        directory.mkdir(parents=True)
+        target = self.root / 'synthetic-private'
+        target.write_bytes(b'untouched')
+        for suffix in ('', '-journal', '-wal', '-shm'):
+            link = directory / ('requests.sqlite3' + suffix)
+            link.symlink_to(target)
+            success, screen = self.invoke('?action=status')
+            self.assertFalse(success)
+            self.assertFalse(screen.details or self.factories or self.service.requests)
+            self.assertEqual(target.read_bytes(), b'untouched')
+            link.unlink()
+
     def test_widget_picker_reaches_saved_show_terminal_and_reopens_after_restart(self):
         self.invoke('?action=connect')
         self.invoke('?action=choose')
@@ -1017,6 +1111,99 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual(self.paths, [])
         self.assertEqual(self.factories, [])
         self.assertFalse(self.profile.exists())
+
+    def choose_with_warning(self, answer, *, confirm=True, during_confirmation=None, abort=False):
+        def setup(screen):
+            screen.answer = answer
+            ask = screen.yesno
+
+            def yesno(*args):
+                # The first confirmation consents only to loading the choices.
+                if any(event[0] == 'select' for event in screen.events):
+                    if during_confirmation is not None:
+                        during_confirmation()
+                    screen.confirm = confirm
+                    screen.abort = abort
+                return ask(*args)
+
+            screen.yesno = yesno
+
+        start = len(self.service.requests)
+        success, screen = self.invoke('?action=choose', setup_screen=setup)
+        self.assertTrue(success)
+        if during_confirmation is None:
+            self.assertEqual([(method, urlsplit(path).path) for _, method, path, _ in self.service.requests[start:]],
+                             [('GET', '/users/settings'), ('GET', '/users/me/lists'), ('GET', '/users/likes/lists')])
+        consent, *prompts = [event[2] for event in screen.events if event[0] == 'confirm']
+        self.assertIn('Read your personal and liked Trakt lists', consent)
+        self.assertNotRegex(str((prompts, screen.details)).lower(), r'synthetic|trakt-list|plugin://|[a-f0-9]{64}')
+        return prompts, screen.details[-1][1]
+
+    def test_missing_list_cancellation_preserves_saved_widget_until_explicit_replacement(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        prompts, message = self.choose_with_warning([0, 1])
+        self.assertFalse(prompts)
+        self.assertIn('choices saved', message)
+        _, sources = self.invoke('?route=trakt_sources')
+        personal, liked = ['?' + urlsplit(url).query for url, _, _ in sources.rows]
+
+        def missing(host, method, path):
+            if path.startswith('/users/likes/lists?'):
+                return 200, []
+
+        original = self.service.hook
+        for confirm in (False, 1, True):
+            self.service.hook = missing
+            prompts, message = self.choose_with_warning([0], confirm=confirm)
+            [prompt] = prompts
+            self.assertIn('Replace saved list choices?', prompt)
+            self.assertIn('Previously saved: 2. Missing from this lookup: 1. New selection: 1.', prompt)
+            self.assertIn('choices saved' if confirm is True else 'Cancelled', message)
+            self.service.hook = original
+            self.assertTrue(self.invoke(personal)[0])
+            self.assertEqual(self.invoke(liked)[0], confirm is not True)
+
+    def test_clear_needs_confirmation_but_cancel_and_normal_edit_do_not_prompt(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        self.assertFalse(self.choose_with_warning([0, 1])[0])
+        self.assertFalse(self.choose_with_warning([1])[0])
+        self.assertFalse(self.choose_with_warning(None)[0])
+        _, sources = self.invoke('?route=trakt_sources')
+        [(target, _, _)] = sources.rows
+        query = '?' + urlsplit(target).query
+        for confirm, abort in ((False, False), (True, True), (True, False)):
+            prompts, message = self.choose_with_warning([], confirm=confirm, abort=abort)
+            [prompt] = prompts
+            self.assertIn('Clear all saved list choices?', prompt)
+            self.assertIn('Previously saved: 1. Missing from this lookup: 0. New selection: 0.', prompt)
+            saved = confirm and not abort
+            self.assertIn('choices saved' if saved else 'Cancelled', message)
+            self.assertEqual(self.invoke(query)[0], not saved)
+
+    def test_clear_cannot_overwrite_a_newer_choice_or_cross_account_replacement(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        self.choose_with_warning([0, 1])
+        _, sources = self.invoke('?route=trakt_sources')
+        personal, liked = ['?' + urlsplit(url).query for url, _, _ in sources.rows]
+
+        def switch_account():
+            self.invoke('?action=disconnect')
+            self.service.account = 'b'
+            self.invoke('?action=connect')
+            self.choose_with_warning([0])
+
+        for change in (lambda: self.choose_with_warning([1]), switch_account):
+            prompts, message = self.choose_with_warning([], during_confirmation=change)
+            self.assertEqual(len(prompts), 1)
+            self.assertIn('changed', message)
+            if change is switch_account:
+                self.assertFalse(self.invoke(liked)[0])
+                _, updated = self.invoke('?route=trakt_sources')
+                [(url, _, _)] = updated.rows
+                self.assertNotEqual('?' + urlsplit(url).query, personal)
+            else:
+                self.assertFalse(self.invoke(personal)[0])
+                self.assertTrue(self.invoke(liked)[0])
 
     def test_real_factory_login_choice_widget_restart_and_disconnect(self):
         _, screen = self.invoke('?action=connect')
