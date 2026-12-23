@@ -68,11 +68,12 @@ def _sample(client):
         reference.append(tuple(item.label for _, item, _ in listing.rows))
     client.assertEqual(list(map(len, reference)), [960, 10, 10])
     separate = len(service.requests)
-    # Walk all 48 pages in order. Then open Next and Continue, and jump
-    # directly to the final page of the last show's narrative order.
+    # Walk all 48 pages in order, then open Next and Continue.
     answers = [0, 20] + [21] * 46 + [-1]
     answers += [1, 9, -1, 2, 0, -1]  # Show 10 ranks last in Next and first in Continue.
-    answers += [12, 21, 4, 15, -1, -1]
+    # Season 1 has 49 qualifying episodes. Season 2 starts partway through
+    # page three. Inspect its first episode, then jump to the final page.
+    answers += [12, 22, 1, 9, 22, 4, 15, -1, -1]
     reads = []
     ok, screen = client.invoke('?action=unwatched_by_show', search_answers=answers,
                                on_search_select=lambda _: reads.append(len(service.requests) - separate))
@@ -90,12 +91,18 @@ def _sample(client):
     client.assertEqual(tuple(label for page in all_pages for label in page[:20]), reference[0])
     for name, labels in zip(('Next', 'Continue'), reference[1:], strict=True):
         client.assertEqual([e[2] for e in picks if e[1] == name + ' — page 1'], [labels, labels])
-    _, first, jump, last, back, returned = picks[-6:]
-    client.assertEqual(first[2][21], 'Go to page…')
+    _, first, seasons, landing, resumed, jump, last, back, returned = picks[-9:]
+    client.assertEqual(first[2][21:], ('Go to page…', 'Go to season…'))
+    client.assertEqual(seasons[1:], ('Go to season', ('Season 1 (49)', 'Season 2 (47)'), 0))
+    client.assertEqual((landing[1], landing[3]), ('Synthetic series 10 — page 3', 9))
+    client.assertEqual(landing[2][9], 'Synthetic series 10 — S2E1 — Synthetic episode 51')
+    client.assertEqual(resumed, landing)
+    client.assertEqual(resumed[2][22], 'Go to page…')
     client.assertEqual(jump[2][-1], 'Page 5 — 81–96')
     client.assertEqual(back[2:], (last[2], 15))
     client.assertEqual(returned[2:], (menu, 12))
-    client.assertEqual(len(screen.details), 3)
+    client.assertEqual(len(screen.details), 4)
+    client.assertIn(landing[2][9], screen.details[2][1])
     return dict(widget_gets=separate, browser_gets=reads[0], navigation_gets=len(service.requests) - separate - reads[0],
                 all_episodes=len(reference[0]), next_episodes=len(reference[1]), paused_episodes=len(reference[2]))
 

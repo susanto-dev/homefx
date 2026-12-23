@@ -575,7 +575,7 @@ class _SnapshotBrowser(TraktListUI):
                 self._dialog.textviewer(TITLE, ListResult(state).message)
             return False
 
-    def _titles(self, key, name, entries, guard, *, detail_prefix=''):
+    def _titles(self, key, name, entries, guard, *, detail_prefix='', seasons=()):
         page, focus = 0, 0
         ranges = TraktSearchUI._ranges(len(entries))
         while True:
@@ -592,6 +592,9 @@ class _SnapshotBrowser(TraktListUI):
             jump = len(labels) if ranges else None
             if jump is not None:
                 labels.append('Go to page…')
+            season_jump = len(labels) if len(seasons) > 1 else None
+            if season_jump is not None:
+                labels.append('Go to season…')
             heading = name + f' — page {page + 1}' if self._paged or len(entries) > 20 else name
             guard()
             choice = self._pick(heading, labels, focus)
@@ -613,6 +616,17 @@ class _SnapshotBrowser(TraktListUI):
                     focus = jump
                 else:
                     page, focus = destination, 0
+            elif choice == season_jump:
+                episode = start + (focus if focus < len(items) else 0)
+                current = max(i for i, (offset, _) in enumerate(seasons) if offset <= episode)
+                destination = self._pick('Go to season', [label for _, label in seasons], current)
+                guard()
+                if destination is None:
+                    return False
+                if destination == -1:
+                    focus = season_jump
+                else:
+                    page, focus = divmod(seasons[destination][0], 20)
             else:
                 focus = choice
                 label, body = items[choice]
@@ -854,13 +868,28 @@ class _UnwatchedEpisodes(_ProgressComparison):
             series = by_show[show]
             next_rows.extend(trakt_views.show_progress(series, 'next'))
             paused.extend(trakt_views.show_progress(series, 'continue'))
-            shows.append((names, names[show], trakt_views.episode_filter(series, 'all')))
+            shows.append(((names, show), names[show], trakt_views.episode_filter(series, 'all')))
         next_rows.sort(key=lambda row: (not (0 < row['progress'] < 100), -row['release_at'].timestamp(),
                                        row['show_trakt_id'], row['trakt_id']))
         paused.sort(key=lambda row: (-row['last_played'].timestamp(), row['show_trakt_id'],
                                      row['season'], row['episode']))
         # Pass one shared name map to the page formatter instead of copying rows.
-        return [(names, 'All', rows), (names, 'Next', next_rows), (names, 'Continue', paused), *shows]
+        aggregate = (names, None)
+        return [(aggregate, 'All', rows), (aggregate, 'Next', next_rows), (aggregate, 'Continue', paused), *shows]
+
+    def _titles(self, key, name, entries, guard):
+        names, show = key
+        seasons = []
+        if show is not None:
+            # Individual shows are in story order. Index only seasons with
+            # qualifying episodes, even if their first row is mid-page.
+            starts = {}
+            for index, row in enumerate(entries):
+                starts.setdefault(row['season'], index)
+            ends = list(starts.values())[1:] + [len(entries)]
+            seasons = [(first, f'Season {number} ({end - first})')
+                       for (number, first), end in zip(starts.items(), ends)]
+        return super()._titles(names, name, entries, guard, seasons=seasons)
 
     @staticmethod
     def _format(row, names):

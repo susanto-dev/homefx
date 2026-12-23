@@ -2952,6 +2952,102 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual(first[2], ('Show 1 — (HD)Twin — S1E2 — Synthetic episode 202',))
         self.assertEqual(second[2], ('Show 2 — (HD)Twin — S1E1 — Synthetic episode 301',))
 
+    def unwatched_seasons_fixture(self, first=23):
+        state = self.next_fixture(second_show_episodes=first)
+
+        def respond(host, method, path):
+            if path == '/shows/30/seasons?extended=full':
+                return 200, [{'number': n, 'ids': {'trakt': 900 + n}, 'episode_count': count}
+                             for n, count in ((4, 4), (2, 1), (1, first))]
+            if path.startswith('/shows/30/progress/'):
+                # S2 is complete. S4 begins with one watched episode and one unknown.
+                return 200, {'seasons': [{'number': season, 'episodes': [
+                    {'number': n, 'completed': season != 1 and n == 1} for n in numbers]}
+                    for season, numbers in ((1, range(1, first + 1)), (2, [1]), (4, [1, 3, 4]))]}
+            for season, count in ((2, 1), (4, 4)):
+                if path == f'/shows/30/seasons/{season}?extended=full':
+                    return 200, [{'season': season, 'number': n, 'ids': {'trakt': 1000 * season + n},
+                                  'title': f'Chapter {n}', 'first_aired': '2022-01-01T00:00:00Z'}
+                                 for n in range(1, count + 1)]
+
+        self.service.hook = respond
+        self.service.requests.clear()
+        return state
+
+    def test_unwatched_by_show_jumps_to_first_qualifying_episode_and_restores_focus(self):
+        self.unwatched_seasons_fixture()
+        reads = []
+        answers = [0, -1, 3, -1, 4, 21, 1, 2, 5, -1, 5, 0, -1, -1]
+        ok, screen = self.invoke('?action=unwatched_by_show', search_answers=answers,
+                                 on_search_select=lambda _: reads.append(len(self.service.requests)))
+        self.assertTrue(ok)
+        self.assertEqual(reads, [14] * len(answers))
+        self.assertEqual(len(self.service.requests), 14)
+        self.assertTrue(all(method == 'GET' and body is None for _, method, _, body in self.service.requests))
+        groups, all_rows, _, single, _, first, picker, last, back, focused, cancel, retry, start, restored = [
+            e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(all_rows[2][20:], ('Next page',))
+        self.assertEqual(len(single[2]), 1)
+        self.assertEqual(first[2][20:], ('Next page', 'Go to season…'))
+        self.assertEqual(picker[1:], ('Go to season', ('Season 1 (22)', 'Season 4 (2)'), 0))
+        self.assertEqual(last[1], 'Synthetic show 30 — page 2')
+        self.assertEqual(last[3], 2)
+        self.assertEqual(last[2][2:], ('Synthetic show 30 — S4E3 — Chapter 3',
+                                       'Synthetic show 30 — S4E4 — Chapter 4', 'Previous page', 'Go to season…'))
+        self.assertEqual(screen.details[0][1].splitlines()[0], last[2][2])
+        self.assertEqual(back, last)
+        self.assertEqual(focused[1:], (picker[1], picker[2], 1))
+        self.assertEqual(cancel[1:], (last[1], last[2], 5))
+        self.assertEqual(retry, picker)
+        self.assertEqual(start, first)
+        self.assertEqual(restored[2:], (groups[2], 4))
+
+    def test_unwatched_by_show_single_show_aggregates_keep_their_own_order_without_season_jumps(self):
+        state = self.unwatched_seasons_fixture(first=1)
+        state['remove'] = True
+        original = self.service.hook
+
+        def respond(host, method, path):
+            if path.startswith('/sync/playback?'):
+                return 200, [{'type': 'episode', 'progress': 30, 'paused_at': f'2026-11-1{season}T00:00:00Z',
+                              'episode': {'ids': {'trakt': ident}, 'season': season, 'number': number},
+                              'show': {'ids': {'trakt': 30}}} for season, number, ident in ((1, 1, 301), (4, 3, 4003))]
+            return original(host, method, path)
+
+        self.service.hook = respond
+        ok, screen = self.invoke('?action=unwatched_by_show', search_answers=[0, -1, 1, -1, 2, -1, 3, 3, 1, -1, -1])
+        self.assertTrue(ok)
+        groups, all_rows, _, next_rows, _, paused, _, show, _, jumped, _ = [
+            e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(groups[2], ('All (3)', 'Next (1)', 'Continue (2)', 'Synthetic show 30 (3)'))
+        self.assertEqual(len(all_rows[2]), 3)
+        self.assertEqual(next_rows[2], (show[2][0],))
+        self.assertEqual(paused[2], (show[2][1], show[2][0]))
+        self.assertEqual(jumped[2:], (show[2], 1))
+
+    def test_unwatched_by_show_season_picker_rejects_invalid_or_interrupted_choices(self):
+        self.unwatched_seasons_fixture(first=1)
+        for answer, change in ((True, None), (2, None), (1, 'abort'), (1, 'choose'), (1, 'disconnect')):
+            def interrupt(screen):
+                if screen.events[-1][1] != 'Go to season':
+                    return
+                if change == 'abort':
+                    screen.abort = True
+                elif change:
+                    self.assertTrue(self.invoke('?action=' + change, setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+
+            ok, screen = self.invoke('?action=unwatched_by_show', search_answers=[4, 3, answer],
+                                     on_search_select=interrupt)
+            self.assertFalse(ok)
+            _, page, picker = [e for e in screen.events if e[0] == 'search_select']
+            self.assertEqual(page[2][3:], ('Go to season…',))
+            self.assertEqual(picker[1:], ('Go to season', ('Season 1 (1)', 'Season 4 (2)'), 0))
+            self.assertNotIn('Chapter', repr(screen.details))
+            if change == 'abort':
+                self.assertEqual(screen.details, [])
+            elif change:
+                self.assertIn('changed', screen.details[0][1])
+
     def test_unwatched_by_show_unknown_watch_status_and_dates_leave_empty_groups(self):
         self.next_fixture()
         def respond(host, method, path):
