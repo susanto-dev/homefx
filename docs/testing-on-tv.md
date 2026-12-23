@@ -8,9 +8,9 @@ saved list with over 100 movies in Development Video. The synthetic storage
 check and the separate program's account tests also passed. This check asks
 whether the skin restores that row and its focus.
 
-1. **Identify the build.** Use **Video add-ons → HomeFX Development Video →
-   Device / build information (no network)**. Match the downloaded ZIP
-   separately to the [verified filename](development-video.md#delivery-and-approval).
+1. **Identify the build.** [Compare the TV with the download page](install.md#check-the-installed-video-build)
+   in **HomeFX Development Video → Device / build information (no network)**.
+   Match the downloaded ZIP separately to the [verified filename](development-video.md#delivery-and-approval).
    Development Video stays at 0.1.0 across manual updates. Its runtime
    fingerprint and the ZIP checksum identify different things.
 2. **Use one existing list.** Open **Widget folders (choose in your skin) →
@@ -42,6 +42,7 @@ First Home after restart (seconds) __   Immediate Home revisit (seconds) __
 Remote during load (responsive / delayed) __   Back (same tile / moved / lost) __
 Stopped at step __   Row (usable / empty / missing / stale / unknown) __
 Fixed status if shown (busy / limited / offline / unavailable / login required / other) __
+Local status (credentials stored / refresh in progress / login required / disconnected / not run) __
 ```
 
 Keep titles, list names, account details, codes, URLs, profile paths,
@@ -67,6 +68,14 @@ provider responses are simulated.
 - A simulated HTTP 429 on the refresh POST itself leaves local status at
   **login required**. The widget makes no further request after the cooldown.
   A dispatched refresh may have consumed the grant.
+- A process exits after sending a simulated refresh but before receiving
+  a reply. Local status changes from **refresh in progress** to **login
+  required** when the 120-second refresh window expires. Fresh opens of the
+  saved row submit no tiles, make no connections and preserve list choices.
+  This window is separate from a service cooldown.
+- Changing only the Trakt client ID or redirect URI gives **disconnected**
+  in a separate local scope. Restoring the original test build brings back
+  the same 237 tiles without another login.
 - The first and last browsing pages match the widget. After disconnect and a
   replacement login, old widget, page and detail links cannot expose the new
   account's list items even when the provider IDs match.
@@ -140,22 +149,25 @@ Neither test contacts a service.
 
 ### If several rows open together
 
-If a row says a refresh is already in progress, another row may be
-[refreshing the same login](widget-load.md). Let it finish, then reopen
-the affected folder once.
-If a service limit appears, stop and try again later. Avoid repeated reloads.
-Record whether the skin kept stale tiles, showed an empty row or recovered.
-A failed read cannot establish that there are no matches.
+Widget refreshes stay silent. A blank or stale row alone cannot establish
+whether a filter matched anything. Open **Local connection status (no network)**
+in Development Video and confirm the local storage check. Follow the
+[phone recovery steps](widgets.md#check-the-local-connection).
 
-For an unexpected sign-in prompt or stale row, open **Local connection
-status (no network)** in Development Video. **Credentials stored** only
-confirms local state. **Login required** is a reason to stop. An ordinary
-row read may refresh credentials, but it cannot start a new login.
-Keep the profile intact. Do not start another login,
-confirm account replacement, disconnect or clear storage to retry a widget.
-A replacement confirmation that times out leaves the original login intact.
-Starting a confirmed replacement removes it. Report only the fixed status,
-timing and step. Keep codes, tokens, URLs, screenshots and logs private.
+- **credentials stored** can appear even after access expires. Local status
+  does not test Trakt or show its cooldown. If a service limit appeared,
+  wait before opening the affected folder once. Record whether it recovered.
+- **refresh in progress** can mean several rows are
+  [sharing one refresh](widget-load.md). Let it finish. An interrupted
+  exchange may leave **login required** even after a cooldown ends.
+- **login required** or an unexpected **disconnected** is a stopping point.
+  After an update, check the Kodi profile and, if you kept the downloads,
+  [compare the Trakt app identities](release-preparation.md#check-a-development-video-update-offline).
+  Matching runtime fingerprints alone cannot confirm them.
+
+Keep the profile intact. Never confirm account replacement, disconnect or
+clear storage to retry a widget. Starting a confirmed replacement removes
+the original login. Report only the fixed status, timing and step.
 
 ## Earlier Preview checks and device history
 

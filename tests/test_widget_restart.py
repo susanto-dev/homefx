@@ -1,6 +1,8 @@
 """A saved skin URL crosses process boundaries without a live Kodi or Trakt account."""
+from contextlib import closing
 import json
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -41,13 +43,18 @@ class WidgetRestartTests(unittest.TestCase):
         self.sources = next(row['url'] for row in menu['rows'] if row['label'] == 'Selected lists')
         self.saved = self.directory(self.sources)['rows'][0]['url']
 
-    def invoke(self, target, fail=False, *, limit_path=None, choice=None):
+    def invoke(self, target, fail=False, *, limit_path=None, choice=None, interrupt_refresh=False):
         self.elapsed += 10
         child = subprocess.run([sys.executable, '-I', str(ROOT / 'tests/widget_restart_invocation.py'),
                                 str(self.install)], text=True, capture_output=True, timeout=20,
                                input=json.dumps(dict(target=target, account=self.account, overlap=self.overlap,
+                                   interrupt_refresh=interrupt_refresh,
                                    calendar=self.calendar, dashboard=self.dashboard, pauses=self.pauses, choice=choice,
                                    serial=self.serial, elapsed=self.elapsed, fail=fail, limit_path=limit_path)))
+        if interrupt_refresh:
+            self.assertEqual(child.returncode, 23, child.stderr)
+            self.assertEqual((child.stdout, child.stderr), ('', ''))
+            return
         self.assertEqual(child.returncode, 0, child.stderr)
         self.assertEqual(child.stderr, '')
         result = json.loads(child.stdout)
@@ -383,6 +390,33 @@ class WidgetRestartTests(unittest.TestCase):
         reopened = self.directory(self.saved)
         self.assertEqual(reopened['requests'], initial['requests'])
         self.assertEqual(reopened['rows'], initial['rows'])
+
+    def test_exit_after_refresh_send_never_replays_the_saved_widget_grant(self):
+        self.assertEqual(len(self.directory(self.saved)['rows']), 237)
+        preferences, = (self.install.parent / 'profile').rglob('preferences.sqlite3')
+
+        def choices():
+            # Opening the store updates SQLite header bytes even when choices do not change.
+            with closing(sqlite3.connect(preferences.as_uri() + '?mode=ro', uri=True)) as db:
+                return db.execute('SELECT account, selected, revision, epoch, secret FROM selections '
+                                  'CROSS JOIN preference_state CROSS JOIN widget_identity ORDER BY account').fetchall()
+
+        before = choices()
+        self.assertTrue(before)
+        self.elapsed = 3600
+        self.invoke(self.saved, interrupt_refresh=True)
+        sent = self.elapsed
+        self.assert_local_status('refresh in progress')
+
+        # Reopening inside the 120-second claim cannot replay or extend it.
+        for offset, expected in [(109, 'refresh in progress'), (120, 'login required'), (300, 'login required')]:
+            with self.subTest(seconds_after_send=offset):
+                self.elapsed = sent + offset - 10
+                blocked = self.directory(self.saved, success=False)
+                self.assertEqual(blocked['connections'], 0)
+                self.assertEqual(blocked['requests'], [])
+                self.assert_local_status(expected)
+                self.assertTrue(choices() == before)
 
     def test_server_refresh_limit_requires_login_even_after_cooldown(self):
         self.elapsed = 3580
