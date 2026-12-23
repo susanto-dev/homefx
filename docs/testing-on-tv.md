@@ -61,14 +61,18 @@ This optional check needs no login or list changes. Use the new checksum-named
 If an older build shows one help page, record the chooser as **not run**
 and use the [phone guide](widgets.md#use-help-on-the-tv).
 
-1. Open **HomeFX Development Video → Widget setup help**. Compare the four
+1. Open **HomeFX Development Video → Widget setup help**. Compare the
    topics with the phone guide. Check that the text fits or scrolls.
 2. Select **Check a row after restart** and press **Back**. Check whether
    the chooser returns with that topic focused. Open **Fix a blank or stale
    row** and confirm it shows guidance without running a storage check.
-3. Press **Back** twice to leave help. Record only readability, focus and
-   return behavior. Time the [saved row](#development-video-on-kodi-212)
-   separately.
+   Press **Back** to return to the topics.
+3. If available, open **Troubleshoot by symptom → Back loses focus**.
+   Press **Back** to return to that symptom, then again to return to
+   **Troubleshoot by symptom**. Reopen it and check whether **Back loses
+   focus** remains highlighted. Press **Back** to return to the topics.
+4. Press **Back** to exit. Record only readability, focus and return
+   behavior. Time the [saved row](#development-video-on-kodi-212) separately.
 
 ### What the offline restart tests cover
 
