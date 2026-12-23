@@ -19,10 +19,12 @@ keep your [single-list widgets](movie-progress.md) alongside it.
 | Released unwatched without a partial pause | Released, unwatched titles with no current pause strictly between 0% and 100% |
 | Undated unwatched movies | Unwatched titles without a known release date, even if a pause exists |
 
-The two released groups **Unfinished** and **without a partial pause** together
-cover **Released unwatched movies**. A missing partial pause cannot tell you
-whether someone started a movie. A newer 0% or 100% record replaces an older
-partial pause. Failed or incomplete history reads stop the view.
+For one row of released titles to choose from, use **Released unwatched
+movies**. To separate unfinished movies from the rest, use **Unfinished
+released movies** and **Released unwatched without a partial pause**.
+Each row reads the lists and history independently. A newer 0% or 100%
+record replaces an older partial pause, so a missing pause cannot tell you
+whether someone started a movie.
 
 A movie on two lists appears once, identified by its Trakt movie ID. Shows
 stay out of these rows. A watched movie drops out of Unfinished even if an old
@@ -53,14 +55,19 @@ reports a limit error, use **Widget folders → Movie progress (reads Trakt
 history) → saved list → view** for a single list. Paging also requires a
 complete read, so it cannot bypass these limits. HomeFX leaves your saved
 choices intact.
-Incomplete reads, conflicting movie metadata for the same ID across lists and
-failed history requests all stop the view. An empty successful row means no
-movies qualified. The view adds no persistent history cache or remote writes.
+
+If a row looks empty, open the same folder in Development Video. An empty
+successful result means no movies qualified. Incomplete reads, conflicting
+metadata for one movie ID or a failed history request stop the whole view.
+Even the last [page of pauses](progress-workloads.md#combined-movie-filters)
+can change which titles belong in a row. Once the service recovers, reopen
+the same folder. No history is cached persistently or written to Trakt.
 
 ## TV check after verified publication
 
-1. Install the [Development Video ZIP](development-video.md) for the 0.17.33
-   candidate and restart Kodi. Keep your existing login, lists and skin settings.
+1. Use the current [Development Video build](development-video.md). If the
+   folders are missing, check the [manual update steps](install.md#development-zip-updates).
+   Keep your existing login, lists and skin settings.
 2. If two selected lists share a movie, check that it appears once in **All movies
    with progress**. Compare **Watched movies** with the unwatched view.
    Check the two released groups against the corresponding single-list views.
