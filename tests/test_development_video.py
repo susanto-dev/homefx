@@ -122,7 +122,8 @@ class DevelopmentVideoTests(unittest.TestCase):
             self.addCleanup(mocked.assert_not_called)
 
     def invoke(self, query='', *, confirm=True, addon_id=video.ADDON_ID, probe=None, abort_on_consent=False, local_info=None,
-               search_text='', search_answers=None, on_search_select=None, setup_screen=None, navigation=True):
+               search_text='', search_answers=None, on_search_select=None, setup_screen=None, navigation=True,
+               timing_clock=None):
         screen = VideoScreen(self.service)
         screen.confirm = confirm
         screen.folders = []
@@ -159,7 +160,7 @@ class DevelopmentVideoTests(unittest.TestCase):
                 monotonic=lambda: self.service.elapsed, connection_factory=self.service)
         result = video.run(['plugin://' + addon_id + '/', '1', query], Addon(), screen,
             lambda: screen, screen, screen, screen.item, translate, runtime_factory=factory,
-            probe=probe or (lambda profile: 'Overall: passed'), clock=lambda: self.service.elapsed,
+            probe=probe or (lambda profile: 'Overall: passed'), clock=timing_clock or (lambda: self.service.elapsed),
             local_info=local_info, update_container=screen.folders.append if navigation else None)
         return result, screen
 
@@ -257,6 +258,7 @@ class DevelopmentVideoTests(unittest.TestCase):
             self.assertEqual((screen.rows, screen.ends), ([], [(False, False)]))
             [(_, report)] = screen.details
             self.assertIn(f'List load: {gets * 0.25:.2f} seconds', report)
+            self.assertIn(f'Initial lookup: 0.75 seconds. Content load: {(gets - 3) * 0.25:.2f} seconds.', report)
             self.assertIn('Titles: 2. Movies: 1. Shows: 1.', report)
             self.assertIn(f'Unsupported entries skipped: {skipped}', report)
             self.assertNotRegex(repr((screen.events, screen.details)),
@@ -271,6 +273,14 @@ class DevelopmentVideoTests(unittest.TestCase):
 
         self.service.hook = directory
         self.assertTrue(self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', list(range(100))))[0])
+        start = len(self.service.requests)
+        success, screen = self.invoke('?action=time_catalogue')
+        self.assertFalse(success)
+        self.assertEqual(self.service.requests[start:], [('api.trakt.tv', 'GET', '/users/settings', None)])
+        [(_, message)] = screen.details
+        self.assertIn('Content load failed.', message)
+        self.assertIn('Open one selected list instead.', message)
+        self.assertNotIn('shared wait', message)
         start = len(self.service.requests)
         success, screen = self.invoke('?action=time_list', search_answers=[99])
         self.assertTrue(success)
@@ -294,6 +304,8 @@ class DevelopmentVideoTests(unittest.TestCase):
             [(_, report)] = screen.details
             self.assertIn('No supported titles', report)
             self.assertIn('Titles: 0. Movies: 0. Shows: 0.', report)
+            self.assertIn('Movies: 0 released, 0 upcoming, 0 date unknown.', report)
+            self.assertIn('Shows: 0 premiered, 0 upcoming, 0 date unknown.', report)
             self.assertIn(f'Unsupported entries skipped: {skipped}', report)
             rows.append({'type': 'person', 'person': {'ids': {'trakt': 121}}})
 
@@ -319,6 +331,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         success, screen = self.invoke('?action=time_list', search_answers=[0], on_search_select=reorder)
         self.assertFalse(success)
         self.assertFalse(any('/items?' in r[2] for r in self.service.requests[start:]))
+        self.assertIn('Content load failed.', screen.details[0][1])
         self.assertIn('changed', screen.details[0][1])
 
         def disconnect_on_close(screen):
@@ -351,7 +364,8 @@ class DevelopmentVideoTests(unittest.TestCase):
                 self.assertEqual(screen.details, [])
             else:
                 self.assertEqual(len(screen.details), 1)
-                self.assertNotRegex(repr(screen.details), r'List load|Titles:|synthetic|/users/')
+                self.assertIn('Content load failed.', screen.details[0][1])
+                self.assertNotRegex(repr(screen.details), r'List load|Titles:|synthetic|/users/|seconds|Initial lookup:')
 
     def test_timing_is_one_complete_read_per_confirmation_and_aggregate_only(self):
         personal = self.catalogue_fixture()
@@ -373,7 +387,9 @@ class DevelopmentVideoTests(unittest.TestCase):
             self.assertEqual(screen.rows, [])
             self.assertEqual(screen.ends, [(False, False)])
             [(_, report)] = screen.details
-            self.assertIn('1.25 seconds', report)
+            self.assertIn('Catalogue load: 1.25 seconds', report)
+            # Catalogue lookup resolves account-bound folders. Only the load reads the two indexes.
+            self.assertIn('Initial lookup: 0.25 seconds. Content load: 1.00 seconds.', report)
             self.assertIn('Distinct titles: 3. Movies: 2. Shows: 1.', report)
             # The show is shared. A movie with the same numeric ID belongs only to one list.
             self.assertIn('Shared (2+ lists): 1. Only in one list: 2.', report)
@@ -385,6 +401,7 @@ class DevelopmentVideoTests(unittest.TestCase):
             for path in self.profile.rglob('*'):
                 if path.is_file():
                     self.assertNotIn(b'1.25 seconds', path.read_bytes())
+                    self.assertNotIn(b'Initial lookup:', path.read_bytes())
 
     def test_timing_empty_lists_report_zero_memberships_without_extra_reads(self):
         self.catalogue_fixture()
@@ -424,6 +441,15 @@ class DevelopmentVideoTests(unittest.TestCase):
                 self.assertIn(f'Movies: {released} released, {1 - released} upcoming, 1 date unknown.', report)
                 self.assertIn(f'Shows: {premiered} premiered, {1 - premiered} upcoming, 1 date unknown.', report)
                 self.assertNotRegex(repr((screen.details, screen.events)), r'Twin|Private undated|Another movie|2026-01')
+                start = len(self.service.requests)
+                success, screen = self.invoke('?action=time_list', search_answers=[0])
+                self.assertTrue(success)
+                self.assert_search_list_reads(start, 'me/lists/1')
+                [(_, report)] = screen.details
+                self.assertIn('Titles: 3. Movies: 1. Shows: 2.', report)
+                self.assertIn(f'Movies: {released} released, {1 - released} upcoming, 0 date unknown.', report)
+                self.assertIn(f'Shows: {premiered} premiered, {1 - premiered} upcoming, 1 date unknown.', report)
+                self.assertNotRegex(repr((screen.details, screen.events)), r'Twin|Private undated|Another movie|2026-01')
 
     def test_timing_malformed_membership_or_date_suppresses_the_entire_report(self):
         self.catalogue_fixture()
@@ -450,7 +476,88 @@ class DevelopmentVideoTests(unittest.TestCase):
                         self.assertEqual(len(self.service.requests) - start, 5)
                         self.assertEqual(screen.events.count(('close',)), 1)
                         [(_, message)] = screen.details
-                        self.assertEqual(message, 'The view could not be loaded safely. No new results are shown.')
+                        self.assertIn('Content load failed. The view could not be loaded safely.', message)
+                        self.assertIn('Local connection status (no network)', message)
+                        self.assertNotRegex(message, r'seconds|Distinct titles:|synthetic')
+
+    def test_list_timing_invalid_date_suppresses_every_count_and_time(self):
+        self.catalogue_fixture()
+        load = trakt_library.Library.widget_list
+        def bad_date(library, ref):
+            result = load(library, ref)
+            result['items'][-1]['release_status'] = 'synthetic-private'
+            return result
+        start = len(self.service.requests)
+        with patch.object(trakt_library.Library, 'widget_list', bad_date):
+            ok, screen = self.invoke('?action=time_list', search_answers=[0])
+        self.assertFalse(ok)
+        self.assert_search_list_reads(start, 'me/lists/1')
+        [(_, message)] = screen.details
+        self.assertIn('Content load failed.', message)
+        self.assertNotRegex(message, r'seconds|Titles:|Movies:|Shows:|synthetic')
+
+    def test_timing_rejects_invalid_clock_samples_without_partial_measurements(self):
+        self.catalogue_fixture()
+        for action, ticks, gets in (('time_catalogue', [0, float('nan'), 2], 1),
+                                    ('time_catalogue', [1, 3, 2], 5),
+                                    ('time_catalogue', [-1e308, 0.0, 1e308], 5),
+                                    ('time_list', [False, 1, 2, 3], 0),
+                                    ('time_list', [-1e308, 1e308, 1e308, 1e308], 3),
+                                    ('time_list', [0, 2, 1, 3], 3),
+                                    ('time_list', [0, 1, 2, float('inf')], 4)):
+            with self.subTest(action=action, ticks=ticks):
+                start = len(self.service.requests)
+                ok, screen = self.invoke('?action=' + action, search_answers=[0], timing_clock=iter(ticks).__next__)
+                self.assertFalse(ok)
+                self.assert_catalogue_reads(start)
+                self.assertEqual(len(self.service.requests) - start, gets)
+                if gets == 3:
+                    self.assert_search_list_reads(start)
+                [(_, message)] = screen.details
+                self.assertIn('failed.', message)
+                self.assertNotRegex(message.lower(), r'seconds|titles:|movies:|shows:|synthetic|\bnan\b|\binf\b')
+
+    def test_timing_missing_selection_identifies_stage_before_any_item_read(self):
+        self.catalogue_fixture()
+        self.service.hook = lambda host, method, path: (200, []) if '/likes/lists?' in path else None
+        for action, stage in (('time_list', 'Initial lookup'), ('time_catalogue', 'Content load')):
+            start = len(self.service.requests)
+            ok, screen = self.invoke('?action=' + action)
+            self.assertFalse(ok)
+            self.assert_search_list_reads(start)
+            [(_, message)] = screen.details
+            self.assertIn(stage + ' failed.', message)
+            self.assertIn('Check saved lists', message)
+            self.assertNotRegex(message, r'seconds|Titles:|Synthetic|/users/|plugin://|[a-f0-9]{64}')
+            self.assertNotIn('search_select', [e[0] for e in screen.events])
+
+    def test_timing_content_limit_blocks_next_lookup_until_manual_retry(self):
+        self.catalogue_fixture()
+        original = self.service.hook
+        self.service.hook = lambda host, method, path: (429, {'error': 'private quota'}) if '/items?' in path else None
+        start = len(self.service.requests)
+        ok, screen = self.invoke('?action=time_list', search_answers=[1])
+        self.assertFalse(ok)
+        self.assert_search_list_reads(start, 'synthetic-owner/lists/2')
+        self.service.hook = original
+        start = len(self.service.requests)
+        ok, blocked = self.invoke('?action=time_catalogue')
+        self.assertFalse(ok)
+        self.assertEqual(len(self.service.requests), start)
+        for result, stage in ((screen, 'Content load'), (blocked, 'Initial lookup')):
+            [(_, message)] = result.details
+            self.assertIn(stage + ' failed.', message)
+            self.assertIn('Local connection status (no network)', message)
+            self.assertIn('Do not retry', message)
+            self.assertNotRegex(message, r'private quota|seconds|Titles:|Synthetic|/users/|plugin://|[a-f0-9]{64}')
+            self.assertNotIn(str(self.profile), message)
+        self.assert_wait('60 seconds remaining', self.service.wall())
+        self.service.elapsed += 61
+        ok, recovered = self.invoke('?action=time_catalogue')
+        self.assertTrue(ok)
+        self.assert_catalogue_reads(start)
+        self.assertEqual(len(self.service.requests) - start, 5)
+        self.assertIn('Distinct titles: 3.', recovered.details[0][1])
 
     def test_timing_cancel_during_request_closes_once_and_suppresses_report(self):
         self.catalogue_fixture()

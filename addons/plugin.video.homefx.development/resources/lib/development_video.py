@@ -505,7 +505,11 @@ def _widget_help(dialog, monitor):
     return False
 
 
-def _catalogue_report(rows, skipped, elapsed):
+def _timing_report(rows, skipped, elapsed, lookup, content, *, single):
+    if (type(rows) is not list or len(rows) > 10000 or type(skipped) is not int
+            or not 0 <= skipped <= 50000 or (single and len(rows) + skipped > 10000)
+            or not math.isfinite(elapsed)):
+        raise ValueError()
     dates = {kind: dict.fromkeys(('aired', 'upcoming', 'unknown'), 0) for kind in ('movie', 'show')}
     shared = 0
     for row in rows:
@@ -514,38 +518,39 @@ def _catalogue_report(rows, skipped, elapsed):
                 or type(status) is not str or status not in dates[kind]):
             raise ValueError()
         dates[kind][status] += 1
-        count = row['list_count']
-        if type(count) is not int or not 1 <= count <= 5:
-            raise ValueError()
-        if count > 1:
-            shared += 1
+        if not single:
+            count = row['list_count']
+            if type(count) is not int or not 1 <= count <= 5:
+                raise ValueError()
+            if count > 1:
+                shared += 1
     movies, shows = dates['movie'], dates['show']
     outcome = 'Loaded' if rows else 'No supported titles'
-    message = (f'{outcome}. Catalogue load: {elapsed:.2f} seconds.\n'
-               f'Distinct titles: {len(rows)}. Movies: {sum(movies.values())}. Shows: {sum(shows.values())}.\n'
-               f'Shared (2+ lists): {shared}. Only in one list: {len(rows) - shared}.\n'
-               f"Movies: {movies['aired']} released, {movies['upcoming']} upcoming, {movies['unknown']} date unknown.\n"
-               f"Shows: {shows['aired']} premiered, {shows['upcoming']} upcoming, {shows['unknown']} date unknown.\n"
-               f'Unsupported entries skipped: {skipped}.\n'
-               'Excludes Kodi navigation and skin drawing. Run again manually for a repeat reading.')
-    return message
-
-
-def _list_report(rows, skipped, elapsed):
-    if len(rows) + skipped > 10000:
-        raise ValueError()
-    counts = {'movie': 0, 'show': 0}
-    for row in rows:
-        kind = row['kind']
-        if type(kind) is not str or kind not in counts:
-            raise ValueError()
-        counts[kind] += 1
-    outcome = 'Loaded' if rows else 'No supported titles'
-    return (f'{outcome}. List load: {elapsed:.2f} seconds.\n'
-            f"Titles: {len(rows)}. Movies: {counts['movie']}. Shows: {counts['show']}.\n"
+    scope, titles = ('List', 'Titles') if single else ('Catalogue', 'Distinct titles')
+    membership = '' if single else f'Shared (2+ lists): {shared}. Only in one list: {len(rows) - shared}.\n'
+    exclusions = ('Includes list lookup. Excludes list choice, Kodi navigation and skin drawing.'
+                  if single else 'Excludes Kodi navigation and skin drawing.')
+    return (f'{outcome}. {scope} load: {elapsed:.2f} seconds.\n'
+            f'Initial lookup: {lookup:.2f} seconds. Content load: {content:.2f} seconds.\n'
+            f'{titles}: {len(rows)}. Movies: {sum(movies.values())}. Shows: {sum(shows.values())}.\n'
+            f'{membership}'
+            f"Movies: {movies['aired']} released, {movies['upcoming']} upcoming, {movies['unknown']} date unknown.\n"
+            f"Shows: {shows['aired']} premiered, {shows['upcoming']} upcoming, {shows['unknown']} date unknown.\n"
             f'Unsupported entries skipped: {skipped}.\n'
-            'Includes list lookup. Excludes list choice, Kodi navigation and skin drawing. '
-            'Run again manually for a repeat reading.')
+            f'{exclusions} Run again manually for a repeat reading.')
+
+
+def _timing_failure(stage, error):
+    state = _error_state(error) if isinstance(error, (AuthError, ApiError)) else 'failed'
+    message = f'{stage} failed. ' + ListResult(state).message
+    if state == 'limited':
+        return (message + ' Open Local connection status (no network) to check the shared wait. '
+                'Do not retry while a wait is active.')
+    if state in {'unavailable', 'changed'}:
+        return message + ' Use Check saved lists before replacing any choices.'
+    if state == 'failed':
+        return message + ' Check Local connection status (no network) before trying again.'
+    return message
 
 
 def _time_load(factory, dialog, progress_factory, monitor, clock, *, single):
@@ -553,7 +558,8 @@ def _time_load(factory, dialog, progress_factory, monitor, clock, *, single):
     if single:
         heading = TITLE + ' — List timing'
         prompt = ('Check your saved selections against Trakt, then load one list you choose? '
-                  'No watch history. Shows movie and show counts and elapsed time including list lookup. '
+                  'No watch history. Shows counts by movie release and show premiere, '
+                  'plus elapsed time including list lookup. '
                   'HomeFX does not save the measurement.')
     else:
         heading = TITLE + ' — Catalogue timing'
@@ -565,9 +571,21 @@ def _time_load(factory, dialog, progress_factory, monitor, clock, *, single):
         return False
 
     progress = None
+    previous = None
+    stage = 'Initial lookup'
+    boundary = None
 
     def cancelled():
         return monitor.abortRequested() is not False or (progress is not None and progress.iscanceled() is not False)
+
+    def tick():
+        nonlocal previous
+        now = clock()
+        if (type(now) not in (int, float) or not math.isfinite(now)
+                or (previous is not None and (now < previous or not math.isfinite(now - previous)))):
+            raise ValueError()
+        previous = now
+        return now
 
     def measure(label, read):
         nonlocal progress
@@ -577,14 +595,12 @@ def _time_load(factory, dialog, progress_factory, monitor, clock, *, single):
             progress.update(0)
             if cancelled():
                 return None
-            start = clock()
+            start = tick()
             result = read()
             if cancelled():
                 return None
             result['guard']()
-            elapsed = clock() - start
-            if not math.isfinite(elapsed) or elapsed < 0:
-                raise ValueError()
+            end = tick()
             if cancelled():
                 return None
         except Exception:
@@ -597,10 +613,10 @@ def _time_load(factory, dialog, progress_factory, monitor, clock, *, single):
         if cancelled():
             return None
         result['guard']()
-        return result, elapsed
+        return result, start, end
 
     def load():
-        nonlocal library
+        nonlocal library, boundary, stage
         library = factory(cancelled=cancelled).library
         if cancelled():
             raise ValueError()
@@ -611,6 +627,10 @@ def _time_load(factory, dialog, progress_factory, monitor, clock, *, single):
         sources['guard']()
         if cancelled():
             raise ValueError()
+        # Catalogue sources resolve the account and folder. Its actual list
+        # index and item reads both belong to the content phase.
+        boundary = tick()
+        stage = 'Content load'
         return library.widget_catalogue('catalogue_all', source['ref'])
 
     library = None
@@ -618,8 +638,10 @@ def _time_load(factory, dialog, progress_factory, monitor, clock, *, single):
         measured = measure('Looking up selected lists…' if single else 'Loading selected lists…', load)
         if measured is None or cancelled():
             return False
-        result, elapsed = measured
+        result, start, end = measured
+        elapsed = end - start
         if single:
+            lookup = elapsed
             sources = result
             choices = sources['items']
             if type(choices) is not list or len(choices) > 100:
@@ -630,6 +652,7 @@ def _time_load(factory, dialog, progress_factory, monitor, clock, *, single):
             choice = dialog.select('Choose a list in saved order', [f'List {i + 1}' for i in range(len(choices))])
             if cancelled() or type(choice) is not int or not 0 <= choice < len(choices):
                 return False
+            stage = 'Content load'
             sources['guard']()
 
             def load_list():
@@ -639,20 +662,17 @@ def _time_load(factory, dialog, progress_factory, monitor, clock, *, single):
             measured = measure('Loading selected list…', load_list)
             if measured is None or cancelled():
                 return False
-            result, duration = measured
-            elapsed += duration
+            result, start, end = measured
+            content = end - start
+            elapsed += content
             sources['guard']()
-        rows, skipped = result['items'], result['unsupported_count']
-        if (type(rows) is not list or len(rows) > 10000 or type(skipped) is not int
-                or not 0 <= skipped <= 50000 or not math.isfinite(elapsed)):
-            raise ValueError()
-        report = _list_report if single else _catalogue_report
-        message = report(rows, skipped, elapsed)
+        else:
+            lookup, content = boundary - start, end - boundary
+        message = _timing_report(result['items'], result['unsupported_count'], elapsed, lookup, content, single=single)
         result['guard']()
         success = True
     except Exception as error:
-        state = _error_state(error) if isinstance(error, (AuthError, ApiError)) else 'failed'
-        message = ListResult(state).message
+        message = _timing_failure(stage, error)
         success = False
     if cancelled():
         return False

@@ -192,6 +192,12 @@ rows differently. If unsure, press Back before fetching titles. The timer includ
 fetching that list's titles and excludes time in the picker and skin
 drawing. It reads no watch history.
 
+If the report shows **Initial lookup** and **Content load**, keep both
+times separate from your Home readings. For one list, the first stage
+includes fetching the list names. For the combined catalogue, fetching
+those names falls in the second stage. If either stage fails, note which
+one and [check the local connection](#check-the-local-connection).
+
 **Optional second row.** Once the first works, [choose a second saved list](#choose-a-row)
 in a free slot. Repeat the same steps with both rows visible. Time the
 original row to compare it with the one-row readings. You can
