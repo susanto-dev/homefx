@@ -51,6 +51,41 @@ These folders use selected shows' episode metadata without a personal calendar
 request. The original **Upcoming episodes** folder has no seven-day cutoff.
 Existing [Next aired](selected-next-widget.md) links keep the same selection and ordering rules.
 
+## Browse unwatched episodes by show
+
+On newer Development Video builds, choose **Browse unwatched episodes by
+show (reads Trakt history)** from the main menu. Confirm to load your
+selected lists, regular seasons, watched progress and pauses. This can
+take many requests. The same limits as the combined episode widgets apply.
+
+- **All** follows the **Aired unwatched episodes** row.
+- **Next** offers the earliest known unwatched aired episode in story order
+  for each qualifying show. **Continue** shows dated partial pauses.
+- Choose a show by name to browse its qualifying episodes by season and
+  episode number. Shows with no qualifying episodes are absent. Numbers
+  distinguish show names that look alike.
+
+Each page holds up to 20 episodes. For more than three pages, use **Go to
+page…**. Select an episode for its UTC air time and any available partial
+progress. Press **Back** to return to your place, then again to switch
+groups. All groups and details share the same snapshot. Reopen the browser
+to refresh it. Use the widget folders for season links or to save a row.
+
+### Offline comparison
+
+Run `python3 tools/benchmark_unwatched_shows.py`. Two overlapping synthetic
+lists cover ten shows and 1,000 episodes. Each show has one watched episode,
+one with unknown watch status, one with no air date and one upcoming. The
+remaining 960 episodes span 48 pages. The workload checks the ordered labels
+of **All**, **Next** and **Continue** against the three saved widget views.
+For the tenth show, **Next** points to S1E2 while **Continue** shows a
+25% pause on S2E3. Jumping to the last page of that show reaches S2E47.
+
+After setup, three separate row opens took 138 GETs in total. The browser
+took 46 GETs once. Paging, opening details and returning added zero. Actual
+widget refreshes still load independently. TV focus and latency need a
+device check.
+
 ## Browse and return
 
 Open a folder's context menu and choose **Open paged list** for up to 20

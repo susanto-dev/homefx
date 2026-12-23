@@ -25,7 +25,8 @@ TITLE = 'HomeFX Development Video'
 SEARCH_ACTIONS = {**TRAKT_SEARCH_ACTIONS, 'search_list': 'catalogue', 'find_list': 'lists',
                   'find_continue': 'continue'}
 ACTIONS = {'probe', 'status', 'connect', 'choose', 'check_lists', 'disconnect', 'widget_help',
-           'calendar_days', 'compare_shows', 'compare_movies', 'device_info', 'time_catalogue', 'time_list', *SEARCH_ACTIONS}
+           'calendar_days', 'compare_shows', 'compare_movies', 'unwatched_by_show', 'device_info',
+           'time_catalogue', 'time_list', *SEARCH_ACTIONS}
 STATES = {
     'disconnected': ('disconnected', 'Check the Kodi profile and Device / build information (no network). '
                      'A different Trakt app can use separate storage.'),
@@ -735,6 +736,86 @@ class _ShowProgress(_ProgressComparison):
         return groups
 
 
+class _UnwatchedEpisodes(_ProgressComparison):
+    """Reorder the aired unwatched snapshot without rereading watched history."""
+
+    _heading = 'Aired unwatched episodes'
+    _paged = True
+    _empty = ('No known aired unwatched episodes in this group. '
+              'Episodes with unknown dates or watch status are excluded.')
+
+    def browse(self, factory):
+        prompt = ('Read your selected lists, watch history and pauses from this Trakt account? '
+                  'Looking up regular seasons can take many requests. '
+                  'Browse up to 10 shows across up to 5 lists.')
+        if self.cancelled() or self._dialog.yesno(TITLE, prompt) is not True or self.cancelled():
+            return False
+        return self._load(factory, 'selected_unwatched', 'Loading unwatched episodes from Trakt…')
+
+    @staticmethod
+    def _sources(library):
+        return library.widget_selected_sources()
+
+    @staticmethod
+    def _read(library, feed, ref):
+        return library.widget_selected_episodes(feed, ref)
+
+    @staticmethod
+    def _groups(rows):
+        if type(rows) is not list or len(rows) > 5000:
+            raise ValueError()
+        by_show, names, seen = {}, {}, set()
+        for row in rows:
+            show = metadata_id(row['show_trakt_id'])
+            ident = metadata_id(row['trakt_id'])
+            if (show != row['show_id'] or ident in seen or row['season'] <= 0
+                    or row['aired_unwatched'] is not True or row['release_status'] != 'aired'
+                    or row['watched'] is not False or row['playable'] is not False
+                    or row['release_at'].tzinfo is not timezone.utc
+                    or names.setdefault(show, row['show_title']) != row['show_title']):
+                raise ValueError()
+            _progress_text(row)
+            seen.add(ident)
+            by_show.setdefault(show, []).append(row)
+        if len(by_show) > 10:
+            raise ValueError()
+
+        # Use the verified show ID for grouping. If names render alike, number
+        # every show so even a title like "Show 1 — All" remains unambiguous.
+        names = {show: _text(title) for show, title in names.items()}
+        normalized = {show: ' '.join(title.split()).casefold() for show, title in names.items()}
+        order = sorted(names, key=lambda show: (normalized[show], show))
+        unique = set(normalized.values())
+        if len(unique) != len(order) or unique.intersection({'all', 'next', 'continue'}):
+            names = {show: f'Show {i} — {names[show]}' for i, show in enumerate(order, 1)}
+
+        # The three source widgets rank the same evidence differently. Take
+        # each show's narrative Next before applying the cross-show ordering.
+        next_rows, paused, shows = [], [], []
+        for show in order:
+            series = by_show[show]
+            next_rows.extend(trakt_views.show_progress(series, 'next'))
+            paused.extend(trakt_views.show_progress(series, 'continue'))
+            shows.append((names, names[show], trakt_views.episode_filter(series, 'all')))
+        next_rows.sort(key=lambda row: (not (0 < row['progress'] < 100), -row['release_at'].timestamp(),
+                                       row['show_trakt_id'], row['trakt_id']))
+        paused.sort(key=lambda row: (-row['last_played'].timestamp(), row['show_trakt_id'],
+                                     row['season'], row['episode']))
+        # Pass one shared name map to the page formatter instead of copying rows.
+        return [(names, 'All', rows), (names, 'Next', next_rows), (names, 'Continue', paused), *shows]
+
+    @staticmethod
+    def _format(row, names):
+        label = _calendar_title(dict(row, show_title=names[row['show_trakt_id']]))
+        body = row['release_at'].strftime('Aired %Y-%m-%d %H:%M UTC') + '\nWatch status: unwatched'
+        progress = _progress_text(row)
+        if progress:
+            body += '\n' + progress
+            if row['last_played'] is not None:
+                body += row['last_played'].astimezone(timezone.utc).strftime('\nLast paused: %Y-%m-%d %H:%M UTC')
+        return label, body + '\nMetadata only. No playable availability is established.'
+
+
 class _MovieProgress(_ProgressComparison):
     """Compare the combined movie folders after one complete history read."""
 
@@ -1116,6 +1197,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Browse episode calendar by day (UTC)', 'calendar_days'),
                 ('Compare show progress (reads Trakt history)', 'compare_shows'),
                 ('Compare movie progress (reads Trakt history)', 'compare_movies'),
+                ('Browse unwatched episodes by show (reads Trakt history)', 'unwatched_by_show'),
                 ('Disconnect this video add-on locally', 'disconnect'),
                 ('Time one catalogue load (reads Trakt lists)', 'time_catalogue'),
                 ('Time one selected list (reads Trakt)', 'time_list')):
@@ -1196,10 +1278,10 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 return replace(runtime, library=_ListFolders(runtime.library))
             return runtime
 
-        if action in {'calendar_days', 'compare_shows', 'compare_movies'}:
-            browser = {'calendar_days': _CalendarDays, 'compare_shows': _ShowProgress,
-                       'compare_movies': _MovieProgress}[action]
-            success = browser(dialog, progress_factory, monitor).browse(factory)
+        browsers = {'calendar_days': _CalendarDays, 'compare_shows': _ShowProgress,
+                    'compare_movies': _MovieProgress, 'unwatched_by_show': _UnwatchedEpisodes}
+        if action in browsers:
+            success = browsers[action](dialog, progress_factory, monitor).browse(factory)
             _finish(plugin, handle, False)
             return success
         if action == 'check_lists':
