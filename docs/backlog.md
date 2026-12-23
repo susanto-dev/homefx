@@ -1,17 +1,19 @@
 # Complete project backlog
 
-## Source checkpoint after PR #125
+## Source checkpoint after PR #137
 
-[PR #125](https://github.com/susanto-dev/homefx/pull/125) merged at `5be6a97`.
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51340217804)
-matched all 238 public files (25,937,632 bytes) for synthetic Preview 0.17.41
-and repository 0.2.0. The inventory used **55 of 56** package records.
-[Recent changes](#recent-development-video-changes) still need device checks.
+[PR #137](https://github.com/susanto-dev/homefx/pull/137) merged at `01b673d`.
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51414833332)
+matched all 238 public files (25,961,982 bytes). Synthetic Preview remains
+at 0.17.41 and the repository at 0.2.0. The inventory uses **55 of 56**
+package records. The last slot remains available for rollback.
+[Recent Development Video changes](#recent-development-video-changes)
+still need device checks.
 
 Jump to the [next TV checks](#next-checks-in-order), [41 active items](#how-to-read-the-backlog)
 or [milestone archive](milestone-archive.md).
 
-## Readiness after PR #125
+## Readiness after PR #137
 
 **Next milestone — one saved Trakt row returns after a full Kodi restart.**
 The owner selected and saved a real list and browsed more than 100 movies in
@@ -33,17 +35,35 @@ selections and Arctic Zephyr Reloaded 3.0.3 layout.
    go Back, quit Kodi fully and time the row on restart and immediate reopen.
    If it disappears or asks for setup, stop before reconnecting. Keep only
    build identifiers, fixed result categories, focus behavior and timings.
-2. After that row works, add a second row. Compare **Shared** with **Only in
-   one list**. Try [local filters and containing lists](selected-catalogue.md)
-   on a verified build containing those features. For slow loads the optional
-   [catalogue timer](catalogue-workloads.md#optional-timing-check-on-the-tv)
-   measures a separately confirmed list read. Time skin rendering separately.
-3. Check progress only if the account holder chooses to read history. Start
-   with one [movie filter](combined-movies.md) and one [show tile](show-dashboard.md).
-   History writes, public Trakt access and player integration each require a
-   separate decision. [TMDB artwork](tmdb-artwork.md) remains deferred.
+2. If the row is slow or missing, [check the local connection and wait](widgets.md#check-the-local-connection)
+   first. After any wait, [check the saved positions](widgets.md#check-which-lists-the-row-uses)
+   before changing choices. For a slow row, [time one list](catalogue-workloads.md#one-selected-list)
+   and record lookup and content times separately from skin rendering.
+3. Once the row works, add a second row. Compare **Shared** with **Only in
+   one list**. Try [one-list and combined search](selected-catalogue.md#search-with-the-keyboard)
+   and check focus after opening details and going Back.
+4. Only with the account holder's permission, compare one known movie or
+   show with its progress group. Check whether **Next** and **Continue**
+   identify the expected episodes. Stop on a failed history read. Keep
+   unknown status separate from confirmed unwatched episodes.
+
+History writes, public Trakt access and player integration each require a
+separate decision. [TMDB artwork](tmdb-artwork.md) remains deferred.
 
 ### Build and publication evidence
+
+#### Source checkpoint after PR #125
+
+[PR #125](https://github.com/susanto-dev/homefx/pull/125) merged at `5be6a97`.
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51340217804)
+matched 238 public files (25,937,632 bytes).
+
+#### Readiness after PR #125
+
+List selection and browsing had passed on TV. Restoring a saved skin row
+and its focus after restart remained unverified.
+
+#### Earlier publications
 
 [PR #115](https://github.com/susanto-dev/homefx/pull/115) merged at `8792a32`.
 The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51274435161)
@@ -95,6 +115,29 @@ supports read-only Trakt journeys. Public live access, remote writes, direct
 TMDB, sources and playback remain separate decisions.
 
 ## Recent Development Video changes
+
+### Comparing views and recovering saved rows (PRs #126–137)
+
+- **Build and recovery (#126–129, #133).** The phone guides show the
+  verified download identifiers. [Check installed files](install.md#check-the-installed-video-build)
+  against the local build record, inspect the shared Trakt wait offline
+  and confirm before dropping missing selections. The list and catalogue
+  timers separate initial lookup from content loading.
+- **Finding lists and titles (#130–132).** [Find a list by name](widgets.md#find-a-saved-list-by-name),
+  distinguish matching names by saved position or check for missing
+  positions without replacing the selection. Search one list or compare
+  titles across lists with UTC date filters.
+- **Calendar and pauses (#134–135).** [Browse seven UTC dates](calendar-widget.md#browse-by-utc-date)
+  on the personal calendar or narrow it to selected shows. Separately,
+  [find a paused title](continue-widget.md#find-a-paused-title) across
+  the account. This reads history and matches movie or episode titles locally.
+- **Progress (#136–137).** Compare eight [movie groups](combined-movies.md#compare-movie-groups)
+  or eight [show groups](show-dashboard.md#compare-the-eight-groups)
+  from one confirmed load per comparison. [Browse unwatched episodes by show](selected-series.md#browse-unwatched-episodes-by-show)
+  in story order. Offline, comparing the eight show groups took 36 GETs
+  versus 288 for opening each folder separately. The episode browser took
+  46 versus 138 for three folders. Saved widgets still refresh independently.
+  Device latency and focus remain unverified.
 
 ### Saved rows and account recovery (0.17.38 through 0.17.41)
 

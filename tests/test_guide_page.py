@@ -22,6 +22,7 @@ class PageElements(HTMLParser):
         self.sections = {}
         self.blocks = {}
         self.headings = []
+        self.subheadings = set()
         self.heading_id = None
         self.definitions = []
         self.contents = []
@@ -43,6 +44,8 @@ class PageElements(HTMLParser):
             self.nav = attributes.get('aria-label')
         if tag in ('h2', 'h3'):
             self.heading_id = attributes.get('id')
+        if tag == 'h3':
+            self.subheadings.add('#' + attributes['id'])
         if tag == 'h2':
             self.section = attributes.get('id')
             self.sections[self.section] = []
@@ -210,6 +213,11 @@ class GuidePageTests(unittest.TestCase):
                 self.assertEqual(len(parsed.ids), len(set(parsed.ids)))
                 self.assertTrue(parsed.headings)
                 self.assertEqual(parsed.contents, parsed.headings)
+                if name == 'widgets':
+                    shortcuts = parsed.subheadings.intersection(parsed.links)
+                    self.assertIn('#find-a-saved-list-by-name', shortcuts)
+                    for target in sorted(shortcuts):
+                        self.assertIn(target, parsed.focus_targets)
                 self.assertEqual(parsed.links.count('#guide_top'), 1)
                 self.assertIn('#guide_top', parsed.focus_targets)
                 self.assertTrue(all(target in parsed.focus_targets for target, _ in parsed.contents))
