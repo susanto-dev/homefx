@@ -54,14 +54,14 @@ class CatalogueLimitWorkloadTests(unittest.TestCase):
                      for page in range(1, 21))
         self.assertEqual(reads, [('api.trakt.tv', 'GET', path, None) for path in paths])
 
-    def test_date_search_visits_each_last_page_without_history_or_more_requests(self):
+    def _trace_search(self, action, measure):
         invoke = benchmark.dev.DevelopmentVideoTests.invoke
         reads, pages = [], []
 
         def trace(client, query='', **kwargs):
             start = len(client.service.requests)
             ok, screen = invoke(client, query, **kwargs)
-            if query == '?action=search_catalogue':
+            if query == f'?action={action}':
                 reads.extend(client.service.requests[start:])
                 for event in screen.events:
                     if event[0] == 'search_select' and 'Previous page' in event[2]:
@@ -70,7 +70,18 @@ class CatalogueLimitWorkloadTests(unittest.TestCase):
             return ok, screen
 
         with patch.object(benchmark.dev.DevelopmentVideoTests, 'invoke', trace):
-            result = benchmark.measure_date_search()
+            return measure(), reads, pages
+
+    def test_list_search_reaches_page_100_with_only_the_chosen_list(self):
+        result, reads, pages = self._trace_search('search_list', benchmark.measure_list_search)
+        self.assertEqual(result, dict(gets=23, item_reads=20, navigation_gets=0, matches=2000, last_page=100))
+        self.assertEqual(reads, self.reads[0][:3] + self.reads[0][-20:])
+        [last] = pages
+        actual = [int(label.split('Synthetic title ')[1].split(' ')[0]) for label in last]
+        self.assertEqual(actual, list(range(9980, 10000)))
+
+    def test_date_search_visits_each_last_page_without_history_or_more_requests(self):
+        result, reads, pages = self._trace_search('search_catalogue', benchmark.measure_date_search)
         self.assertEqual(result, dict(gets=103, item_reads=100, navigation_gets=0, matches=10000,
                                       released=5500, upcoming=2000, date_unknown=2500))
         self.assertEqual(reads, self.reads[0])

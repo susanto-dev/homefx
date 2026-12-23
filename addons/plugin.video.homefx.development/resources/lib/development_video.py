@@ -11,9 +11,9 @@ from urllib.parse import parse_qsl, urlencode
 
 from . import development_config, request_limits, service_runtime, storage_probe, trakt_tokens
 from . import trakt_widget_routes as routes
-from .trakt_video import SEARCH_ACTIONS, TraktVideo
+from .trakt_video import SEARCH_ACTIONS as TRAKT_SEARCH_ACTIONS, TraktVideo
 from .trakt_auth import AuthError
-from .trakt_client import ApiError
+from .trakt_client import ApiError, metadata_id
 from .trakt_list_ui import ListResult, _error_state
 from .trakt_search_ui import TraktSearchUI
 from .trakt_widget_ui import WidgetDirectoryUI, _text
@@ -21,6 +21,7 @@ from .account_flow import FlowResult
 
 ADDON_ID = 'plugin.video.homefx.development'
 TITLE = 'HomeFX Development Video'
+SEARCH_ACTIONS = {**TRAKT_SEARCH_ACTIONS, 'search_list': 'catalogue'}
 ACTIONS = {'probe', 'status', 'connect', 'choose', 'disconnect', 'widget_help', 'device_info', 'time_catalogue', 'time_list', *SEARCH_ACTIONS}
 STATES = {
     'disconnected': ('disconnected', 'Check the Kodi profile and Device / build information (no network). '
@@ -144,7 +145,10 @@ class _CatalogueSearch(TraktSearchUI):
 
     @staticmethod
     def _labels(rows, kind):
-        labels = TraktSearchUI._labels(rows, kind)
+        return _CatalogueSearch._date_labels(rows, TraktSearchUI._labels(rows, kind))
+
+    @staticmethod
+    def _date_labels(rows, labels):
         for index, row in enumerate(rows):
             release = row['release_at']
             if release is None and row['release_status'] == 'unknown':
@@ -159,7 +163,10 @@ class _CatalogueSearch(TraktSearchUI):
 
     @staticmethod
     def _filters(rows):
-        filters = TraktSearchUI._filters(rows)
+        return _CatalogueSearch._date_filters(rows, TraktSearchUI._filters(rows))
+
+    @staticmethod
+    def _date_filters(rows, filters):
         # Keep the original indices for folder actions. Stable sorting retains
         # catalogue order for ties and the unknown group stays alphabetical.
         groups = {'aired': [], 'upcoming': [], 'unknown': []}
@@ -174,6 +181,95 @@ class _CatalogueSearch(TraktSearchUI):
                     indices.sort(key=lambda i: rows[i]['release_at'], reverse=status == 'aired')
                 filters.append((f'{label} ({len(indices)})', indices))
         return filters
+
+
+class _SingleListSearch(_CatalogueSearch):
+    """Reuse the guarded local pager without implying cross-list membership."""
+
+    _back = False
+
+    def cancelled(self):
+        return self._back or super().cancelled()
+
+    def choose(self, sources):
+        if self.cancelled():
+            raise ValueError()
+        self._close()
+        choices = sources['items']
+        if type(choices) is not list or len(choices) > 100:
+            raise ValueError()
+        labels = [f"List {i} — {_text(row['name'])}" for i, row in enumerate(choices, 1)]
+        sources['guard']()
+        if not choices or self.cancelled():
+            return None
+        choice = self._dialog.select('Search one saved list', labels)
+        if type(choice) is not int or not -1 <= choice < len(choices):
+            raise ValueError('invalid_ui_result')
+        if choice == -1:
+            self._back = True
+        if self.cancelled():
+            return None
+        self._progress = self._factory()
+        self._progress.create('HomeFX — Local search', 'Loading the chosen list from Trakt…')
+        self._progress.update(0)
+        sources['guard']()
+        if self.cancelled():
+            return None
+        return choices[choice]['ref']
+
+    @staticmethod
+    def _labels(rows, kind):
+        labels, seen = [], set()
+        for row in rows:
+            identity = row['kind'], metadata_id(row['trakt_id'])
+            title, year = row['title'], row['year']
+            if (identity in seen or row['kind'] not in {'movie', 'show'}
+                    or not title.strip() or len(title) > 1024
+                    or (year is not None and (type(year) is not int or not 1 <= year <= 9999))
+                    or row.get('watched') is not None or row['playable'] is not False):
+                raise ValueError('invalid_search_result')
+            seen.add(identity)
+            label = row['kind'].title() + ' — ' + _text(title)
+            labels.append(label if year is None else f'{label} ({year})')
+        return _CatalogueSearch._date_labels(rows, labels)
+
+    @staticmethod
+    def _filters(rows):
+        filters = [(f'All ({len(rows)})', list(range(len(rows))))]
+        for kind, label in (('movie', 'Movies'), ('show', 'Shows')):
+            indices = [i for i, row in enumerate(rows) if row['kind'] == kind]
+            if indices:
+                filters.append((f'{label} ({len(indices)})', indices))
+        return _CatalogueSearch._date_filters(rows, filters)
+
+
+class _SingleListRead:
+    """Keep both the saved selection and the chosen list pinned through paging."""
+
+    def __init__(self, library, search):
+        self._library, self._search = library, search
+
+    def search_catalogue(self, query):
+        sources = self._library.widget_sources()
+        ref = self._search.choose(sources)
+        if ref is None:
+            return dict(sources, items=[])
+        result = self._library.widget_list(ref)
+        check_sources, check_list = sources['guard'], result['guard']
+
+        def guard():
+            check_sources()
+            check_list()
+
+        guard()
+        rows = result['items']
+        if type(rows) is not list or len(rows) > 10000:
+            raise ValueError('invalid_search_result')
+        needle = query.casefold()
+        matches = [row for row in rows if needle in row['title'].casefold()]
+        matches.sort(key=lambda row: (row['title'].casefold(), row['year'] or 10000,
+                                      row['kind'], row['trakt_id']))
+        return dict(result, items=matches, guard=guard)
 
 
 class _ListFolders:
@@ -440,6 +536,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Search movies (Trakt metadata)', 'search_movies'),
                 ('Search shows (Trakt metadata)', 'search_shows'),
                 ('Search selected lists (local match)', 'search_catalogue'),
+                ('Search one saved list (local match)', 'search_list'),
                 ('Selected lists / widget sources', 'sources'),
                 ('Movie progress views / widgets (reads Trakt history)', 'movie_sources'),
                 ('Disconnect this video add-on locally', 'disconnect'),
@@ -542,7 +639,15 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             details = route in routes.DETAIL_ROUTES
             result = app.dispatch('browse', handle=handle, query=query, widget=not details)
             return result.state in {'ready', 'partial', 'empty'}
-        if action == 'search_catalogue':
+        if action == 'search_list':
+            search = _SingleListSearch(dialog, progress_factory, monitor)
+
+            def single_factory(*, cancelled):
+                runtime = factory(cancelled=cancelled)
+                return replace(runtime, library=_SingleListRead(runtime.library, search))
+
+            result = search.search(single_factory, SEARCH_ACTIONS[action])
+        elif action == 'search_catalogue':
             search = _CatalogueSearch(dialog, progress_factory, monitor)
             result = search.search(factory, SEARCH_ACTIONS[action], open_folder=navigate)
         else:

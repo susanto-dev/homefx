@@ -118,6 +118,17 @@ profile for the query and reports counts only. No history is read. The first
 Upcoming page shows premieres one second after midnight UTC. The last shows
 movies released the next day. Actual device timing and focus need a TV check.
 
+## Search one saved list
+
+Run `python3 tools/benchmark_catalogue_limits.py --list-search` with the
+same five synthetic lists and mixed-case query. The
+[single-list search](selected-catalogue.md#search-one-saved-list) makes
+three GETs for the account and list indexes before the picker opens.
+Choosing the fifth list (liked) adds 20 item pages for a total of 23 GETs,
+compared with 103 for the combined search. All 2,000 titles match.
+Jumping to page 100 adds no requests. The workload checks the exact reads
+and scans the temporary profile for the query, as in the combined search.
+
 ## Optional timing check on the TV
 
 Use the **HomeFX Development Video** main menu with your existing Trakt connection
