@@ -110,6 +110,21 @@ omits empty groups. Changing the filter starts on page one. Press Back in the
 picker to stay on the current page. Each page holds up to 20 titles.
 **Go to page…** appears when the active group has more than 60 matches.
 
+On newer Development Video builds, each local match also shows the UTC
+movie release date or series premiere date when known. For example, to
+find the next premiere among matching titles, choose **Filter results…**
+then **Upcoming — soonest first**. The date groups work across movies
+and shows. They replace the current filter.
+
+- **Released — newest first** includes titles released or premiered by
+  the time of the search.
+- **Upcoming — soonest first** includes future dates, even beyond 30 days.
+- **Date unknown** keeps matches without a usable date in title order.
+
+A show can premiere later today. The groups use the full instant even
+though the label shows just the date. Repeat the search for a fresh snapshot.
+See the [10,000-match workload](catalogue-workloads.md#local-search-by-date).
+
 Select a title to choose an action.
 
 - **Title details** displays metadata. Close it to resume at the same result.
@@ -131,10 +146,10 @@ show requests progress.
 
 ## Updates and limits
 
-The original four folders, Only in one list and local matches sort by title
-ignoring case, then
-year (missing years last), media kind and Trakt ID. The date folders use the
-same order for ties before dividing results into pages. Movies and shows with the same numeric ID stay separate.
+The original four folders, Only in one list and unfiltered local matches
+sort by title ignoring case, then year (missing years last), media kind and
+Trakt ID. Date folders and date filters use this order for ties before
+dividing results into pages. Movies and shows with the same numeric ID stay separate.
 Each new search or catalogue open, including a page or detail, can read all
 selected lists again. Limits are **5 selected lists and 10,000 distinct titles**
 before filtering. For larger selections, browse a single list. Unsupported

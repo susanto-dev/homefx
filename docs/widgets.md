@@ -18,6 +18,12 @@ If you only remember a title, [find its list](#find-a-list-by-title).
 3. Check that you see the expected titles. [Add one row](#add-one-row)
    using this same folder in the skin.
 
+**Two lists look alike?** On newer builds, if two saved names match,
+every folder in **Selected lists** gets a number such as **List 2 — Name**.
+Match it to the [saved number in the chooser](#before-changing-saved-lists)
+or the single-list timer. Numbers can change when you reorder lists.
+Your saved row stays with the original list and account.
+
 ### Use help on the TV
 
 Open **HomeFX Development Video → Widget setup help**. Choose a topic
@@ -38,7 +44,9 @@ keep using this phone guide. The chooser requires the
 
 1. In the Development Video menu, choose **Search selected lists (local match)**.
    Type part of a title. HomeFX fetches your selected lists from Trakt and
-   keeps the text you type on the device.
+   keeps the text you type on the device. On newer builds, choose **Filter
+   results… → Upcoming — soonest first** to find the next movie release or
+   show premiere. Dates use UTC. Empty groups are hidden.
 2. Select a result → **Show containing lists**. This ends the search and
    checks which lists still contain the title. Open the list you want.
 3. In the skin picker, choose that list under **Widget folders → Selected

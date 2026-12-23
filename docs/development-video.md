@@ -102,6 +102,13 @@ before any edits. Unsaved entries start with **Personal** or **Liked**.
 To [time one list](catalogue-workloads.md#one-selected-list),
 note the number and cancel without saving. The timer makes its own requests.
 
+If any saved names match after Kodi markup escaping, whitespace folding
+and case-insensitive comparison, all list folders in **Selected lists**,
+**Browse selected lists (20 per page)**, **Movie progress** and **Shows
+and episodes** show the saved position, for example **List 2 — Name**.
+Unique names throughout the selection leave these menus unchanged.
+Reordering can change numbers without changing account-bound list links.
+
 A missing folder may be temporary. If a saved choice is missing from
 this lookup or you clear a nonempty selection, newer builds ask again before
 saving. Compare the previous, missing and new counts. Decline if unsure.

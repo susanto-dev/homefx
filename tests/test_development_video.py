@@ -556,8 +556,9 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual(screen.rows, [])
         self.assertEqual(screen.ends, [])
         dialogs = [event for event in screen.events if event[0] == 'search_select']
-        self.assertEqual(dialogs[0][2], ('Movie — Twin + Moon (2001) — Selected lists: 1',
-                                        'Show — Twin + Moon (2002) — Selected lists: 2', 'Filter results…'))
+        self.assertEqual(dialogs[0][2], ('Movie — Twin + Moon (2001) — Selected lists: 1 — Date unknown',
+                                        'Show — Twin + Moon (2002) — Selected lists: 2 — Date unknown',
+                                        'Filter results…'))
         self.assertEqual(dialogs[-1][-1], 1)
         self.assertIn('Show — Twin + Moon (2002)', str(screen.details))
         self.assert_catalogue_reads(start)
@@ -582,7 +583,7 @@ class DevelopmentVideoTests(unittest.TestCase):
                 self.assertEqual(screen.ends, [])
                 dialogs = [e for e in screen.events if e[0] == 'search_select']
                 self.assertEqual(dialogs[1][2], ('All (2)', 'Movies (1)', 'Shows (1)', 'Shared (1)',
-                                                 'Only in one list (1)'))
+                                                 'Only in one list (1)', 'Date unknown (2)'))
                 self.assertEqual(len(dialogs[2][2]), 2)
                 self.assertEqual(dialogs[3][2][:2], ('Title details', 'Show containing lists'))
                 self.assertEqual('Browse seasons (reads Trakt history)' in dialogs[3][2], group != 1)
@@ -604,6 +605,84 @@ class DevelopmentVideoTests(unittest.TestCase):
                     self.assertTrue(any('/progress/watched' in r[2] for r in self.service.requests[start:]))
         personal.pop()
         self.assertFalse(self.invoke('?' + urlsplit(url).query)[0])
+
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    def test_local_date_groups_order_equal_instants_and_keep_unknown_dates(self, clock):
+        personal = self.catalogue_fixture()
+        for number, (title, kind, date) in enumerate((
+                ('A', 'movie', '2025-12-30'),
+                ('C', 'show', '2025-12-31T19:00:00-05:00'),
+                ('B', 'movie', '2026-01-01'),
+                ('D', 'movie', '2026-01-02'),
+                ('F', 'show', '2025-12-31T19:00:01-05:00'),
+                ('E', 'show', '2026-01-01T00:00:01Z'),
+                ('G', 'movie', '2026-02-30'),
+                ('H', 'show', None)), 100):
+            media = {'ids': {'trakt': number}, 'title': 'Match ' + title}
+            if date is not None:
+                media['released' if kind == 'movie' else 'first_aired'] = date
+            personal.append({'type': kind, kind: media})
+        start = len(self.service.requests)
+
+        def cross_premiere(screen):
+            clock.return_value = datetime(2026, 1, 1, 0, 0, 1, tzinfo=timezone.utc)
+
+        # Change groups, inspect the second tied premiere, then Back from the filter picker.
+        success, screen = self.invoke('?action=search_catalogue', search_text='match',
+            search_answers=[8, 4, 3, 5, 1, 0, 3, -1, 3, 6, -1], on_search_select=cross_premiere)
+        self.assertTrue(success)
+        dialogs = [e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(dialogs[1][2], ('All (8)', 'Movies (4)', 'Shows (4)', 'Only in one list (8)',
+                                         'Released — newest first (3)', 'Upcoming — soonest first (3)',
+                                         'Date unknown (2)'))
+        for index, order in ((2, 'BCA'), (4, 'EFD'), (10, 'GH')):
+            self.assertEqual([label.split(' — ')[1] for label in dialogs[index][2][:-1]],
+                             ['Match ' + letter for letter in order])
+        self.assertTrue(dialogs[2][2][1].endswith('2026-01-01 UTC'))
+        self.assertTrue(dialogs[4][2][1].endswith('2026-01-01 UTC'))
+        self.assertIn(dialogs[4][2][1], screen.details[0][1])
+        self.assertEqual(dialogs[6][-1], 1)
+        self.assertEqual(dialogs[7][-1], 5)
+        self.assertEqual(dialogs[8][-1], 3)
+        self.assertTrue(all(label.endswith('Date unknown') for label in dialogs[10][2][:-1]))
+        self.assert_catalogue_reads(start)
+        self.assertEqual(len(self.service.requests) - start, 5)
+        # The open picker keeps the loaded snapshot. A fresh search sees both premieres as released.
+        success, fresh = self.invoke('?action=search_catalogue', search_text='match', search_answers=[8, 4, -1])
+        self.assertTrue(success)
+        refreshed = [e for e in fresh.events if e[0] == 'search_select']
+        self.assertEqual(refreshed[1][2][-3:], ('Released — newest first (5)', 'Upcoming — soonest first (1)',
+                                                'Date unknown (2)'))
+        self.assertEqual(refreshed[2][2][:2], dialogs[4][2][:2])
+
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    def test_date_sorted_search_keeps_original_show_for_folder_and_rejects_stale_choice(self, _clock):
+        personal = self.catalogue_fixture()
+        personal[0]['movie']['released'] = '2026-01-03'
+        personal[1]['show']['first_aired'] = '2026-01-02T01:00:00Z'
+        start = len(self.service.requests)
+        # The show and movie share a numeric ID. The show sorts first only in Upcoming.
+        kwargs = dict(search_text='twin', search_answers=[2, 5, 0, 1])
+        success, screen = self.invoke('?action=search_catalogue', **kwargs)
+        self.assertTrue(success)
+        dialogs = [e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(dialogs[1][2][5:], ('Upcoming — soonest first (2)',))
+        self.assertTrue(dialogs[2][2][0].startswith('Show — Twin'))
+        [target] = screen.folders
+        self.assertNotIn('twin', target.lower())
+        success, folder = self.invoke('?' + urlsplit(target).query)
+        self.assertTrue(success)
+        self.assertEqual(len(folder.rows), 2)
+        self.assert_catalogue_reads(start)
+
+        def change_selection(dialog):
+            if dialog.events[-1][1] == 'Selected title':
+                self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', [0]))
+
+        success, stale = self.invoke('?action=search_catalogue', on_search_select=change_selection, **kwargs)
+        self.assertFalse(success)
+        self.assertFalse(stale.folders)
+        self.assertNotIn('Twin', repr(stale.details))
 
     def test_local_search_without_navigation_only_displays_details(self):
         self.catalogue_fixture()
@@ -1139,7 +1218,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertNotRegex(str((prompts, screen.details)).lower(), r'synthetic|trakt-list|plugin://|[a-f0-9]{64}')
         return prompts, screen.details[-1][1]
 
-    def test_duplicate_choice_labels_show_saved_order_only_in_the_picker(self):
+    def test_duplicate_choice_labels_show_saved_order_without_renaming_titles(self):
         self.assertTrue(self.invoke('?action=connect')[0])
         start = len(self.service.requests)
         name = '[B]Synthetic pair[/B]'
@@ -1171,12 +1250,61 @@ class DevelopmentVideoTests(unittest.TestCase):
         saved = ['List 2 — Personal — ' + display, misleading, 'List 1 — Liked — ' + display]
         self.assertEqual(pickers, [(unsaved, []), (saved, [0, 2]), (saved, [0, 2])])
         _, sources = self.invoke('?route=trakt_sources')
-        self.assertEqual([item.label for _, item, _ in sources.rows], [display, display])
+        self.assertEqual([item.label for _, item, _ in sources.rows],
+                         ['List 1 — ' + display, 'List 2 — ' + display])
         for (url, _, _), owner in zip(sources.rows, ('synthetic-owner/lists/2', 'me/lists/1'), strict=True):
             self.assertNotRegex(url, r'Synthetic|Personal|Liked|List')
-            self.assertTrue(self.invoke('?' + urlsplit(url).query)[0])
+            ok, titles = self.invoke('?' + urlsplit(url).query)
+            self.assertTrue(ok)
+            self.assertEqual([item.label for _, item, _ in titles.rows], ['Synthetic movie', 'Synthetic show'])
             self.assertEqual(urlsplit(self.service.requests[-1][2]).path, '/users/' + owner + '/items')
         self.assertTrue(all(method == 'GET' and body is None for _, method, _, body in self.service.requests[start:]))
+
+    def test_source_pickers_number_display_collisions_and_keep_urls_across_reorder_and_rename(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        names = ['[B]Straße films', 'Independent', 'Watch later']
+
+        def lists(host, method, path):
+            if path.startswith('/users/me/lists?'):
+                return 200, [{'ids': {'trakt': i}, 'name': name} for i, name in enumerate(names, 1)]
+            if path.startswith('/users/likes/lists?'):
+                return 200, []
+
+        def folders(route, labels):
+            start = len(self.service.requests)
+            ok, screen = self.invoke('?route=' + route)
+            self.assertTrue(ok)
+            self.assertFalse(screen.details)
+            self.assertEqual([item.label for _, item, _ in screen.rows], labels)
+            self.assertTrue(all(folder for _, _, folder in screen.rows))
+            urls = [url for url, _, _ in screen.rows]
+            self.assertEqual(len(set(urls)), 3)
+            self.assertNotRegex(repr(urls), r'films|Independent|Watch|List|trakt-list')
+            self.assert_catalogue_reads(start)
+            self.assertEqual([urlsplit(r[2]).path for r in self.service.requests[start:]],
+                             ['/users/settings', '/users/me/lists', '/users/likes/lists'])
+            return urls
+
+        self.service.hook = lists
+        self.choose_with_warning([0, 1, 2])
+        routes = ('trakt_sources', 'trakt_browse_sources', 'trakt_movie_sources', 'trakt_show_sources')
+        unique = ['(B)Straße films', 'Independent', 'Watch later']
+        saved = {route: folders(route, unique) for route in routes}
+
+        # Different names on Trakt, indistinguishable after Kodi escaping, folding and spacing.
+        names[2] = '(b)STRASSE  films'
+        self.choose_with_warning([2, 0, 1])
+        for route in routes:
+            with self.subTest(route=route):
+                expected = ['List 1 — (b)STRASSE  films', 'List 2 — (B)Straße films', 'List 3 — Independent']
+                self.assertEqual(folders(route, expected), [saved[route][i] for i in (2, 0, 1)])
+        names[2] = 'Watch later'
+        for route in routes:
+            self.assertEqual(folders(route, [unique[i] for i in (2, 0, 1)]),
+                             [saved[route][i] for i in (2, 0, 1)])
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(b'Independent', path.read_bytes())
 
     def test_missing_list_cancellation_preserves_saved_widget_until_explicit_replacement(self):
         self.assertTrue(self.invoke('?action=connect')[0])

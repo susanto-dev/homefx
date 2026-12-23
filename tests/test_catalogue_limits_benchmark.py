@@ -1,4 +1,4 @@
-"""Exercise the Development Video catalogue timer at five full synthetic lists."""
+"""Exercise the Development Video catalogue and local search at five full synthetic lists."""
 import unittest
 from unittest.mock import patch
 
@@ -53,6 +53,35 @@ class CatalogueLimitWorkloadTests(unittest.TestCase):
         paths.extend(f'/users/synthetic-owner/lists/5/items?extended=full&page={page}&limit=100'
                      for page in range(1, 21))
         self.assertEqual(reads, [('api.trakt.tv', 'GET', path, None) for path in paths])
+
+    def test_date_search_visits_each_last_page_without_history_or_more_requests(self):
+        invoke = benchmark.dev.DevelopmentVideoTests.invoke
+        reads, pages = [], []
+
+        def trace(client, query='', **kwargs):
+            start = len(client.service.requests)
+            ok, screen = invoke(client, query, **kwargs)
+            if query == '?action=search_catalogue':
+                reads.extend(client.service.requests[start:])
+                for event in screen.events:
+                    if event[0] == 'search_select' and 'Previous page' in event[2]:
+                        self.assertNotIn('Next page', event[2])
+                        pages.append(event[2][:20])
+            return ok, screen
+
+        with patch.object(benchmark.dev.DevelopmentVideoTests, 'invoke', trace):
+            result = benchmark.measure_date_search()
+        self.assertEqual(result, dict(gets=103, item_reads=100, navigation_gets=0, matches=10000,
+                                      released=5500, upcoming=2000, date_unknown=2500))
+        self.assertEqual(reads, self.reads[0])
+        # Confirm actual title identities on the final pages. Synthetic names
+        # sort as text. Upcoming movies follow all first-day show premieres.
+        released = [i for i in range(10000) if i % 20 < 10 or i % 20 == 11]
+        later_movies = [i for i in range(10000) if i % 20 in (10, 12, 14)]
+        undated = [i for i in range(10000) if i % 20 >= 15]
+        for page, indices in zip(pages, (released, later_movies, undated), strict=True):
+            actual = [int(label.split('Synthetic title ')[1].split(' ')[0]) for label in page]
+            self.assertEqual(actual, sorted(indices, key=str)[-20:])
 
     def test_only_list_and_account_gets_occur_and_cooldown_opens_no_requests(self):
         # Inspect the real timer calls separately from the reported totals. A

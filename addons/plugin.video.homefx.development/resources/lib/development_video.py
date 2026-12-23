@@ -1,6 +1,7 @@
 """Deliberate Development video wiring using shared read-only components."""
 from contextlib import closing
 from dataclasses import replace
+from datetime import datetime, timezone
 import math
 import sqlite3
 import stat
@@ -14,7 +15,8 @@ from .trakt_video import SEARCH_ACTIONS, TraktVideo
 from .trakt_auth import AuthError
 from .trakt_client import ApiError
 from .trakt_list_ui import ListResult, _error_state
-from .trakt_widget_ui import WidgetDirectoryUI
+from .trakt_search_ui import TraktSearchUI
+from .trakt_widget_ui import WidgetDirectoryUI, _text
 from .account_flow import FlowResult
 
 ADDON_ID = 'plugin.video.homefx.development'
@@ -135,6 +137,61 @@ def _local_status(profile):
             unit = 'second' if seconds == 1 else 'seconds'
             wait = f'{seconds} {unit} remaining. Pause online reads until the wait ends.'
     return f'Local status: {label}. No network test was run.\n\n{guidance}\n\nLocal Trakt wait: {wait}'
+
+
+class _CatalogueSearch(TraktSearchUI):
+    """Group local matches by their release or premiere at the time of the read."""
+
+    @staticmethod
+    def _labels(rows, kind):
+        labels = TraktSearchUI._labels(rows, kind)
+        for index, row in enumerate(rows):
+            release = row['release_at']
+            if release is None and row['release_status'] == 'unknown':
+                date = 'Date unknown'
+            elif (type(release) is datetime and release.tzinfo is timezone.utc
+                  and row['release_status'] in {'aired', 'upcoming'}):
+                date = release.date().isoformat() + ' UTC'
+            else:
+                raise ValueError('invalid_search_result')
+            labels[index] += ' — ' + date
+        return labels
+
+    @staticmethod
+    def _filters(rows):
+        filters = TraktSearchUI._filters(rows)
+        # Keep the original indices for folder actions. Stable sorting retains
+        # catalogue order for ties and the unknown group stays alphabetical.
+        groups = {'aired': [], 'upcoming': [], 'unknown': []}
+        for index, row in enumerate(rows):
+            groups[row['release_status']].append(index)
+        for status, label in (('aired', 'Released — newest first'),
+                              ('upcoming', 'Upcoming — soonest first'),
+                              ('unknown', 'Date unknown')):
+            indices = groups[status]
+            if indices:
+                if status != 'unknown':
+                    indices.sort(key=lambda i: rows[i]['release_at'], reverse=status == 'aired')
+                filters.append((f'{label} ({len(indices)})', indices))
+        return filters
+
+
+class _ListFolders:
+    """Disambiguate picker labels without changing guarded folder references."""
+
+    def __init__(self, library):
+        self._library = library
+
+    def widget_sources(self):
+        result = self._library.widget_sources()
+        rows = result['items']
+        names = {' '.join(_text(row['name']).split()).casefold() for row in rows}
+        if len(names) == len(rows):
+            return result
+        # Number every row so an existing name like "List 1 — Movies" cannot
+        # collide with a generated label. Kodi escapes the names when staging.
+        items = [dict(row, name=f"List {index} — {row['name']}") for index, row in enumerate(rows, 1)]
+        return dict(result, items=items)
 
 
 class _ListChoices:
@@ -461,6 +518,8 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             runtime = runtime_factory(profile, config['client_id'], config['redirect_uri'], cancelled=cancelled)
             if action == 'choose':
                 return replace(runtime, library=_ListChoices(runtime.library, dialog, cancelled))
+            if route in {'trakt_sources', 'trakt_browse_sources', 'trakt_movie_sources', 'trakt_show_sources'}:
+                return replace(runtime, library=_ListFolders(runtime.library))
             return runtime
 
         if action in {'time_catalogue', 'time_list'}:
@@ -474,16 +533,20 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             target = routes.url(route, addon_id=ADDON_ID, **params)
             update_container(target)
 
+        navigate = open_folder if callable(update_container) else None
         app = TraktVideo(factory, dialog, progress_factory, monitor, plugin, item_factory,
-                         clock=clock, addon_id=ADDON_ID,
-                         open_folder=open_folder if callable(update_container) else None,
+                         clock=clock, addon_id=ADDON_ID, open_folder=navigate,
                          art_root=str(Path(addon.getAddonInfo('path')) / 'resources' / 'art') + '/')
         if action == 'browse':
             # Widget refresh must never open consent/progress/error dialogs.
             details = route in routes.DETAIL_ROUTES
             result = app.dispatch('browse', handle=handle, query=query, widget=not details)
             return result.state in {'ready', 'partial', 'empty'}
-        result = app.dispatch(action)
+        if action == 'search_catalogue':
+            search = _CatalogueSearch(dialog, progress_factory, monitor)
+            result = search.search(factory, SEARCH_ACTIONS[action], open_folder=navigate)
+        else:
+            result = app.dispatch(action)
         if action in SEARCH_ACTIONS:
             # Only an explicit folder choice navigates away from the search dialog.
             if result.state not in {'ready', 'cancelled'}:

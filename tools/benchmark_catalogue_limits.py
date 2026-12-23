@@ -1,4 +1,4 @@
-"""Offline Development Video list and catalogue timing at the five-list boundary."""
+"""Offline Development Video list, catalogue and search workloads at the five-list boundary."""
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -173,7 +173,62 @@ def measure_selected_list():
         return sample
 
 
+def measure_date_search():
+    """Filter one local search and jump to the last page of each date group."""
+    with _five_lists() as client:
+        service = client.service
+        service.requests.clear()
+        service.sockets.clear()
+        reads = []
+        groups = (('Released — newest first', 5500, '2026-01-01 UTC', '2026-01-01 UTC'),
+                  ('Upcoming — soonest first', 2000, '2026-01-01 UTC', '2026-01-02 UTC'),
+                  ('Date unknown', 2500, 'Date unknown', 'Date unknown'))
+        # Each first/last page has 20 titles, one direction, jump and filter.
+        # No overlap means the empty Shared group is omitted from the picker.
+        answers = []
+        for index, (_, count, _, _) in enumerate(groups, start=4):
+            answers.extend([22, index, 21, count // 20 - 1])
+        answers.append(-1)
+        query = 'sYnThEtIc TiTlE'
+        ok, screen = client.invoke('?action=search_catalogue', search_text=query, search_answers=answers,
+                                   on_search_select=lambda _: reads.append(len(service.requests)))
+        client.assertTrue(ok)
+        client.assertFalse(screen.rows or screen.ends or screen.details or screen.folders)
+        expected = ACCOUNT + PAGES
+        if service.requests != [('api.trakt.tv', 'GET', path, None) for path in expected]:
+            client.fail('Unexpected local search request sequence')
+        client.assertEqual(len(service.sockets), len(expected))
+        client.assertTrue(all(sock.closed for sock in service.sockets))
+        client.assertEqual(reads, [len(expected)] * len(answers))
+        client.assertNotIn(query, repr(screen.events))
+        for path in client.profile.rglob('*'):
+            if path.is_file() and query.encode().lower() in path.read_bytes().lower():
+                client.fail('Local query or title persisted in the profile')
+
+        dialogs = [event for event in screen.events if event[0] == 'search_select']
+        client.assertEqual(dialogs[0][1], 'Selected list results — All (10000) — page 1')
+        counts = []
+        for i, (label, count, first_date, last_date) in enumerate(groups):
+            picker, first, jump, last = dialogs[1 + 4 * i:5 + 4 * i]
+            group = picker[2][4 + i]
+            client.assertEqual(group, f'{label} ({count})')
+            client.assertEqual(first[2][21], 'Go to page…')
+            client.assertEqual(jump[2][-1], f'Page {count // 20} — {count - 19}–{count}')
+            client.assertEqual(last[1], f'Selected list results — {group} — page {count // 20}')
+            client.assertTrue(all(title.endswith(first_date) for title in first[2][:20]))
+            client.assertTrue(all(title.endswith(last_date) for title in last[2][:20]))
+            counts.append(len(jump[2]) * 20)
+        return dict(gets=len(service.requests), item_reads=sum(r[2] in PAGES for r in service.requests),
+                    navigation_gets=len(service.requests) - reads[0], matches=sum(counts),
+                    released=counts[0], upcoming=counts[1], date_unknown=counts[2])
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--selected-list', action='store_true', help='time only the fifth saved list')
-    print(json.dumps(measure_selected_list() if parser.parse_args().selected_list else measure(), indent=2))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--selected-list', action='store_const', dest='run', const=measure_selected_list,
+                      help='time only the fifth saved list')
+    mode.add_argument('--date-search', action='store_const', dest='run', const=measure_date_search,
+                      help='filter 10,000 local matches and jump through their date groups')
+    parser.set_defaults(run=measure)
+    print(json.dumps(parser.parse_args().run(), indent=2))
