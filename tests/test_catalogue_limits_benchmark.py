@@ -1,4 +1,4 @@
-"""Exercise the Development Video catalogue and local search at five full synthetic lists."""
+"""Exercise Development Video at the catalogue and saved-list limits."""
 import unittest
 from unittest.mock import patch
 
@@ -71,6 +71,26 @@ class CatalogueLimitWorkloadTests(unittest.TestCase):
 
         with patch.object(benchmark.dev.DevelopmentVideoTests, 'invoke', trace):
             return measure(), reads, pages
+
+    def test_finder_reaches_the_last_saved_list_without_fetching_titles(self):
+        invoke = benchmark.dev.DevelopmentVideoTests.invoke
+        reads, choices, folders = [], [], []
+
+        def trace(client, query='', **kwargs):
+            start = len(client.service.requests)
+            ok, screen = invoke(client, query, **kwargs)
+            if query == '?action=find_list':
+                reads.extend(client.service.requests[start:])
+                choices.extend(e[2] for e in screen.events if e[0] == 'search_select')
+                folders.extend(screen.folders)
+            return ok, screen
+
+        with patch.object(benchmark.dev.DevelopmentVideoTests, 'invoke', trace):
+            self.assertEqual(benchmark.measure_find_list(), dict(gets=3, matches=100, folders=1))
+        self.assertEqual(reads, self.reads[0][:3])
+        self.assertEqual(choices[0], tuple(f'List {i} — Synthetic collection {i:03}' for i in range(1, 101)))
+        [folder] = folders
+        self.assertNotRegex(folder.lower(), 'synthetic|collection|owner')
 
     def test_list_search_reaches_page_100_with_only_the_chosen_list(self):
         result, reads, pages = self._trace_search('search_list', benchmark.measure_list_search)

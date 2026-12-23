@@ -5,7 +5,8 @@ Your skin puts it on Home. Anyone looking at the TV can see the row.
 
 Want instructions on the TV? [Open widget help](#use-help-on-the-tv).
 Already have a row? [Check it after restart](#check-a-saved-row-after-restart).
-If you only remember a title, [find its list](#find-a-list-by-title).
+Find a saved list [by name](#find-a-saved-list-by-name) or
+[by a title it contains](#find-a-list-by-title).
 
 ## Open your list first
 
@@ -39,6 +40,19 @@ Press **Back** to return to the topics. Your last choice should stay
 highlighted. Press **Back** again to exit. If you see a single help page,
 keep using this phone guide. The chooser requires the
 [new Development Video ZIP](https://susanto-dev.github.io/homefx/install.html#development-zip-updates).
+
+### Find a saved list by name
+
+On newer Development Video builds, choose **Find saved list by name (local match)**.
+Type part of the list name, up to 128 characters including spaces. HomeFX
+fetches the list names from Trakt and matches them on your device, ignoring
+case. Cancel or leave the box blank to exit without a request.
+
+Pick a match by saved position and name. Choose **Browse titles (20 per page)**,
+**Browse shows** or **Movie progress views (reads Trakt history)**. Press **Back**
+from these choices to return to the matches. Finding names alone reads no
+titles or history. To [add a row](#add-one-row), use the saved list in your
+skin picker.
 
 ### Find a list by title
 

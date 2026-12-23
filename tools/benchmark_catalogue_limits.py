@@ -1,4 +1,4 @@
-"""Offline Development Video list, catalogue and search workloads at the five-list boundary."""
+"""Offline Development Video list, catalogue and search workloads at their selection limits."""
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -111,15 +111,25 @@ def _sample(client, phase):
     return sample
 
 
+class _ListIndex(dev.FramedService):
+    def respond(self, host, method, path, body, headers):
+        status, data = super().respond(host, method, path, body, headers)
+        if path == ACCOUNT[1]:
+            data = [{'ids': {'trakt': i}, 'name': f'Synthetic collection {i:03}'} for i in range(1, 100)]
+        elif path == ACCOUNT[2]:
+            data[0]['list'].update(ids={'trakt': 100}, name='Synthetic collection 100')
+        return status, data
+
+
 @contextmanager
-def _five_lists():
+def _saved_lists(service=_Service, count=5):
     client = dev.DevelopmentVideoTests()
     try:
         client.setUp()
-        client.service = _Service(client)
+        client.service = service(client)
 
         def choose_all(screen):
-            screen.answer = list(range(5))
+            screen.answer = list(range(count))
 
         # In-memory sockets only. Reuse trust roots across the synthetic reads.
         midnight = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -133,7 +143,7 @@ def _five_lists():
 
 
 def measure():
-    with _five_lists() as client:
+    with _saved_lists() as client:
         service = client.service
         report = {'distinct': _sample(client, 'distinct')}
         service.lists[LISTS[-1]][:1000] = service.lists[LISTS[0]][:1000]
@@ -146,7 +156,7 @@ def measure():
 
 def measure_selected_list():
     """Choose only the liked list, with all five saved in the same profile."""
-    with _five_lists() as client:
+    with _saved_lists() as client:
         service = client.service
         service.requests.clear()
         service.sockets.clear()
@@ -202,9 +212,44 @@ def _search(client, action, answers, pages):
                          navigation_gets=len(service.requests) - reads[len(picker)])
 
 
+def measure_find_list():
+    """Find the last of 100 saved lists and hand off its paged folder to Kodi."""
+    with _saved_lists(_ListIndex, 100) as client:
+        # Use the ordinary picker as an independent reference for the opaque link.
+        ok, picker = client.invoke('?route=trakt_browse_sources')
+        client.assertTrue(ok)
+        client.assertEqual(len(set(url for url, _, _ in picker.rows)), 100)
+        target, item, folder = picker.rows[-1]
+        client.assertTrue(folder)
+        client.assertEqual(item.label, 'Synthetic collection 100')
+        route, params = dev.routes.parse(urlsplit(target).query)
+        client.assertEqual((route, params['page']), ('trakt_list_page', 1))
+        service = client.service
+        service.requests.clear()
+        service.sockets.clear()
+        query = 'sYnThEtIc cOlLeCtIoN'
+        ok, screen = client.invoke('?action=find_list', search_text=query, search_answers=[99, 0])
+        client.assertTrue(ok)
+        client.assertFalse(screen.rows or screen.ends or screen.details)
+        client.assertEqual(screen.folders, [target])
+        client.assertNotIn(query.lower(), target.lower())
+        matches, actions = [event[2] for event in screen.events if event[0] == 'search_select']
+        client.assertEqual(len(matches), 100)
+        client.assertEqual(matches[-1], 'List 100 — ' + item.label)
+        client.assertEqual(actions[0], 'Browse titles (20 per page)')
+        if service.requests != [('api.trakt.tv', 'GET', path, None) for path in ACCOUNT]:
+            client.fail('Unexpected saved name search request sequence')
+        client.assertEqual(len(service.sockets), len(ACCOUNT))
+        client.assertTrue(all(sock.closed for sock in service.sockets))
+        for path in client.profile.rglob('*'):
+            if path.is_file() and query.encode().lower() in path.read_bytes().lower():
+                client.fail('Local query or list name persisted in the profile')
+        return dict(gets=len(service.requests), matches=len(matches), folders=len(screen.folders))
+
+
 def measure_list_search():
     """Pick the fifth list after typing, then jump to the last page."""
-    with _five_lists() as client:
+    with _saved_lists() as client:
         dialogs, sample = _search(client, 'search_list', [4, 21, 99, -1], PAGES[-20:])
         picker, first, jump, last = dialogs
         client.assertEqual(picker[1], 'Search one saved list')
@@ -218,7 +263,7 @@ def measure_list_search():
 
 def measure_date_search():
     """Filter one local search and jump to the last page of each date group."""
-    with _five_lists() as client:
+    with _saved_lists() as client:
         groups = (('Released — newest first', 5500, '2026-01-01 UTC', '2026-01-01 UTC'),
                   ('Upcoming — soonest first', 2000, '2026-01-01 UTC', '2026-01-02 UTC'),
                   ('Date unknown', 2500, 'Date unknown', 'Date unknown'))
@@ -252,6 +297,8 @@ if __name__ == '__main__':
                       help='time only the fifth saved list')
     mode.add_argument('--list-search', action='store_const', dest='run', const=measure_list_search,
                       help='search only the fifth saved list and jump to page 100')
+    mode.add_argument('--find-list', action='store_const', dest='run', const=measure_find_list,
+                      help='match 100 saved list names and select the last folder')
     mode.add_argument('--date-search', action='store_const', dest='run', const=measure_date_search,
                       help='filter 10,000 local matches and jump through their date groups')
     parser.set_defaults(run=measure)

@@ -13,7 +13,7 @@ from . import development_config, request_limits, service_runtime, storage_probe
 from . import trakt_widget_routes as routes
 from .trakt_video import SEARCH_ACTIONS as TRAKT_SEARCH_ACTIONS, TraktVideo
 from .trakt_auth import AuthError
-from .trakt_client import ApiError, metadata_id
+from .trakt_client import ApiError, metadata_id, search_arguments
 from .trakt_list_ui import ListResult, _error_state
 from .trakt_search_ui import TraktSearchUI
 from .trakt_widget_ui import WidgetDirectoryUI, _text
@@ -21,7 +21,7 @@ from .account_flow import FlowResult
 
 ADDON_ID = 'plugin.video.homefx.development'
 TITLE = 'HomeFX Development Video'
-SEARCH_ACTIONS = {**TRAKT_SEARCH_ACTIONS, 'search_list': 'catalogue'}
+SEARCH_ACTIONS = {**TRAKT_SEARCH_ACTIONS, 'search_list': 'catalogue', 'find_list': 'lists'}
 ACTIONS = {'probe', 'status', 'connect', 'choose', 'disconnect', 'widget_help', 'device_info', 'time_catalogue', 'time_list', *SEARCH_ACTIONS}
 STATES = {
     'disconnected': ('disconnected', 'Check the Kodi profile and Device / build information (no network). '
@@ -181,6 +181,83 @@ class _CatalogueSearch(TraktSearchUI):
                     indices.sort(key=lambda i: rows[i]['release_at'], reverse=status == 'aired')
                 filters.append((f'{label} ({len(indices)})', indices))
         return filters
+
+
+class _SavedListFinder(TraktSearchUI):
+    """Match the saved index locally, then open an existing folder by opaque reference."""
+
+    _destinations = (
+        ('Browse titles (20 per page)', 'trakt_list_page'),
+        ('Browse shows', 'trakt_shows'),
+        ('Movie progress views (reads Trakt history)', 'trakt_movie_views'),
+    )
+
+    def _search(self, factory, kind, open_folder):
+        if kind != 'lists' or not callable(open_folder):
+            raise ValueError('invalid_search_configuration')
+        if self.cancelled():
+            return ListResult('cancelled')
+        query = self._dialog.input('Find saved list by name (query stays local)')
+        if self.cancelled() or (type(query) is str and not query.strip()):
+            return ListResult('cancelled')
+        if type(query) is not str:
+            raise ValueError('invalid_search_input')
+        needle = search_arguments(query)[0].casefold()
+        self._progress = self._factory()
+        self._progress.create('HomeFX — Find saved list', 'Loading list names from Trakt…')
+        self._progress.update(0)
+        if self.cancelled():
+            return ListResult('cancelled')
+        runtime = factory(cancelled=self.cancelled)
+        if self.cancelled():
+            return ListResult('cancelled')
+        sources = runtime.library.widget_sources()
+        cancelled = self.cancelled()
+        self._close()
+        if cancelled or self.cancelled():
+            return ListResult('cancelled')
+        rows, guard = sources['items'], sources['guard']
+        if type(rows) is not list or len(rows) > 100:
+            raise ValueError('invalid_search_result')
+        matches = [(f"List {i} — {_text(row['name'])}", row['ref'])
+                   for i, row in enumerate(rows, 1) if needle in row['name'].casefold()]
+        if not matches:
+            guard()
+            if self.cancelled():
+                return ListResult('cancelled')
+            self._dialog.textviewer(TITLE, 'No matching saved lists. Try another name.' if rows else
+                                    'No saved lists. Use Choose personal or liked lists first.')
+            guard()
+            return ListResult('cancelled' if self.cancelled() else 'ready')
+
+        def pick(heading, choices, focus=0):
+            guard()
+            if self.cancelled():
+                return None
+            index = self._dialog.select(heading, choices, preselect=focus)
+            guard()
+            if self.cancelled():
+                return None
+            if type(index) is not int or not -1 <= index < len(choices):
+                raise ValueError('invalid_ui_result')
+            return index
+
+        labels = [label for label, _ in matches]
+        actions = [label for label, _ in self._destinations]
+        selected = 0
+        while True:
+            selected = pick('Matching saved lists', labels, selected)
+            if selected is None or selected == -1:
+                return ListResult('cancelled' if selected is None else 'ready')
+            action = pick('Open saved list', actions)
+            if action is None:
+                return ListResult('cancelled')
+            if action == -1:
+                continue
+            route = self._destinations[action][1]
+            params = {'page': 1} if route == 'trakt_list_page' else {}
+            open_folder(route, ref=matches[selected][1], **params)
+            return ListResult('ready')
 
 
 class _SingleListSearch(_CatalogueSearch):
@@ -532,6 +609,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Connect Development Trakt', 'connect'),
                 ('Choose personal or liked lists', 'choose'),
                 ('Browse selected lists (20 per page)', 'browse_sources'),
+                ('Find saved list by name (local match)', 'find_list'),
                 ('Titles across selected lists', 'catalogue_sources'),
                 ('Search movies (Trakt metadata)', 'search_movies'),
                 ('Search shows (Trakt metadata)', 'search_shows'),
@@ -625,7 +703,9 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             return success
 
         def open_folder(route, **params):
-            if route not in {'trakt_catalogue_lists', 'trakt_seasons'}:
+            allowed = ({target for _, target in _SavedListFinder._destinations} if action == 'find_list'
+                       else {'trakt_catalogue_lists', 'trakt_seasons'})
+            if route not in allowed:
                 raise ValueError()
             target = routes.url(route, addon_id=ADDON_ID, **params)
             update_container(target)
@@ -639,7 +719,10 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             details = route in routes.DETAIL_ROUTES
             result = app.dispatch('browse', handle=handle, query=query, widget=not details)
             return result.state in {'ready', 'partial', 'empty'}
-        if action == 'search_list':
+        if action == 'find_list':
+            search = _SavedListFinder(dialog, progress_factory, monitor)
+            result = search.search(factory, SEARCH_ACTIONS[action], open_folder=navigate)
+        elif action == 'search_list':
             search = _SingleListSearch(dialog, progress_factory, monitor)
 
             def single_factory(*, cancelled):
