@@ -16,14 +16,69 @@ from .account_flow import FlowResult
 ADDON_ID = 'plugin.video.homefx.development'
 TITLE = 'HomeFX Development Video'
 ACTIONS = {'probe', 'status', 'connect', 'choose', 'disconnect', 'widget_help', 'device_info', 'time_catalogue', *SEARCH_ACTIONS}
-STATES = {'disconnected': 'disconnected', 'ready': 'credentials stored',
-          'refresh_required': 'refresh required', 'refreshing': 'refresh in progress',
-          'reauth': 'login required'}
+STATES = {
+    'disconnected': ('disconnected', 'Check the Kodi profile and Device / build information (no network). '
+                     'A different Trakt app can use separate storage.'),
+    'ready': ('credentials stored', 'This does not verify your login. If Trakt asked you to wait, let that time pass. '
+              'With the expected account, check the original folder once.'),
+    'refresh_required': ('refresh required', 'The next online read may need to refresh your login. Keep the saved row.'),
+    'refreshing': ('refresh in progress', 'Wait for the refresh to finish, then check status once more.'),
+    'reauth': ('login required', 'Stop here. Reopening the row cannot sign you in. Keep the row and check the Kodi profile.'),
+}
+
+WIDGET_HELP = (
+    ('Set up a saved list row',
+     '1. Open Widget folders (choose in your skin) > Selected lists > your saved list. '
+     'If none are saved, use Choose personal or liked lists first.\n'
+     '2. Keep your current skin. In a free widget slot, find Video add-ons > HomeFX Development Video '
+     'and follow the same path.\n'
+     '3. Choose Use as widget inside the folder with titles. Set up each row separately. '
+     'Picker labels vary by skin.\n\n'
+     'This help uses no network or account storage. HomeFX never edits your skin.'),
+    ('Choose a folder and check history use',
+     'Each refresh can contact Trakt.\n\n'
+     'Selected lists shows one saved list. Titles across selected lists combines your current choices. '
+     'Neither needs watch history for the row. Opening seasons can read history.\n\n'
+     'Movie progress (reads Trakt history) covers one list. Under Shows and episodes, progress views can read '
+     'every regular season. Continue watching reads history across the account, even outside your lists.'),
+    ('Check a row after restart',
+     'Keep your login, lists and skin after an update. Open one Selected lists row first.\n\n'
+     '1. Fully restart Kodi. Time from Home opening until you can move along the row.\n'
+     '2. Move past the first tile. If there is a movie, open its details and press Back. '
+     'Did focus return to that tile? Titles do not play.\n'
+     '3. Leave Home and return. Time the same row again. Both readings include skin loading.'),
+    ('Fix a blank or stale row',
+     'Keep the row and login. Open Local connection status (no network).\n'
+     '• refresh in progress — wait, then check again.\n'
+     '• login required — stop. Reopening the row cannot sign you in.\n'
+     '• disconnected — check the Kodi profile and Device / build information (no network).\n'
+     '• credentials stored — with the expected account, check the original folder once. '
+     'A blank row alone cannot confirm an empty list.\n\n'
+     'If the heading won’t open the list, try Open full list on a title or a separate menu shortcut.'),
+)
 
 
 def _finish(plugin, handle, succeeded):
     if type(handle) is int and handle >= 0:
         plugin.endOfDirectory(handle, succeeded=succeeded, cacheToDisc=False)
+
+
+def _widget_help(dialog, monitor):
+    """Show fixed instructions without opening a profile or following a widget route."""
+    labels = [label for label, _ in WIDGET_HELP]
+    selected = 0
+    while monitor.abortRequested() is False:
+        choice = dialog.select(TITLE + ' — Widget setup', labels, preselect=selected)
+        if monitor.abortRequested() is not False or type(choice) is not int:
+            return False
+        if choice == -1:
+            return True
+        if not 0 <= choice < len(WIDGET_HELP):
+            return False
+        selected = choice
+        label, text = WIDGET_HELP[selected]
+        dialog.textviewer('Widget setup — ' + label, text)
+    return False
 
 
 def _time_catalogue(factory, dialog, progress_factory, monitor, clock):
@@ -75,13 +130,23 @@ def _time_catalogue(factory, dialog, progress_factory, monitor, clock):
         if (type(rows) is not list or len(rows) > 10000 or type(skipped) is not int
                 or not 0 <= skipped <= 50000 or not math.isfinite(elapsed) or elapsed < 0):
             raise ValueError()
-        movies = sum(row['kind'] == 'movie' for row in rows)
-        shows = sum(row['kind'] == 'show' for row in rows)
-        if movies + shows != len(rows):
-            raise ValueError()
+        movies = shows = shared = 0
+        for row in rows:
+            if row['kind'] == 'movie':
+                movies += 1
+            elif row['kind'] == 'show':
+                shows += 1
+            else:
+                raise ValueError()
+            count = row['list_count']
+            if type(count) is not int or not 1 <= count <= 5:
+                raise ValueError()
+            if count > 1:
+                shared += 1
         outcome = 'Loaded' if rows else 'No supported titles'
         message = (f'{outcome}. Catalogue load: {elapsed:.2f} seconds.\n'
                    f'Distinct titles: {len(rows)}. Movies: {movies}. Shows: {shows}.\n'
+                   f'Shared (2+ lists): {shared}. Only in one list: {len(rows) - shared}.\n'
                    f'Unsupported entries skipped: {skipped}.\n'
                    'Excludes Kodi navigation and skin drawing. Run again manually for a repeat reading.')
         result['guard']()
@@ -157,17 +222,9 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             return False
 
         if action == 'widget_help':
-            dialog.textviewer(TITLE + ' — Widget setup',
-                '1. Keep your current skin. Choose personal or liked lists in HomeFX first.\n'
-                '2. In the skin widget picker, browse Video add-ons > HomeFX Development Video > Widget folders.\n'
-                '3. Choose Selected lists, Movie progress, or Shows and episodes. Select the final content folder, not a category.\n'
-                '4. Create each skin row separately. HomeFX never edits your skin configuration.\n'
-                'Use a separate full-list menu shortcut if the row heading cannot open it.\n'
-                'Movie progress reads history; show views can read every regular season. Titles are not playable sources.\n'
-                'Keep existing login and lists after updates. Restart Kodi, then check Back, focus and first/repeat load times.\n'
-                'Exact skin picker behavior remains a TV check. No network or account storage was accessed by this help.')
+            success = _widget_help(dialog, monitor)
             _finish(plugin, handle, False)
-            return True
+            return success
         if action == 'device_info':
             message = local_info() if callable(local_info) else 'Local device/build information unavailable.'
             dialog.textviewer(TITLE + ' — Device / build information', message)
@@ -196,7 +253,8 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 message = probe(profile)
             else:
                 status = trakt_tokens.TokenStore(profile).snapshot().state
-                message = 'Local status: ' + STATES.get(status, 'unavailable') + '. No network test was run.'
+                label, guidance = STATES.get(status, ('unavailable', 'Keep the row and note where the check failed.'))
+                message = f'Local status: {label}. No network test was run.\n\n{guidance}'
             dialog.textviewer(TITLE, message)
             _finish(plugin, handle, False)
             return True

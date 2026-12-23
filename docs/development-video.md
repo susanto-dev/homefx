@@ -164,11 +164,20 @@ or narrative next-episode selection; larger shows can require many metadata requ
 
 ## Unified widget setup candidate
 
-The root now includes **Widget folders (choose in your skin)**, **Widget setup help**
-and **Device / build information (no network)**. The static folder chooser and help
-work without opening account storage or initiating login. Account-bound list/show
-choices then lead to the existing terminal content routes. This lets a skin picker
-reach cross-season views without relying on a context menu.
+**Widget setup help** opens a [topic chooser](widgets.md#use-help-on-the-tv)
+without reading account storage or contacting Trakt. It displays instructions
+only. Older builds can show a single page. To get the chooser, install the
+new [checksum-named Development Video ZIP](install.md#development-zip-updates)
+and restart Kodi. Updating Preview or program diagnostics leaves Video unchanged.
+Keep existing login, selections and skin rows for the [remote check](testing-on-tv.md#check-widget-setup-help).
+
+**Local connection status (no network)** is a separate, confirmed storage
+check. It suggests a [next step](widgets.md#check-the-local-connection)
+for the local status without verifying the login with Trakt.
+
+**Widget folders (choose in your skin)** opens a static menu without account
+access. Selecting a list or show can then contact Trakt. The skin picker
+can reach cross-season views without relying on a context menu.
 
 Device information reads the installed public build record and displays
 sanitized Kodi, Python and skin versions. It skips account files and network

@@ -74,14 +74,20 @@ diagnostic. The offline benchmark above needs no account and provides no TV timi
    HomeFX to fetch your selected lists from Trakt. Declining leaves the profile
    unopened. The action never starts login. You can cancel while loading.
 2. Record the first elapsed time and outcome privately. A successful read shows
-   the total distinct titles, movie and show counts and skipped unsupported
-   entries. A title present in two lists counts once. Empty results have a
-   separate message. Stop on failure and keep the fixed message.
+   distinct titles, movie and show counts and skipped unsupported entries.
+   Empty results have a separate message. Stop on failure and keep the fixed message.
 3. For an immediate repeat, leave the selection unchanged and choose the action
    again. Each run needs separate confirmation. HomeFX saves no timing results.
 4. Check normal browsing separately under **Widget folders → Titles across
    selected lists → All**. Measure time until the row appears in the skin and
    you can move focus. Keep existing widgets and login in place.
+
+The [new Development Video ZIP](install.md#development-zip-updates) also
+splits distinct titles into **Shared (2+ lists)** and **Only in one list**.
+A title in three selected lists counts once under Shared. In the two-list
+example above, 41 shared plus 120 in just one list gives 161 distinct titles.
+Both counts come from the same confirmed read, with no extra requests.
+Older reports may omit the split.
 
 The timer starts before account setup for this read and stops once the library
 has checked the complete catalogue against the account and selection. One run
