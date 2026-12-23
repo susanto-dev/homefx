@@ -77,6 +77,13 @@ two list indexes add three GETs. Setup and list selection are excluded.
 | No overlap | 10,000 | 0 | 10,000 | 103 |
 | 1,000 titles shared | 9,000 | 1,000 | 8,000 | 103 |
 
+Run `python3 tools/benchmark_catalogue_limits.py --selected-list` to pick
+the fifth list immediately with all five still saved. This takes 23 GETs
+compared with 103 for the catalogue. Three fetch account settings and list
+indexes. The other 20 fetch only the liked list's pages. The report shows
+1,000 movies, 1,000 shows and no skipped entries. A long pause in the picker
+can cause another index lookup even though the timer excludes the pause.
+
 The benchmark checks the on-screen date counts separately from the JSON
 output. At midnight UTC on January 1, 2026, the 10,000-title sample has
 2,500 released movies and 3,000 premiered shows. A show starting one second
@@ -95,8 +102,35 @@ no fixed Trakt quota. These counts cannot predict TV load times.
 ## Optional timing check on the TV
 
 Use the **HomeFX Development Video** main menu with your existing Trakt connection
-and saved lists. **Time one catalogue load (reads Trakt lists)** is a manual
-diagnostic. The offline benchmark above needs no account and provides no TV timing.
+and saved lists. First [time the row on Home](testing-on-tv.md#development-video-on-kodi-212).
+If it works but feels slow, choose the check that matches the row. Both checks
+can refresh credentials and fetch multiple pages. Neither reads watch history,
+starts login or saves measurements.
+
+### One selected list
+
+1. Choose **Time one selected list (reads Trakt)**. Decline to leave the
+   profile unopened. Confirm to check the account and fetch the list indexes.
+2. Pick **List 1**, **List 2** and so on by position in your saved selection.
+   With one list, choose **List 1**. With several, use the original saved
+   order. If unsure, press Back before fetching titles. The skin can sort
+   rows differently. The timer supports up to 100 saved lists. With up to
+   five, [Show containing lists](selected-catalogue.md#find-the-lists-containing-a-title-01731)
+   on a known title shows saved positions but reads the catalogue again.
+   Only the chosen list supplies titles to the timer. Cancel during loading
+   to discard the measurement.
+3. **List load** includes the account and list lookup and the full read of
+   that list. It excludes time choosing the list and drawing the skin. Check
+   the movie, show and skipped counts. Zero supported titles with skipped
+   entries means the list contained items HomeFX could not display.
+
+If the read fails, keep the row and [check local status](testing-on-tv.md#if-several-rows-open-together).
+If Trakt asks you to wait, stop both checks. To repeat later, confirm again
+and pick the same list. Recheck the position if your selection changed.
+
+### All selected lists
+
+Choose **Time one catalogue load (reads Trakt lists)** for a combined row.
 
 1. After restarting Kodi, choose the timing action. Confirm only if you want
    HomeFX to fetch your selected lists from Trakt. Declining leaves the profile
