@@ -167,7 +167,7 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
-        self.assertEqual(len(screen.rows), 24)
+        self.assertEqual(len(screen.rows), 25)
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
         for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1',
@@ -179,6 +179,7 @@ class DevelopmentVideoTests(unittest.TestCase):
                       '?action=calendar_days&feed=calendar_selected',
                       '?action=compare_shows&feed=dashboard_all',
                       '?action=compare_movies&filter=watched',
+                      '?action=unwatched_by_show&feed=next',
                       '?action=find_continue&feed=continue_movies', '?action=find_continue&query=synthetic-private',
                       '?action=search_movies&query=synthetic-private', '?action=search_shows&route=trakt_sources'):
             self.assertFalse(self.invoke(query)[0])
@@ -2492,7 +2493,7 @@ class DevelopmentVideoTests(unittest.TestCase):
             elif change:
                 self.assertIn('changed', screen.details[0][1])
 
-    def test_compare_shows_late_failure_and_cancel_hide_partial_results(self):
+    def test_compare_shows_and_unwatched_by_show_late_failure_and_cancel_hide_partial_results(self):
         state = self.next_fixture()
         for cancel in (False, True):
             state['failed'] = not cancel
@@ -2501,12 +2502,13 @@ class DevelopmentVideoTests(unittest.TestCase):
                     if cancel and path.startswith('/shows/30/progress/'):
                         screen.cancel = True
                 self.service.hook = interrupt
-            ok, screen = self.invoke('?action=compare_shows', setup_screen=configure)
-            self.assertFalse(ok)
-            self.assertEqual(screen.events.count(('close',)), 1)
-            self.assertFalse(any(e[0] == 'search_select' for e in screen.events))
-            self.assertEqual(bool(screen.details), not cancel)
-            self.assertNotRegex(repr(screen.details), r'Synthetic show|Remaining:|Next S')
+            for action in ('compare_shows', 'unwatched_by_show'):
+                ok, screen = self.invoke('?action=' + action, setup_screen=configure)
+                self.assertFalse(ok)
+                self.assertEqual(screen.events.count(('close',)), 1)
+                self.assertFalse(any(e[0] == 'search_select' for e in screen.events))
+                self.assertEqual(bool(screen.details), not cancel)
+                self.assertNotRegex(repr(screen.details), r'Synthetic show|Synthetic episode|Remaining:|Next S')
 
     def dashboard_views(self):
         before = len(self.service.requests)
@@ -2679,6 +2681,131 @@ class DevelopmentVideoTests(unittest.TestCase):
             self.assertTrue(success)
             self.assertEqual(empty.rows, [])
             self.assertEqual(empty.ends, [(True, False)])
+
+    def test_unwatched_by_show_requires_consent_before_profile_and_history(self):
+        (self.install / 'resources/development.json').unlink()
+        _, menu = self.invoke()
+        _, widgets = self.invoke('?route=trakt_widget_menu')
+        action = '?action=unwatched_by_show'
+        self.assertEqual([(url, item.label, folder) for url, item, folder in menu.rows if action in url],
+                         [('plugin://' + video.ADDON_ID + '/' + action,
+                           'Browse unwatched episodes by show (reads Trakt history)', False)])
+        self.assertFalse(any(action in url for url, _, _ in widgets.rows))
+        for kwargs in ({'confirm': False}, {'confirm': 1}, {'abort_on_consent': True}):
+            ok, screen = self.invoke(action, **kwargs)
+            self.assertFalse(ok)
+            [(event, _, prompt)] = screen.events
+            self.assertEqual(event, 'confirm')
+            for word in ('trakt', 'history', 'pauses', 'selected lists', 'many requests'):
+                self.assertIn(word, prompt.lower())
+            self.assertEqual(screen.ends, [(False, False)])
+        self.assertEqual((self.factories, self.paths, self.service.requests), ([], [], []))
+        self.assertFalse(self.profile.exists())
+
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 11, 15, tzinfo=timezone.utc))
+    def test_unwatched_by_show_reuses_widget_order_but_separates_next_and_pause(self, _clock):
+        state = self.next_fixture(second_show_episodes=2)
+        state['paused'] = True
+
+        def respond(host, method, path):
+            if path.startswith('/shows/20/progress/'):
+                return 200, {'seasons': [{'number': 1, 'episodes': [
+                    {'number': number, 'completed': False} for number in (1, 2, 3)]}]}
+            if path.startswith('/shows/30/progress/'):
+                # E1 has unknown watch status and must not be inferred unwatched.
+                return 200, {'seasons': [{'number': 1, 'episodes': [{'number': 2, 'completed': False}]}]}
+
+        self.service.hook = respond
+        views = self.selected_episode_views()
+        expected = []
+        for feed in ('selected_unwatched', 'next', 'selected_continue'):
+            start = len(self.service.requests)
+            ok, widget = self.invoke('?' + urlsplit(views[feed][0]).query)
+            self.assertTrue(ok)
+            if feed == 'selected_unwatched':
+                reads = self.service.requests[start:]
+            expected.append(tuple(item.label for _, item, _ in widget.rows))
+        self.assertEqual(len(reads), 12)
+        self.assertTrue(all(method == 'GET' and body is None for _, method, _, body in reads))
+        self.assertEqual([group[-1].split()[-1] for group in expected], ['201', '201', '202'])
+        start = len(self.service.requests)
+        answers = [0, -1, 1, -1, 2, -1, 3, 1, -1, 4, -1, -1]
+        ok, screen = self.invoke('?action=unwatched_by_show', search_answers=answers)
+        self.assertTrue(ok)
+        self.assertEqual(self.service.requests[start:], reads)
+        self.assertEqual((screen.rows, screen.folders, screen.ends), ([], [], [(False, False)]))
+        groups, all_rows, _, next_rows, _, paused, _, story, back, restored, other, _ = [
+            e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(groups[2], ('All (3)', 'Next (2)', 'Continue (1)',
+                                     'Synthetic show 20 (2)', 'Synthetic show 30 (1)'))
+        self.assertEqual([all_rows[2], next_rows[2], paused[2]], expected)
+        self.assertEqual(story[2], ('Synthetic show 20 — S1E1 — Synthetic episode 201',
+                                    'Synthetic show 20 — S1E2 — Synthetic episode 202'))
+        self.assertEqual(other[2], ('Synthetic show 30 — S1E2 — Synthetic episode 302',))
+        self.assertEqual(back[2:], (story[2], 1))
+        self.assertEqual(restored[2:], (groups[2], 3))
+        [(_, detail)] = screen.details
+        for field in (story[2][1], 'Watch status: unwatched', 'Aired 2020-01-01 00:00 UTC',
+                      'Unfinished progress: 25%', 'Last paused: 2026-11-13 00:00 UTC'):
+            self.assertIn(field, detail)
+        self.assertNotRegex(repr((screen.events, screen.details)), r'plugin://|synthetic-owner|[a-f0-9]{64}')
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(b'Synthetic episode', path.read_bytes())
+
+    def test_unwatched_by_show_keeps_separate_escaped_names_and_empty_continue(self):
+        self.next_fixture()
+        def respond(host, method, path):
+            if '/items?' in path:
+                return 200, [{'type': 'show', 'show': {'ids': {'trakt': ident}, 'title': title}}
+                             for ident, title in ((30, '(HD)Twin'), (20, '[HD]Twin'))] + [
+                                 {'type': 'person', 'person': {'ids': {'trakt': 9001}}}]
+        self.service.hook = respond
+        ok, screen = self.invoke('?action=unwatched_by_show', search_answers=[2, 3, -1, 4, -1, -1])
+        self.assertTrue(ok)
+        groups, again, first, _, second, _ = [e for e in screen.events if e[0] == 'search_select']
+        self.assertIn('unsupported entries skipped', groups[1])
+        self.assertEqual(groups[2], ('All (2)', 'Next (2)', 'Continue (0)',
+                                     'Show 1 — (HD)Twin (1)', 'Show 2 — (HD)Twin (1)'))
+        self.assertEqual(again[2:], (groups[2], 2))
+        self.assertIn('No known aired unwatched episodes', screen.details[0][1])
+        self.assertEqual(first[2], ('Show 1 — (HD)Twin — S1E2 — Synthetic episode 202',))
+        self.assertEqual(second[2], ('Show 2 — (HD)Twin — S1E1 — Synthetic episode 301',))
+
+    def test_unwatched_by_show_unknown_watch_status_and_dates_leave_empty_groups(self):
+        self.next_fixture()
+        def respond(host, method, path):
+            if path.startswith('/shows/20/progress/'):
+                return 200, {'seasons': []}
+            if path == '/shows/30/seasons/1?extended=full':
+                return 200, [{'season': 1, 'number': 1, 'ids': {'trakt': 301}, 'title': 'Private undated'}]
+        self.service.hook = respond
+        ok, screen = self.invoke('?action=unwatched_by_show', search_answers=[0, -1])
+        self.assertTrue(ok)
+        groups, _ = [e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(groups[2], ('All (0)', 'Next (0)', 'Continue (0)'))
+        self.assertIn('unknown dates or watch status', screen.details[0][1])
+        self.assertNotRegex(repr((screen.details, screen.events)), r'Synthetic episode|Private undated')
+
+    def test_unwatched_by_show_rejects_invalid_choices_and_stale_episode_or_page(self):
+        self.next_fixture(second_show_episodes=22)
+        for answers, change in (([False], None), ([3, 1], None), ([4, 20], 'choose'),
+                                ([0, 0], 'abort'), ([1, 0], 'disconnect')):
+            def interrupt(screen):
+                if sum(e[0] == 'search_select' for e in screen.events) != len(answers):
+                    return
+                if change == 'abort':
+                    screen.abort = True
+                elif change:
+                    self.assertTrue(self.invoke('?action=' + change, setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+            ok, screen = self.invoke('?action=unwatched_by_show', search_answers=answers, on_search_select=interrupt)
+            self.assertFalse(ok)
+            self.assertEqual(sum(e[0] == 'search_select' for e in screen.events), len(answers))
+            self.assertNotRegex(repr(screen.details), r'Synthetic episode|Watch status:')
+            if change == 'abort':
+                self.assertEqual(screen.details, [])
+            elif change:
+                self.assertIn('changed', screen.details[0][1])
 
     def selected_episode_views(self):
         before = len(self.service.requests)
@@ -3808,7 +3935,8 @@ sys.modules['xbmcvfs'] = types.SimpleNamespace(translatePath=forbidden)
 sys.path.insert(0, str(root))
 sys.argv = ['plugin://' + ident + '/', '1', '']
 exec(compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec'), {'__name__': '__main__'})
-assert len(rows) == 24 and ends == [(True, False)]
+assert len(rows) == 25 and ends == [(True, False)]
+assert ('plugin://' + ident + '/?action=unwatched_by_show', False) in rows
 assert ('plugin://' + ident + '/?action=compare_movies', False) in rows
 assert ('plugin://' + ident + '/?action=compare_shows', False) in rows
 assert ('plugin://' + ident + '/?action=find_continue', False) in rows
@@ -3869,6 +3997,10 @@ sys.argv[2] = '?action=compare_movies'
 exec(entry, {'__name__': '__main__'})
 assert len(prompts) == 7 and 'history' in prompts[-1] and 'development.json' not in opens
 assert ends == [(True, False)] + [(False, False)] * 4
+sys.argv[2] = '?action=unwatched_by_show'
+exec(entry, {'__name__': '__main__'})
+assert len(prompts) == 8 and 'history' in prompts[-1] and 'development.json' not in opens
+assert ends == [(True, False)] + [(False, False)] * 5
 sys.modules['xbmcgui'].Dialog = dialog
 sys.argv[2] = '?action=device_info'
 opens.clear()

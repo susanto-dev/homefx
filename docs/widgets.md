@@ -138,6 +138,15 @@ a title for its watched status, release date and any unfinished progress.
 Press **Back** twice to choose another group from the same snapshot. To
 save a row, use **Movies across selected lists** in **Widget folders**.
 
+### Find the next unwatched episode of a show
+
+On newer builds, choose **Browse unwatched episodes by show (reads Trakt
+history)** on the main menu. Confirm to load regular seasons and progress
+across your selected lists. Pick a show for story order, **Next** for one
+episode per show or **Continue** for dated partial pauses. Only aired
+episodes known to be unwatched qualify. Reopen to refresh. For a home row,
+choose a view under **Episodes across selected lists** in **Widget folders**.
+
 ### Compare show progress before choosing a row
 
 On newer builds, open **Compare show progress (reads Trakt history)** from
