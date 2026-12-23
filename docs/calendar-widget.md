@@ -52,9 +52,20 @@ before opening your profile or contacting Trakt.
    time and episode number. Watched status stays unknown. Press **Back**
    to return to that episode, then again to return to the selected date.
 
-Changing dates and opening metadata use the same snapshot. Reopen the
-action to refresh after a schedule change or UTC midnight. To save a row
-in your skin, use **Widget folders**.
+If the week has any upcoming episodes, choose **Find in this week…** below
+the dates. Enter part of a show or episode title (up to 128 characters).
+HomeFX ignores letter case and surrounding spaces and treats punctuation
+literally. Results include the UTC date and time. The search stays within
+the chosen calendar scope. HomeFX does not send or save the query.
+
+Day lists and search results show up to 20 episodes per page. Use
+**Next page** or **Previous page** to move through the list. With over 60
+episodes, **Go to page…** lets you jump directly to a range. Press **Back**
+from details to return to the same episode on the same page.
+
+Browsing, searching and opening metadata use the same snapshot. Reopen
+the action to refresh after a schedule change or UTC midnight. To save a
+row in your skin, use **Widget folders**.
 
 ### Offline day picker check
 
@@ -64,9 +75,12 @@ empty. The last episode airs at 23:59 UTC on 31 December even though its
 source timestamp falls on 1 January at UTC+02:00.
 
 After setup the picker makes two GETs, one for account settings and one
-for the calendar. Opening the last episode and returning to the seventh
-date adds zero requests. A separate 1,001-entry response shows an error
-and no dates. TV focus and scrolling speed still need checking.
+for the calendar. The check visits all 50 pages of the last date, then
+searches for “Synthetic episode 1” with mixed case and surrounding spaces.
+It checks all 112 matches across six pages. Page jumps, opening the final
+episode from both lists and returning to the dates add zero requests.
+A separate 1,001-entry response shows an error and no dates. TV focus
+and scrolling speed still need checking.
 
 ## Configure one existing-skin row
 

@@ -125,7 +125,7 @@ class DevelopmentVideoTests(unittest.TestCase):
 
     def invoke(self, query='', *, confirm=True, addon_id=video.ADDON_ID, probe=None, abort_on_consent=False, local_info=None,
                search_text='', search_answers=None, on_search_select=None, setup_screen=None, navigation=True,
-               timing_clock=None):
+               timing_clock=None, on_search_input=None):
         screen = VideoScreen(self.service)
         screen.confirm = confirm
         screen.folders = []
@@ -134,6 +134,8 @@ class DevelopmentVideoTests(unittest.TestCase):
         answers = iter([-1] if search_answers is None else search_answers)
         def search_input(heading):
             screen.events.append(('input', heading))
+            if on_search_input is not None:
+                on_search_input(screen)
             return search_text
         def search_select(heading, labels, preselect=-1):
             screen.events.append(('search_select', heading, tuple(labels), preselect))
@@ -2238,7 +2240,7 @@ class DevelopmentVideoTests(unittest.TestCase):
         dates, episodes, again, back, after_empty = self.assert_calendar_day_reads(screen)
         self.assertEqual(dates[2], ('2026-12-29 UTC (1)', '2026-12-30 UTC (0)', '2026-12-31 UTC (0)',
                                     '2027-01-01 UTC (2)', '2027-01-02 UTC (0)', '2027-01-03 UTC (0)',
-                                    '2027-01-04 UTC (1)'))
+                                    '2027-01-04 UTC (1)', 'Find in this week…'))
         self.assertEqual(episodes[1:3], ('2027-01-01 UTC', ('00:00 UTC — (B)Show 31 — S1E3 — Episode S01E03',
                                                          '01:30 UTC — (B)Show 20 — S1E4 — Private (CR) episode')))
         self.assertEqual(again[1:3], episodes[1:3])
@@ -2272,9 +2274,138 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertEqual(back[-1], 6)
         self.assertIn('No upcoming episodes', screen.details[0][1])
 
+    def test_calendar_days_find_literal_episode_in_selected_week_preserves_scope_and_focus(self):
+        rows = self.calendar_day_fixture(selected=True)
+        for row in rows[1:3]:  # One selected show and one movie ID collision.
+            row['episode']['title'] = 'Straße [CR] + Moon'
+        query = '  STRASSE [cr] +  '
+        ok, screen = self.invoke('?action=calendar_days', search_text=query, search_answers=[1, 7, 0, -1, -1])
+        self.assertTrue(ok)
+        dates, matches, again, back = self.assert_calendar_day_reads(screen, selected=True)
+        label = '2027-01-01 01:30 UTC — (B)Show 20 — S1E4 — Straße (CR) + Moon'
+        self.assertEqual(matches[1:], ('Matching episodes', (label,), 0))
+        self.assertEqual(again, matches)
+        self.assertEqual(back[1:], (dates[1], dates[2], 7))
+        detail, = screen.details
+        self.assertEqual(detail[1].splitlines()[0], label)
+        self.assertIn('Watched status: unknown. No playable availability is established.', detail[1])
+        self.assertNotIn('STRASSE', repr((screen.events, screen.details)))
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(b'strasse', path.read_bytes().lower())
+
+    def test_calendar_days_find_blank_no_match_and_invalid_query(self):
+        self.calendar_day_fixture()
+        for query in ('', '   ', '.*', '2027-01-01', 'private\ntext', 'x' * 129):
+            with self.subTest(query=query):
+                self.service.requests.clear()
+                ok, screen = self.invoke('?action=calendar_days', search_text=query, search_answers=[0, 7, -1])
+                choices = self.assert_calendar_day_reads(screen)
+                prompts = [e[1] for e in screen.events if e[0] == 'input']
+                self.assertEqual(len(prompts), 1)
+                self.assertIn('local', prompts[0])
+                if '\n' in query or len(query) > 128:
+                    self.assertFalse(ok)
+                    self.assertEqual(len(choices), 1)
+                    self.assertNotIn(query, screen.details[0][1])
+                    continue
+                self.assertTrue(ok)
+                dates, back = choices
+                self.assertEqual(back[1:], (dates[1], dates[2], 7))
+                if query.strip():
+                    self.assertIn('No matching episodes', screen.details[0][1])
+                else:
+                    self.assertEqual(screen.details, [])
+
+    def busy_calendar_fixture(self, selected=False):
+        rows = self.calendar_day_fixture(selected)
+        rows[:] = [{'first_aired': f'2026-12-29T{12 + n // 60:02d}:{n % 60:02d}:00Z',
+                    'show': {'ids': {'trakt': 20}, 'title': 'Busy show'},
+                    'episode': {'ids': {'trakt': 9000 + n}, 'title': f'Part {n}', 'season': 1, 'number': n}}
+                   for n in range(62, 0, -1)]
+        return rows
+
+    def test_calendar_days_week_crosses_dates_without_jump_at_three_pages(self):
+        rows = self.busy_calendar_fixture()
+        rows[:] = rows[2:]
+        for index, row in enumerate(reversed(rows)):
+            row['first_aired'] = f'2026-12-{29 + index // 20}T13:{index % 20:02d}:00Z'
+        ok, screen = self.invoke('?action=calendar_days', search_text='show',
+                                 search_answers=[0, 0, -1, 7, 20, 21, -1, -1])
+        self.assertTrue(ok)
+        _, day, _, first, second, last, _ = self.assert_calendar_day_reads(screen)
+        self.assertEqual((day[1], len(day[2])), ('2026-12-29 UTC', 20))
+        self.assertEqual(first[2][20:], ('Next page',))
+        self.assertTrue(second[2][0].startswith('2026-12-30 13:00 UTC'))
+        self.assertEqual(second[2][20:], ('Previous page', 'Next page'))
+        self.assertTrue(last[2][19].startswith('2026-12-31 13:19 UTC'))
+        self.assertEqual(last[2][20:], ('Previous page',))
+
+    def test_calendar_days_page_day_and_week_matches_without_rereading(self):
+        self.busy_calendar_fixture()
+        for index, title, prefix in ((0, '2026-12-29 UTC', ''), (7, 'Matching episodes', '2026-12-29 ')):
+            with self.subTest(title=title):
+                self.service.requests.clear()
+                ok, screen = self.invoke('?action=calendar_days', search_text='buSY',
+                    search_answers=[0, index, 20, 22, -1, 22, 3, 1, 2, -1, -1])
+                self.assertTrue(ok)
+                dates, first, second, jump, resumed, retry, last, again, previous, back = (
+                    self.assert_calendar_day_reads(screen))
+                self.assertEqual(first[1], title + ' — page 1')
+                self.assertEqual(first[2][0], prefix + '12:01 UTC — Busy show — S1E1 — Part 1')
+                self.assertEqual(first[2][20:], ('Next page', 'Go to page…'))
+                self.assertEqual(second[2][20:], ('Previous page', 'Next page', 'Go to page…'))
+                self.assertEqual(jump[2][-1], 'Page 4 — 61–62')
+                self.assertEqual(jump[-1], 1)
+                self.assertEqual(resumed[2:], (second[2], 22))
+                self.assertEqual(retry, jump)
+                self.assertEqual(last[1], title + ' — page 4')
+                self.assertEqual(last[2][1:], (prefix + '13:02 UTC — Busy show — S1E62 — Part 62',
+                                              'Previous page', 'Go to page…'))
+                self.assertEqual(again[2:], (last[2], 1))
+                self.assertEqual(previous[1], title + ' — page 3')
+                self.assertEqual(back[2:], (dates[2], index))
+                self.assertEqual(screen.details[0][1].splitlines()[0],
+                                 '2026-12-29 13:02 UTC — Busy show — S1E62 — Part 62')
+
+    def test_calendar_days_abort_or_account_change_during_keyboard_hides_matches(self):
+        self.calendar_day_fixture(selected=True)
+        for change in ('abort', 'choose', 'disconnect'):
+            def interrupt(screen):
+                if change == 'abort':
+                    screen.abort = True
+                else:
+                    self.assertTrue(self.invoke('?action=' + change, setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+
+            ok, screen = self.invoke('?action=calendar_days', search_text='Private', search_answers=[1, 7],
+                                     on_search_input=interrupt)
+            self.assertFalse(ok)
+            self.assertEqual([e[0] for e in screen.events if e[0] in ('input', 'search_select')],
+                             ['search_select', 'search_select', 'input'])
+            self.assertNotIn('Private', repr((screen.events, screen.details)))
+            if change == 'abort':
+                self.assertEqual(screen.details, [])
+            else:
+                self.assertIn('changed', screen.details[0][1])
+
+    def test_calendar_days_invalid_jump_or_changed_selection_never_opens_next_page(self):
+        self.busy_calendar_fixture(selected=True)
+        for answer, change in ((True, None), (4, None), (3, 'choose'), (3, 'disconnect')):
+            def interrupt(screen):
+                if screen.events[-1][1] == 'Go to page' and change:
+                    self.assertTrue(self.invoke('?action=' + change, setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+
+            ok, screen = self.invoke('?action=calendar_days', search_text='show', search_answers=[1, 7, 21, answer],
+                                     on_search_select=interrupt)
+            self.assertFalse(ok)
+            self.assertEqual([e[1] for e in screen.events if e[0] == 'search_select'][-1], 'Go to page')
+            self.assertNotIn('Part 62', repr((screen.events, screen.details)))
+            if change:
+                self.assertIn('changed', screen.details[0][1])
+
     def test_calendar_days_reject_invalid_answers_and_suppress_stale_metadata(self):
         self.calendar_day_fixture(selected=True)
-        for answers in ([0, 7], [0, True], [0, 0, 1], [0, 0, False]):
+        for answers in ([0, 8], [0, True], [0, 0, 1], [0, 0, False]):
             self.service.requests.clear()
             ok, screen = self.invoke('?action=calendar_days', search_answers=answers)
             self.assertFalse(ok)

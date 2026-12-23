@@ -575,11 +575,57 @@ class _SnapshotBrowser(TraktListUI):
                 self._dialog.textviewer(TITLE, ListResult(state).message)
             return False
 
+    def _titles(self, key, name, entries, guard, *, detail_prefix=''):
+        page, focus = 0, 0
+        ranges = TraktSearchUI._ranges(len(entries))
+        while True:
+            start = page * 20
+            # Retain references to the filtered rows, formatting only this page.
+            items = [self._format(row, key) for row in entries[start:start + 20]]
+            labels = [label for label, _ in items]
+            previous = len(labels) if page else None
+            if previous is not None:
+                labels.append('Previous page')
+            following = len(labels) if start + len(items) < len(entries) else None
+            if following is not None:
+                labels.append('Next page')
+            jump = len(labels) if ranges else None
+            if jump is not None:
+                labels.append('Go to page…')
+            heading = name + f' — page {page + 1}' if self._paged or len(entries) > 20 else name
+            guard()
+            choice = self._pick(heading, labels, focus)
+            guard()
+            if choice is None or self.cancelled():
+                return False
+            if choice == -1:
+                return True
+            if choice == previous:
+                page, focus = page - 1, 0
+            elif choice == following:
+                page, focus = page + 1, 0
+            elif choice == jump:
+                destination = self._pick('Go to page', ranges, page)
+                guard()
+                if destination is None:
+                    return False
+                if destination == -1:
+                    focus = jump
+                else:
+                    page, focus = destination, 0
+            else:
+                focus = choice
+                label, body = items[choice]
+                self._dialog.textviewer('HomeFX — ' + self._heading, detail_prefix + label + '\n' + body)
+                guard()
+
 
 class _CalendarDays(_SnapshotBrowser):
     """Browse one authenticated calendar snapshot without rereading it on Back."""
 
     _default_feed = 'calendar'
+    _heading = 'Episode metadata'
+    _paged = False
 
     @staticmethod
     def _sources(library):
@@ -609,8 +655,38 @@ class _CalendarDays(_SnapshotBrowser):
             offset = (stamp.date() - start).days
             if not 0 <= offset < 7:
                 raise ValueError()
-            groups[offset].append(stamp.strftime('%H:%M UTC') + ' — ' + _calendar_title(row))
+            groups[offset].append(row)
         return dates, groups
+
+    @staticmethod
+    def _format(row, include_date):
+        stamp = row['release_at']
+        prefix = stamp.date().isoformat() + ' ' if include_date else ''
+        label = prefix + stamp.strftime('%H:%M UTC') + ' — ' + _calendar_title(row)
+        return label, ('Watched status: unknown. No playable availability is established.'
+                       '\nReopen the calendar to refresh this snapshot.')
+
+    def _find(self, rows, guard):
+        if self.cancelled():
+            return False
+        query = self._dialog.input('Find show or episode in this week (query stays local)')
+        guard()
+        if self.cancelled():
+            return False
+        if type(query) is str and not query.strip():
+            return True
+        needle = search_arguments(query)[0].casefold()
+        matches = [row for row in rows
+                   if needle in row['show_title'].casefold() or needle in row['title'].casefold()]
+        if matches:
+            return self._titles(True, 'Matching episodes', matches, guard)
+        guard()
+        if self.cancelled():
+            return False
+        self._dialog.textviewer('Matching episodes', 'No matching episodes in this calendar snapshot. '
+                                'Try another show or episode title.')
+        guard()
+        return not self.cancelled()
 
     def _browse(self, result, feed):
         dates, groups = self._week(result)
@@ -619,6 +695,8 @@ class _CalendarDays(_SnapshotBrowser):
         if result['unsupported_count']:
             heading += ' (unsupported entries skipped)'
         labels = [f'{day} UTC ({len(entries)})' for day, entries in zip(dates, groups)]
+        if result['items']:
+            labels.append('Find in this week…')
         guard = result['guard']
         day = 0
         while True:
@@ -627,24 +705,17 @@ class _CalendarDays(_SnapshotBrowser):
             guard()
             if day is None or day == -1:
                 return day == -1
+            if day == len(dates):
+                if not self._find(result['items'], guard):
+                    return False
+                continue
             title = dates[day] + ' UTC'
             episodes = groups[day]
             if not episodes:
                 self._dialog.textviewer(title, 'No upcoming episodes in this calendar snapshot. '
                                         'The personal calendar is not a complete schedule.')
-                continue
-            episode = 0
-            while True:
-                episode = self._pick(title, episodes, episode)
-                guard()
-                if episode is None:
-                    return False
-                if episode == -1:
-                    break
-                self._dialog.textviewer('HomeFX — Episode metadata', dates[day] + ' ' + episodes[episode] +
-                                        '\nWatched status: unknown. No playable availability is established.'
-                                        '\nReopen the calendar to refresh this snapshot.')
-                guard()
+            elif not self._titles(False, title, episodes, guard, detail_prefix=dates[day] + ' '):
+                return False
 
     def browse(self, factory):
         scope = self._pick('Trakt episode calendar — choose scope', [
@@ -678,47 +749,6 @@ class _ProgressComparison(_SnapshotBrowser):
                 self._dialog.textviewer(name, self._empty)
             elif not self._titles(key, name, entries, guard):
                 return False
-
-    def _titles(self, key, name, entries, guard):
-        page, focus = 0, 0
-        ranges = TraktSearchUI._ranges(len(entries))
-        while True:
-            start = page * 20
-            # Retain references to the filtered rows, formatting only this page.
-            items = [self._format(row, key) for row in entries[start:start + 20]]
-            labels = [label for label, _ in items]
-            previous = len(labels) if page else None
-            if previous is not None:
-                labels.append('Previous page')
-            following = len(labels) if start + len(items) < len(entries) else None
-            if following is not None:
-                labels.append('Next page')
-            jump = len(labels) if ranges else None
-            if jump is not None:
-                labels.append('Go to page…')
-            heading = name + f' — page {page + 1}' if self._paged else name
-            choice = self._pick(heading, labels, focus)
-            guard()
-            if choice is None or choice == -1:
-                return choice == -1
-            if choice == previous:
-                page, focus = page - 1, 0
-            elif choice == following:
-                page, focus = page + 1, 0
-            elif choice == jump:
-                destination = self._pick('Go to page', ranges, page)
-                guard()
-                if destination is None:
-                    return False
-                if destination == -1:
-                    focus = jump
-                else:
-                    page, focus = destination, 0
-            else:
-                focus = choice
-                label, body = items[choice]
-                self._dialog.textviewer('HomeFX — ' + self._heading, label + '\n' + body)
-                guard()
 
 
 class _ShowProgress(_ProgressComparison):
