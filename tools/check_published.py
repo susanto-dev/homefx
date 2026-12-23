@@ -135,7 +135,8 @@ def _expected(site):
                                     hashlib.sha256(files[current_video]).hexdigest(), program, video_build)
         _require(files['index.html'] == expected.encode('utf-8'), 'local Development Video build information')
     else:
-        _require(b'Source version:' not in files['index.html'] and b'Runtime fingerprint:' not in files['index.html'],
+        fields = (b'ZIP SHA-256:', b'Source version:', b'Runtime fingerprint:')
+        _require(not any(field in files['index.html'] for field in fields),
                  'unexpected Development Video build information')
     for page in guide_page.PAGES:
         _require(0 < len(files[page]) <= guide_page.MAX_PAGE_BYTES, "local guide bounds")
