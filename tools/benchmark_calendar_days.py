@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tests'))
 import test_development_video as dev
 
 
+_QUERY = '  sYnThEtIc episode 1  '
 _NOW = datetime(2026, 12, 25, 12, tzinfo=timezone.utc)
 _PATH = '/calendars/my/shows/2026-12-25/7?extended=full'
 
@@ -33,7 +34,12 @@ def _run(client, size):
     service.requests.clear()
     service.sockets.clear()
     reads = []
-    ok, screen = client.invoke('?action=calendar_days', search_answers=[0, 6, 999, -1, -1],
+    # Walk all 50 pages, inspect the final airing and jump back to page one.
+    day = [6, 20] + [21] * 48 + [19, 21, 0, -1]
+    # Jump to the last of six pages of matches, then walk back through all six.
+    week = [7, 21, 5, 11, 12] + [20] * 4 + [-1, -1]
+    answers = [0] if size > 1000 else [0] + day + week
+    ok, screen = client.invoke('?action=calendar_days', search_text=_QUERY, search_answers=answers,
                                on_search_select=lambda _: reads.append(len(service.requests)))
     expected = [('api.trakt.tv', 'GET', path, None) for path in ('/users/settings', _PATH)]
     client.assertEqual(service.requests, expected)
@@ -49,18 +55,32 @@ def _run(client, size):
         return dict(gets=len(service.requests), days_shown=0)
 
     client.assertTrue(ok)
-    client.assertEqual(reads, [0, 2, 2, 2, 2])
-    _, days, episodes, returned, back = picks
-    client.assertEqual(len(days[2]), 7)
-    client.assertEqual(days[2][-1], '2026-12-31 UTC (1000)')
-    client.assertEqual(len(episodes[2]), size)
-    client.assertEqual(returned[2:], (episodes[2], 999))
+    client.assertEqual(reads, [0] + [2] * (len(answers) - 1))
+    _, days, *pages, focused, jump, first = picks[:1 + len(day)]
+    back, results, ranges, last, returned, *earlier, menu = picks[1 + len(day):]
+    client.assertEqual(days[2][6:], ('2026-12-31 UTC (1000)', 'Find in this week…'))
+    client.assertEqual(len(pages), 50)
+    client.assertEqual(focused[2:], (pages[-1][2], 19))
+    client.assertEqual(jump[2][-1], 'Page 50 — 981–1000')
+    client.assertEqual(jump[3], 49)
+    client.assertEqual(first, pages[0])
     client.assertEqual(back[2:], (days[2], 6))
-    [(_, detail)] = screen.details
-    client.assertIn('2026-12-31 23:59 UTC', detail)
-    client.assertIn('Synthetic episode 1000', detail)
-    client.assertIn('Watched status: unknown', detail)
-    return dict(gets=len(service.requests), days_shown=len(days[2]), episodes=len(episodes[2]),
+    client.assertEqual(ranges[2][-1], 'Page 6 — 101–112')
+    client.assertEqual(returned[2:], (last[2], 11))
+    client.assertEqual(earlier[-1], results)
+    client.assertEqual(menu[2:], (days[2], 7))
+    episodes = [label for page in pages for label in page[2][:20]]
+    client.assertEqual(last[2][12:], ('Previous page', 'Go to page…'))
+    matches = [label for page in reversed(earlier) for label in page[2][:20]] + list(last[2][:12])
+    needle = _QUERY.strip().casefold()
+    client.assertEqual(matches, ['2026-12-31 ' + label for label in episodes if needle in label.casefold()])
+    client.assertEqual(len(screen.details), 2)
+    for _, detail in screen.details:
+        client.assertIn('2026-12-31 23:59 UTC', detail)
+        client.assertIn('Synthetic episode 1000', detail)
+        client.assertIn('Watched status: unknown', detail)
+    return dict(gets=len(service.requests), days_shown=len(days[2]) - 1, episodes=len(episodes),
+                day_pages=len(pages), week_matches=len(matches),
                 navigation_gets=len(service.requests) - reads[1])
 
 
@@ -73,9 +93,9 @@ def measure():
             report = {'at_limit': _run(client, 1000), 'over_limit': _run(client, 1001)}
         for path in client.profile.rglob('*'):
             if path.is_file():
-                data = path.read_bytes()
-                client.assertNotIn(b'Synthetic episode', data)
-                client.assertNotIn(b'Synthetic series', data)
+                data = path.read_bytes().lower()
+                client.assertNotIn(b'synthetic episode', data)
+                client.assertNotIn(b'synthetic series', data)
         return report
     finally:
         client.assertTrue(client.doCleanups(), 'Network guard or fixture cleanup failed')

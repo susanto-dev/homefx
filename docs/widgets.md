@@ -217,8 +217,12 @@ request. Open a match to check the pause time and percentage. Press
 On newer builds, open **Browse episode calendar by day (UTC)** from the
 Development Video main menu. Choose the personal calendar or narrow it to
 selected shows. Pick a date to see the remaining episodes in air-time
-order. Open a title for details and press **Back** twice to return to the
-date. Reopen the action for a fresh snapshot. To save the row, use
+order. When episodes are available, **Find in this week…** searches all
+seven dates by show or episode title. HomeFX keeps the search local and
+discards the query. Browse 20 episodes per page or use **Go to page…**
+when there are more than 60. Open a title for details and press **Back**
+twice to return to the dates. Reopen the action for a fresh snapshot.
+To save the row, use
 **Upcoming episodes (personal calendar)** under **Widget folders**.
 
 ### Choose a date row
