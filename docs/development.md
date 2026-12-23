@@ -141,6 +141,9 @@ against the reviewed base; existing records cannot be removed or changed. Builde
 validate retained hashes, archive contents and exact current build bytes. Bounds
 fail closed rather than pruning old releases. See [release policy](releases.md).
 
+Before a rollback, [identify downloaded ZIPs by their bytes](release-preparation.md#identify-downloaded-zips-offline)
+and compare the candidate with the version shown in Kodi.
+
 The site builder defaults to that inventory when present and embeds a verified preview
 repository plus matching root bootstrap/video downloads. Use fresh output directories
 for changed builds. No skin is bundled. The existing skin's widget behavior remains

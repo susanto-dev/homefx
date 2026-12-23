@@ -182,6 +182,30 @@ any failed publication run unresolved. The full postdeployment check still
 requires `python3 tools/check_published.py PATH_TO_EXTRACTED_SITE` with the exact
 uploaded artifact. Kodi installation and updates require separate device checks.
 
+## Identify downloaded ZIPs offline
+
+If a browser renamed a Preview or repository ZIP, use a clean, trusted checkout
+with the [build dependencies](development.md) installed. Give the paths to
+1–56 regular files in the order you want to check them.
+
+```sh
+python3 tools/identify_packages.py "$HOME/Downloads/HomeFX (1).zip" "$HOME/Downloads/HomeFX.zip" --json
+```
+
+The command verifies local release history and matches each file by SHA-256.
+A renamed copy still matches. Repacking can change the digest. An unknown
+file, a symlink in the path or invalid history fails the whole batch without
+a partial report. For [Development ZIPs](development.md#separate-development-device-test-download),
+use the checksum sidecar instead.
+
+Omit `--json` for a readable report. Each JSON list entry gives the input
+`position` (starting at 1), `addon`, matched `version`, checkout version
+(`current`), `sha256` and `bytes`. A match establishes only that the file
+agrees with this checkout. Check the installed version in Kodi. For the same
+add-on, use that version first and the matched candidate second to
+[compare files](#compare-retained-packages-offline) and
+[audit the rollback](#audit-an-upgrade-or-rollback-path-offline).
+
 ## Compare retained packages offline
 
 Use a clean checkout with the [build dependencies](development.md) installed.
