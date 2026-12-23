@@ -3,10 +3,8 @@
 **Start with one saved list in a free slot.** HomeFX supplies the folder.
 Your skin puts it on Home. Anyone looking at the TV can see the row.
 
-[Find a list](#find-a-list-by-title) · [Add one row](#add-one-row) ·
-[Choose a row](#choose-a-row) ·
-[Check the remote](#check-the-remote) · [Fix a row](#fix-a-row) ·
-[Undo the change](#undo-the-change)
+Already have a row? [Check it after restart](#check-a-saved-row-after-restart).
+If you only remember a title, [find its list](#find-a-list-by-title).
 
 ## Open your list first
 
@@ -16,7 +14,8 @@ Your skin puts it on Home. Anyone looking at the TV can see the row.
 2. Open **Widget folders (choose in your skin) → Selected lists → your saved list**.
    If you have no list yet, use **Choose personal or liked lists** in the
    add-on menu first.
-3. Check that you see the expected titles. Pick this same folder in the skin.
+3. Check that you see the expected titles. [Add one row](#add-one-row)
+   using this same folder in the skin.
 
 ### Find a list by title
 
@@ -45,7 +44,8 @@ the TV. Language and Skin Shortcuts version can change the labels.
 4. Enter **Widget folders → Selected lists → your saved list**.
    Choose **Use as widget** inside the folder containing titles.
 5. Go back to Home. Let the skin rebuild, then select your menu item.
-   Look for the row. **Widget aspect** adjusts the tile shape.
+   Look for the row and [check the remote](#check-the-remote).
+   **Widget aspect** adjusts the tile shape.
 
 **Trying HomeFX Preview?** Use **Select demo widget lists** in Preview.
 In the skin picker, follow **HomeFX Preview → Widget sources → demo list or
@@ -96,9 +96,61 @@ before editing the skin.
    and check where focus returns. Expect metadata and placeholder art.
    HomeFX does not play titles or write to Trakt.
 2. Reopen the picker and cancel without saving. Check that the row survives.
-3. Fully quit and restart Kodi. Check the row, time the first usable tiles
-   and repeat the **Back** check. Reopen Home and time it again.
-4. Compare both timings and remote response before adding another row.
+
+## Check a saved row after restart
+
+Use one **Selected lists** row in Development Video. Keep the same login,
+profile and skin. [Check the build](https://susanto-dev.github.io/homefx/install.html#check-the-installed-video-build)
+and open the [saved list](#open-your-list-first) before timing. Stop if the
+build differs or the list fails to open. Skip progress views and seasons.
+Reading history is optional and separate.
+
+1. Fully quit and restart Kodi. Start timing when Home opens. Stop when
+   you can move along the row. Notice whether the remote responds during loading.
+2. Move past the first tile. Open a movie's details and press **Back**.
+   Check whether focus returns to that tile. Skip this step if there is no movie.
+3. Leave Home and immediately return. Time the same row again. Both readings
+   include skin work. Keep any separate catalogue timing out of these fields.
+
+**Stop** if setup returns, the row is missing, blank or stale, or a load
+times out. Note the step and [check local status](#check-the-local-connection).
+Keep the original row and login. A blank row alone cannot confirm an empty list.
+
+**Optional second row.** Once the first works, [choose a second saved list](#choose-a-row)
+in a free slot. Repeat the same steps with both rows visible. Time the
+original row to compare it with the one-row readings. You can
+[undo the extra row](#undo-the-change) afterwards.
+
+Copy the block into a private note. Use `not run` for skipped checks,
+`timeout` for unfinished loads and `unknown` if unsure. For status, use only
+the [local labels](#check-the-local-connection) or a fixed category such as
+busy, limited, offline, unavailable or login required. Never copy error text.
+Mark the ZIP digest `not run` if you only compared the runtime fingerprint.
+
+```text
+Build matched (yes/no) __
+ZIP digest matched (yes/no) __
+Source version __
+Runtime fingerprint __
+Kodi __  Python __
+Skin and version __
+Saved list opened (yes/no) __
+Restored without setup (yes/no) __
+First Home (seconds) __
+Immediate revisit (seconds) __
+Remote (responsive/delayed) __
+Back (same tile/moved/lost) __
+Row (usable/empty/missing/stale) __
+Stopped at step __
+Fixed status __
+Local status __
+Two rows first Home (seconds) __
+Two rows revisit (seconds) __
+```
+
+Share only these results. Keep titles, list names, history, account details,
+codes, URLs, profile paths, screenshots and logs private. If you stopped
+early, [check the recovery steps](#fix-a-row).
 
 ## Fix a row
 
@@ -160,6 +212,4 @@ Return to **Customise home menu → your menu item → Widgets**. Clear only
 the new slot or restore its previous source, then let Home rebuild.
 Leave your login, saved lists and other skin settings alone.
 
-For help, share the build version, failed step and approximate load times.
-Keep credentials, list names, titles, history, screenshots and logs private.
 See the [TV checklist](https://github.com/susanto-dev/homefx/blob/main/docs/widget-mvp.md#one-list-one-row-tv-check).

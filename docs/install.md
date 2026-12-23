@@ -108,8 +108,10 @@ before enabling Unknown sources.
    [Development Video checklist](https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md#smallest-tv-checklist)
    for private storage, consent, login and list selection. The program's account
    does not transfer. Tokens are stored unencrypted in the video profile.
-5. **Already connected:** keep your login and saved lists. Go straight to
-   [real-list widgets](#real-list-widget-mvp-candidate) instead of repeating setup.
+5. **Already connected?** Keep your login and saved lists. Set up
+   [one list row](#real-list-widget-mvp-candidate) or
+   [check a saved row after restart](https://susanto-dev.github.io/homefx/widgets.html#check-a-saved-row-after-restart).
+   The check includes a short result template and needs no history reads.
 
 ### Check the installed video build
 
