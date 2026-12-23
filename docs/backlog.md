@@ -1,17 +1,17 @@
 # Complete project backlog
 
-## Source checkpoint after PR #98
+## Source checkpoint after PR #107
 
-[PR #98](https://github.com/susanto-dev/homefx/pull/98) merged at `bb0a1ea`.
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51192513981)
-matched all 238 public files (25,919,263 bytes) for synthetic Preview 0.17.41
+[PR #107](https://github.com/susanto-dev/homefx/pull/107) merged at `814f4cc`.
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51234801151)
+matched all 238 public files (25,918,745 bytes) for synthetic Preview 0.17.41
 and repository 0.2.0. The inventory used **55 of 56** package records.
 [Recent changes](#recent-development-video-changes) still need device checks.
 
 Jump to the [next TV checks](#next-checks-in-order), [41 active items](#how-to-read-the-backlog)
 or [milestone archive](milestone-archive.md).
 
-## Readiness after PR #98
+## Readiness after PR #107
 
 **Next milestone — one saved Trakt row returns after a full Kodi restart.**
 The owner selected and saved a real list and browsed more than 100 movies in
@@ -22,9 +22,9 @@ selections and Arctic Zephyr Reloaded 3.0.3 layout.
 | Milestone | Evidence so far | What would close the next check |
 |---|---|---|
 | One list on TV | Owner confirmed list selection, saving and browsing. The separate Development program passed its own account lifecycle. | A saved row loads in Development Video after restart without setup. Record focus, Back and both load times. |
-| Shared titles and search | Merged catalogue features and [offline workloads](catalogue-workloads.md) cover overlap, paging and filtering. | Compare two known lists, open a containing list and return from details without losing position. |
+| Shared titles and search | [Saved rows](testing-on-tv.md#what-the-offline-restart-tests-cover) and [filtered search](../tests/test_catalogue_search_journey.py) recheck changed list membership offline. | Compare two known lists, open a containing list and return from details without losing position. |
 | Watch progress | Read-only movie and episode views have [synthetic workload coverage](progress-workloads.md). | With permission, compare one movie and one show with known progress. Distinguish unavailable history from an empty result. |
-| Preview distribution | Publication verified 238 public files for 0.17.41. Synthetic private storage passed on TV in 0.17.4 after earlier failures. | Verify repository installation, update origin and saved demo URLs in a separate profile. Observe automatic update separately. |
+| Preview distribution | Synthetic private storage passed on TV in 0.17.4. The [offline rehearsal](../tests/test_preview_restart.py) reopens old demo URLs with the current ZIP. | [Check update origin and saved rows](testing-on-tv.md#repository-update-checkpoint) on a disposable installation. Observe automatic updates separately. |
 | Sources and playback | Fabricated sessions, dispatch and player events run offline. Live playback stays disabled. | Choose a supported, authorized source path and one owner for resume and watch history before live testing. |
 
 ### Next checks in order
@@ -68,10 +68,10 @@ and subsequent scoped checks. See also [tooling maintenance](security.md#decembe
 
 **Release capacity.** The 0.17.41 inventory uses 55 of
 [56 package records](release-preparation.md#package-limit-and-rollback).
-One slot remains. Updating both add-ons would require two. The
-[full rehearsal](release-preparation.md#rehearse-a-full-preview-offline) on
-the 0.17.30 baseline left seven tar members free. Repeat it when site layout
-changes and check the actual proposal before release.
+One slot remains. Updating either add-on would leave no room for a packaged
+revert. The [full rehearsal](release-preparation.md#rehearse-a-full-preview-offline)
+on the 0.17.41 baseline left seven tar members free. Check the
+[staged proposal](release-preparation.md#rehearse-the-staged-proposal) separately.
 
 ## How to read the backlog
 
@@ -247,7 +247,7 @@ confirmed credential generation. All six items below remain offline.
 |---|---|---|---|
 | D01 | Open-source device authorization and refresh contracts | Fabricated grant, polling and refresh tested | Register the application and verify pending and denial responses before live use. Keep user credentials private |
 | D02 | Account/download/link-resolution contracts | Account and link contracts tested with fabricated responses | Confirm entitlement and support for an explicitly authorized link. Downloads do not establish title identity |
-| D03 | Separate private credential store and durable refresh claims | Temporary SQLite tests cover profile reopen, refresh claims and stale account rejection | Verify Android permissions, storage recovery and account isolation |
+| D03 | Separate private credential store and durable refresh claims | [Offline process tests](../tests/test_debrid_process_recovery.py) cover interrupted refresh, replacement and disconnect | Verify Android permissions, storage recovery and account isolation |
 | D04 | Fixed-host bounded HTTPS/form transport | Injected responses cover forms, interrupted requests and truncated replies | Verify TLS, DNS, redirects and cancellation on a device |
 | D05 | Session/login/refresh/read/resolve coordination | Inactive resolution requires the confirmed account generation. [Session tests](../tests/test_playback_journey.py) cover cancellation and disconnect | Check account binding through dispatch. Reconfirm after account change |
 | D06 | Real account UI and activation | Account flow and dialog adapter remain disconnected from live menus | Complete D01–D05 first. Resolve quota coordination, disconnect and service revocation |
@@ -273,8 +273,8 @@ upgrade audit. Older tooling rejects inventories after record 48.
 
 | ID | Item | Status | Remaining work / acceptance |
 |---|---|---|---|
-| R01 | Reproducible manual ZIP and public Pages preview | Pages builds Preview and separate checksum-named Development downloads | Match the verified filename to the installed build before recording TV evidence |
-| R02 | Index, packages and checksums | [Capacity checks](release-preparation.md) cover 56 packages and the full configured preview | Recheck count, byte and artifact limits for each proposal. Preserve all published package paths and hashes |
+| R01 | Reproducible manual ZIP and public Pages preview | [Identify renamed Preview and repository ZIPs](release-preparation.md#identify-downloaded-zips-offline) by digest. Development downloads have separate checksums | Match the verified filename to the installed build before recording TV evidence |
+| R02 | Index, packages and checksums | [Staged rehearsal](release-preparation.md#rehearse-the-staged-proposal) checks the proposed packages, site and artifact together | Recheck count, byte and artifact limits for each proposal. Preserve all published package paths and hashes |
 | R03 | Hosting, upgrades and rollback | [Upgrade audit](release-preparation.md#audit-an-upgrade-or-rollback-path-offline) reviews manifests and widget declarations across retained versions | Keep compatible rollback tooling. Test Preview origin, automatic updates and saved URLs on a disposable TV profile |
 | Q01 | Python 3.11/3.12, manifests and packaging | Automated checks include [catalogue](catalogue-workloads.md) and [progress](progress-workloads.md) workloads, real package fixtures and restart tests | Keep both Python suites and repeatability checks. Measure device latency separately |
 | Q02 | Weekly security/dependency/Action update checks and SHA pins | [Security scans](security.md) and dependency inventory checks run with pinned Actions | Triage advisories and scanner failures. Review changes manually |

@@ -1,9 +1,11 @@
-"""Rehearse a synthetic full HomeFX preview locally without publishing."""
+"""Rehearse a full synthetic or staged HomeFX preview locally without publishing."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import tarfile
 import tempfile
+import warnings
 
 import build_site
 import package
@@ -84,17 +86,20 @@ def _fill(root, records, current):
     extra = video / (VIDEO + "-" + overflow + ".zip")
     extra.unlink()
     extra.with_suffix(".zip.sha256").unlink()
-    return inventory
+    return inventory, full
 
 
-def _measure(root, inventory, current):
+def _measure(root, inventory, current, records):
     site = build_site.build_site(root / "site", retain_manifest=inventory, development_environment={
         "HOMEFX_TRAKT_ENVIRONMENT": "Development", "TRAKT_CLIENT_ID": "fabricated-public-id",
         "TRAKT_REDIRECT_URI": "urn:homefx:fabricated"})
     verified = verify_repository.verify(site / "repository", channel="preview")
-    _require(verified["packages"] == repository.MAX_RETAINED and verified["current"] == current)
+    _require(verified["packages"] == len(records) and verified["current"] == current)
     published = site / "repository/release-inventory.json"
-    _require(release_history._read(published) == release_history._read(inventory))
+    # The site places each ZIP under its add-on ID instead of the staged archives/ directory.
+    _require(release_history._read(published) == {
+        key: dict(item, path=item["id"] + "/" + Path(item["path"]).name)
+        for key, item in records.items()})
     files, directories = verify_repository._snapshot(site)
     bundle = root / "site.tar"
     # Development checksum filenames can exceed the 100-byte USTAR name field.
@@ -118,13 +123,47 @@ def _measure(root, inventory, current):
     return counts
 
 
-def rehearse():
+def _inventory_bytes(path):
+    repository._no_symlinks(path)
+    return repository._safe_file(path.parent, path.name, repository.MAX_INVENTORY)
+
+
+def _proposal(root, inventory, proposal):
+    original = _inventory_bytes(inventory)
+    staged = _inventory_bytes(proposal)
+    previous = release_history._records(original)
+    records = release_history._records(staged)
+    _require(all(records.get(key) == item for key, item in previous.items()))
+    history = release_history.verify_history(proposal, previous_inventory_path=inventory)
+    _require(history["packages"] == len(records) and history["previous"] == len(previous))
+    counts = _measure(root, proposal, history["current"], records)
+    # A staged ZIP can change independently of its inventory during the tar round trip.
+    total = 0
+    for item in records.values():
+        path = proposal.parent / item["path"]
+        repository._no_symlinks(path)
+        data = repository._safe_file(path.parent, path.name, repository.MAX_PACKAGE)
+        total += len(data)
+        _require(total <= repository.MAX_RETAINED_BYTES)
+        _require(hashlib.sha256(data).hexdigest() == item["sha256"])
+    _require(_inventory_bytes(inventory) == original and _inventory_bytes(proposal) == staged)
+    return {"synthetic": False, "original_packages": history["previous"],
+            "added_packages": len(records) - history["previous"], "usage": counts}
+
+
+def rehearse(proposal=None):
     try:
         _require(not Path(tempfile.gettempdir()).resolve().is_relative_to(package.ROOT.resolve()))
         inventory = release_capacity.INVENTORY
-        records = release_history._read(inventory)
         with tempfile.TemporaryDirectory(prefix="homefx-rehearsal-") as temp:
             root = Path(temp)
+            if proposal is not None:
+                with warnings.catch_warnings():
+                    # Archive parser warnings can include source lines.
+                    warnings.simplefilter("ignore", SyntaxWarning)
+                    warnings.simplefilter("ignore", DeprecationWarning)
+                    return _proposal(root, inventory, Path(proposal).absolute())
+            records = release_history._read(inventory)
             # The builder verifies pinned hashes, contracts and current ZIP bytes.
             candidate = repository.build(root / "candidate", retain_manifest=inventory)
             copied = release_history._read(candidate / "release-inventory.json")
@@ -132,29 +171,41 @@ def rehearse():
                      {key: item["sha256"] for key, item in records.items()})
             current = {VIDEO: package.validate(), "repository.homefx":
                        repository._repository_manifest(repository.REPOSITORY)[1]}
-            full = _fill(root, records, current[VIDEO])
-            counts = _measure(root, full, current)
+            full, filled_records = _fill(root, records, current[VIDEO])
+            counts = _measure(root, full, current, filled_records)
             _require(release_history._read(inventory) == records)
             return {"synthetic": True, "original_packages": len(records),
                     "added_video_packages": repository.MAX_RETAINED - len(records),
                     "overflow_rejected": True, "usage": counts}
     except Exception:
+        if proposal is not None:
+            raise RehearsalError("Proposal retention rehearsal failed.") from None
         raise RehearsalError("Synthetic retention rehearsal failed.") from None
 
 
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.exit(2, "Invalid rehearsal arguments. Use --help for usage.\n")
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _Parser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--proposal", type=Path, help="Rehearse a complete staged inventory.json without fillers")
     parser.add_argument("--json", action="store_true", help="Print machine-readable counts")
     args = parser.parse_args(argv)
     try:
-        result = rehearse()
+        result = rehearse(args.proposal)
     except RehearsalError as error:
         parser.exit(1, str(error) + "\n")
     if args.json:
         print(json.dumps(result, sort_keys=True))
         return
-    print("Synthetic rehearsal with {original_packages} original and {added_video_packages} added video "
-          "package records. One extra package rejected.".format(**result))
+    if result["synthetic"]:
+        print("Synthetic rehearsal with {original_packages} original and {added_video_packages} added video "
+              "package records. One extra package rejected.".format(**result))
+    else:
+        print("Staged proposal with {original_packages} original and {added_packages} added "
+              "package records. Development settings are fabricated.".format(**result))
     for key, metric in result["usage"].items():
         print(key.replace("_", " ").capitalize(), "{used:,} / {limit:,} ({remaining:,} remaining)".format(**metric))
     print("Nothing published. Future releases may have different sizes.")
