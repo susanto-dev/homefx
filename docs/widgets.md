@@ -78,8 +78,8 @@ can contact Trakt.
 
 - **Selected lists → your saved list** shows movies and shows from one list.
   Opening a show's seasons can read history.
-- **Titles across selected lists → Upcoming movies — soonest first** combines
-  future releases. For new series, choose **Upcoming show premieres — soonest first**.
+- **Titles across selected lists** combines your saved lists.
+  [Choose a movie or show date row](#choose-a-date-row).
 - **Upcoming episodes (personal calendar)** covers the next seven UTC dates
   starting today. Choose the full calendar or **Personal calendar — selected
   shows only**. A selected show can be missing from Trakt's personal calendar.
@@ -100,6 +100,24 @@ can contact Trakt.
   episodes** row can stay in place.
 
 See the [full folder names and scopes](https://github.com/susanto-dev/homefx/blob/main/docs/widget-setup.md#other-real-widget-folders).
+
+### Choose a date row
+
+Open **Titles across selected lists** on the Development Video main menu
+or under **Widget folders** on older builds. Dates use UTC. A show premiere
+is the start of the series.
+
+- For future dates, choose **Upcoming movies — soonest first** or
+  **Upcoming show premieres — soonest first**.
+- For past and current dates, choose **Released movies — newest first** or
+  **Premiered shows — newest first**.
+- **Date unknown** holds movies and shows without usable dates.
+
+For optional counts, choose **Time one catalogue load (reads Trakt lists)**
+on the main menu. Confirm only if you want to fetch your selected lists
+without watch history. Check **Movies** or **Shows** for upcoming titles.
+Older reports may omit these counts. A release date alone cannot establish
+playback availability.
 
 ### Keep a row after an update
 

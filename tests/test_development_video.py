@@ -163,7 +163,7 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
-        self.assertEqual(len(screen.rows), 15)
+        self.assertEqual(len(screen.rows), 16)
         for query in ('?action=connect', '?action=choose', '?action=status', '?action=probe'):
             self.invoke(query, confirm=False)
         for query in ('?action=connect&action=choose', '?action=write', '?route=trakt_sources&private=1',
@@ -245,30 +245,59 @@ class DevelopmentVideoTests(unittest.TestCase):
         self.assertIn('No supported titles', report)
         self.assertIn('Distinct titles: 0. Movies: 0. Shows: 0.', report)
         self.assertIn('Shared (2+ lists): 0. Only in one list: 0.', report)
+        self.assertIn('Movies: 0 released, 0 upcoming, 0 date unknown.', report)
+        self.assertIn('Shows: 0 premiered, 0 upcoming, 0 date unknown.', report)
 
-    def test_timing_malformed_membership_suppresses_the_entire_report(self):
+    @patch('resources.lib.trakt_views._now')
+    def test_timing_counts_movie_midnight_and_shared_show_premiere_once_per_title(self, clock):
+        personal = self.catalogue_fixture()
+        personal[0]['movie']['released'] = '2026-01-01'
+        personal[1]['show']['first_aired'] = '2026-01-01T01:00:01+01:00'
+        personal.append({'type': 'show', 'show': {'ids': {'trakt': 32}, 'title': 'Private undated show'}})
+        for instant, released, premiered in (
+                ('2025-12-31T23:59:59+00:00', 0, 0),
+                ('2026-01-01T00:00:00+00:00', 1, 0),
+                ('2026-01-01T00:00:01+00:00', 1, 1)):
+            with self.subTest(instant=instant):
+                clock.return_value = datetime.fromisoformat(instant)
+                start = len(self.service.requests)
+                success, screen = self.invoke('?action=time_catalogue')
+                self.assertTrue(success)
+                self.assert_catalogue_reads(start)
+                self.assertEqual(len(self.service.requests) - start, 5)
+                [(_, report)] = screen.details
+                self.assertIn('Distinct titles: 4. Movies: 2. Shows: 2.', report)
+                self.assertIn('Shared (2+ lists): 1. Only in one list: 3.', report)
+                self.assertIn(f'Movies: {released} released, {1 - released} upcoming, 1 date unknown.', report)
+                self.assertIn(f'Shows: {premiered} premiered, {1 - premiered} upcoming, 1 date unknown.', report)
+                self.assertNotRegex(repr((screen.details, screen.events)), r'Twin|Private undated|Another movie|2026-01')
+
+    def test_timing_malformed_membership_or_date_suppresses_the_entire_report(self):
         self.catalogue_fixture()
         catalogue = trakt_library.Library.widget_catalogue
 
         def damage_last_row(library, feed, ref):
             result = catalogue(library, feed, ref)
             last = result['items'][-1]
-            if count is None:
-                del last['list_count']
+            if value is None:
+                del last[field]
             else:
-                last['list_count'] = count
+                last[field] = value
             return result
 
         with patch.object(trakt_library.Library, 'widget_catalogue', damage_last_row):
-            for count in (None, 0, 6, True, 1.0, 'synthetic-private'):
-                with self.subTest(count=count):
-                    start = len(self.service.requests)
-                    success, screen = self.invoke('?action=time_catalogue')
-                    self.assertFalse(success)
-                    self.assertEqual(len(self.service.requests) - start, 5)
-                    self.assertEqual(screen.events.count(('close',)), 1)
-                    [(_, message)] = screen.details
-                    self.assertEqual(message, 'The view could not be loaded safely. No new results are shown.')
+            invalid = {'list_count': (None, 0, 6, True, 1.0, 'synthetic-private'),
+                       'release_status': (None, False, 'unknown_date', 'synthetic-private')}
+            for field, values in invalid.items():
+                for value in values:
+                    with self.subTest(field=field, value=value):
+                        start = len(self.service.requests)
+                        success, screen = self.invoke('?action=time_catalogue')
+                        self.assertFalse(success)
+                        self.assertEqual(len(self.service.requests) - start, 5)
+                        self.assertEqual(screen.events.count(('close',)), 1)
+                        [(_, message)] = screen.details
+                        self.assertEqual(message, 'The view could not be loaded safely. No new results are shown.')
 
     def test_timing_cancel_during_request_closes_once_and_suppresses_report(self):
         self.catalogue_fixture()
@@ -533,11 +562,16 @@ class DevelopmentVideoTests(unittest.TestCase):
     def test_catalogue_shared_title_and_representative_links_recheck_distinct_memberships(self):
         personal = self.catalogue_fixture()
         start = len(self.service.requests)
+        success, root = self.invoke()
+        self.assertTrue(success)
+        shortcut, = [url for url, item, folder in root.rows if folder and item.label == 'Titles across selected lists']
         success, menu = self.invoke('?route=trakt_widget_menu')
         self.assertTrue(success)
         source = next(url for url, item, folder in menu.rows if folder and item.label == 'Titles across selected lists')
+        self.assertEqual(shortcut, source)
+        self.assertEqual(len(self.service.requests), start)
         self.assertEqual(routes.parse(urlsplit(source).query), ('trakt_catalogue_sources', {}))
-        success, choices = self.invoke('?' + urlsplit(source).query)
+        success, choices = self.invoke('?' + urlsplit(shortcut).query)
         self.assertTrue(success)
         self.assertEqual([item.label for _, item, _ in choices.rows],
                          ['All', 'Movies', 'Shows', 'Shared (in 2 or more lists)',
@@ -549,11 +583,13 @@ class DevelopmentVideoTests(unittest.TestCase):
             self.assertTrue(folder)
             route, params = routes.parse(urlsplit(target).query)
             self.assertEqual(route, 'trakt_catalogue')
+            self.assertEqual(set(params), {'feed', 'ref'})
+            self.assertRegex(params['ref'], r'^[0-9a-f]{64}$')
             command = dict(item.actions)['Open paged list']
             page = command[len('Container.Update('):-1]
             self.assertEqual(routes.parse(urlsplit(page).query), ('trakt_catalogue_page', dict(params, page=1)))
             views[params['feed']] = '?' + urlsplit(target).query
-        self.assertTrue(all(req[2] == '/users/settings' for req in self.service.requests[start:]))
+        self.assertEqual(self.service.requests[start:], [('api.trakt.tv', 'GET', '/users/settings', None)])
         success, titles = self.invoke(views['catalogue_all'])
         self.assertTrue(success)
         self.assertEqual([(item.tag.values['type'], item.tag.values['ids'][0]['trakt'])
@@ -2290,12 +2326,13 @@ sys.modules['xbmcvfs'] = types.SimpleNamespace(translatePath=forbidden)
 sys.path.insert(0, str(root))
 sys.argv = ['plugin://' + ident + '/', '1', '']
 exec(compile((root / 'default.py').read_bytes(), str(root / 'default.py'), 'exec'), {'__name__': '__main__'})
-assert len(rows) == 15 and ends == [(True, False)]
+assert len(rows) == 16 and ends == [(True, False)]
 assert all(url.startswith('plugin://' + ident + '/?') for url, _ in rows)
 assert {url for url, folder in rows if folder} == {
     'plugin://' + ident + '/?route=trakt_sources',
     'plugin://' + ident + '/?route=trakt_movie_sources',
     'plugin://' + ident + '/?route=trakt_browse_sources',
+    'plugin://' + ident + '/?route=trakt_catalogue_sources',
     'plugin://' + ident + '/?route=trakt_widget_menu'}
 """
         result = subprocess.run([sys.executable, '-c', child, str(installed)],

@@ -86,7 +86,8 @@ def _time_catalogue(factory, dialog, progress_factory, monitor, clock):
     heading = TITLE + ' — Catalogue timing'
     if dialog.yesno(heading,
             'Read your selected lists from Trakt once? Up to 5 lists and 10,000 distinct titles. '
-            'No watch history. Shows counts and elapsed time only, excluding Kodi and skin drawing. '
+            'No watch history. Shows counts for list membership, movie releases and show premieres, '
+            'plus elapsed time excluding Kodi navigation and skin drawing. '
             'HomeFX does not save the measurement.') is not True or monitor.abortRequested():
         return False
 
@@ -130,23 +131,26 @@ def _time_catalogue(factory, dialog, progress_factory, monitor, clock):
         if (type(rows) is not list or len(rows) > 10000 or type(skipped) is not int
                 or not 0 <= skipped <= 50000 or not math.isfinite(elapsed) or elapsed < 0):
             raise ValueError()
-        movies = shows = shared = 0
+        dates = {kind: dict.fromkeys(('aired', 'upcoming', 'unknown'), 0) for kind in ('movie', 'show')}
+        shared = 0
         for row in rows:
-            if row['kind'] == 'movie':
-                movies += 1
-            elif row['kind'] == 'show':
-                shows += 1
-            else:
+            kind, status = row['kind'], row['release_status']
+            if (type(kind) is not str or kind not in dates
+                    or type(status) is not str or status not in dates[kind]):
                 raise ValueError()
+            dates[kind][status] += 1
             count = row['list_count']
             if type(count) is not int or not 1 <= count <= 5:
                 raise ValueError()
             if count > 1:
                 shared += 1
+        movies, shows = dates['movie'], dates['show']
         outcome = 'Loaded' if rows else 'No supported titles'
         message = (f'{outcome}. Catalogue load: {elapsed:.2f} seconds.\n'
-                   f'Distinct titles: {len(rows)}. Movies: {movies}. Shows: {shows}.\n'
+                   f'Distinct titles: {len(rows)}. Movies: {sum(movies.values())}. Shows: {sum(shows.values())}.\n'
                    f'Shared (2+ lists): {shared}. Only in one list: {len(rows) - shared}.\n'
+                   f"Movies: {movies['aired']} released, {movies['upcoming']} upcoming, {movies['unknown']} date unknown.\n"
+                   f"Shows: {shows['aired']} premiered, {shows['upcoming']} upcoming, {shows['unknown']} date unknown.\n"
                    f'Unsupported entries skipped: {skipped}.\n'
                    'Excludes Kodi navigation and skin drawing. Run again manually for a repeat reading.')
         result['guard']()
@@ -192,6 +196,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Connect Development Trakt', 'connect'),
                 ('Choose personal or liked lists', 'choose'),
                 ('Browse selected lists (20 per page)', 'browse_sources'),
+                ('Titles across selected lists', 'catalogue_sources'),
                 ('Search movies (Trakt metadata)', 'search_movies'),
                 ('Search shows (Trakt metadata)', 'search_shows'),
                 ('Search selected lists (local match)', 'search_catalogue'),
@@ -199,9 +204,10 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Movie progress views / widgets (reads Trakt history)', 'movie_sources'),
                 ('Disconnect this video add-on locally', 'disconnect'),
                 ('Time one catalogue load (reads Trakt lists)', 'time_catalogue')):
-                target = (routes.url('trakt_' + action, addon_id=ADDON_ID) if action in {'sources', 'browse_sources', 'movie_sources', 'widget_menu'}
+                folder = action in {'sources', 'browse_sources', 'catalogue_sources', 'movie_sources', 'widget_menu'}
+                target = (routes.url('trakt_' + action, addon_id=ADDON_ID) if folder
                           else 'plugin://' + ADDON_ID + '/?' + urlencode({'action': action}))
-                if plugin.addDirectoryItem(handle, target, item_factory(label=label), action in {'sources', 'browse_sources', 'movie_sources', 'widget_menu'}) is False:
+                if plugin.addDirectoryItem(handle, target, item_factory(label=label), folder) is False:
                     raise ValueError()
             _finish(plugin, handle, True)
             return True
