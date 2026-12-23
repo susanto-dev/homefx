@@ -67,14 +67,20 @@ def _page(version, archive, bootstrap, digest, development_archive=None, video_a
 </main></body></html>'''
     development = ""
     if video_archive is not None:
-        name = html.escape(video_archive)
+        name = html.escape(video_archive.name)
         development += ('<h2>Development video — owner testing only</h2>'
-            '<p>Separate video add-on and private profile. Fresh explicit login and list-read consent required. '
-            'Read-only metadata and widgets; no playback or remote writes. Not general public Trakt access.</p>'
+            '<p>Separate video add-on and private profile for read-only Trakt metadata and widgets. '
+            'No playback, remote writes or repository auto-updates.</p>'
+            '<p><strong>First connection:</strong> Sign in separately with the account holder’s consent to read lists. '
+            '<strong>Updating?</strong> Keep your login and lists when the add-on ID and Trakt app identity are unchanged. '
+            '<a href="install.html#development-zip-updates">Check before updating</a>.</p>'
             '<p><a href="' + name + '">' + name + '</a></p>'
-            '<p><a href="' + name + '.sha256">SHA-256</a></p>'
-            '<p>Install from zip file → HomeFX, then Video add-ons → HomeFX Development Video. '
-            'No repository auto-updates; existing Preview and widgets stay separate.</p>'
+            '<p><a href="' + name + '.sha256">Development Video ZIP SHA-256 checksum</a></p>'
+            '<p>Install from zip file → HomeFX. Restart Kodi and open Video add-ons → HomeFX Development Video '
+            '→ Device / build information (no network). Compare both fields below.</p>'
+            '<p>Source version: <code>' + html.escape(video_archive.source_version) + '</code><br>'
+            'Runtime fingerprint: <code>' + html.escape(video_archive.runtime_sha256) + '</code></p>'
+            '<p>The fingerprint identifies the runtime only. Use the ZIP checksum above to verify the entire download.</p>'
             '<p><a href="https://github.com/susanto-dev/homefx/blob/main/docs/development-video.md">Video test checklist</a></p>')
     page = page.replace("{{DEVELOPMENT}}", development)
     for token, value in (("VERSION", version), ("ARCHIVE", archive),
@@ -157,11 +163,11 @@ def build_site(output=None, package_output=None, retain_manifest=None, developme
                 pair = (test_archive, test_archive.with_suffix(".zip.sha256"))
                 for source in pair:
                     shutil.copyfile(source, staged / source.name)
-                verified = development_download.verify({source.name: source.read_bytes() for source in pair}, video=video)
+                files = {source.name: (staged / source.name).read_bytes() for source in pair}
                 if video:
-                    video_archive = verified
+                    video_archive = development_download.verify_video(files)
                 else:
-                    development_archive = verified
+                    development_archive = development_download.verify(files)
         advanced = staged / 'advanced'
         advanced.mkdir()
         for name in (archive.name, development_archive):

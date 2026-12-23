@@ -123,6 +123,49 @@ class DevelopmentDownloadTests(unittest.TestCase):
         with patch.object(builder, 'MAX_ZIP', len(self.pair[self.name]) - 1):
             self.reject(self.pair)
 
+    def test_video_build_record_matches_the_download_and_omits_configuration(self):
+        name = download.verify(self.files, video=True)
+        with ZipFile(io.BytesIO(self.files[name])) as archive:
+            record = json.loads(archive.read(builder.VIDEO_ID + '/resources/build.json'))
+        page = self.files['index.html'].decode('utf-8')
+        self.assertEqual(page.count('Source version: <code>' + record['source_version'] + '</code>'), 1)
+        self.assertEqual(page.count('Runtime fingerprint: <code>' + record['runtime_sha256'] + '</code>'), 1)
+        self.assertNotEqual(record['runtime_sha256'], hashlib.sha256(self.files[name]).hexdigest())
+        self.assertIn('href="' + name + '.sha256"', page)
+        self.assertIn('href="install.html#development-zip-updates"', page)
+        self.assertIn(b'id="development-zip-updates"', self.files['install.html'])
+        for key in ('TRAKT_CLIENT_ID', 'TRAKT_REDIRECT_URI'):
+            self.assertNotIn(CONFIG[key], page)
+        plain = (self.plain / 'index.html').read_bytes()
+        self.assertNotIn(b'Source version:', plain)
+        self.assertNotIn(b'Runtime fingerprint:', plain)
+        self.assertNotIn(record['runtime_sha256'].encode(), plain)
+
+    def test_build_record_drift_with_intact_download_fails_before_fetch(self):
+        page = self.files['index.html']
+        video = download.verify_video(self.files)
+        source = b'Source version: <code>' + video.source_version.encode() + b'</code>'
+        fingerprint = b'Runtime fingerprint: <code>' + video.runtime_sha256.encode() + b'</code>'
+        for label, fragment, replacement in [
+                ('missing source', source, b''), ('missing fingerprint', fingerprint, b''),
+                ('stale source', source, b'Source version: <code>0.0.0</code>'),
+                ('wrong fingerprint', fingerprint, b'Runtime fingerprint: <code>' + b'0' * 64 + b'</code>'),
+                ('duplicate', fingerprint, fingerprint * 2)]:
+            with self.subTest(change=label):
+                self.assertIn(fragment, page)
+                self.reject_page(self.site, page.replace(fragment, replacement))
+        self.reject_page(self.plain, (self.plain / 'index.html').read_bytes() + source + fingerprint)
+
+    def reject_page(self, source, page):
+        with tempfile.TemporaryDirectory() as temporary:
+            site = Path(temporary) / 'site'
+            shutil.copytree(source, site)
+            (site / 'index.html').write_bytes(page)
+            fetch = Mock()
+            with self.assertRaisesRegex(check_published.PublishedCheckError, '^local site verification failed$'):
+                check_published.check(site, fetch=fetch)
+            fetch.assert_not_called()
+
     def test_rehashed_unknown_members_paths_links_and_source_changes_fail(self):
         def append(name, mode=stat.S_IFREG | 0o644):
             def transform(entries):
