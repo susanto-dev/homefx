@@ -22,6 +22,44 @@ python3 tools/run_tests.py --pattern 'test_development_video*.py'
 python3 tools/run_tests.py --summary dist/tests/summary.json
 ```
 
+## Preview menus and saved choices
+
+Start in [test_adapter.py](test_adapter.py) for a single Kodi action.
+If the problem appears after reopening a saved row, use
+[test_preview_restart.py](test_preview_restart.py) to check historical demo
+profiles and links against the current Preview ZIP in fresh processes.
+
+| Scenario | Group for `-k` |
+|---|---|
+| Follow a route, open a widget or search | `DirectoryTests` |
+| Check device readiness or probe storage | `DiagnosticTests` |
+| Open widget, playback or Trakt setup guidance | `SetupTests` |
+| Filter movies or edit a collection | `MovieTests` |
+| Browse seasons or change watch progress | `EpisodeTests` |
+| Select lists, reset a profile or handle conflicting edits | `ProfileTests` |
+
+```sh
+python3 -m unittest discover -s tests -p test_adapter.py -k ProfileTests
+```
+
+## TMDB artwork
+
+For an unexpected ID, image path or HTTP response, start with the simulated
+requests in [test_tmdb_artwork.py](test_tmdb_artwork.py). For behavior across
+reads and refreshes, use [test_tmdb_cache.py](test_tmdb_cache.py).
+
+| Scenario | Group for `-k` |
+|---|---|
+| Fill a cold cache, check expiry or keep languages separate | `RefreshTests` |
+| Overlap refreshes or recover after a process exits | `LeaseTests` |
+| Respect a rate limit or handle a clock rollback | `CooldownTests` |
+| Cancel a request or lose authorization | `FailureTests` |
+| Evict the least recently used entry or reject an unsafe database | `StorageTests` |
+
+```sh
+python3 -m unittest discover -s tests -p test_tmdb_cache.py -k StorageTests
+```
+
 ## Development Video
 
 Each filename below works with `--pattern`. Start with the feature, then
