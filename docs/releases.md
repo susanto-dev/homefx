@@ -1,5 +1,9 @@
 # Packaging and preview releases
 
+The [current package limit](release-preparation.md#package-limit-and-rollback)
+is 128 across both add-ons. Earlier capacity reports below use the limits
+in effect at each publication.
+
 ## Verified publications through PR #98
 
 Each linked Pages run built and deployed the listed merge, then compared
@@ -139,7 +143,7 @@ site, never an index assembled separately from its packages. Conflicting bytes a
 existing version require a new version, not replacement. History checks establish
 consistency, not independent source approval or provenance.
 
-The limits are 64 KiB for the inventory, [56 package records](release-preparation.md#package-limit-and-rollback)
+The limits are 64 KiB for the inventory, [128 package records](release-preparation.md#package-limit-and-rollback)
 including current versions and 64 MiB of retained ZIP input. Individual
 package and content limits also apply. Stop for review at a limit. Never
 prune history silently. The generated `release-inventory.json` describes

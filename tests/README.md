@@ -1,0 +1,70 @@
+# Find a HomeFX test by scenario
+
+Run from the repository root after [setting up the development tools](../docs/development.md).
+The tests use fabricated data and temporary profiles. For a physical device,
+follow the [TV checklist](../docs/testing-on-tv.md) separately.
+
+## Run the smallest relevant check
+
+For example, to investigate a season jump that loses focus, start with the
+individual scenario. Then run the feature with its larger workload.
+
+```sh
+python3 -m unittest discover -s tests -p 'test_development_video_unwatched.py' -k jumps_to_first_qualifying
+python3 tools/run_tests.py --pattern test_development_video_unwatched.py --pattern test_unwatched_shows_benchmark.py
+```
+
+To check the shared menu or dialog code, run all Development Video scenarios.
+Run the complete suite before integration.
+
+```sh
+python3 tools/run_tests.py --pattern 'test_development_video*.py'
+python3 tools/run_tests.py --summary dist/tests/summary.json
+```
+
+## Development Video
+
+Each filename below works with `--pattern`. Start with the feature, then
+look for a test name describing the action and expected outcome.
+
+| User scenario | Test module |
+|---|---|
+| Open the menu, reject malformed routes or verify a packaged install | [test_development_video.py](test_development_video.py) |
+| Choose, check, replace or clear saved lists | [test_development_video_selection.py](test_development_video_selection.py) |
+| Find a saved list or search inside one | [test_development_video_lists.py](test_development_video_lists.py) |
+| Search across lists, filter by date or find containing lists | [test_development_video_catalogue.py](test_development_video_catalogue.py) |
+| Look up a title or browse related results and seasons | [test_development_video_discovery.py](test_development_video_discovery.py) |
+| Page through saved titles and discovery results | [test_development_video_paging.py](test_development_video_paging.py) |
+| Compare movie progress and revisit a saved detail | [test_development_video_movies.py](test_development_video_movies.py) |
+| Find paused titles and open Continue rows | [test_development_video_continue.py](test_development_video_continue.py) |
+| Compare shows or follow dashboard highlights | [test_development_video_dashboard.py](test_development_video_dashboard.py) |
+| Browse unwatched episodes and jump to a season | [test_development_video_unwatched.py](test_development_video_unwatched.py) |
+| Reopen saved episode windows and Next rows | [test_development_video_episodes.py](test_development_video_episodes.py) |
+| Search a week or browse a busy calendar day | [test_development_video_calendar.py](test_development_video_calendar.py) |
+| Time one list or a whole catalogue | [test_development_video_timing.py](test_development_video_timing.py) |
+| Diagnose a missing row or check a local wait | [test_development_video_help.py](test_development_video_help.py) |
+
+## Related coverage
+
+| Question | Discovery pattern |
+|---|---|
+| Does a saved row survive a restart? | `test_*restart.py` |
+| Does a complete user journey work across components? | `test_*journey*.py` |
+| Does navigation stay within the expected request budget? | `test_*benchmark.py` |
+| How does Trakt handle account changes or failures? | `test_trakt*.py`, `test_account*.py` |
+| What do the offline provider and player simulations cover? | `test_debrid*.py`, `test_playback*.py` |
+| Are previous packages retained and updates reproducible? | `test_repository.py`, `test_release*.py`, `test_reproducibility.py` |
+
+## Keep scenarios distinct
+
+- Put feature-specific setup beside the scenario. The shared
+  `DevelopmentVideoTests` fixture supplies isolated profiles, simulated
+  HTTP responses and the Kodi dialog adapter to both tests and benchmarks.
+  Keep test methods in its feature subclasses so discovery runs each once.
+- Use named subtests when only the input varies and the expected result
+  stays the same. Keep separate tests for different outcomes, such as an
+  empty list and an interrupted read that must hide partial results.
+- Before repeating a large workload, check whether the existing benchmark
+  already captures the needed output. A small scenario can check focus
+  after cancelling a season jump while a workload checks the request count
+  across hundreds of episodes.

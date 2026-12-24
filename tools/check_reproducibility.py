@@ -11,7 +11,7 @@ import package
 import repository
 import verify_repository
 
-MAX_FILES = 256
+MAX_FILES = repository.MAX_SITE_FILES
 MAX_BYTES = 128 * 1024 * 1024
 
 

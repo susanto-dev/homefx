@@ -370,3 +370,12 @@ membership without a viewing timeline. Treat unknown dates separately.
 Require a complete pause read before reporting a released unwatched title
 without a partial pause. Playback may have started without a saved pause.
 Keep filter identity through paging and recheck details on each open.
+
+## 2026-12-24 — Immutable package capacity
+
+Allow 128 package records across the video and repository add-ons. Preserve
+all published versions, checksums, root aliases and byte limits. Size file
+and tar counts for the paired ZIP and checksum in both locations. Keep
+enough room for a packaged revert of each changed add-on and validate
+[the full artifact](release-preparation.md#rehearse-a-full-preview-offline)
+when the layout changes.

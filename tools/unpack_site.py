@@ -6,9 +6,10 @@ import tarfile
 import tempfile
 
 import check_published
+import repository
 
 MAX_BYTES = 128 * 1024 * 1024
-MAX_MEMBERS = 256
+MAX_MEMBERS = repository.MAX_SITE_MEMBERS
 MAX_DEPTH = 5  # repository/plugin.video.homefx/resources/art/icon.png
 
 

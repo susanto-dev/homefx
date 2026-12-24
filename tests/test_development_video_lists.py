@@ -1,0 +1,274 @@
+"""Find saved lists by name and search within one list."""
+from datetime import datetime, timezone
+from unittest.mock import patch
+from urllib.parse import urlsplit
+
+from test_development_video import DevelopmentVideoTests, PagedFramedService, video, routes
+
+
+class ListSearchTests(DevelopmentVideoTests):
+    def test_search_menu_and_input_cancellation_need_no_config_profile_or_network(self):
+        (self.install / 'resources/development.json').unlink()
+        success, menu = self.invoke()
+        self.assertTrue(success)
+        actions = {item.label: (target, folder) for target, item, folder in menu.rows
+                   if item.label.startswith(('Search ', 'Find '))}
+        self.assertEqual(actions, {
+            'Find in Continue watching (reads Trakt history)': (
+                'plugin://' + video.ADDON_ID + '/?action=find_continue', False),
+            'Find saved list by name (local match)': ('plugin://' + video.ADDON_ID + '/?action=find_list', False),
+            'Search movies (Trakt metadata)': ('plugin://' + video.ADDON_ID + '/?action=search_movies', False),
+            'Search shows (Trakt metadata)': ('plugin://' + video.ADDON_ID + '/?action=search_shows', False),
+            'Search one saved list (local match)': ('plugin://' + video.ADDON_ID + '/?action=search_list', False),
+            'Search selected lists (local match)': ('plugin://' + video.ADDON_ID + '/?action=search_catalogue', False),
+        })
+        for action in ('search_movies', 'search_shows', 'search_catalogue', 'search_list', 'find_list'):
+            for text in ('', '   ', 'x' * 129, 'synthetic\x00query'):
+                with self.subTest(action=action, valid=not text.strip()):
+                    success, screen = self.invoke('?action=' + action, search_text=text)
+                    self.assertFalse(success)
+                    self.assertEqual(screen.ends, [])
+                    self.assertEqual(screen.rows, [])
+                    self.assertFalse(any(event[0] == 'confirm' for event in screen.events))
+                    if not text.strip():
+                        self.assertEqual(screen.details, [])
+        self.assert_no_account_access()
+
+    def test_find_list_distinguishes_no_selection_no_match_and_unavailable_navigation(self):
+        ok, screen = self.invoke('?action=find_list', search_text='private', navigation=False)
+        self.assertFalse(ok)
+        self.assertFalse(any(event[0] == 'input' for event in screen.events))
+        self.assertEqual((self.paths, self.factories, self.service.requests), ([], [], []))
+        self.assertTrue(self.invoke('?action=connect')[0])
+        for selected, message in ((False, 'No saved lists'), (True, 'No matching saved lists')):
+            if selected:
+                self.assertTrue(self.invoke('?action=choose')[0])
+            start = len(self.service.requests)
+            ok, screen = self.invoke('?action=find_list', search_text='Private absent name')
+            self.assertTrue(ok)
+            self.assert_search_list_reads(start)
+            self.assertIn(message, screen.details[0][1])
+            self.assertNotIn('Private absent name', repr((screen.events, screen.details)))
+            self.assertFalse(any(event[0] == 'search_select' for event in screen.events))
+            self.assertEqual(screen.folders, [])
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(b'private absent name', path.read_bytes().lower())
+
+    def test_find_list_reopens_each_existing_folder_only_after_explicit_choice(self):
+        self.catalogue_fixture()
+        for choice, route in enumerate(('trakt_browse_sources', 'trakt_show_sources', 'trakt_movie_sources')):
+            with self.subTest(route=route):
+                ok, sources = self.invoke('?route=' + route)
+                self.assertTrue(ok)
+                expected = sources.rows[1][0]
+                start = len(self.service.requests)
+                ok, screen = self.invoke('?action=find_list', search_text='  LiKeD  ', search_answers=[0, choice])
+                self.assertTrue(ok)
+                self.assert_search_list_reads(start)
+                matches, actions = [e for e in screen.events if e[0] == 'search_select']
+                self.assertEqual(matches[2], ('List 2 — Synthetic liked a',))
+                self.assertEqual(actions[2], ('Browse titles (20 per page)', 'Browse shows',
+                                              'Movie progress views (reads Trakt history)'))
+                self.assertEqual((screen.rows, screen.ends, screen.details, screen.folders), ([], [], [], [expected]))
+                self.assertNotIn('LiKeD', repr((screen.events, screen.folders)))
+                start = len(self.service.requests)
+                ok, opened = self.invoke('?' + urlsplit(screen.folders[0]).query)
+                self.assertTrue(ok)
+                self.assert_search_list_reads(start, 'synthetic-owner/lists/2' if choice != 2 else None)
+                if choice == 2:
+                    filters = {routes.parse(urlsplit(url).query)[1]['filter'] for url, _, _ in opened.rows}
+                    self.assertEqual(filters, set(routes.MOVIE_FILTERS))
+                else:
+                    self.assertEqual(len(opened.rows), 2 if choice == 0 else 1)
+                    self.assertTrue(any('Twin + Moon' in item.label for _, item, _ in opened.rows))
+
+    def test_find_list_keeps_saved_positions_back_focus_and_literal_private_match(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        names = ['[B]Straße+Films', 'Straße Films', '[B]Straße+Films', 'Unselected Straße+Films']
+        def directory(host, method, path):
+            if path.startswith('/users/me/lists?'):
+                return 200, [{'ids': {'trakt': i}, 'name': name} for i, name in enumerate(names, 1)]
+        self.service.hook = directory
+        self.assertTrue(self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', [2, 1, 0]))[0])
+        expected = self.invoke('?route=trakt_browse_sources')[1].rows[0][0]
+        query = 'STRASSE+Fi'
+        start = len(self.service.requests)
+        ok, screen = self.invoke('?action=find_list', search_text=query, search_answers=[1, -1, 0, 0])
+        self.assertTrue(ok)
+        self.assert_search_list_reads(start)
+        first, _, back, _ = [e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(first[2], ('List 1 — (B)Straße+Films', 'List 3 — (B)Straße+Films'))
+        self.assertEqual(back[2:], (first[2], 1))
+        self.assertEqual(screen.folders, [expected])
+        self.assertNotIn(query.casefold(), repr((screen.folders, screen.details)).casefold())
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(query.lower().encode(), path.read_bytes().lower())
+
+    def test_find_list_back_invalid_choice_and_abort_do_not_open_a_folder(self):
+        self.catalogue_fixture()
+        def abort_action(screen):
+            if len([e for e in screen.events if e[0] == 'search_select']) == 2:
+                screen.abort = True
+        for answers in ([-1], [False], [2], [0, True], [0, 3], [0, 0]):
+            with self.subTest(answers=answers):
+                start = len(self.service.requests)
+                ok, screen = self.invoke('?action=find_list', search_text='synthetic', search_answers=answers,
+                    on_search_select=abort_action if answers == [0, 0] else None)
+                self.assertEqual(ok, answers == [-1])
+                self.assert_search_list_reads(start)
+                self.assertEqual(screen.folders, [])
+                if answers == [-1]:
+                    self.assertEqual(screen.details, [])
+
+    def test_find_list_cancelled_or_failed_index_does_not_show_partial_matches(self):
+        self.catalogue_fixture()
+        for cancel in (True, False):
+            start = len(self.service.requests)
+            ok, result = self.invoke('?action=find_list', search_text='personal',
+                                     setup_screen=self.interrupted_list_index(cancel))
+            self.assertFalse(ok)
+            self.assert_search_list_reads(start)
+            self.assertEqual(result.events.count(('close',)), 1)
+            self.assertFalse(any(event[0] == 'search_select' for event in result.events))
+            self.assertEqual(result.folders, [])
+            self.assertEqual(bool(result.details), not cancel)
+            self.assertNotRegex(repr(result.details), r'private upstream|Synthetic personal')
+
+    def test_find_list_rechecks_selection_and_account_after_both_dialogs(self):
+        self.catalogue_fixture()
+        def reorder(screen):
+            self.assertTrue(self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+        def disconnect(screen):
+            if len([e for e in screen.events if e[0] == 'search_select']) == 2:
+                self.assertTrue(self.invoke('?action=disconnect')[0])
+        for callback, answers in ((reorder, [0]), (disconnect, [0, 0])):
+            ok, screen = self.invoke('?action=find_list', search_text='synthetic', search_answers=answers,
+                                     on_search_select=callback)
+            self.assertFalse(ok)
+            self.assertEqual(len([e for e in screen.events if e[0] == 'search_select']), len(answers))
+            self.assertIn('changed', screen.details[0][1])
+            self.assertEqual(screen.folders, [])
+
+    def test_search_list_distinguishes_no_selection_no_match_and_unsupported_entries(self):
+        self.assertTrue(self.invoke('?action=connect')[0])
+        success, screen = self.invoke('?action=search_list', search_text='missing')
+        self.assertTrue(success)
+        self.assertNotIn('search_select', [e[0] for e in screen.events])
+        self.assertIn('No entries', screen.details[0][1])
+        self.assertTrue(self.invoke('?action=choose')[0])
+        rows = [{'type': 'movie', 'movie': {'ids': {'trakt': 20}, 'title': 'Another movie'}}]
+        self.service.hook = lambda host, method, path: (200, rows) if '/items?' in path else None
+        for expected, message in ((True, 'No entries'), (False, 'not supported')):
+            start = len(self.service.requests)
+            success, screen = self.invoke('?action=search_list', search_text='missing', search_answers=[0])
+            self.assertEqual(success, expected)
+            self.assert_search_list_reads(start, 'me/lists/1')
+            self.assertIn(message, screen.details[0][1])
+            self.assertEqual(len([e for e in screen.events if e[0] == 'search_select']), 1)
+            rows.append({'type': 'person', 'person': {'ids': {'trakt': 121}}})
+
+    def test_search_list_picker_back_and_invalid_answers_never_load_titles(self):
+        self.catalogue_fixture()
+        self.assertTrue(self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+        for answer in (-1, False, 2):
+            with self.subTest(answer=answer):
+                start = len(self.service.requests)
+                success, screen = self.invoke('?action=search_list', search_text='twin', search_answers=[answer])
+                self.assertFalse(success)
+                self.assert_search_list_reads(start)
+                [picker] = [e for e in screen.events if e[0] == 'search_select']
+                self.assertEqual(picker[1:3], ('Search one saved list',
+                    ('List 1 — Synthetic liked a', 'List 2 — Synthetic personal a')))
+                if answer == -1:
+                    self.assertEqual(screen.details, [])
+
+    def test_search_list_beyond_combined_limit_matches_last_page_and_keeps_query_private(self):
+        self.service = PagedFramedService(self)
+        self.assertTrue(self.invoke('?action=connect')[0])
+
+        def directory(host, method, path):
+            if path.startswith('/users/me/lists?'):
+                return 200, [{'ids': {'trakt': i}, 'name': f'Synthetic {i}'} for i in range(10, 15)]
+
+        self.service.hook = directory
+        self.assertTrue(self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', list(range(6))))[0])
+        start = len(self.service.requests)
+        query = '  GeD SyNtheTic 10  '
+        success, screen = self.invoke('?action=search_list', search_text=query, search_answers=[5, 0, -1])
+        self.assertTrue(success)
+        self.assert_search_list_reads(start, 'synthetic-owner/lists/2', 2)
+        picker, results, back = [e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(picker[2][-1], 'List 6 — Synthetic liked a')
+        self.assertEqual(results[2], ('Movie — Paged synthetic 100 — 2020-01-01 UTC', 'Filter results…'))
+        self.assertEqual(back[-1], 0)
+        self.assertIn('Paged synthetic 100', screen.details[0][1])
+        self.assertEqual((screen.rows, screen.ends, screen.folders), ([], [], []))
+        self.assertNotIn(query.strip(), repr((screen.events, screen.details, self.service.requests[start:])))
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(query.strip().encode(), path.read_bytes())
+
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    def test_search_list_filters_use_chosen_titles_and_show_details_without_navigation(self, _clock):
+        personal = self.catalogue_fixture()
+        personal[0]['movie']['released'] = '2026-01-01'
+        personal[1]['show']['first_aired'] = '2025-12-31T19:00:01-05:00'
+        personal.append({'type': 'movie', 'movie': {'ids': {'trakt': 30}, 'title': 'Twin unknown'}})
+        start = len(self.service.requests)
+        success, screen = self.invoke('?action=search_list', search_text='twin',
+            search_answers=[0, 3, 4, 0, 1, 5, -1])
+        self.assertTrue(success)
+        self.assert_search_list_reads(start, 'me/lists/1')
+        _, _, filters, upcoming, back, _, unknown = [e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(filters[2], ('All (3)', 'Movies (2)', 'Shows (1)', 'Released — newest first (1)',
+                                      'Upcoming — soonest first (1)', 'Date unknown (1)'))
+        self.assertEqual(upcoming[2], ('Show — Twin + Moon (2002) — 2026-01-01 UTC', 'Filter results…'))
+        self.assertEqual(unknown[2], ('Movie — Twin unknown — Date unknown', 'Filter results…'))
+        self.assertEqual(back, upcoming)
+        self.assertIn(upcoming[2][0], screen.details[0][1])
+        self.assertEqual(screen.folders, [])
+
+    def test_search_list_rejects_changed_selection_before_fetch_and_disconnect_before_details(self):
+        self.catalogue_fixture()
+
+        def reorder(screen):
+            self.assertTrue(self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+
+        start = len(self.service.requests)
+        success, screen = self.invoke('?action=search_list', search_text='twin',
+                                      search_answers=[0], on_search_select=reorder)
+        self.assertFalse(success)
+        self.assertFalse(any('/items?' in r[2] for r in self.service.requests[start:]))
+        self.assertIn('changed', screen.details[0][1])
+
+        def disconnect(screen):
+            if len([e for e in screen.events if e[0] == 'search_select']) == 2:
+                self.assertTrue(self.invoke('?action=disconnect')[0])
+
+        success, screen = self.invoke('?action=search_list', search_text='twin',
+                                      search_answers=[0, 0], on_search_select=disconnect)
+        self.assertFalse(success)
+        self.assertIn('changed', screen.details[0][1])
+        self.assertNotIn('Twin', repr(screen.details))
+        self.assertEqual(screen.folders, [])
+
+    def test_search_list_cancel_or_failed_second_page_never_shows_partial_matches(self):
+        self.service = PagedFramedService(self)
+        self.connect_and_choose_lists()
+
+        def cancel_read(screen):
+            self.service.cancel_on_read = lambda: setattr(screen, 'cancel', True)
+
+        for cancel in (True, False):
+            start = len(self.service.requests)
+            self.service.fail_later_page = not cancel
+            success, screen = self.invoke('?action=search_list', search_text='paged',
+                search_answers=[1], on_search_select=cancel_read if cancel else None)
+            self.assertFalse(success)
+            self.assert_search_list_reads(start, 'synthetic-owner/lists/2', 1 if cancel else 2)
+            self.assertEqual(screen.events.count(('close',)), 2)
+            self.assertEqual(len([e for e in screen.events if e[0] == 'search_select']), 1)
+            self.assertNotIn('Paged synthetic', repr((screen.events, screen.details)))
+            self.assertEqual((screen.rows, screen.ends, screen.folders), ([], [], []))

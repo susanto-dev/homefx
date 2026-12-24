@@ -21,11 +21,12 @@ during verification. Each inventoried ZIP counts once, including both current
 versions. The archive total excludes sidecars and site aliases. Inventory bytes
 include the file's actual whitespace.
 
-At `7531802` (video 0.17.41, repository 0.2.0), **one package slot remains**.
+With the inventory from `254b5dc` (video 0.17.41, repository 0.2.0) and the
+128-record limit, **73 package slots remain**.
 
 | Resource | Used | Limit | Remaining |
 |---|---:|---:|---:|
-| Package records | 55 | 56 | 1 |
+| Package records | 55 | 128 | 73 |
 | ZIP bytes | 12,211,557 | 67,108,864 | 54,897,307 |
 | Inventory bytes | 11,917 | 65,536 | 53,619 |
 
@@ -38,32 +39,26 @@ out, stop and seek a retention decision. Do not prune or rewrite old packages.
 
 ## Package limit and rollback
 
-The limit is **56 package records** across both add-ons, including the two
-current packages. Only this count changes. The inventory, archive, site, tar
-and per-file byte limits remain unchanged, as do the 256 site-file and 256
-artifact-member limits. Every existing ZIP, checksum, indexed path and root
-download URL stays in place.
+The limit is **128 package records** across both add-ons, including both
+current versions. Each record contributes a ZIP and checksum in the
+repository and a second copy of each at the site root. The site can
+therefore contain 512 package files alone. Raising only the old 56-record
+limit would exceed the old 256-member artifact limit at 58 packages.
 
-At `842a65d` (video 0.17.30, repository 0.2.0), applying this limit leaves
-12 records free with 44 used. The same inventory uses 8,719,951 ZIP bytes
-and 9,530 inventory bytes. With fabricated Development settings, the old
-and new limits produced the same 194 files byte for byte.
+| Bound | Per package | Fixed allowance | Total |
+|---|---:|---:|---:|
+| Repository files | 2 | 8 | 264 |
+| Site files including repository | 4 | 24 | 536 |
+| Tar members including directories | 4 | 32 | 544 |
 
-Keeping 48 would leave four records at that checkpoint. Deleting old versions
-would break pinned history and downloads. The extra eight records cost 32
-artifact members at full capacity because each ZIP and its checksum appear
-in the repository and again at the site root. Choosing 56 leaves seven members
-for site changes. At 57 only three members would remain, and 58 would
-require 257 members with this layout.
-Rehearse again when adding files or directories. If any limit blocks a build,
-stop for a separate retention or layout decision.
+All byte limits stay unchanged. The full rehearsal below measures the actual
+layout. Repeat it after adding files or directories. Real downloads also
+need to pass the existing HTTP verification time budget.
 
-Older tooling rejects inventories above 48. Use tooling that reads the full
-history when preparing a rollback. Keep every published record and package
-a source revert under a new version. At 55 records, changing both add-ons
-would require two slots. Changing one consumes the last slot, leaving no
-space for a subsequent packaged revert under this limit. Check capacity
-before committing to either path.
+Use tooling that accepts the full inventory when preparing a rollback.
+Keep every published record, checksum and download URL. Package a source
+revert under a new version. Reserve one additional record per add-on to
+revert, and check the byte budgets before releasing.
 
 ## Rehearse a full preview offline
 
@@ -85,18 +80,19 @@ validator and compares every file and directory. Temporary outputs are removed.
 No credentials, network requests, publication or changes to tracked history are
 involved. A failed check exits with status 1 and no counts.
 
-At `7531802`, 55 retained packages and one synthetic video package filled
-all 56 slots. The configured preview passed the artifact round trip. The
-inventory writer rejected record 57 even with room left in the tar.
+With the inventory from `254b5dc`, 55 real packages and 73 synthetic video
+packages filled all 128 slots. The configured site survived the tar round
+trip byte for byte. The inventory writer rejected package 129 without
+changing the full inventory.
 
 | Synthetic full preview | Used | Limit | Remaining |
 |---|---:|---:|---:|
-| ZIP bytes | 12,531,575 | 67,108,864 | 54,577,289 |
-| Repository inventory bytes | 12,744 | 65,536 | 52,792 |
-| Site files | 242 | 256 | 14 |
-| Site file bytes | 26,559,601 | 134,217,728 | 107,658,127 |
-| Tar members including directories | 249 | 256 | 7 |
-| Tar bytes including headers and padding | 27,033,600 | 134,217,728 | 107,184,128 |
+| ZIP bytes | 35,573,103 | 67,108,864 | 31,535,761 |
+| Repository inventory bytes | 29,000 | 65,536 | 36,536 |
+| Site files | 530 | 536 | 6 |
+| Site file bytes | 72,720,592 | 134,217,728 | 61,497,136 |
+| Tar members including directories | 537 | 544 | 7 |
+| Tar bytes including headers and padding | 73,768,960 | 134,217,728 | 60,448,768 |
 
 These figures describe the synthetic builds only. Download sizes, tar metadata
 and future packages can vary. The rehearsal does not compare against a Git base,
@@ -207,7 +203,7 @@ uploaded artifact. Kodi installation and updates require separate device checks.
 
 If a browser renamed a Preview or repository ZIP, use a clean, trusted checkout
 with the [build dependencies](development.md) installed. Give the paths to
-1–56 regular files in the order you want to check them.
+1–128 regular files in the order you want to check them.
 
 ```sh
 python3 tools/identify_packages.py "$HOME/Downloads/HomeFX (1).zip" "$HOME/Downloads/HomeFX.zip" --json

@@ -14,7 +14,7 @@ import repository
 
 IDS = ("plugin.video.homefx", "repository.homefx")
 ROOT_FILES = {"addons.xml", "addons.xml.sha256", "release-inventory.json", "CANDIDATE.txt"}
-MAX_FILES = 256
+MAX_FILES = repository.MAX_SITE_FILES
 MAX_TOTAL = 128 * 1024 * 1024
 
 
@@ -38,7 +38,7 @@ def _snapshot(root):
         with os.scandir(directory) as entries:
             for entry in entries:
                 nodes += 1
-                _require(nodes <= 512 and not entry.is_symlink(), "candidate topology")
+                _require(nodes <= repository.MAX_SITE_MEMBERS and not entry.is_symlink(), "candidate topology")
                 path = Path(entry.path)
                 name = path.relative_to(root).as_posix()
                 if entry.is_dir(follow_symlinks=False):
