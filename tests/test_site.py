@@ -87,23 +87,42 @@ class SiteBoundaryTests(PreviewSiteTests):
             self.assertFalse((site / 'repository' / 'CANDIDATE.txt').exists())
             self.assertTrue((site / 'repository' / 'CHANNEL.txt').exists())
 
+    def historical_archive(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        site = self.copy_site(Path(temporary.name) / 'site')
+        current = 'plugin.video.homefx-' + package.validate() + '.zip'
+        indexed = site / 'repository/plugin.video.homefx'
+        archive = min(path for path in indexed.glob('*.zip') if path.name != current)
+        return site, archive
+
     def test_historical_root_alias_must_remain_identical_to_indexed_archive(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            site = self.copy_site(Path(temporary) / 'site')
-            current = 'plugin.video.homefx-' + package.validate() + '.zip'
-            historical = next(path for path in site.glob('plugin.video.homefx-*.zip') if path.name != current)
-            original = historical.read_bytes()
-            indexed = site / 'repository/plugin.video.homefx' / historical.name
-            for replacement in (None, b'changed old archive'):
-                if replacement is None:
-                    historical.unlink()
-                else:
-                    historical.write_bytes(replacement)
-                with self.assertRaises(check_published.PublishedCheckError):
-                    check_published._expected(site)
-                self.assertEqual(indexed.read_bytes(), original)
-                historical.write_bytes(original)
-            check_published._expected(site)
+        site, archive = self.historical_archive()
+        for indexed in (archive, archive.with_suffix('.zip.sha256')):
+            alias = site / indexed.name
+            original = alias.read_bytes()
+            for change in ('missing', 'changed'):
+                with self.subTest(download=alias.name, change=change):
+                    if change == 'missing':
+                        alias.unlink()
+                    else:
+                        alias.write_bytes(b'changed download')
+                    with patch.object(verify_repository, '_verify_snapshot') as verify:
+                        with self.assertRaisesRegex(check_published.PublishedCheckError, '^local download mismatch$'):
+                            check_published._expected(site)
+                        verify.assert_not_called()
+                    self.assertEqual(indexed.read_bytes(), original)
+                alias.write_bytes(original)
+        check_published._expected(site)
+
+    def test_matching_corrupt_downloads_still_fail_repository_verification(self):
+        site, archive = self.historical_archive()
+        for path in (archive, site / archive.name):
+            path.write_bytes(b'changed archive')
+        with patch.object(verify_repository, '_verify_snapshot', wraps=verify_repository._verify_snapshot) as verify:
+            with self.assertRaisesRegex(verify_repository.VerificationError, '^package checksum$'):
+                check_published._expected(site)
+            verify.assert_called_once()
 
     def test_kodi_main_listing_keeps_only_repository_with_manual_zip_in_advanced(self):
         with tempfile.TemporaryDirectory() as temporary:

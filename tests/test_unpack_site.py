@@ -1,18 +1,20 @@
 """Only synthetic local tar fixtures are read; nothing is published."""
 import io
-from pathlib import Path
 import sys
 import tarfile
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from site_fixtures import PreviewSiteTests
+import build_site
 import unpack_site
+import verify_repository
+from site_fixtures import PreviewSiteTests
 
 
-class UnpackSiteTests(PreviewSiteTests):
+class ArtifactFixture(PreviewSiteTests):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
@@ -37,16 +39,31 @@ class UnpackSiteTests(PreviewSiteTests):
         self.assertFalse(self.output.exists())
         self.assertEqual(before, {p.name for p in self.root.iterdir()})
 
-    def test_valid_site_round_trips_and_existing_destination_is_preserved(self):
-        site = self.copy_site(self.root / 'source')
+
+class UnpackSiteTests(ArtifactFixture):
+    def pack(self, site):
         with tarfile.open(self.archive, 'w') as bundle:
             bundle.add(site, arcname='.')
-        expected = unpack_site.check_published._expected(site)
-        self.assertEqual(unpack_site.unpack(self.archive, self.output), self.output)
-        self.assertEqual(unpack_site.check_published._expected(self.output), expected)
+
+    def test_valid_site_round_trips_and_existing_destination_is_preserved(self):
+        site = self.copy_site(self.root / 'source')
+        self.pack(site)
+        expected = build_site._tree_bytes(site)
+        verify = verify_repository._verify_snapshot
+
+        def verify_before_promotion(files, directories, channel):
+            result = verify(files, directories, channel)
+            self.assertFalse(self.output.exists())
+            return result
+
+        with patch.object(verify_repository, '_verify_snapshot', wraps=verify_before_promotion) as checked:
+            self.assertEqual(unpack_site.unpack(self.archive, self.output), self.output)
+            checked.assert_called_once()
+        # Compare every file and directory without revalidating the same packages.
+        self.assertEqual(build_site._tree_bytes(self.output), expected)
         with self.assertRaises(unpack_site.UnpackError):
             unpack_site.unpack(self.archive, self.output)
-        self.assertEqual(unpack_site.check_published._expected(self.output), expected)
+        self.assertEqual(build_site._tree_bytes(self.output), expected)
 
     def test_artifact_without_required_guide_is_not_promoted(self):
         site = self.copy_site(self.root / 'source')
@@ -55,11 +72,24 @@ class UnpackSiteTests(PreviewSiteTests):
                 guide = site / name
                 original = guide.read_bytes()
                 guide.unlink()
-                with tarfile.open(self.archive, 'w') as bundle:
-                    bundle.add(site, arcname='.')
-                self.reject()
+                self.pack(site)
+                with patch.object(verify_repository, '_verify_snapshot') as checked:
+                    self.reject()
+                    checked.assert_not_called()
                 guide.write_bytes(original)
 
+    def test_corrupt_or_unexpected_site_content_is_not_promoted(self):
+        self.write([('index.html', tarfile.REGTYPE, b'unverified')])
+        self.reject()
+        site = self.copy_site(self.root / 'source')
+        (site / 'repository/addons.xml.sha256').write_text('wrong')
+        self.pack(site)
+        self.reject()
+        self.archive.write_bytes(b'not tar')
+        self.reject()
+
+
+class ArchiveSafetyTests(ArtifactFixture):
     def test_links_special_files_and_unsafe_paths_never_write_outside(self):
         entries = [(name, tarfile.REGTYPE, b'private') for name in
                    ('../outside', '/outside', '././outside', 'a/../outside',
@@ -81,17 +111,6 @@ class UnpackSiteTests(PreviewSiteTests):
         ):
             self.write(entries)
             self.reject()
-
-    def test_corrupt_or_unexpected_site_content_is_not_promoted(self):
-        self.write([('index.html', tarfile.REGTYPE, b'unverified')])
-        self.reject()
-        site = self.copy_site(self.root / 'source')
-        (site / 'repository/addons.xml.sha256').write_text('wrong')
-        with tarfile.open(self.archive, 'w') as bundle:
-            bundle.add(site, arcname='.')
-        self.reject()
-        self.archive.write_bytes(b'not tar')
-        self.reject()
 
     def test_oversized_declared_member_is_rejected_before_reading_payload(self):
         member = tarfile.TarInfo('huge')

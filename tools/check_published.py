@@ -86,17 +86,37 @@ def _expected(site):
     return _verified_site(site)[0]
 
 
+def _required_roots(files, directories):
+    """Reject incomplete sites and inconsistent aliases before unpacking any ZIPs."""
+    _require('repository' in directories, 'local site topology')
+    _require(all(name in {'repository', 'advanced'} or name.startswith('repository/') for name in directories),
+             'local site topology')
+    roots = {'index.html', *guide_page.PAGES, 'LICENSE.txt', 'advanced/index.html'}
+    _require(roots <= files.keys(), 'local site topology')
+    _require(bool(files['index.html']), 'local site page')
+    _require(0 < len(files['advanced/index.html']) <= guide_page.MAX_PAGE_BYTES, 'advanced page bounds')
+    for page in guide_page.PAGES:
+        _require(0 < len(files[page]) <= guide_page.MAX_PAGE_BYTES, 'local guide bounds')
+    # Matching copies can both be corrupt. The repository verifier still
+    # validates the inventory and checks every archive in this snapshot.
+    for name, data in files.items():
+        parts = name.split('/')
+        if len(parts) == 3 and parts[0] == 'repository' and name.endswith(('.zip', '.zip.sha256')):
+            roots.add(parts[-1])
+            _require(files.get(parts[-1]) == data, 'local download mismatch')
+    return roots
+
+
 def _verified_site(site):
     """Validate one bounded site snapshot and return its exact bytes, directories and repository report."""
     files, directories = verify_repository._snapshot(site)
-    _require('repository' in directories, 'local site topology')
+    roots = _required_roots(files, directories)
     # Strip exactly the repository directory prefix. Keep nested names and
     # byte objects intact so the HTTP comparison uses the validated content.
     prefix = 'repository/'
     repo_files = {name.removeprefix(prefix): data for name, data in files.items() if name.startswith(prefix)}
     repo_dirs = {name.removeprefix(prefix) for name in directories if name.startswith(prefix)}
     result = verify_repository._verify_snapshot(repo_files, repo_dirs, channel='preview')
-    roots = {'index.html', *guide_page.PAGES, 'LICENSE.txt', 'advanced/index.html'}
     current_video = 'plugin.video.homefx-' + result['current']['plugin.video.homefx'] + '.zip'
     advanced_names = {current_video}
     program = development_download.verify(files)
@@ -116,12 +136,6 @@ def _verified_site(site):
         else:
             _require(('href="' + prefix).encode('ascii') not in files.get(page, b''),
                      'missing local Development download')
-    # Every validated indexed package keeps an identical root URL, including old versions.
-    for name, data in files.items():
-        parts = name.split('/')
-        if len(parts) == 3 and parts[0] == 'repository' and name.endswith(('.zip', '.zip.sha256')):
-            roots.add(parts[-1])
-            _require(files.get(parts[-1]) == data, 'local download mismatch')
     for name in advanced_names:
         for suffix in ('', '.sha256'):
             target = 'advanced/' + name + suffix
@@ -133,17 +147,13 @@ def _verified_site(site):
     _require(('href="' + current_video + '"').encode('ascii') not in files['index.html'],
              'manual download on main page')
     _require({name for name in files if not name.startswith('repository/')} == roots, 'local site topology')
-    _require(all(name in {'repository', 'advanced'} or name.startswith('repository/') for name in directories),
-             'local site topology')
     _verify_pages(files, result, program, video_build)
     return files, directories, result
 
 
 def _verify_pages(files, result, program, video_build):
     """Check local page consistency against verified repository and Development downloads."""
-    _require(0 < len(files['advanced/index.html']) <= guide_page.MAX_PAGE_BYTES, 'advanced page bounds')
     _require(files["LICENSE.txt"] == (package.ROOT / "LICENSE").read_bytes(), "local site licence")
-    _require(bool(files["index.html"]), "local site page")
     if video_build is not None:
         # Bind the entire configured page to the verified ZIPs. A correct link
         # alongside a stale or duplicate build record must not pass.
@@ -157,7 +167,6 @@ def _verify_pages(files, result, program, video_build):
         _require(not any(field in files['index.html'] for field in fields),
                  'unexpected Development Video build information')
     for page in guide_page.PAGES:
-        _require(0 < len(files[page]) <= guide_page.MAX_PAGE_BYTES, "local guide bounds")
         _require(('href="' + page + '"').encode('ascii') in files['index.html'], 'local guide link')
         # Match the complete guide so stale or duplicate identifiers cannot
         # accompany a valid reference, even in an artifact without a Video ZIP.
