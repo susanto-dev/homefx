@@ -1,6 +1,8 @@
 """Real Development video adapter with fabricated grants and isolated profiles."""
+from functools import lru_cache
 import hashlib
 import io
+import ssl
 import subprocess
 from zipfile import ZipFile, ZIP_DEFLATED
 import importlib.util
@@ -8,6 +10,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -118,6 +121,13 @@ class DevelopmentVideoTests(unittest.TestCase):
             mocked = guard.start()
             self.addCleanup(guard.stop)
             self.addCleanup(mocked.assert_not_called)
+
+        # Only this guarded memory-socket fixture reuses a verified context.
+        # Patch the transport's reference, leaving the system SSL module alone.
+        local_ssl = SimpleNamespace(create_default_context=lru_cache(maxsize=1)(ssl.create_default_context))
+        binding = patch.object(service_runtime.trakt_transport, 'ssl', local_ssl)
+        binding.start()
+        self.addCleanup(binding.stop)
 
     def invoke(self, query='', *, confirm=True, addon_id=video.ADDON_ID, probe=None, abort_on_consent=False, local_info=None,
                search_text='', search_answers=None, on_search_select=None, setup_screen=None, navigation=True,

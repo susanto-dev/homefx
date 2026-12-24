@@ -212,6 +212,16 @@ class _CatalogueSearch(TraktSearchUI):
                 if status != 'unknown':
                     indices.sort(key=lambda i: rows[i]['release_at'], reverse=status == 'aired')
                 filters.append((f'{label} ({len(indices)})', indices))
+        # Split only mixed date groups. Their indices already have the right
+        # chronology and still point into the original result for each action.
+        for status, label in (('upcoming', 'Upcoming'), ('aired', 'Released')):
+            movies, shows = [], []
+            for index in groups[status]:
+                target = movies if rows[index]['kind'] == 'movie' else shows
+                target.append(index)
+            if movies and shows:
+                filters.append((f'{label} movies ({len(movies)})', movies))
+                filters.append((f'{label} shows ({len(shows)})', shows))
         return filters
 
 

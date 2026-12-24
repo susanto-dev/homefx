@@ -160,7 +160,11 @@ class CatalogueLimitWorkloadTests(unittest.TestCase):
         released = [i for i in range(10000) if i % 20 < 10 or i % 20 == 11]
         later_movies = [i for i in range(10000) if i % 20 in (10, 12, 14)]
         undated = [i for i in range(10000) if i % 20 >= 15]
-        for page, indices in zip(pages, (released, later_movies, undated), strict=True):
+        premieres = [i for i in range(10000) if i % 20 == 13]
+        released_movies = [i for i in released if i % 2 == 0]
+        released_shows = [i for i in released if i % 2 == 1]
+        groups = (released, later_movies, undated, later_movies, premieres, released_movies, released_shows)
+        for page, indices in zip(pages, groups, strict=True):
             actual = [int(label.split('Synthetic title ')[1].split(' ')[0]) for label in page]
             self.assertEqual(actual, sorted(indices, key=str)[-20:])
 

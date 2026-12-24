@@ -1,9 +1,7 @@
 """Measure discovered-show history reads with 5,000 fabricated episodes."""
 import json
 from pathlib import Path
-import ssl
 import sys
-from unittest.mock import patch
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tests'))
@@ -116,8 +114,7 @@ def measure():
     client = dev.DevelopmentVideoTests()
     try:
         client.setUp()
-        with patch('ssl.create_default_context', return_value=ssl.create_default_context()):
-            return _exercise(client)
+        return _exercise(client)
     finally:
         client.assertTrue(client.doCleanups(), 'Network guard or fixture cleanup failed')
 

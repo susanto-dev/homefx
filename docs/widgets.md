@@ -84,6 +84,12 @@ position and name. HomeFX checks the list names with Trakt and loads titles
 only from your choice. This works even with more than five lists saved.
 Select a match to read details. Use step 3 above to save the list as a row.
 
+In either local search, if both movies and shows are coming up, choose
+**Upcoming movies** or **Upcoming shows** under **Filter results…**. If
+both kinds have already come out, choose **Released movies** or
+**Released shows**. Switching filters uses the same results without
+contacting Trakt again.
+
 **Search movies (Trakt metadata)** and **Search shows (Trakt metadata)**
 send your query to Trakt. Use them for [title details](https://github.com/susanto-dev/homefx/blob/main/docs/title-search.md)
 even when the title is outside your lists.

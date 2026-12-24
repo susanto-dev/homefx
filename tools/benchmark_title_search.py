@@ -1,9 +1,7 @@
 """Measure explicit Development Video title search with framed synthetic GETs."""
 import json
 from pathlib import Path
-import ssl
 import sys
-from unittest.mock import patch
 from urllib.parse import urlencode, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tests'))
@@ -87,15 +85,14 @@ def measure():
         client.service.discovery_rows = [{'title': f'{RESULT} {i:04d}', 'ids': {'trakt': 3000 - i}}
                                          for i in range(1, 2001)]
         report = {}
-        with patch('ssl.create_default_context', return_value=ssl.create_default_context()):
-            client.assertTrue(client.invoke('?action=connect')[0])
-            ok, menu = client.invoke()
-            client.assertTrue(ok)
-            for kind in ('movie', 'show'):
-                target, = [url for url, item, folder in menu.rows
-                           if not folder and item.label == f'Search {kind}s (Trakt metadata)']
-                report[kind] = {phase: _sample(client, '?' + urlsplit(target).query, kind, phase)
-                                for phase in ('cancel', 'first', 'offline', 'retry')}
+        client.assertTrue(client.invoke('?action=connect')[0])
+        ok, menu = client.invoke()
+        client.assertTrue(ok)
+        for kind in ('movie', 'show'):
+            target, = [url for url, item, folder in menu.rows
+                       if not folder and item.label == f'Search {kind}s (Trakt metadata)']
+            report[kind] = {phase: _sample(client, '?' + urlsplit(target).query, kind, phase)
+                            for phase in ('cancel', 'first', 'offline', 'retry')}
         return report
     finally:
         client.assertTrue(client.doCleanups(), 'Network guard or fixture cleanup failed')

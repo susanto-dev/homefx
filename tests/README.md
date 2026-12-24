@@ -81,6 +81,10 @@ python3 tools/run_tests.py --pattern test_widget_restart.py
   `DevelopmentVideoTests` fixture supplies isolated profiles, simulated
   HTTP responses and the Kodi dialog adapter to both tests and benchmarks.
   Keep test methods in its feature subclasses so discovery runs each once.
+- In the video fixture, in-memory connections reuse one default TLS context
+  per scenario. The service checks certificate verification and hostname
+  settings for each connection. Run `test_transport_tls.py` separately to
+  exercise actual TLS handshakes over local socket pairs.
 - Use named subtests when only the input varies and the expected result
   stays the same. Keep separate tests for different outcomes, such as an
   empty list and an interrupted read that must hide partial results.

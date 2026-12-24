@@ -125,6 +125,13 @@ each group adds no requests.
 | Released — newest first | 5,500 | 275 |
 | Upcoming — soonest first | 2,000 | 100 |
 | Date unknown | 2,500 | 125 |
+| Upcoming movies | 1,500 | 75 |
+| Upcoming shows | 500 | 25 |
+| Released movies | 2,500 | 125 |
+| Released shows | 3,000 | 150 |
+
+The last four rows narrow the first two groups. They count the same
+titles again. Each pair appears only when that group has both kinds.
 
 The workload checks the request paths and empty bodies, scans the temporary
 profile for the query and reports counts only. No history is read. The first

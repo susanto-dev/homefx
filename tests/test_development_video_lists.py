@@ -216,14 +216,17 @@ class ListSearchTests(DevelopmentVideoTests):
         personal[0]['movie']['released'] = '2026-01-01'
         personal[1]['show']['first_aired'] = '2025-12-31T19:00:01-05:00'
         personal.append({'type': 'movie', 'movie': {'ids': {'trakt': 30}, 'title': 'Twin unknown'}})
+        personal.append({'type': 'movie', 'movie': {'ids': {'trakt': 31}, 'title': 'Twin future',
+                                                     'released': '2026-01-02'}})
         start = len(self.service.requests)
         success, screen = self.invoke('?action=search_list', search_text='twin',
-            search_answers=[0, 3, 4, 0, 1, 5, -1])
+            search_answers=[0, 4, 7, 0, 1, 5, -1])
         self.assertTrue(success)
         self.assert_search_list_reads(start, 'me/lists/1')
         _, _, filters, upcoming, back, _, unknown = [e for e in screen.events if e[0] == 'search_select']
-        self.assertEqual(filters[2], ('All (3)', 'Movies (2)', 'Shows (1)', 'Released — newest first (1)',
-                                      'Upcoming — soonest first (1)', 'Date unknown (1)'))
+        self.assertEqual(filters[2], ('All (4)', 'Movies (3)', 'Shows (1)', 'Released — newest first (1)',
+                                      'Upcoming — soonest first (2)', 'Date unknown (1)',
+                                      'Upcoming movies (1)', 'Upcoming shows (1)'))
         self.assertEqual(upcoming[2], ('Show — Twin + Moon (2002) — 2026-01-01 UTC', 'Filter results…'))
         self.assertEqual(unknown[2], ('Movie — Twin unknown — Date unknown', 'Filter results…'))
         self.assertEqual(back, upcoming)
