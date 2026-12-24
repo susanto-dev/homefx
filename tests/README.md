@@ -44,6 +44,27 @@ look for a test name describing the action and expected outcome.
 | Time one list or a whole catalogue | [test_development_video_timing.py](test_development_video_timing.py) |
 | Diagnose a missing row or check a local wait | [test_development_video_help.py](test_development_video_help.py) |
 
+## Trakt account and request scenarios
+
+These tests use temporary profiles and simulated responses. For a failed
+request, start with the group closest to the symptom.
+
+| Scenario | Test module | Groups for `-k` |
+|---|---|---|
+| Device login, cancellation or clock changes | [Session](test_trakt_session.py) | `DeviceLoginTests`, `SessionClockTests` |
+| Reject stale reads, refresh a token or block an unsafe write | [Session](test_trakt_session.py) | `GuardedReadTests`, `SessionRefreshTests`, `SessionMutationTests` |
+| Select lists, reopen saved choices or disconnect | [Library](test_trakt_library.py) | `ListSelectionTests`, `SavedSelectionTests`, `DisconnectTests` |
+| Cache metadata, compare progress or load every season | [Library](test_trakt_library.py) | `MemoryCacheTests`, `MetadataTests`, `MovieProgressTests`, `EpisodeProgressTests`, `CompleteSeriesTests` |
+| Check request headers, read routes or simulated writes | [Transport](test_trakt_transport.py) | `RequestHeaderTests`, `ReadRouteTests`, `MutationTransportTests` |
+| Diagnose response errors, rate limits, timeouts or connection failures | [Transport](test_trakt_transport.py) | `ResponseTests`, `RateLimitTests`, `DeadlineTests`, `ConnectionTests` |
+
+For example, check token refresh in isolation, then run all three modules.
+
+```sh
+python3 -m unittest discover -s tests -p test_trakt_session.py -k SessionRefreshTests
+python3 tools/run_tests.py --pattern test_trakt_session.py --pattern test_trakt_library.py --pattern test_trakt_transport.py
+```
+
 ## Saved widgets after restart
 
 [Widget restart tests](test_widget_restart.py) use the packaged Development

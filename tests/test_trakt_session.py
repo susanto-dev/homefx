@@ -17,7 +17,7 @@ def token_response(suffix="new", created=1000):
         "created_at": created, "expires_in": 3600})
 
 
-class SessionTests(unittest.TestCase):
+class SessionFixture(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -48,63 +48,46 @@ class SessionTests(unittest.TestCase):
     def install(self, expires=5000):
         self.store.install(TokenSet("synthetic-access-old", "synthetic-refresh-old", expires))
 
-    def test_details_and_calendar_validate_before_refresh_and_guard_stale_results(self):
-        self.install(expires=1001)
-        for operation, args in (("movie_details", (True,)), ("episode_details", (7, 1, 0)),
-                                ("calendar_shows", ("2026-02-30",)), ("calendar_shows", ("2026-11-13", 32))):
-            with self.assertRaises(ApiError):
-                self.session.read(operation, *args)
-        self.assertEqual(self.oauth_calls, [])
-        self.assertEqual(self.api_calls, [])
-        self.install()
-        self.api_reply = lambda: Response(200, body=[])
-        self.assertEqual(self.session.read("calendar_shows", "2026-11-13")["entries"], [])
-        def replacement():
-            self.install()
-            return Response(200, body={"ids": {"trakt": 9}, "title": "Movie"})
-        self.api_reply = replacement
-        with self.assertRaisesRegex(AuthError, "session_changed"):
-            self.session.read("movie_details", 9)
+    def replace_account_on_clock_read(self, stage):
+        ticks = 0
 
-    def test_series_validation_precedes_refresh_and_reads_reject_account_change(self):
-        self.install(expires=1001)
-        for operation, args in (("show_seasons", (True,)), ("show_progress", (7, "true")),
-                                ("season_episodes", (7, True)), ("season_episodes", (2 ** 63, 1))):
-            with self.assertRaises(ApiError):
-                self.session.read(operation, *args)
-        self.assertEqual(self.oauth_calls, [])
-        self.assertEqual(self.api_calls, [])
-        self.install()
-        self.api_reply = lambda: Response(200, body=[])
-        self.assertEqual(self.session.read("show_seasons", 7), {"show_id": 7, "seasons": []})
-        def replace_account():
-            self.install()
-            return Response(200, body=[])
-        self.api_reply = replace_account
-        with self.assertRaisesRegex(AuthError, "session_changed"):
-            self.session.read("show_seasons", 7)
+        def clock():
+            nonlocal ticks
+            ticks += 1
+            if ticks == stage:
+                self.install()
+            return 1000
 
-    def test_metadata_operations_are_guarded_reads(self):
-        self.install()
-        self.api_reply = lambda: Response(200, body=[])
-        self.assertEqual(self.session.read("search_titles", "Synthetic", "show"), [])
-        self.assertEqual(self.session.read("related_movies", 10), [])
-        self.assertEqual(len(self.api_calls), 2)
-        def replace_account():
-            self.install()
-            return Response(200, body=[])
-        self.api_reply = replace_account
-        with self.assertRaisesRegex(AuthError, "session_changed"):
-            self.session.read("related_movies", 10)
+        self.session._clock = clock
 
-    def test_bad_metadata_query_never_refreshes_expired_session(self):
-        self.install(expires=1001)
-        with self.assertRaises(ApiError):
-            self.session.read("search_titles", "\n")
-        with self.assertRaises(ApiError):
-            self.session.read("related_movies", True)
-        self.assertEqual(self.oauth_calls, [])
-        self.assertEqual(self.api_calls, [])
+
+class DeviceLoginTests(SessionFixture):
+    def begin_login_and_advance_to_poll(self):
+        self.session.begin_login()
+        self.tick[0] += 5
+
+    def assert_login_interrupted(self, interrupt):
+        self.begin_login_and_advance_to_poll()
+
+        def reply(*args):
+            interrupt()
+            return token_response()
+
+        self.oauth_reply = reply
+        self.assertEqual(self.session.poll_login(), "cancelled")
+        self.assertIsNone(self.store.snapshot().tokens)
+
+    def test_login_poll_and_disconnect(self):
+        self.install()
+        prompt = self.session.begin_login()
+        self.assertEqual(prompt.user_code, "DEMO")
+        self.assertEqual(self.store.snapshot().state, "disconnected")
+        self.assertEqual(self.session.poll_login(), "pending")
+        self.tick[0] = 5
+        self.assertEqual(self.session.poll_login(), "authorized")
+        self.assertEqual(self.session.status()["state"], "ready")
+        self.session.disconnect()
+        self.assertIsNone(self.store.snapshot().tokens)
 
     def test_confirmed_login_and_disconnect_reject_stale_generation(self):
         self.install()
@@ -117,6 +100,24 @@ class SessionTests(unittest.TestCase):
         self.assertFalse(self.session.disconnect(expected_generation=stale))
         self.assertEqual(self.session.login_timing(), current)
         self.assertEqual(len(self.oauth_calls), 1)
+
+    def test_failed_code_issuance_releases_only_its_own_attempt(self):
+        def failed(*args):
+            raise OSError("synthetic-private-error")
+        self.oauth_reply = failed
+        with self.assertRaises(AuthError):
+            self.session.begin_login(expected_generation=0)
+        self.assertEqual(self.session.login_timing()["state"], "idle")
+
+    def test_expired_login_response_not_installed_and_config_is_required(self):
+        self.begin_login_and_advance_to_poll()
+        self.oauth_reply = lambda *args: token_response(created=1)
+        self.now[0] = 5000
+        with self.assertRaisesRegex(AuthError, "invalid_token_response"):
+            self.session.poll_login()
+        self.assertIsNone(self.store.snapshot().tokens)
+        with self.assertRaisesRegex(AuthError, "invalid_client_identity"):
+            Session(self.store, None, None, "synthetic-client", "")
 
     def test_login_timing_excludes_codes_and_cancellation_during_poll_blocks_install(self):
         self.session.begin_login()
@@ -137,8 +138,7 @@ class SessionTests(unittest.TestCase):
             for after in (False, True):
                 with self.subTest(signal=signal, after=after):
                     self.oauth_calls.clear()
-                    self.session.begin_login()
-                    self.tick[0] += 5
+                    self.begin_login_and_advance_to_poll()
                     answers = iter([False, signal] if after else [signal])
                     state = self.session.poll_login(cancelled=answers.__next__)
                     self.assertEqual(state, 'cancelled')
@@ -146,6 +146,41 @@ class SessionTests(unittest.TestCase):
                     self.assertEqual(self.store.snapshot().state, 'disconnected')
                     self.assertEqual(self.session.login_timing()['state'], 'idle')
 
+    def test_cancel_during_login_callback_does_not_install_result(self):
+        self.assert_login_interrupted(self.session.cancel_login)
+
+    def test_external_disconnect_during_login_callback_rejects_result(self):
+        self.assert_login_interrupted(lambda: TokenStore(self.temp.name).disconnect())
+
+    def test_new_login_replaces_old_attempt_without_old_result_winning(self):
+        self.begin_login_and_advance_to_poll()
+        def replace(method, path, body):
+            self.oauth_reply = None
+            self.session.begin_login()
+            return token_response("old-attempt")
+        self.oauth_reply = replace
+        self.assertEqual(self.session.poll_login(), "cancelled")
+        self.tick[0] = 10
+        self.assertEqual(self.session.poll_login(), "authorized")
+        self.assertEqual(self.store.snapshot().tokens.access_token, "synthetic-access-new")
+
+    def test_pinned_poll_rechecks_after_cancellation_callback(self):
+        self.session.begin_login()
+        attempt = self.store.snapshot().generation
+        self.tick[0] = 5
+        def replaced():
+            self.session.begin_login()
+            return False
+        with self.assertRaisesRegex(AuthError, "session_changed"):
+            self.session.poll_login(cancelled=replaced, expected_generation=attempt)
+        self.assertEqual(self.session.login_timing()["state"], "pending")
+        self.assertEqual([call[1] for call in self.oauth_calls],
+                         ["/oauth/device/code", "/oauth/device/code"])
+        with self.assertRaisesRegex(AuthError, "session_changed"):
+            self.session.login_timing(expected_generation=attempt)
+
+
+class SessionClockTests(SessionFixture):
     def test_generation_change_inside_poll_clock_stops_device_token_request(self):
         def tick():
             if self.tick[0]:
@@ -211,50 +246,58 @@ class SessionTests(unittest.TestCase):
             with self.subTest(stage=stage, action=action):
                 self.install()
                 self.api_calls.clear()
-                ticks = []
-                def clock(ticks=ticks, stage=stage):
-                    ticks.append(1)
-                    if len(ticks) == stage:
-                        self.install()
-                    return 1000
-                self.session._clock = clock
+                self.replace_account_on_clock_read(stage)
                 with self.assertRaisesRegex(AuthError, '^session_changed$'):
                     action()
                 self.assertEqual(len(self.api_calls), int(stage == 4))
 
-    def test_pinned_poll_rechecks_after_cancellation_callback(self):
-        self.session.begin_login()
-        attempt = self.store.snapshot().generation
-        self.tick[0] = 5
-        def replaced():
-            self.session.begin_login()
-            return False
-        with self.assertRaisesRegex(AuthError, "session_changed"):
-            self.session.poll_login(cancelled=replaced, expected_generation=attempt)
-        self.assertEqual(self.session.login_timing()["state"], "pending")
-        self.assertEqual([call[1] for call in self.oauth_calls],
-                         ["/oauth/device/code", "/oauth/device/code"])
-        with self.assertRaisesRegex(AuthError, "session_changed"):
-            self.session.login_timing(expected_generation=attempt)
 
-    def test_failed_code_issuance_releases_only_its_own_attempt(self):
-        def failed(*args):
-            raise OSError("synthetic-private-error")
-        self.oauth_reply = failed
-        with self.assertRaises(AuthError):
-            self.session.begin_login(expected_generation=0)
-        self.assertEqual(self.session.login_timing()["state"], "idle")
-
-    def test_status_never_refreshes_and_session_construction_has_no_io(self):
-        class NoStore:
-            def __getattr__(self, name):
-                raise AssertionError("constructor must not access store")
-        Session(NoStore(), None, None, "synthetic-client", "https://example.invalid/callback")
+class GuardedReadTests(SessionFixture):
+    def assert_invalid_reads_before_refresh(self, *requests):
         self.install(expires=1001)
-        self.assertEqual(self.session.status()["state"], "refresh_required")
+        for operation, args in requests:
+            with self.subTest(operation=operation, args=args), self.assertRaises(ApiError):
+                self.session.read(operation, *args)
         self.assertEqual(self.oauth_calls, [])
         self.assertEqual(self.api_calls, [])
-        self.assertNotIn("synthetic", repr(self.session))
+
+    def assert_stale_read_rejected(self, operation, args, body):
+        def replace_account():
+            self.install()
+            return Response(200, body=body)
+
+        self.api_reply = replace_account
+        with self.assertRaisesRegex(AuthError, "session_changed"):
+            self.session.read(operation, *args)
+
+    def test_details_and_calendar_validate_before_refresh_and_guard_stale_results(self):
+        self.assert_invalid_reads_before_refresh(
+            ("movie_details", (True,)), ("episode_details", (7, 1, 0)),
+            ("calendar_shows", ("2026-02-30",)), ("calendar_shows", ("2026-11-13", 32)))
+        self.install()
+        self.api_reply = lambda: Response(200, body=[])
+        self.assertEqual(self.session.read("calendar_shows", "2026-11-13")["entries"], [])
+        self.assert_stale_read_rejected("movie_details", (9,), {"ids": {"trakt": 9}, "title": "Movie"})
+
+    def test_series_validation_precedes_refresh_and_reads_reject_account_change(self):
+        self.assert_invalid_reads_before_refresh(
+            ("show_seasons", (True,)), ("show_progress", (7, "true")),
+            ("season_episodes", (7, True)), ("season_episodes", (2 ** 63, 1)))
+        self.install()
+        self.api_reply = lambda: Response(200, body=[])
+        self.assertEqual(self.session.read("show_seasons", 7), {"show_id": 7, "seasons": []})
+        self.assert_stale_read_rejected("show_seasons", (7,), [])
+
+    def test_metadata_operations_are_guarded_reads(self):
+        self.install()
+        self.api_reply = lambda: Response(200, body=[])
+        self.assertEqual(self.session.read("search_titles", "Synthetic", "show"), [])
+        self.assertEqual(self.session.read("related_movies", 10), [])
+        self.assertEqual(len(self.api_calls), 2)
+        self.assert_stale_read_rejected("related_movies", (10,), [])
+
+    def test_bad_metadata_query_never_refreshes_expired_session(self):
+        self.assert_invalid_reads_before_refresh(("search_titles", ("\n",)), ("related_movies", (True,)))
 
     def test_watched_snapshot_read_is_guarded_by_account_generation(self):
         self.install()
@@ -268,6 +311,29 @@ class SessionTests(unittest.TestCase):
         self.api_reply = changed
         with self.assertRaisesRegex(AuthError, "session_changed"):
             self.session.read("watched_movies")
+
+    def test_read_result_discarded_if_other_invocation_disconnects(self):
+        self.install()
+        def disconnect():
+            TokenStore(self.temp.name).disconnect()
+            return Response(200, body={"private": "synthetic account data"})
+        self.api_reply = disconnect
+        with self.assertRaisesRegex(AuthError, "session_changed"):
+            self.session.read("settings")
+        self.assertEqual(len(self.api_calls), 1)
+
+
+class SessionRefreshTests(SessionFixture):
+    def test_status_never_refreshes_and_session_construction_has_no_io(self):
+        class NoStore:
+            def __getattr__(self, name):
+                raise AssertionError("constructor must not access store")
+        Session(NoStore(), None, None, "synthetic-client", "https://example.invalid/callback")
+        self.install(expires=1001)
+        self.assertEqual(self.session.status()["state"], "refresh_required")
+        self.assertEqual(self.oauth_calls, [])
+        self.assertEqual(self.api_calls, [])
+        self.assertNotIn("synthetic", repr(self.session))
 
     def test_fresh_read_does_not_refresh(self):
         self.install()
@@ -316,78 +382,10 @@ class SessionTests(unittest.TestCase):
             self.session.read("settings")
         self.assertEqual(self.store.snapshot().tokens.access_token, "synthetic-other-access")
 
-    def test_login_poll_and_disconnect(self):
-        self.install()
-        prompt = self.session.begin_login()
-        self.assertEqual(prompt.user_code, "DEMO")
-        self.assertEqual(self.store.snapshot().state, "disconnected")
-        self.assertEqual(self.session.poll_login(), "pending")
-        self.tick[0] = 5
-        self.assertEqual(self.session.poll_login(), "authorized")
-        self.assertEqual(self.session.status()["state"], "ready")
-        self.session.disconnect()
-        self.assertIsNone(self.store.snapshot().tokens)
 
-    def test_cancel_during_login_callback_does_not_install_result(self):
-        self.session.begin_login()
-        self.tick[0] = 5
-        def cancel(*args):
-            self.session.cancel_login()
-            return token_response()
-        self.oauth_reply = cancel
-        self.assertEqual(self.session.poll_login(), "cancelled")
-        self.assertIsNone(self.store.snapshot().tokens)
-
-    def test_external_disconnect_during_login_callback_rejects_result(self):
-        self.session.begin_login()
-        self.tick[0] = 5
-        def disconnect(*args):
-            TokenStore(self.temp.name).disconnect()
-            return token_response()
-        self.oauth_reply = disconnect
-        self.assertEqual(self.session.poll_login(), "cancelled")
-        self.assertIsNone(self.store.snapshot().tokens)
-
-    def test_new_login_replaces_old_attempt_without_old_result_winning(self):
-        self.session.begin_login()
-        self.tick[0] = 5
-        def replace(method, path, body):
-            self.oauth_reply = None
-            self.session.begin_login()
-            return token_response("old-attempt")
-        self.oauth_reply = replace
-        self.assertEqual(self.session.poll_login(), "cancelled")
-        self.tick[0] = 10
-        self.assertEqual(self.session.poll_login(), "authorized")
-        self.assertEqual(self.store.snapshot().tokens.access_token, "synthetic-access-new")
-
-    def test_expired_login_response_not_installed_and_config_is_required(self):
-        self.session.begin_login()
-        self.tick[0] = 5
-        self.oauth_reply = lambda *args: token_response(created=1)
-        self.now[0] = 5000
-        with self.assertRaisesRegex(AuthError, "invalid_token_response"):
-            self.session.poll_login()
-        self.assertIsNone(self.store.snapshot().tokens)
-        with self.assertRaisesRegex(AuthError, "invalid_client_identity"):
-            Session(self.store, None, None, "synthetic-client", "")
-
-    def test_read_result_discarded_if_other_invocation_disconnects(self):
-        self.install()
-        def disconnect():
-            TokenStore(self.temp.name).disconnect()
-            return Response(200, body={"private": "synthetic account data"})
-        self.api_reply = disconnect
-        with self.assertRaisesRegex(AuthError, "session_changed"):
-            self.session.read("settings")
-        self.assertEqual(len(self.api_calls), 1)
-
-
-class SessionMutationTests(unittest.TestCase):
-    install = SessionTests.install
-
+class SessionMutationTests(SessionFixture):
     def setUp(self):
-        SessionTests.setUp(self)
+        super().setUp()
         self.writes = []
         self.write_reply = None
         def mutation(*args):
@@ -405,13 +403,7 @@ class SessionMutationTests(unittest.TestCase):
 
     def test_account_change_in_pre_dispatch_clock_prevents_offline_write(self):
         self.install()
-        ticks = []
-        def clock():
-            ticks.append(1)
-            if len(ticks) == 2:
-                self.install()
-            return 1000
-        self.session._clock = clock
+        self.replace_account_on_clock_read(2)
         result = self.mark()
         self.assertEqual((result.outcome, result.reason), ('failed', 'session_changed'))
         self.assertEqual(self.writes, [])
@@ -488,7 +480,6 @@ class SessionMutationTests(unittest.TestCase):
         self.assertEqual(self.store.snapshot().state, 'disconnected')
         self.assertEqual(len(self.writes), 1)
         self.assertEqual(self.session.data_revision, 2)
-
 
     def test_pending_action_rejects_reads_and_nested_mutation_then_clears(self):
         self.install()
