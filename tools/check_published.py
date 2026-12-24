@@ -83,8 +83,19 @@ def _fetch(url, limit, timeout):
 
 
 def _expected(site):
-    result = verify_repository.verify(Path(site) / "repository", channel="preview")
+    return _verified_site(site)[0]
+
+
+def _verified_site(site):
+    """Validate one bounded site snapshot and return its exact bytes, directories and repository report."""
     files, directories = verify_repository._snapshot(site)
+    _require('repository' in directories, 'local site topology')
+    # Strip exactly the repository directory prefix. Keep nested names and
+    # byte objects intact so the HTTP comparison uses the validated content.
+    prefix = 'repository/'
+    repo_files = {name.removeprefix(prefix): data for name, data in files.items() if name.startswith(prefix)}
+    repo_dirs = {name.removeprefix(prefix) for name in directories if name.startswith(prefix)}
+    result = verify_repository._verify_snapshot(repo_files, repo_dirs, channel='preview')
     roots = {'index.html', *guide_page.PAGES, 'LICENSE.txt', 'advanced/index.html'}
     current_video = 'plugin.video.homefx-' + result['current']['plugin.video.homefx'] + '.zip'
     advanced_names = {current_video}
@@ -124,12 +135,19 @@ def _expected(site):
     _require({name for name in files if not name.startswith('repository/')} == roots, 'local site topology')
     _require(all(name in {'repository', 'advanced'} or name.startswith('repository/') for name in directories),
              'local site topology')
+    _verify_pages(files, result, program, video_build)
+    return files, directories, result
+
+
+def _verify_pages(files, result, program, video_build):
+    """Check local page consistency against verified repository and Development downloads."""
     _require(0 < len(files['advanced/index.html']) <= guide_page.MAX_PAGE_BYTES, 'advanced page bounds')
     _require(files["LICENSE.txt"] == (package.ROOT / "LICENSE").read_bytes(), "local site licence")
     _require(bool(files["index.html"]), "local site page")
     if video_build is not None:
         # Bind the entire configured page to the verified ZIPs. A correct link
         # alongside a stale or duplicate build record must not pass.
+        current_video = 'plugin.video.homefx-' + result['current']['plugin.video.homefx'] + '.zip'
         bootstrap = 'repository.homefx-' + result['current']['repository.homefx'] + '.zip'
         expected = build_site._page(result['current']['plugin.video.homefx'], current_video, bootstrap,
                                     hashlib.sha256(files[current_video]).hexdigest(), program, video_build)
@@ -146,7 +164,6 @@ def _expected(site):
         guide = Path(page).stem
         expected = guide_page.build(build_site.ROOT / 'docs' / (guide + '.md'), guide=guide, video=video_build)
         _require(files[page] == expected.encode('utf-8'), 'local guide mismatch')
-    return files
 
 
 def check(site, fetch=None):

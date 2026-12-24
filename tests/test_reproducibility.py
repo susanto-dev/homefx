@@ -1,5 +1,6 @@
 """Isolated release builds and deliberately inconsistent outputs; no network."""
 from contextlib import redirect_stderr, redirect_stdout
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import check_reproducibility as checker
@@ -16,7 +18,13 @@ import check_reproducibility as checker
 class ReproducibilityTests(unittest.TestCase):
     def test_real_builds_match_and_all_package_outputs_are_temporary(self):
         original = checker.package.build
-        outputs = []
+        outputs, channels = [], []
+        verify = checker.verify_repository._verify_snapshot
+
+        def record_verification(files, directories, channel):
+            result = verify(files, directories, channel)
+            channels.append(channel)
+            return result
 
         def build(source=checker.package.ADDON, output=None):
             self.assertIsNotNone(output)
@@ -27,11 +35,12 @@ class ReproducibilityTests(unittest.TestCase):
 
         with patch.object(checker.build_site, "build", side_effect=build), \
                 patch.object(checker.repository.package, "build", side_effect=build), \
-                patch.object(checker.verify_repository, "verify",
-                             wraps=checker.verify_repository.verify) as verify:
+                patch.object(checker.verify_repository, "_verify_snapshot", record_verification):
             result = checker.check()
-        # Each build also verifies the complete public topology and alias copies.
-        self.assertEqual(verify.call_count, 8)
+        # Each site builder checks its embedded repository. The final snapshots
+        # of the candidate and the whole public site both get independent checks.
+        self.assertEqual(channels.count("candidate"), 2)
+        self.assertEqual(channels.count("preview"), 4)
         self.assertGreater(result["site_files"], result["repository_files"])
         inventory = checker.package.ROOT / "releases" / "inventory.json"
         identities = {(row["id"], row["version"]) for row in
@@ -87,11 +96,11 @@ class ReproducibilityTests(unittest.TestCase):
     def test_consistently_corrupt_candidate_is_verified_not_just_compared(self):
         self.use_small_history()
         original = checker.repository.build
-        verify = checker.verify_repository.verify
+        verify = checker.verify_repository._verify_snapshot
 
-        def verify_tree(path, channel="candidate"):
+        def verify_tree(files, directories, channel):
             try:
-                return verify(path, channel=channel)
+                return verify(files, directories, channel)
             except checker.verify_repository.VerificationError as error:
                 rejected.append((channel, str(error)))
                 raise
@@ -109,12 +118,43 @@ class ReproducibilityTests(unittest.TestCase):
             corrupted, rejected = [], []
             with self.subTest(channel=channel), \
                     patch.object(checker.repository, "build", side_effect=build), \
-                    patch.object(checker.verify_repository, "verify", side_effect=verify_tree):
+                    patch.object(checker.verify_repository, "_verify_snapshot", verify_tree):
                 with self.assertRaisesRegex(checker.ReproducibilityError, "^build or verification failed$"):
                     checker.check()
                 self.assertEqual(rejected, [(channel, "index checksum")])
                 self.assertEqual(len(corrupted), 1)
                 self.assertFalse(corrupted[0].exists())
+
+    def test_internally_valid_repacked_history_must_match_the_published_copy(self):
+        historical = self.use_small_history()
+        original = checker.repository.build
+
+        def build(output, **kwargs):
+            tree = original(output, **kwargs)
+            if kwargs.get("channel", "candidate") == "candidate":
+                archive = tree / "plugin.video.homefx" / historical
+                with ZipFile(archive, "a") as package:
+                    package.comment = b"repacked"
+                digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+                archive.with_suffix(".zip.sha256").write_text(digest + "  " + historical + "\n")
+                checker.repository._write_inventory(tree)
+            return tree
+
+        with patch.object(checker.repository, "build", side_effect=build):
+            with self.assertRaisesRegex(checker.ReproducibilityError, "^inconsistent repository output$"):
+                checker.check()
+
+    def test_configured_build_must_include_development_downloads(self):
+        self.use_small_history()
+        original = checker.build_site.build_site
+
+        def plain_site(output, **kwargs):
+            kwargs.pop("development_environment")
+            return original(output, **kwargs)
+
+        with patch.object(checker.build_site, "build_site", side_effect=plain_site):
+            with self.assertRaisesRegex(checker.ReproducibilityError, "^invalid Development output$"):
+                checker.check(development_environment={})
 
     def test_extra_preview_files_are_rejected_even_if_repeated(self):
         self.use_small_history()

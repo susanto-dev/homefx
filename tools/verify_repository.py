@@ -133,8 +133,8 @@ def _semantic(element):
             (element.tail or "").strip(), tuple(_semantic(child) for child in element))
 
 
-def _verify(root, channel):
-    files, directories = _snapshot(root)
+def _verify_snapshot(files, directories, channel):
+    """Verify a bounded _snapshot or its repository subtree without reading it again."""
     notice_name, notice = repository.channel_notice(channel)
     root_files = (ROOT_FILES - {"CANDIDATE.txt"}) | {notice_name}
     _require(root_files <= set(files), "candidate topology")
@@ -183,7 +183,7 @@ def verify(path, channel="candidate"):
     artifact; concurrent modification is not supported.
     """
     try:
-        return _verify(path, channel)
+        return _verify_snapshot(*_snapshot(path), channel)
     except VerificationError:
         raise
     except Exception:

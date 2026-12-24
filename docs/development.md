@@ -121,9 +121,13 @@ It does not repair mismatches, publish files or establish source trust. Use a fr
 candidate directory when source changes; the generator's immutable-output guard stays.
 
 The release repeatability check runs `python tools/check_reproducibility.py`. It builds
-two temporary site/package/candidate trees and compares their paths and bytes; neither
-run writes to the ordinary dist output. This checks one source revision and local
-toolchain, not reproducibility between different platforms or toolchain versions.
+two temporary sites and two independent candidate repositories. For each
+build, it verifies the same snapshots it compares. The candidate and Preview
+repositories must agree on every file except their separate channel notices,
+including every retained ZIP and checksum. Both sites must also match across
+builds. Pass `--development` with the configured build environment to include
+both Development downloads. The check leaves the ordinary dist output untouched
+and covers one source revision and local toolchain.
 
 ## Retained package syntax checks
 

@@ -64,6 +64,23 @@ python3 -m unittest discover -s tests -p test_widget_restart.py -k OverlapTests
 python3 tools/run_tests.py --pattern test_widget_restart.py
 ```
 
+## Development downloads
+
+The [download suite](test_development_download.py) builds the plain and
+configured sites once per module using fabricated settings. Each group
+can run on its own with `-k`.
+
+| Scenario | Group |
+|---|---|
+| Reject an incomplete ZIP, altered contents or private configuration | `ArchiveTests` |
+| Check links, guide labels and the build information shown on the download page | `PageTests` |
+| Rebuild, compare published bytes offline or unpack a Pages artifact | `PublicationTests` |
+
+```sh
+python3 -m unittest discover -s tests -p test_development_download.py -k PageTests
+python3 tools/run_tests.py --pattern test_development_download.py --slowest 5
+```
+
 ## Related coverage
 
 | Question | Discovery pattern |
