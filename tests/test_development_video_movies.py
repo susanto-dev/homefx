@@ -3,8 +3,10 @@ from urllib.parse import urlsplit
 
 from test_development_video import DevelopmentVideoTests, PagedFramedService, video, routes
 
+FIND = 'Find in this group…'
 
-class MovieProgressTests(DevelopmentVideoTests):
+
+class MovieFixture(DevelopmentVideoTests):
     def combined_movie_views(self):
         self.connect_and_choose_lists()
         start = len(self.service.requests)
@@ -37,8 +39,7 @@ class MovieProgressTests(DevelopmentVideoTests):
         self.assertTrue(all(request[2] == '/users/settings' for request in self.service.requests[start:]))
         return views, pages
 
-    def test_compare_movies_preserves_all_widget_filters_and_reads_history_once(self):
-        views, _ = self.combined_movie_views()
+    def movie_history(self):
         entries = [{'type': 'movie', 'movie': {'ids': {'trakt': ident}, 'title': f'[B]Movie {ident}',
                                                 'released': date}}
                    for ident, date in enumerate(('2019-01-01', '2021-01-01', '2020-01-01', None, '2099-01-01'), 1)]
@@ -53,6 +54,23 @@ class MovieProgressTests(DevelopmentVideoTests):
             if path == '/users/me/watched/movies':
                 return 200, [{'movie': {'ids': {'trakt': 1}}, 'plays': 1}]
         self.service.hook = respond
+        return entries
+
+    def assert_single_snapshot(self, screen, start, pages=1):
+        paths = ['/users/settings', '/users/me/lists?page=1&limit=100', '/users/likes/lists?page=1&limit=100']
+        for source in ('me/lists/1', 'synthetic-owner/lists/2'):
+            paths.extend(f'/users/{source}/items?extended=full&page={page}&limit=100'
+                         for page in range(1, pages + 1))
+        paths.extend(['/sync/playback?page=1&limit=100', '/users/me/watched/movies'])
+        self.assertEqual(self.service.requests[start:], [('api.trakt.tv', 'GET', path, None) for path in paths])
+        self.assertEqual((screen.rows, screen.folders, screen.ends), ([], [], [(False, False)]))
+        return [e for e in screen.events if e[0] == 'search_select']
+
+
+class MovieProgressTests(MovieFixture):
+    def test_compare_movies_preserves_all_widget_filters_and_reads_history_once(self):
+        views, _ = self.combined_movie_views()
+        self.movie_history()
         expected = []
         for target in views.values():
             ok, widget = self.invoke(target)
@@ -63,17 +81,11 @@ class MovieProgressTests(DevelopmentVideoTests):
         answers = [index for group in range(8) for index in (group, 0, -1)] + [-1]
         ok, screen = self.invoke('?action=compare_movies', search_answers=answers)
         self.assertTrue(ok)
-        paths = ('/users/settings', '/users/me/lists?page=1&limit=100', '/users/likes/lists?page=1&limit=100',
-                 '/users/me/lists/1/items?extended=full&page=1&limit=100',
-                 '/users/synthetic-owner/lists/2/items?extended=full&page=1&limit=100',
-                 '/sync/playback?page=1&limit=100', '/users/me/watched/movies')
-        self.assertEqual(self.service.requests[start:], [('api.trakt.tv', 'GET', path, None) for path in paths])
-        self.assertEqual((screen.rows, screen.folders, screen.ends), ([], [], [(False, False)]))
-        picks = [e for e in screen.events if e[0] == 'search_select']
+        picks = self.assert_single_snapshot(screen, start)
         self.assertIn('unsupported entries skipped', picks[0][1])
         self.assertEqual(picks[0][2], tuple(f'{name} ({len(rows)})'
                                            for name, rows in zip(routes.MOVIE_FILTERS.values(), expected, strict=True)))
-        self.assertEqual([e[2] for e in picks[1::3]], expected)
+        self.assertEqual([e[2] for e in picks[1::3]], [titles + (FIND,) for titles in expected])
         self.assertEqual([e[-1] for e in picks[3::3]], list(range(8)))
         _, _, _, paused, upcoming, watched, unpaused, undated = [' '.join(pair) for pair in screen.details]
         self.assertIn('Unfinished progress: 42%', paused)
@@ -104,9 +116,9 @@ class MovieProgressTests(DevelopmentVideoTests):
         self.assertEqual(self.service.requests[start:], reads)
         _, first, jump, last, back, previous, again, groups, after_empty = [
             e for e in screen.events if e[0] == 'search_select']
-        self.assertEqual(first[2], titles[:20] + ('Next page', 'Go to page…'))
+        self.assertEqual(first[2], titles[:20] + ('Next page', 'Go to page…', FIND))
         self.assertEqual(jump[2][-1], 'Page 5 — 81–100')
-        self.assertEqual(last[2], titles[-20:] + ('Previous page', 'Go to page…'))
+        self.assertEqual(last[2], titles[-20:] + ('Previous page', 'Go to page…', FIND))
         self.assertEqual(back[2:], (last[2], 19))
         self.assertEqual(previous[2][:20], titles[60:80])
         self.assertEqual(again[2], last[2])
@@ -267,8 +279,7 @@ class MovieProgressTests(DevelopmentVideoTests):
         self.assertEqual(recovered.rows[-1][1].label, 'Next page')
 
     def test_movie_progress_route_runs_in_own_video_profile_without_playback(self):
-        self.invoke('?action=connect')
-        self.invoke('?action=choose')
+        self.connect_and_choose_lists()
         original = self.service.respond
         def respond(host, method, path, body, headers):
             if path == '/users/me/watched/movies':
@@ -292,3 +303,94 @@ class MovieProgressTests(DevelopmentVideoTests):
         self.assertFalse(any(event[0] in {'confirm', 'open'} for event in movies.events))
         # A fresh invocation resolves the saved account-bound route, not an old in-memory result.
         self.assertTrue(self.invoke('?' + urlsplit(choices.rows[0][0]).query)[0])
+
+
+class MovieFindTests(MovieFixture):
+    """Search only the loaded group, without refreshing history or saving a query."""
+
+    def test_find_literal_title_in_unwatched_group_preserves_order_and_detail(self):
+        self.connect_and_choose_lists()
+        rows = self.movie_history()
+        for index in (0, 1, 2):
+            rows[index]['movie']['title'] = f'Straße [CR] + {index}'
+        start = len(self.service.requests)
+        # Movie 0 is watched. Movie 1 has a pause. Movie 2 has none.
+        ok, screen = self.invoke('?action=compare_movies', search_text='  STRASSE [cr] +  ',
+                                 search_answers=[1, 4, 1, 0, -1, -1, -1])
+        self.assertTrue(ok)
+        groups, page, matches, second, first, back, restored = self.assert_single_snapshot(screen, start)
+        self.assertEqual(matches[1:], ('Matching movies — page 1', ('Straße (CR) + 1', 'Straße (CR) + 2'), 0))
+        self.assertEqual(second[2:], (matches[2], 1))
+        self.assertEqual(first, matches)
+        self.assertEqual(back[1:], (page[1], page[2], 4))
+        self.assertEqual(restored[2:], (groups[2], 1))
+        unpaused, paused = [body for _, body in screen.details]
+        self.assertEqual(unpaused.splitlines()[0], matches[2][1])
+        self.assertIn('Watch status: unwatched', unpaused)
+        self.assertNotIn('Unfinished progress', unpaused)
+        self.assertIn('Unfinished progress: 42%', paused)
+        self.assertNotIn('STRASSE', repr((screen.events, screen.details)))
+        for path in self.profile.rglob('*'):
+            if path.is_file():
+                self.assertNotIn(b'strasse', path.read_bytes().lower())
+
+    def test_find_returns_to_the_original_page_after_opening_a_later_match(self):
+        self.service = PagedFramedService(self)
+        self.connect_and_choose_lists()
+        start = len(self.service.requests)
+        # From group page two, jump to the final page of matches and inspect its last title.
+        ok, screen = self.invoke('?action=compare_movies', search_text='paged',
+                                 search_answers=[0, 20, 23, 21, 4, 19, -1, -1, -1])
+        self.assertTrue(ok)
+        _, first, second, results, jump, last, detail, back, _ = self.assert_single_snapshot(screen, start, pages=2)
+        self.assertEqual(second[2][-1], FIND)
+        self.assertEqual(results[2], first[2][:-1])
+        self.assertEqual(jump[2][-1], 'Page 5 — 81–100')
+        self.assertEqual(last[2][19:], ('Paged synthetic 100', 'Previous page', 'Go to page…'))
+        self.assertEqual(detail[2:], (last[2], 19))
+        self.assertIn(last[2][19], screen.details[0][1])
+        self.assertEqual(back[1:], (second[1], second[2], 23))
+
+    def test_find_blank_or_no_match_restores_focus_and_rejects_invalid_input(self):
+        self.connect_and_choose_lists()
+        self.movie_history()
+        for query in ('', '  ', '.*', '2021', 'private\ntext', 'x' * 129):
+            with self.subTest(query=query):
+                start = len(self.service.requests)
+                ok, screen = self.invoke('?action=compare_movies', search_text=query, search_answers=[0, 5, -1, -1])
+                picks = self.assert_single_snapshot(screen, start)
+                prompt, = [e[1] for e in screen.events if e[0] == 'input']
+                self.assertIn('local', prompt)
+                if '\n' in query or len(query) > 128:
+                    self.assertFalse(ok)
+                    self.assertEqual(len(picks), 2)
+                    self.assertNotIn(query, repr(screen.details))
+                    continue
+                self.assertTrue(ok)
+                _, page, back, _ = picks
+                self.assertEqual(back[1:], (page[1], page[2], 5))
+                if query.strip():
+                    self.assertIn('No matching movies', screen.details[0][1])
+                else:
+                    self.assertEqual(screen.details, [])
+
+    def test_find_interrupted_keyboard_never_shows_matches(self):
+        self.connect_and_choose_lists()
+        self.movie_history()
+        for change in ('abort', 'choose', 'disconnect'):
+            with self.subTest(change=change):
+                def interrupt(screen):
+                    if change == 'abort':
+                        screen.abort = True
+                    else:
+                        self.assertTrue(self.invoke('?action=' + change, setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+
+                ok, screen = self.invoke('?action=compare_movies', search_text='movie',
+                                         search_answers=[0, 5], on_search_input=interrupt)
+                self.assertFalse(ok)
+                self.assertEqual([e[0] for e in screen.events if e[0] in ('input', 'search_select')],
+                                 ['search_select', 'search_select', 'input'])
+                if change == 'abort':
+                    self.assertEqual(screen.details, [])
+                else:
+                    self.assertIn('changed', screen.details[0][1])

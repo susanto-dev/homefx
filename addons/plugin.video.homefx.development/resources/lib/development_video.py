@@ -585,7 +585,18 @@ class _SnapshotBrowser(TraktListUI):
                 self._dialog.textviewer(TITLE, ListResult(state).message)
             return False
 
-    def _titles(self, key, name, entries, guard, *, detail_prefix='', seasons=()):
+    def _local_query(self, prompt, guard):
+        if self.cancelled():
+            return None
+        query = self._dialog.input(prompt)
+        guard()
+        if self.cancelled():
+            return None
+        if type(query) is str and not query.strip():
+            return ''
+        return search_arguments(query)[0].casefold()
+
+    def _titles(self, key, name, entries, guard, *, detail_prefix='', seasons=(), find=None):
         page, focus = 0, 0
         ranges = TraktSearchUI._ranges(len(entries))
         while True:
@@ -605,6 +616,9 @@ class _SnapshotBrowser(TraktListUI):
             season_jump = len(labels) if len(seasons) > 1 else None
             if season_jump is not None:
                 labels.append('Go to season…')
+            search = len(labels) if find is not None else None
+            if search is not None:
+                labels.append('Find in this group…')
             heading = name + f' — page {page + 1}' if self._paged or len(entries) > 20 else name
             guard()
             choice = self._pick(heading, labels, focus)
@@ -637,6 +651,10 @@ class _SnapshotBrowser(TraktListUI):
                     focus = season_jump
                 else:
                     page, focus = divmod(seasons[destination][0], 20)
+            elif choice == search:
+                if not find(key, entries, guard):
+                    return False
+                focus = search
             else:
                 focus = choice
                 label, body = items[choice]
@@ -691,15 +709,9 @@ class _CalendarDays(_SnapshotBrowser):
                        '\nReopen the calendar to refresh this snapshot.')
 
     def _find(self, rows, guard):
-        if self.cancelled():
-            return False
-        query = self._dialog.input('Find show or episode in this week (query stays local)')
-        guard()
-        if self.cancelled():
-            return False
-        if type(query) is str and not query.strip():
-            return True
-        needle = search_arguments(query)[0].casefold()
+        needle = self._local_query('Find show or episode in this week (query stays local)', guard)
+        if not needle:
+            return needle == ''
         matches = [row for row in rows
                    if needle in row['show_title'].casefold() or needle in row['title'].casefold()]
         if matches:
@@ -952,6 +964,24 @@ class _MovieProgress(_ProgressComparison):
             _progress_text(row)  # Validate even off-page partial pauses before presenting counts.
         return [(key, name, trakt_views.movie_filter(rows, key))
                 for key, name in routes.MOVIE_FILTERS.items()]
+
+    def _titles(self, key, name, entries, guard):
+        return super()._titles(key, name, entries, guard, find=self._find)
+
+    def _find(self, key, entries, guard):
+        needle = self._local_query('Find movie title in this group (query stays local)', guard)
+        if not needle:
+            return needle == ''
+        # Filter the selected group's ordered rows, keeping their progress metadata.
+        matches = [row for row in entries if needle in row['title'].casefold()]
+        if matches:
+            return super()._titles(key, 'Matching movies', matches, guard)
+        guard()
+        if self.cancelled():
+            return False
+        self._dialog.textviewer('Matching movies', 'No matching movies in this group. Try another movie title.')
+        guard()
+        return not self.cancelled()
 
     @staticmethod
     def _format(row, key):

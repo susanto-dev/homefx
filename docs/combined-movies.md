@@ -57,8 +57,15 @@ the distinct total.
 Choose a group to browse 20 movies per page. For more than three pages,
 choose **Go to page…** to jump directly to a range. Open a movie for its
 watch status, release date and any partial pause. Press **Back** to return
-to your place, then again to change groups. Moving between groups, pages
-and details reuses the same snapshot. Reopen the comparison to refresh.
+to your place, then again to change groups.
+
+Choose **Find in this group…** below the movies to search every page of
+the current group. For example, open **Unfinished released movies** and
+type part of a title to look for a movie you paused. Matching ignores
+letter case and surrounding spaces. Results keep the group's order.
+Press **Back** from the matches to return to the original page with
+**Find in this group…** selected. HomeFX neither saves the query nor
+sends it to Trakt. Reopen the comparison to refresh the snapshot.
 
 ### Offline comparison
 
@@ -70,9 +77,10 @@ Another 4,352 released unwatched movies have no partial pause.
 
 The comparison used 105 GETs after setup. Three checked the account and
 list names, 100 fetched list pages and two loaded pauses and watched movies.
-Jumping to the last page of each group, opening its last movie and returning
-added zero requests. The workload measures request counts. Device loading
-times and remote focus still need checking.
+From the last page of **Undated unwatched movies**, searching for “Movie 10”
+found 180 titles across nine pages. Browsing all eight groups, searching,
+opening details and returning added zero requests. Device loading times
+and remote focus still need checking.
 
 ## Read scope and limits
 
