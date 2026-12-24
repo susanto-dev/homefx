@@ -1,4 +1,4 @@
-"""Visit the last page of each movie group using one synthetic Trakt read."""
+"""Browse eight movie groups and search within one synthetic Trakt snapshot."""
 import json
 from pathlib import Path
 import sys
@@ -40,7 +40,10 @@ def measure():
         reads, answers = [], []
         for index, count in enumerate(_COUNTS):
             answers.extend([index, 21, (count - 1) // 20, (count - 1) % 20, -1])
-        ok, screen = client.invoke('?action=compare_movies', search_answers=answers + [-1],
+        # From the last page of Undated unwatched, find 180 matches across
+        # the entire group. Walk all nine pages and open the final detail.
+        answers[-1:] = [22, 20] + [21] * 7 + [19, -1, -1]
+        ok, screen = client.invoke('?action=compare_movies', search_text='  MoViE 10  ', search_answers=answers + [-1],
                                    on_search_select=lambda _: reads.append(len(service.requests)))
         paths = catalogue.ACCOUNT + catalogue.PAGES + [_PAUSES, _WATCHED]
         client.assertEqual(service.requests, [('api.trakt.tv', 'GET', path, None) for path in paths])
@@ -52,7 +55,7 @@ def measure():
         picks = [e for e in screen.events if e[0] == 'search_select']
         filters = catalogue.dev.routes.MOVIE_FILTERS
         menu = tuple(f'{label} ({size})' for label, size in zip(filters.values(), _COUNTS, strict=True))
-        client.assertEqual(len(screen.details), len(filters))
+        client.assertEqual(len(screen.details), len(filters) + 1)
         for index, count in enumerate(_COUNTS):
             group, first, jump, last, back = picks[5 * index:5 * index + 5]
             client.assertEqual(group[2], menu)
@@ -61,9 +64,25 @@ def measure():
             client.assertEqual(last[2].index('Previous page'), (count - 1) % 20 + 1)
             client.assertEqual(back[2:], (last[2], (count - 1) % 20))
             client.assertIn(last[2][back[3]], screen.details[index][1])
-            client.assertEqual(picks[5 * index + 5][3], index)
+            client.assertEqual(back[2][-1], 'Find in this group…')
+            if index + 1 < len(filters):
+                client.assertEqual(picks[5 * index + 5][3], index)
+
+        pages = picks[5 * len(filters):-3]
+        resumed, restored, menu_back = picks[-3:]
+        client.assertEqual(len(pages), 9)
+        matches = [title for page in pages for title in page[2] if title.startswith('Synthetic movie ')]
+        client.assertEqual(len(matches), 180)
+        for number, page in enumerate(pages, 1):
+            client.assertEqual(page[1], f'Matching movies — page {number}')
+            client.assertNotIn('Find in this group…', page[2])
+        client.assertEqual(resumed[1:], (pages[-1][1], pages[-1][2], 19))
+        client.assertIn(pages[-1][2][19], screen.details[-1][1])
+        client.assertEqual(restored[1:], (back[1], back[2], len(back[2]) - 1))
+        client.assertEqual(menu_back[2:], (menu, len(filters) - 1))
         return dict(gets=len(paths), navigation_gets=len(service.requests) - reads[0],
-                    counts=dict(zip(filters, _COUNTS, strict=True)))
+                    counts=dict(zip(filters, _COUNTS, strict=True)),
+                    undated_matches=len(matches))
 
 
 if __name__ == '__main__':

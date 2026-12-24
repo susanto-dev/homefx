@@ -98,6 +98,14 @@ reports failure and submits no tiles. It stops after nine GET attempts,
 before requesting watched movies. Reopening the same folder after recovery
 (`retry`) takes ten GETs and restores all 40 qualifying movies.
 
+For the interactive [movie comparison](combined-movies.md#offline-comparison),
+run `python3 tools/benchmark_movie_comparison.py`. It checks all eight
+groups after a single load of five lists. The search starts on page 89
+of **Undated unwatched movies** and returns to that page after opening a
+match. The [workload test](../tests/test_movie_comparison_benchmark.py)
+checks the order of all 180 matches, including the exclusion of watched
+titles that also contain the search text.
+
 ## Saved episode rows across midnight
 
 The workload opens the four [date folders](selected-series.md#which-row-to-use)

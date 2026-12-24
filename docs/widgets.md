@@ -186,8 +186,12 @@ On newer builds, open **Compare movie progress (reads Trakt history)** from
 the Development Video main menu. Confirm to load your saved lists, watched
 movies and pauses. Pick a group to browse up to 20 movies per page. Open
 a title for its watched status, release date and any unfinished progress.
-Press **Back** twice to choose another group from the same snapshot. To
-save a row, use **Movies across selected lists** in **Widget folders**.
+Press **Back** twice to choose another group from the same snapshot.
+
+Use **Find in this group…** to search all pages of the current group by
+title. The query stays local. Press **Back** from the matches to return
+to the page where you started. To save a row, use **Movies across selected
+lists** in **Widget folders**.
 
 ### Find the next unwatched episode of a show
 
