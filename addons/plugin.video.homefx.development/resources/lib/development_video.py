@@ -765,6 +765,25 @@ class _CalendarDays(_SnapshotBrowser):
 class _ProgressComparison(_SnapshotBrowser):
     """Compare several views of the same data without opening more folders."""
 
+    def _find(self, key, entries, guard):
+        kind, subject = ('episodes', 'show or episode title') if self._episodes else ('movies', 'movie title')
+        needle = self._local_query(f'Find {subject} in this group (query stays local)', guard)
+        if not needle:
+            return needle == ''
+        # Preserve this group's order and metadata. Search original titles, not
+        # the numbered labels used to distinguish shows with similar names.
+        matches = [row for row in entries if needle in row['title'].casefold()
+                   or (self._episodes and needle in row['show_title'].casefold())]
+        heading = f'Matching {kind}'
+        if matches:
+            return super()._titles(key, heading, matches, guard)
+        guard()
+        if self.cancelled():
+            return False
+        self._dialog.textviewer(heading, f'No matching {kind} in this group. Try another {subject}.')
+        guard()
+        return not self.cancelled()
+
     def _browse(self, result, feed):
         groups = self._groups(result['items'])
         skipped = result['unsupported_count']
@@ -834,6 +853,7 @@ class _UnwatchedEpisodes(_ProgressComparison):
     """Reorder the aired unwatched snapshot without rereading watched history."""
 
     _heading = 'Aired unwatched episodes'
+    _episodes = True
     _paged = True
     _empty = ('No known aired unwatched episodes in this group. '
               'Episodes with unknown dates or watch status are excluded.')
@@ -911,7 +931,7 @@ class _UnwatchedEpisodes(_ProgressComparison):
             ends = list(starts.values())[1:] + [len(entries)]
             seasons = [(first, f'Season {number} ({end - first})')
                        for (number, first), end in zip(starts.items(), ends)]
-        return super()._titles(names, name, entries, guard, seasons=seasons)
+        return super()._titles(names, name, entries, guard, seasons=seasons, find=self._find)
 
     @staticmethod
     def _format(row, names):
@@ -930,6 +950,7 @@ class _MovieProgress(_ProgressComparison):
 
     _default_feed = 'all'
     _heading = 'Movie progress'
+    _episodes = False
     _empty = 'No movies in this group. Only movies in your selected lists count.'
     _paged = True
 
@@ -967,21 +988,6 @@ class _MovieProgress(_ProgressComparison):
 
     def _titles(self, key, name, entries, guard):
         return super()._titles(key, name, entries, guard, find=self._find)
-
-    def _find(self, key, entries, guard):
-        needle = self._local_query('Find movie title in this group (query stays local)', guard)
-        if not needle:
-            return needle == ''
-        # Filter the selected group's ordered rows, keeping their progress metadata.
-        matches = [row for row in entries if needle in row['title'].casefold()]
-        if matches:
-            return super()._titles(key, 'Matching movies', matches, guard)
-        guard()
-        if self.cancelled():
-            return False
-        self._dialog.textviewer('Matching movies', 'No matching movies in this group. Try another movie title.')
-        guard()
-        return not self.cancelled()
 
     @staticmethod
     def _format(row, key):

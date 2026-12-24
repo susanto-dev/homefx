@@ -65,6 +65,11 @@ take many requests. The same limits as the combined episode widgets apply.
   episode number. Shows with no qualifying episodes are absent. Numbers
   distinguish show names that look alike.
 
+Choose **Find in this group…** to match part of a show or episode title
+across every page of the selected group. The search ignores case and
+keeps the group's order. HomeFX keeps the query local. Press **Back**
+from the matches to return to **Find in this group…** on your original page.
+
 If a show has qualifying episodes in more than one season, choose **Go to
 season…** below the episodes. Each season shows its count of aired unwatched
 episodes. Pick a season to move to its first qualifying episode, even if
@@ -89,8 +94,13 @@ For the tenth show, **Next** points to S1E2 while **Continue** shows a
 season…** lands on S2E1 in the tenth position on page three. Closing
 details restores that position. Jumping to the last page reaches S2E47.
 
+Searching for `episode 1` from page 48 of **All** returns 100 matches
+across five pages, newest first. The same search from page five of the
+tenth show returns episodes 10–19 in story order. Both searches exclude
+watched episode 1 and upcoming episode 100.
+
 After setup, three separate row opens took 138 GETs in total. The browser
-took 46 GETs once. Season jumps, paging and details added zero. Actual
+took 46 GETs once. Search, season jumps, paging and details added zero. Actual
 widget refreshes still load independently. TV focus and latency need a
 device check.
 

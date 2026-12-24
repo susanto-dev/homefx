@@ -201,7 +201,11 @@ across your selected lists. Pick a show for story order, **Next** for one
 episode per show or **Continue** for dated partial pauses. Only aired
 episodes known to be unwatched qualify. If a show has several seasons
 with qualifying episodes, use **Go to season…** to jump to the first
-such episode in a season. Reopen to refresh. For a home row,
+such episode in a season.
+
+Use **Find in this group…** to search all pages of the group by show or
+episode title. The query stays local. Press **Back** from the matches to
+return to the original page. Reopen the browser to refresh. For a home row,
 choose a view under **Episodes across selected lists** in **Widget folders**.
 
 ### Compare show progress before choosing a row
