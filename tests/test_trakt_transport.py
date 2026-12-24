@@ -80,7 +80,7 @@ HEADERS = {"Authorization": "Bearer synthetic-access", "trakt-api-key": "synthet
            "trakt-api-version": "2", "Content-Type": "application/json"}
 
 
-class TransportTests(unittest.TestCase):
+class RequestHeaderTests(unittest.TestCase):
     def test_all_oauth_requests_send_required_public_headers_without_bearer_or_secret(self):
         cases = [('/oauth/device/code', {'client_id': 'synthetic-client'}),
                  ('/oauth/device/token', {'client_id': 'synthetic-poll-client', 'code': 'private-device-fixture'}),
@@ -134,6 +134,81 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(len(factory.calls), 1)
         self.assertTrue(factory.sockets[0].closed)
 
+    def test_real_http_framing_tls_hosts_and_callback_compatibility(self):
+        responses = [wire(b'{"device_code":"synthetic-device","user_code":"DEMO",'
+                          b'"verification_url":"https://trakt.tv/activate",'
+                          b'"expires_in":600,"interval":5}'),
+                     wire(b'{"token_type":"bearer","access_token":"synthetic-access",'
+                          b'"refresh_token":"synthetic-refresh","created_at":1000,"expires_in":3600}'),
+                     wire(b'{"user":{"ids":{"slug":"synthetic-user"}}}')]
+        factory = Connections(responses)
+        now = [0]
+        transport = Transport(connection_factory=factory, clock=lambda: now[0])
+        login = DeviceLogin(transport.oauth_request, "synthetic-client", lambda: now[0])
+        login.begin()
+        now[0] = 5
+        self.assertEqual(login.poll(), "authorized")
+        client = Client(transport.api_request, "synthetic-client", login.tokens.access_token)
+        self.assertEqual(client.settings()["user"]["ids"]["slug"], "synthetic-user")
+        self.assertEqual([host for host, _ in factory.calls], ["auth.trakt.tv", "auth.trakt.tv", "api.trakt.tv"])
+        for _, kwargs in factory.calls:
+            self.assertEqual(kwargs["port"], 443)
+            self.assertEqual(kwargs["timeout"], 10)
+            self.assertTrue(kwargs["context"].check_hostname)
+            self.assertEqual(kwargs["context"].verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(all(sock.closed for sock in factory.sockets))
+        sent = b"".join(factory.sockets[2].sent)
+        self.assertIn(b"Host: api.trakt.tv\r\n", sent)
+        self.assertIn(b"Authorization: Bearer synthetic-access\r\n", sent)
+        self.assertNotIn(b"client_secret", b"".join(b"".join(s.sent) for s in factory.sockets))
+
+    def test_invalid_targets_headers_and_methods_never_connect(self):
+        factory = Connections([])
+        transport = Transport(connection_factory=factory)
+        paths = ["https://other.invalid/users/settings", "//other.invalid/path", "//[private",
+                 "/users/settings#fragment", "/users/../settings", "/users/%2e%2e/settings",
+                 "/users/settings?access_token=synthetic", "/users/settings?page=1&page=2",
+                 "/users/settings?limit=101", "/users/settings?extended=secret", "/sync/history",
+                 "/users/settings\r\nAuthorization: secret"]
+        for path in paths:
+            with self.subTest(path=path), self.assertRaisesRegex(TransportError, "^invalid_request$"):
+                transport.api_request("GET", path, HEADERS)
+        for headers in ({**HEADERS, "Host": "other.invalid"},
+                        {**HEADERS, "Authorization": "Bearer secret\r\nvalue"},
+                        {**HEADERS, "Authorization": "Bearer secret value"},
+                        {**HEADERS, "Authorization": "Bearer "},
+                        {**HEADERS, "trakt-api-key": "secret\nvalue"}):
+            with self.assertRaisesRegex(TransportError, "^invalid_request$"):
+                transport.api_request("GET", "/users/settings", headers)
+        with self.assertRaises(TransportError):
+            transport.api_request("POST", "/users/settings", HEADERS)
+        with self.assertRaises(TransportError):
+            transport.api_request("GET", "/users/settings", HEADERS, {})
+        for path, body in [("/oauth/device/code", {"client_id": "synthetic", "client_secret": "forbidden"}),
+                           ("/oauth/device/code", {"client_id": "secret\nvalue"}),
+                           ("https://other.invalid/oauth/device/code", {"client_id": "synthetic"}),
+                           ("/oauth/token", {"client_id": "synthetic", "redirect_uri": "urn:synthetic",
+                                             "grant_type": "authorization_code", "refresh_token": "synthetic"})]:
+            with self.assertRaises(TransportError):
+                transport.oauth_request("POST", path, body)
+        self.assertFalse(factory.calls)
+
+
+class ReadRouteTests(unittest.TestCase):
+    def assert_api_requests(self, factory, expected):
+        self.assertEqual([host for host, _ in factory.calls], ["api.trakt.tv"] * len(expected))
+        self.assertEqual(len(factory.sockets), len(expected))
+        for sock, line in zip(factory.sockets, expected):
+            self.assertTrue(b"".join(sock.sent).startswith(line + b"\r\n"), line)
+
+    def assert_rejected_paths(self, paths):
+        factory = Connections([])
+        transport = Transport(connection_factory=factory)
+        for path in paths:
+            with self.subTest(path=path), self.assertRaisesRegex(TransportError, "^invalid_request$"):
+                transport.api_request("GET", path, HEADERS)
+        self.assertEqual(factory.calls, [])
+
     def test_detail_and_calendar_paths_use_fixed_host_and_exact_extended_query(self):
         factory = Connections([wire(b'{"ids":{"trakt":9},"title":"Movie"}'),
             wire(b'{"ids":{"trakt":30},"title":null,"season":0,"number":1}'), wire(b'[]')])
@@ -141,22 +216,19 @@ class TransportTests(unittest.TestCase):
         client.movie_details(9)
         client.episode_details(7, 0, 1)
         client.calendar_shows("2026-11-13", 7)
-        self.assertEqual([call[0] for call in factory.calls], ["api.trakt.tv"] * 3)
-        sent = [b"".join(sock.sent).split(b"\r\n", 1)[0] for sock in factory.sockets]
-        self.assertEqual(sent, [b"GET /movies/9?extended=full HTTP/1.1",
+        self.assert_api_requests(factory, [
+            b"GET /movies/9?extended=full HTTP/1.1",
             b"GET /shows/7/seasons/0/episodes/1?extended=full HTTP/1.1",
-            b"GET /calendars/my/shows/2026-11-13/7?extended=full HTTP/1.1"])
-        empty = Connections([])
-        transport = Transport(connection_factory=empty)
-        for path in ("/movies/9", "/movies/9?extended=full&page=1",
-                     "/shows/7/seasons/1/episodes/1?extended=images",
-                     "/calendars/all/shows/2026-11-13/7?extended=full",
-                     "/calendars/my/shows/2026-02-30/7?extended=full",
-                     "/calendars/my/shows/2026-11-13/32?extended=full",
-                     "/calendars/my/shows/2026-11-13/7?extended=full&group=day"):
-            with self.subTest(path=path), self.assertRaises(TransportError):
-                transport.api_request("GET", path, HEADERS)
-        self.assertEqual(empty.calls, [])
+            b"GET /calendars/my/shows/2026-11-13/7?extended=full HTTP/1.1",
+        ])
+        self.assert_rejected_paths([
+            "/movies/9", "/movies/9?extended=full&page=1",
+            "/shows/7/seasons/1/episodes/1?extended=images",
+            "/calendars/all/shows/2026-11-13/7?extended=full",
+            "/calendars/my/shows/2026-02-30/7?extended=full",
+            "/calendars/my/shows/2026-11-13/32?extended=full",
+            "/calendars/my/shows/2026-11-13/7?extended=full&group=day",
+        ])
 
     def test_series_contract_uses_exact_routes_and_explicit_special_scope(self):
         factory = Connections([wire(b'[{"number":0,"ids":{"trakt":9}}]'),
@@ -164,21 +236,77 @@ class TransportTests(unittest.TestCase):
         client = Client(Transport(connection_factory=factory).api_request, "id", "token")
         self.assertEqual(client.show_seasons(7)["seasons"][0]["number"], 0)
         self.assertEqual(client.show_progress(7, True)["show_id"], 7)
-        self.assertEqual([call[0] for call in factory.calls], ["api.trakt.tv"] * 2)
-        sent = [b"".join(sock.sent).split(b"\r\n", 1)[0] for sock in factory.sockets]
-        self.assertEqual(sent, [b"GET /shows/7/seasons?extended=full HTTP/1.1",
-            b"GET /shows/7/progress/watched?hidden=false&specials=true HTTP/1.1"])
-        empty = Connections([])
-        transport = Transport(connection_factory=empty)
-        for path in ("/shows/7/seasons", "/shows/7/seasons?extended=episodes",
-                     "/shows/7/seasons?extended=full&page=1", "/shows/7/progress/watched?specials=true",
-                     "/shows/7/progress/watched?hidden=true&specials=true",
-                     "/shows/7/progress/watched?hidden=false&specials=true&count_specials=false",
-                     "/shows/7/progress/watched?hidden=false&specials=1"):
-            with self.subTest(path=path), self.assertRaises(TransportError):
-                transport.api_request("GET", path, HEADERS)
-        self.assertEqual(empty.calls, [])
+        self.assert_api_requests(factory, [
+            b"GET /shows/7/seasons?extended=full HTTP/1.1",
+            b"GET /shows/7/progress/watched?hidden=false&specials=true HTTP/1.1",
+        ])
+        self.assert_rejected_paths([
+            "/shows/7/seasons", "/shows/7/seasons?extended=episodes",
+            "/shows/7/seasons?extended=full&page=1", "/shows/7/progress/watched?specials=true",
+            "/shows/7/progress/watched?hidden=true&specials=true",
+            "/shows/7/progress/watched?hidden=false&specials=true&count_specials=false",
+            "/shows/7/progress/watched?hidden=false&specials=1",
+        ])
 
+    def test_encoded_metadata_search_and_related_stay_on_fixed_api_host(self):
+        from urllib.parse import parse_qs
+        factory = Connections([wire(b'[]'), wire(b'[]')])
+        transport = Transport(connection_factory=factory)
+        client = Client(transport.api_request, "synthetic-client", "synthetic-access")
+        self.assertEqual(client.search_titles("Rain & 雨: (Part 2)"), [])
+        self.assertEqual(client.related_movies(42), [])
+        request = b"".join(factory.sockets[0].sent).split(b"\r\n", 1)[0].decode()
+        query = parse_qs(request.split("?", 1)[1].split(" ", 1)[0])
+        self.assertEqual(query["fields"], ["title"])
+        self.assertIn("雨", query["query"][0])
+        self.assertIn(b"GET /movies/42/related?page=1&limit=100 HTTP/1.1",
+                      b"".join(factory.sockets[1].sent))
+        self.assertEqual([host for host, _ in factory.calls], ["api.trakt.tv"] * 2)
+        for path in ("/search/movie?query=%FF&fields=title&page=1&limit=100",
+                     "/search/movie?query=%0A&fields=title&page=1&limit=100",
+                     "/search/movie?query=ok&fields=title&page=1&limit=100&personalized=true",
+                     "/movies/42/related?page=1&limit=100&query=private",
+                     "/users/settings?query=Rain%20"):
+            with self.assertRaises(TransportError):
+                transport.api_request("GET", path, HEADERS)
+        self.assertEqual(len(factory.calls), 2)
+
+    def test_complete_movie_snapshot_endpoint_has_no_pagination_query(self):
+        factory = Connections([wire(b'[]')])
+        transport = Transport(connection_factory=factory)
+        client = Client(transport.api_request, "synthetic-client", "synthetic-access")
+        self.assertEqual(client.watched_movies(), ())
+        self.assertIn(b"GET /users/me/watched/movies HTTP/1.1", b"".join(factory.sockets[0].sent))
+        for suffix in ("?page=1", "?limit=100", "?extended=full"):
+            with self.assertRaises(TransportError):
+                transport.api_request("GET", "/users/me/watched/movies" + suffix, HEADERS)
+        self.assertEqual(len(factory.calls), 1)
+
+    def test_movie_snapshot_rejects_transport_pagination_markers(self):
+        for header in ("X-Pagination-Item-Count", "X-Pagination-Custom"):
+            with self.subTest(header=header):
+                factory = Connections([wire(b'[]', headers=[
+                    ("Content-Type", "application/json"), ("Content-Length", "2"),
+                    (header, "42")])])
+                client = Client(Transport(connection_factory=factory).api_request,
+                                "synthetic-client", "synthetic-access")
+                with self.assertRaises(ApiError):
+                    client.watched_movies()
+                self.assertEqual(len(factory.calls), 1)
+
+    def test_valid_read_routes_preserve_pagination(self):
+        paths = ["/users/me/lists?page=1&limit=100", "/users/likes/lists?page=2&limit=50",
+                 "/users/synthetic-user/lists/123/items?extended=full&page=1&limit=100",
+                 "/sync/playback?page=1&limit=100", "/shows/12/progress/watched?hidden=false&specials=false",
+                 "/shows/12/seasons/1?extended=full"]
+        factory = Connections([wire(b'[]') for _ in paths])
+        transport = Transport(connection_factory=factory)
+        for path in paths:
+            self.assertEqual(transport.api_request("GET", path, HEADERS).body, [])
+        self.assert_api_requests(factory, [("GET " + path + " HTTP/1.1").encode() for path in paths])
+
+
+class RateLimitTests(unittest.TestCase):
     def test_shared_limits_observe_429_and_block_without_socket(self):
         from resources.lib.request_limits import RequestLimits
         now = [1000]
@@ -266,129 +394,17 @@ class TransportTests(unittest.TestCase):
             Transport(rate_limits=object())
 
 
-    def test_encoded_metadata_search_and_related_stay_on_fixed_api_host(self):
-        from urllib.parse import parse_qs
-        factory = Connections([wire(b'[]'), wire(b'[]')])
-        transport = Transport(connection_factory=factory)
-        client = Client(transport.api_request, "synthetic-client", "synthetic-access")
-        self.assertEqual(client.search_titles("Rain & 雨: (Part 2)"), [])
-        self.assertEqual(client.related_movies(42), [])
-        request = b"".join(factory.sockets[0].sent).split(b"\r\n", 1)[0].decode()
-        query = parse_qs(request.split("?", 1)[1].split(" ", 1)[0])
-        self.assertEqual(query["fields"], ["title"])
-        self.assertIn("雨", query["query"][0])
-        self.assertIn(b"GET /movies/42/related?page=1&limit=100 HTTP/1.1",
-                      b"".join(factory.sockets[1].sent))
-        self.assertEqual([host for host, _ in factory.calls], ["api.trakt.tv"] * 2)
-        for path in ("/search/movie?query=%FF&fields=title&page=1&limit=100",
-                     "/search/movie?query=%0A&fields=title&page=1&limit=100",
-                     "/search/movie?query=ok&fields=title&page=1&limit=100&personalized=true",
-                     "/movies/42/related?page=1&limit=100&query=private",
-                     "/users/settings?query=Rain%20"):
-            with self.assertRaises(TransportError):
-                transport.api_request("GET", path, HEADERS)
-        self.assertEqual(len(factory.calls), 2)
-
-    def test_complete_movie_snapshot_endpoint_has_no_pagination_query(self):
-        factory = Connections([wire(b'[]')])
-        transport = Transport(connection_factory=factory)
-        client = Client(transport.api_request, "synthetic-client", "synthetic-access")
-        self.assertEqual(client.watched_movies(), ())
-        self.assertIn(b"GET /users/me/watched/movies HTTP/1.1", b"".join(factory.sockets[0].sent))
-        for suffix in ("?page=1", "?limit=100", "?extended=full"):
-            with self.assertRaises(TransportError):
-                transport.api_request("GET", "/users/me/watched/movies" + suffix, HEADERS)
-        self.assertEqual(len(factory.calls), 1)
-
-    def test_movie_snapshot_rejects_transport_pagination_markers(self):
-        for header in ("X-Pagination-Item-Count", "X-Pagination-Custom"):
-            with self.subTest(header=header):
-                factory = Connections([wire(b'[]', headers=[
-                    ("Content-Type", "application/json"), ("Content-Length", "2"),
-                    (header, "42")])])
-                client = Client(Transport(connection_factory=factory).api_request,
-                                "synthetic-client", "synthetic-access")
-                with self.assertRaises(ApiError):
-                    client.watched_movies()
-                self.assertEqual(len(factory.calls), 1)
-
-    def test_real_http_framing_tls_hosts_and_callback_compatibility(self):
-        responses = [wire(b'{"device_code":"synthetic-device","user_code":"DEMO",'
-                          b'"verification_url":"https://trakt.tv/activate",'
-                          b'"expires_in":600,"interval":5}'),
-                     wire(b'{"token_type":"bearer","access_token":"synthetic-access",'
-                          b'"refresh_token":"synthetic-refresh","created_at":1000,"expires_in":3600}'),
-                     wire(b'{"user":{"ids":{"slug":"synthetic-user"}}}')]
-        factory = Connections(responses)
-        now = [0]
-        transport = Transport(connection_factory=factory, clock=lambda: now[0])
-        login = DeviceLogin(transport.oauth_request, "synthetic-client", lambda: now[0])
-        login.begin()
-        now[0] = 5
-        self.assertEqual(login.poll(), "authorized")
-        client = Client(transport.api_request, "synthetic-client", login.tokens.access_token)
-        self.assertEqual(client.settings()["user"]["ids"]["slug"], "synthetic-user")
-        self.assertEqual([host for host, _ in factory.calls], ["auth.trakt.tv", "auth.trakt.tv", "api.trakt.tv"])
-        for _, kwargs in factory.calls:
-            self.assertEqual(kwargs["port"], 443)
-            self.assertEqual(kwargs["timeout"], 10)
-            self.assertTrue(kwargs["context"].check_hostname)
-            self.assertEqual(kwargs["context"].verify_mode, ssl.CERT_REQUIRED)
-        self.assertTrue(all(sock.closed for sock in factory.sockets))
-        sent = b"".join(factory.sockets[2].sent)
-        self.assertIn(b"Host: api.trakt.tv\r\n", sent)
-        self.assertIn(b"Authorization: Bearer synthetic-access\r\n", sent)
-        self.assertNotIn(b"client_secret", b"".join(b"".join(s.sent) for s in factory.sockets))
-
-    def test_invalid_targets_headers_and_methods_never_connect(self):
-        factory = Connections([])
-        transport = Transport(connection_factory=factory)
-        paths = ["https://other.invalid/users/settings", "//other.invalid/path", "//[private",
-                 "/users/settings#fragment", "/users/../settings", "/users/%2e%2e/settings",
-                 "/users/settings?access_token=synthetic", "/users/settings?page=1&page=2",
-                 "/users/settings?limit=101", "/users/settings?extended=secret", "/sync/history",
-                 "/users/settings\r\nAuthorization: secret"]
-        for path in paths:
-            with self.subTest(path=path), self.assertRaisesRegex(TransportError, "^invalid_request$"):
-                transport.api_request("GET", path, HEADERS)
-        for headers in ({**HEADERS, "Host": "other.invalid"},
-                        {**HEADERS, "Authorization": "Bearer secret\r\nvalue"},
-                        {**HEADERS, "Authorization": "Bearer secret value"},
-                        {**HEADERS, "Authorization": "Bearer "},
-                        {**HEADERS, "trakt-api-key": "secret\nvalue"}):
-            with self.assertRaisesRegex(TransportError, "^invalid_request$"):
-                transport.api_request("GET", "/users/settings", headers)
-        with self.assertRaises(TransportError):
-            transport.api_request("POST", "/users/settings", HEADERS)
-        with self.assertRaises(TransportError):
-            transport.api_request("GET", "/users/settings", HEADERS, {})
-        for path, body in [("/oauth/device/code", {"client_id": "synthetic", "client_secret": "forbidden"}),
-                           ("/oauth/device/code", {"client_id": "secret\nvalue"}),
-                           ("https://other.invalid/oauth/device/code", {"client_id": "synthetic"}),
-                           ("/oauth/token", {"client_id": "synthetic", "redirect_uri": "urn:synthetic",
-                                             "grant_type": "authorization_code", "refresh_token": "synthetic"})]:
-            with self.assertRaises(TransportError):
-                transport.oauth_request("POST", path, body)
-        self.assertFalse(factory.calls)
-
-    def test_valid_read_routes_preserve_pagination(self):
-        paths = ["/users/me/lists?page=1&limit=100", "/users/likes/lists?page=2&limit=50",
-                 "/users/synthetic-user/lists/123/items?extended=full&page=1&limit=100",
-                 "/sync/playback?page=1&limit=100", "/shows/12/progress/watched?hidden=false&specials=false",
-                 "/shows/12/seasons/1?extended=full"]
-        factory = Connections([wire(b'[]') for _ in paths])
-        transport = Transport(connection_factory=factory)
-        for path in paths:
-            self.assertEqual(transport.api_request("GET", path, HEADERS).body, [])
-        for path, sock in zip(paths, factory.sockets):
-            self.assertIn(("GET " + path + " HTTP/1.1\r\n").encode(), b"".join(sock.sent))
-
-    def test_redirect_is_not_followed_or_exposed(self):
-        factory = Connections([wire(b'private body', 302, [("Location", "https://other.invalid/secret")])])
-        with self.assertRaisesRegex(TransportError, "^redirect_refused$"):
-            Transport(connection_factory=factory).api_request("GET", "/users/settings", HEADERS)
+class ResponseTests(unittest.TestCase):
+    def assert_rejected_response(self, response, reason, **limits):
+        factory = Connections([response])
+        with self.assertRaisesRegex(TransportError, reason):
+            Transport(connection_factory=factory, **limits).api_request("GET", "/users/settings", HEADERS)
         self.assertEqual(len(factory.calls), 1)
         self.assertTrue(factory.sockets[0].closed)
+
+    def test_redirect_is_not_followed_or_exposed(self):
+        response = wire(b'private body', 302, [("Location", "https://other.invalid/secret")])
+        self.assert_rejected_response(response, "^redirect_refused$")
 
     def test_error_response_keeps_only_safe_metadata_and_discards_html(self):
         factory = Connections([wire(b'<html>synthetic-private-body</html>', 429,
@@ -407,20 +423,16 @@ class TransportTests(unittest.TestCase):
                     b'{"a":"\xff"}', b'{"synthetic-private":', b'{}{}']
         for body in payloads:
             with self.subTest(body=body[:30]):
-                factory = Connections([wire(body)])
-                with self.assertRaisesRegex(TransportError, "^invalid_json$"):
-                    Transport(connection_factory=factory).api_request("GET", "/users/settings", HEADERS)
-                self.assertTrue(factory.sockets[0].closed)
+                self.assert_rejected_response(wire(body), "^invalid_json$")
         body = b'{"text":"[brackets] and \\"quoted\\"", "nested":[{"ok":true}]}'
         factory = Connections([wire(body)])
         self.assertTrue(Transport(connection_factory=factory).api_request("GET", "/users/settings", HEADERS).body["nested"][0]["ok"])
 
     def test_size_limit_with_and_without_content_length(self):
         for headers in (None, [("Content-Type", "application/json")]):
-            factory = Connections([wire(b'[' + b' ' * 1024 + b']', headers=headers)])
-            with self.assertRaisesRegex(TransportError, "^response_too_large$"):
-                Transport(connection_factory=factory, max_bytes=1024).api_request("GET", "/users/settings", HEADERS)
-            self.assertTrue(factory.sockets[0].closed)
+            with self.subTest(headers=headers):
+                response = wire(b'[' + b' ' * 1024 + b']', headers=headers)
+                self.assert_rejected_response(response, "^response_too_large$", max_bytes=1024)
 
     def test_response_metadata_and_encoding_are_bounded(self):
         cases = [[("Content-Type", "text/html")], [("Content-Type", "application/json"), ("Content-Encoding", "gzip")],
@@ -430,11 +442,10 @@ class TransportTests(unittest.TestCase):
                  [("Content-Type", "application/json")] + [("X-Fixture-" + str(i), "ok") for i in range(64)]]
         for headers in cases:
             with self.subTest(headers=headers[:2]):
-                factory = Connections([wire(headers=headers)])
-                with self.assertRaisesRegex(TransportError, "^invalid_response$"):
-                    Transport(connection_factory=factory).api_request("GET", "/users/settings", HEADERS)
-                self.assertTrue(factory.sockets[0].closed)
+                self.assert_rejected_response(wire(headers=headers), "^invalid_response$")
 
+
+class DeadlineTests(unittest.TestCase):
     def test_invalid_initial_clock_or_cancellation_signal_never_opens_connection(self):
         for reading, signal in [(bad, False) for bad in (True, -1, float("nan"), float("inf"), 10 ** 12 + 1)] + [
                 (1, None), (1, 0), (1, 1)]:
@@ -577,6 +588,8 @@ class TransportTests(unittest.TestCase):
             Transport(connection_factory=factory, cancelled=lambda: cancelled[0]).api_request("GET", "/users/settings", HEADERS)
         self.assertTrue(factory.sockets[0].closed)
 
+
+class ConnectionTests(unittest.TestCase):
     def test_raw_connection_failures_are_redacted_and_not_retried(self):
         def fail():
             raise OSError("synthetic-access-secret in request")

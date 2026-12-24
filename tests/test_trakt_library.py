@@ -1,14 +1,17 @@
 """Library reads and caches are exercised only with fabricated account data."""
+from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons/plugin.video.homefx"))
 from resources.lib.trakt_auth import AuthError, TokenSet
-from resources.lib.trakt_client import ApiError, ListRef, Response
+from resources.lib.trakt_client import ApiError, Response
 from resources.lib.trakt_library import Library, MemoryCache
+from resources.lib.trakt_preferences import AccountPreferences
 from resources.lib.trakt_session import Session
 from resources.lib.trakt_tokens import TokenStore
 
@@ -47,12 +50,20 @@ class MemoryCacheTests(unittest.TestCase):
         self.assertFalse(zero.get("key")[0])
 
 
-class LibraryTests(unittest.TestCase):
+class AccountFixture(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.store = TokenStore(self.temp.name)
         self.store.install(TokenSet("synthetic-account-a", "synthetic-refresh-a", 10000))
+
+    def switch_account(self):
+        self.store.install(TokenSet("synthetic-account-b", "synthetic-refresh-b", 10000))
+
+
+class LibraryFixture(AccountFixture):
+    def setUp(self):
+        super().setUp()
         self.calls, self.now = [], [0]
         self.reply = None
 
@@ -75,6 +86,8 @@ class LibraryTests(unittest.TestCase):
         self.cache = MemoryCache(clock=lambda: self.now[0], ttl=5)
         self.library = Library(self.session, self.cache)
 
+
+class MetadataTests(LibraryFixture):
     def test_metadata_order_unknown_state_and_cache_copy(self):
         media = [{"ids": {"trakt": 20}, "title": "Z"}, {"ids": {"trakt": 10}, "title": "A", "year": 2030}]
         self.reply = lambda path, headers: Response(200, body=(
@@ -97,7 +110,6 @@ class LibraryTests(unittest.TestCase):
         self.reply = replace
         with self.assertRaises(AuthError):
             self.library.related_movies(1)
-        from unittest.mock import patch
         self.reply = lambda path, headers: Response(200, body=[])
         revision = [0]
         with patch.object(self.library, "_data_revision", side_effect=lambda: revision[0]):
@@ -115,6 +127,10 @@ class LibraryTests(unittest.TestCase):
         with self.assertRaises(ApiError):
             self.library.related_movies(0)
         self.assertEqual(self.calls, [])
+
+
+class ProgressFixture(LibraryFixture):
+    viewing_time = datetime(2026, 11, 12, 12, tzinfo=timezone.utc)
 
     def _view_reply(self, path, headers):
         if path.startswith("/users/me/lists?"):
@@ -138,44 +154,52 @@ class LibraryTests(unittest.TestCase):
             "ids": {"trakt": 10}, "title": "Synthetic movie", "released": "2026-11-01"},
             "progress": 42, "paused_at": "2026-11-11T12:00:00Z"}])
 
+
+class MovieProgressTests(ProgressFixture):
+    def _movie_reply(self, path, headers, watched):
+        if path == "/users/me/watched/movies":
+            return Response(200, body=[{"plays": 1, "movie": {"ids": {"trakt": ident}}}
+                                       for ident in watched])
+        return self._view_reply(path, headers)
+
     def test_movie_views_join_watched_snapshot_and_filter_future_dates(self):
         self.reply = self._view_reply
-        now = datetime(2026, 11, 12, 12, tzinfo=timezone.utc)
-        rows = self.library.movie_view("trakt-list:1", now)
+        rows = self.library.movie_view("trakt-list:1", self.viewing_time)
         self.assertEqual({r["trakt_id"] for r in rows}, {10, 11, 12})
         self.assertEqual({r["trakt_id"]: r["watched"] for r in rows},
                          {10: False, 11: False, 12: True})
         self.assertEqual(next(r for r in rows if r["trakt_id"] == 10)["progress"], 42)
-        future = self.library.movie_view("trakt-list:1", now, "upcoming")
+        future = self.library.movie_view("trakt-list:1", self.viewing_time, "upcoming")
         self.assertEqual([r["trakt_id"] for r in future], [11])
         requests = len(self.calls)
         self.assertEqual([r["trakt_id"] for r in self.library.movie_view(
-            "trakt-list:1", now, "unwatched")], [10, 11])
+            "trakt-list:1", self.viewing_time, "unwatched")], [10, 11])
         self.assertEqual([r["trakt_id"] for r in self.library.movie_view(
-            "trakt-list:1", now, "released_unwatched")], [10])
+            "trakt-list:1", self.viewing_time, "released_unwatched")], [10])
         self.assertEqual(len(self.calls), requests)
         self.assertEqual(self.calls.count("/users/me/watched/movies"), 1)
 
     def test_empty_snapshot_is_evidence_but_failed_or_partial_snapshot_is_not(self):
-        now = datetime(2026, 11, 12, 12, tzinfo=timezone.utc)
-        snapshot = [Response(200, body=[])]
+        snapshot = Response(200, body=[])
         def reply(path, headers):
-            return snapshot[0] if path == "/users/me/watched/movies" else self._view_reply(path, headers)
+            return snapshot if path == "/users/me/watched/movies" else self._view_reply(path, headers)
         self.reply = reply
         self.assertTrue(all(row["watched"] is False for row in
-                            self.library.movie_view("trakt-list:1", now)))
-        for bad in (Response(500), Response(200, body=[{}]),
-                    Response(200, {"X-Pagination-Page": "1"}, [])):
-            self.library.clear()
-            snapshot[0] = bad
-            with self.assertRaises(ApiError):
-                self.library.movie_view("trakt-list:1", now, "unwatched")
-            self.assertEqual(self.cache._entries, {})
-        snapshot[0] = Response(200, body=[])
-        self.assertEqual(len(self.library.movie_view("trakt-list:1", now, "unwatched")), 3)
+                            self.library.movie_view("trakt-list:1", self.viewing_time)))
+        for reason, snapshot in (
+            ("server error", Response(500)),
+            ("malformed row", Response(200, body=[{}])),
+            ("partial page", Response(200, {"X-Pagination-Page": "1"}, [])),
+        ):
+            with self.subTest(reason=reason):
+                self.library.clear()
+                with self.assertRaises(ApiError):
+                    self.library.movie_view("trakt-list:1", self.viewing_time, "unwatched")
+                self.assertEqual(self.cache._entries, {})
+        snapshot = Response(200, body=[])
+        self.assertEqual(len(self.library.movie_view("trakt-list:1", self.viewing_time, "unwatched")), 3)
 
     def test_account_or_revision_change_during_watched_join_rejects_result(self):
-        now = datetime(2026, 11, 12, 12, tzinfo=timezone.utc)
         def switch(path, headers):
             if path == "/users/me/watched/movies":
                 self.store.install(TokenSet("synthetic-new", "synthetic-refresh-new", 10000))
@@ -183,7 +207,7 @@ class LibraryTests(unittest.TestCase):
             return self._view_reply(path, headers)
         self.reply = switch
         with self.assertRaisesRegex(AuthError, "session_changed"):
-            self.library.movie_view("trakt-list:1", now, "unwatched")
+            self.library.movie_view("trakt-list:1", self.viewing_time, "unwatched")
         self.assertEqual(self.cache._entries, {})
         def revise(path, headers):
             if path == "/users/me/watched/movies":
@@ -192,42 +216,32 @@ class LibraryTests(unittest.TestCase):
             return self._view_reply(path, headers)
         self.reply = revise
         with self.assertRaisesRegex(ApiError, "data_changed"):
-            self.library.movie_view("trakt-list:1", now, "unwatched")
+            self.library.movie_view("trakt-list:1", self.viewing_time, "unwatched")
         self.assertEqual(self.cache._entries, {})
 
     def test_movie_watched_cache_is_invalidated_after_explicit_history_write(self):
-        now = datetime(2026, 11, 12, 12, tzinfo=timezone.utc)
         watched, mutations = [], []
-        def reply(path, headers):
-            if path == "/users/me/watched/movies":
-                return Response(200, body=[{"plays": 1, "movie": {"ids": {"trakt": ident}}}
-                                           for ident in watched])
-            return self._view_reply(path, headers)
         def mutate(method, path, headers, body):
             mutations.append(path)
             watched.append(body["movies"][0]["ids"]["trakt"])
             return Response(200, body={"added": {"movies": 1, "episodes": 0},
                                       "updated": {"movies": 0, "episodes": 0}, "not_found": {}})
-        self.reply = reply
+        self.reply = lambda path, headers: self._movie_reply(path, headers, watched)
         self.session._mutation = mutate
         generation = self.session.cache_key()
-        self.assertEqual(len(self.library.movie_view("trakt-list:1", now, "released_unwatched")), 1)
-        result = self.session.mutate("mark_watched", "movie", 10, now, expected_generation=generation)
+        self.assertEqual(len(self.library.movie_view("trakt-list:1", self.viewing_time, "released_unwatched")), 1)
+        result = self.session.mutate("mark_watched", "movie", 10, self.viewing_time, expected_generation=generation)
         self.assertEqual(result.outcome, "confirmed")
-        self.assertEqual(self.library.movie_view("trakt-list:1", now, "released_unwatched"), [])
+        self.assertEqual(self.library.movie_view("trakt-list:1", self.viewing_time, "released_unwatched"), [])
         self.assertEqual(mutations, ["/sync/history"])
         self.assertEqual(self.calls.count("/users/me/watched/movies"), 2)
 
     def test_movie_watched_snapshot_refetches_after_refresh(self):
-        now = datetime(2026, 11, 12, 12, tzinfo=timezone.utc)
         clock, watched, reads, refreshes = [1000], [], [], []
         self.store.install(TokenSet("synthetic-old", "synthetic-refresh-old", 1100))
         def api(method, path, headers, body=None):
             reads.append(path)
-            if path == "/users/me/watched/movies":
-                return Response(200, body=[{"plays": 1, "movie": {"ids": {"trakt": ident}}}
-                                           for ident in watched])
-            return self._view_reply(path, headers)
+            return self._movie_reply(path, headers, watched)
         def oauth(method, path, body):
             refreshes.append(path)
             return Response(200, body=dict(access_token="synthetic-refreshed",
@@ -235,37 +249,23 @@ class LibraryTests(unittest.TestCase):
                 created_at=clock[0], expires_in=3600))
         library = Library(Session(self.store, oauth, api, "synthetic-client",
             "https://example.invalid/callback", clock=lambda: clock[0]))
-        self.assertEqual(len(library.movie_view("trakt-list:1", now, "released_unwatched")), 1)
+        self.assertEqual(len(library.movie_view("trakt-list:1", self.viewing_time, "released_unwatched")), 1)
         watched.append(10)
         clock[0] = 1050
-        self.assertEqual(library.movie_view("trakt-list:1", now, "released_unwatched"), [])
+        self.assertEqual(library.movie_view("trakt-list:1", self.viewing_time, "released_unwatched"), [])
         self.assertEqual(refreshes, ["/oauth/token"])
         self.assertEqual(reads.count("/users/me/watched/movies"), 2)
 
-    def test_continue_view_and_episode_filter_do_not_invent_watch_evidence(self):
-        self.reply = self._view_reply
-        now = datetime(2026, 11, 12, 12, tzinfo=timezone.utc)
-        rows = self.library.continue_view(now)
-        self.assertEqual([r["trakt_id"] for r in rows], [10])
-        self.assertIsNone(rows[0]["watched"])
-        episodes = self.library.episode_view(1, 1, now, "aired_unwatched")
-        self.assertEqual([r["episode"] for r in episodes], [1])
-        self.assertEqual(len(self.library.episode_view(1, 1, now)), 3)
-        for mode in ([], "invalid"):
-            with self.assertRaisesRegex(ApiError, "invalid_filter"):
-                self.library.episode_view(1, 1, now, mode)
-
     def test_movie_join_rejects_account_and_data_changes_after_list_read(self):
-        now = datetime(2026, 11, 12, 12, tzinfo=timezone.utc)
         self.reply = self._view_reply
         original = self.library.list_items
         def switch(key):
             result = original(key)
-            self.store.install(TokenSet("synthetic-account-b", "synthetic-refresh-b", 10000))
+            self.switch_account()
             return result
         self.library.list_items = switch
         with self.assertRaisesRegex(AuthError, "session_changed"):
-            self.library.movie_view("trakt-list:1", now)
+            self.library.movie_view("trakt-list:1", self.viewing_time)
         self.assertFalse(any(path.startswith("/sync/playback") for path in self.calls))
         self.assertEqual(self.cache._entries, {})
         def revise(key):
@@ -274,23 +274,11 @@ class LibraryTests(unittest.TestCase):
             return result
         self.library.list_items = revise
         with self.assertRaisesRegex(ApiError, "data_changed"):
-            self.library.movie_view("trakt-list:1", now)
+            self.library.movie_view("trakt-list:1", self.viewing_time)
         self.assertEqual(self.cache._entries, {})
 
-    def test_continue_view_rechecks_generation_after_normalization(self):
-        from unittest.mock import patch
-        from resources.lib import trakt_views
-        self.reply = self._view_reply
-        original = trakt_views.continued
-        def switch(rows, now):
-            result = original(rows, now)
-            self.store.install(TokenSet("synthetic-account-b", "synthetic-refresh-b", 10000))
-            return result
-        with patch.object(trakt_views, "continued", switch):
-            with self.assertRaisesRegex(AuthError, "session_changed"):
-                self.library.continue_view(datetime(2026, 11, 12, 12, tzinfo=timezone.utc))
-        self.assertEqual(self.cache._entries, {})
 
+class ListSelectionTests(LibraryFixture):
     def test_list_selection_items_and_copy_isolation(self):
         lists = self.library.lists()
         self.assertEqual([ref.key for ref in lists], ["trakt-list:1", "trakt-list:2"])
@@ -361,7 +349,7 @@ class LibraryTests(unittest.TestCase):
         def switch():
             calls[0] += 1
             if calls[0] == 2:
-                self.store.install(TokenSet("synthetic-account-b", "synthetic-refresh-b", 10000))
+                self.switch_account()
             return original()
         self.session.cache_key = switch
         with self.assertRaisesRegex(AuthError, "session_changed"):
@@ -373,12 +361,39 @@ class LibraryTests(unittest.TestCase):
         original = self.library.lists
         def switch():
             result = original()
-            self.store.install(TokenSet("synthetic-account-b", "synthetic-refresh-b", 10000))
+            self.switch_account()
             return result
         self.library.lists = switch
         with self.assertRaisesRegex(AuthError, "session_changed"):
             self.library.select_lists(["trakt-list:1"])
         self.assertEqual(self.library._selected, ())
+
+
+class EpisodeProgressTests(ProgressFixture):
+    def test_continue_view_and_episode_filter_do_not_invent_watch_evidence(self):
+        self.reply = self._view_reply
+        rows = self.library.continue_view(self.viewing_time)
+        self.assertEqual([r["trakt_id"] for r in rows], [10])
+        self.assertIsNone(rows[0]["watched"])
+        episodes = self.library.episode_view(1, 1, self.viewing_time, "aired_unwatched")
+        self.assertEqual([r["episode"] for r in episodes], [1])
+        self.assertEqual(len(self.library.episode_view(1, 1, self.viewing_time)), 3)
+        for mode in ([], "invalid"):
+            with self.assertRaisesRegex(ApiError, "invalid_filter"):
+                self.library.episode_view(1, 1, self.viewing_time, mode)
+
+    def test_continue_view_rechecks_generation_after_normalization(self):
+        from resources.lib import trakt_views
+        self.reply = self._view_reply
+        original = trakt_views.continued
+        def switch(rows, now):
+            result = original(rows, now)
+            self.switch_account()
+            return result
+        with patch.object(trakt_views, "continued", switch):
+            with self.assertRaisesRegex(AuthError, "session_changed"):
+                self.library.continue_view(self.viewing_time)
+        self.assertEqual(self.cache._entries, {})
 
     def test_episode_join_keeps_future_unknown_and_watched_separate(self):
         def reply(path, headers):
@@ -408,17 +423,12 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(self.cache._entries, {})
 
 
-class PersistentLibraryTests(unittest.TestCase):
+class SavedSelectionFixture(AccountFixture):
     def setUp(self):
-        from resources.lib.trakt_preferences import AccountPreferences
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.store = TokenStore(self.temp.name)
-        self.store.install(TokenSet('synthetic-account-a', 'synthetic-refresh-a', 10000))
+        super().setUp()
         self.preferences = AccountPreferences(self.temp.name)
         self.settings_calls = 0
         self.intercept = None
-        self.revision = [0]
 
         def api(method, path, headers, body=None):
             account = 'b' if headers['Authorization'].endswith('account-b') else 'a'
@@ -440,6 +450,8 @@ class PersistentLibraryTests(unittest.TestCase):
                                'https://example.invalid/callback', clock=lambda: 1000)
         self.library = Library(self.session, preferences=self.preferences)
 
+
+class SavedSelectionTests(SavedSelectionFixture):
     def test_restart_and_same_account_rotation_restore_selection(self):
         self.library.select_lists(['trakt-list:1'])
         restarted = Library(self.session, preferences=self.preferences)
@@ -453,7 +465,7 @@ class PersistentLibraryTests(unittest.TestCase):
 
     def test_distinct_accounts_and_disconnect_forget_local_choices(self):
         self.library.select_lists(['trakt-list:1'])
-        self.store.install(TokenSet('synthetic-account-b', 'synthetic-refresh-b', 10000))
+        self.switch_account()
         self.assertEqual(self.library.selected_lists(), [])
         self.library.select_lists(['trakt-list:1'])
         self.assertEqual(self.library.selected_lists()[0].name, 'Private b')
@@ -477,7 +489,7 @@ class PersistentLibraryTests(unittest.TestCase):
     def test_switch_during_identity_lookup_cannot_load_another_account(self):
         def intercept(path, account):
             if path == '/users/settings':
-                self.store.install(TokenSet('synthetic-account-b', 'synthetic-refresh-b', 10000))
+                self.switch_account()
             return None
         self.intercept = intercept
         with self.assertRaisesRegex(AuthError, 'session_changed'):
@@ -488,7 +500,7 @@ class PersistentLibraryTests(unittest.TestCase):
     def test_switch_during_save_never_writes_new_accounts_selection(self):
         original = self.preferences.save
         def save(uuid, keys, **kwargs):
-            self.store.install(TokenSet('synthetic-account-b', 'synthetic-refresh-b', 10000))
+            self.switch_account()
             return original(uuid, keys, **kwargs)
         self.preferences.save = save
         with self.assertRaisesRegex(AuthError, 'session_changed'):
@@ -497,42 +509,29 @@ class PersistentLibraryTests(unittest.TestCase):
         self.assertEqual(self.library._selected, ())
 
     def test_data_revision_invalidates_cache_but_keeps_selection(self):
-        class RevisionSession:
-            def __init__(self, inner):
-                self.inner, self.data_revision = inner, 0
-            def __getattr__(self, key):
-                return getattr(self.inner, key)
-        wrapped = RevisionSession(self.session)
-        library = Library(wrapped, preferences=self.preferences)
-        library.select_lists(['trakt-list:1'])
+        self.library.select_lists(['trakt-list:1'])
         self.intercept = lambda path, account: Response(200, body=[{'ids': {'trakt': 1}, 'name': 'Changed'}]) if path.startswith('/users/me/lists?') else None
-        self.assertEqual(library.selected_lists()[0].name, 'Private a')
-        wrapped.data_revision += 1
-        self.assertEqual(library.selected_lists()[0].name, 'Changed')
+        self.assertEqual(self.library.selected_lists()[0].name, 'Private a')
+        self.session.data_revision += 1
+        self.assertEqual(self.library.selected_lists()[0].name, 'Changed')
         self.assertEqual(self.preferences.load('synthetic-uuid-a'), ['trakt-list:1'])
         self.assertEqual(self.settings_calls, 1)
 
     def test_mutation_during_read_discards_results_and_preserves_saved_selection(self):
         self.preferences.save('synthetic-uuid-a', ['trakt-list:1'])
-        class RevisionSession:
-            def __init__(self, inner):
-                self.inner, self.data_revision = inner, 0
-            def __getattr__(self, key):
-                return getattr(self.inner, key)
-        wrapped = RevisionSession(self.session)
-        library = Library(wrapped, preferences=self.preferences)
         def mutate(path, account):
             if path.startswith('/users/me/lists?'):
-                wrapped.data_revision += 1
+                self.session.data_revision += 1
             return None
         self.intercept = mutate
         with self.assertRaisesRegex(ApiError, 'data_changed'):
-            library.selected_lists()
-        self.assertEqual(library._cache._entries, {})
+            self.library.selected_lists()
+        self.assertEqual(self.library._cache._entries, {})
         self.assertEqual(self.preferences.load('synthetic-uuid-a'), ['trakt-list:1'])
 
+
+class DisconnectTests(SavedSelectionFixture):
     def test_disconnect_blocks_an_already_pending_selection_save(self):
-        from resources.lib.trakt_preferences import AccountPreferences
         other_preferences = AccountPreferences(self.temp.name)
         other_session = Session(TokenStore(self.temp.name), lambda *args: None, self.api,
                                 'synthetic-client', 'https://example.invalid/callback',
@@ -549,7 +548,6 @@ class PersistentLibraryTests(unittest.TestCase):
         self.assertEqual(self.store.snapshot().state, 'disconnected')
 
     def test_disconnect_invalidates_credentials_before_preference_clear_window(self):
-        from resources.lib.trakt_preferences import AccountPreferences
         other_preferences = AccountPreferences(self.temp.name)
         other_library = Library(self.session, preferences=other_preferences)
         original_clear = other_preferences.clear_all
@@ -598,7 +596,6 @@ class PersistentLibraryTests(unittest.TestCase):
 class CompleteSeriesTests(unittest.TestCase):
     """A fake session exposes deliberate account changes between component reads."""
     def setUp(self):
-        from copy import deepcopy
         self.calls = []
         self.generation = 1
         self.revision = 0
@@ -680,7 +677,6 @@ class CompleteSeriesTests(unittest.TestCase):
         self.assertNotIn(("paused",), self.calls)
 
     def test_bad_wrappers_duplicates_and_season_mismatch_fail_closed(self):
-        from copy import deepcopy
         original = deepcopy(self.responses)
         changes = [(("show_seasons", 10), {"show_id": 20, "seasons": []}),
                    (("show_seasons", 10), {"show_id": 10, "seasons": [
@@ -713,7 +709,6 @@ class CompleteSeriesTests(unittest.TestCase):
             self.assertIsNone(self.library._generation)
             self.assertNotIn(("show_progress", 10, False), self.calls)
 
-
     def test_advertised_count_mismatch_and_cross_season_duplicate_fail_closed(self):
         self.responses[("show_seasons", 10)]["seasons"][-1]["episode_count"] = 2
         with self.assertRaisesRegex(ApiError, "incomplete_series"):
@@ -726,7 +721,6 @@ class CompleteSeriesTests(unittest.TestCase):
         self.assertIsNone(self.library._generation)
 
     def test_summary_generation_is_rechecked_after_derivation(self):
-        from unittest.mock import patch
         def summarize(rows):
             self.generation += 1
             return []
