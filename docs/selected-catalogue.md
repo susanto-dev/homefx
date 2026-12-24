@@ -135,6 +135,13 @@ and shows. They replace the current filter.
 - **Upcoming — soonest first** includes future dates, even beyond 30 days.
 - **Date unknown** keeps matches without a usable date in title order.
 
+Both local searches offer **Upcoming movies** and **Upcoming shows** when
+the upcoming matches include both kinds. Use **Upcoming shows** to see the
+next series premieres without scrolling past movies. Likewise, **Released
+movies** and **Released shows** appear together when both have matches.
+Upcoming titles stay in soonest-first order and released titles in
+newest-first order. These filters reuse the loaded matches.
+
 A show can premiere later today. The groups use the full instant even
 though the label shows just the date. Repeat the search for a fresh snapshot.
 See the [10,000-match workload](catalogue-workloads.md#local-search-by-date).

@@ -2,7 +2,6 @@
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
-import ssl
 import sys
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -112,8 +111,7 @@ def measure():
     try:
         client.setUp()
         now = datetime(2026, 11, 14, 12, tzinfo=timezone.utc)
-        with patch('ssl.create_default_context', return_value=ssl.create_default_context()), \
-                patch('resources.lib.trakt_views._now', return_value=now):
+        with patch('resources.lib.trakt_views._now', return_value=now):
             return _sample(client)
     finally:
         client.assertTrue(client.doCleanups(), 'Network guard or fixture cleanup failed')

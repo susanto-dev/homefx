@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
-import ssl
 import sys
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -137,10 +136,8 @@ def _saved_lists(service=_Service, count=5):
         def choose_all(screen):
             screen.answer = list(range(count))
 
-        # In-memory sockets only. Reuse trust roots across the synthetic reads.
         midnight = datetime(2026, 1, 1, tzinfo=timezone.utc)
-        with patch('ssl.create_default_context', return_value=ssl.create_default_context()), \
-                patch('resources.lib.trakt_views._now', return_value=midnight):
+        with patch('resources.lib.trakt_views._now', return_value=midnight):
             client.assertTrue(client.invoke('?action=connect')[0])
             client.assertTrue(client.invoke('?action=choose', setup_screen=choose_all)[0])
             yield client
@@ -282,7 +279,11 @@ def measure_date_search():
     with _saved_lists() as client:
         groups = (('Released — newest first', 5500, '2026-01-01 UTC', '2026-01-01 UTC'),
                   ('Upcoming — soonest first', 2000, '2026-01-01 UTC', '2026-01-02 UTC'),
-                  ('Date unknown', 2500, 'Date unknown', 'Date unknown'))
+                  ('Date unknown', 2500, 'Date unknown', 'Date unknown'),
+                  ('Upcoming movies', 1500, '2026-01-02 UTC', '2026-01-02 UTC'),
+                  ('Upcoming shows', 500, '2026-01-01 UTC', '2026-01-01 UTC'),
+                  ('Released movies', 2500, '2026-01-01 UTC', '2026-01-01 UTC'),
+                  ('Released shows', 3000, '2026-01-01 UTC', '2026-01-01 UTC'))
         # Each first/last page has 20 titles, one direction, jump and filter.
         # No overlap means the empty Shared group is omitted from the picker.
         answers = []
@@ -302,8 +303,12 @@ def measure_date_search():
             client.assertTrue(all(title.endswith(first_date) for title in first[2][:20]))
             client.assertTrue(all(title.endswith(last_date) for title in last[2][:20]))
             counts.append(len(jump[2]) * 20)
-        return dict(sample, matches=sum(counts),
-                    released=counts[0], upcoming=counts[1], date_unknown=counts[2])
+        # The four media-specific views partition the first two groups.
+        released, upcoming, unknown = counts[:3]
+        client.assertEqual(sum(counts[3:5]), upcoming)
+        client.assertEqual(sum(counts[5:]), released)
+        return dict(sample, matches=released + upcoming + unknown,
+                    released=released, upcoming=upcoming, date_unknown=unknown)
 
 
 if __name__ == '__main__':

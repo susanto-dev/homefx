@@ -94,13 +94,14 @@ class CatalogueTests(DevelopmentVideoTests):
 
         # Change groups, inspect the second tied premiere, then Back from the filter picker.
         success, screen = self.invoke('?action=search_catalogue', search_text='match',
-            search_answers=[8, 4, 3, 5, 1, 0, 3, -1, 3, 6, -1], on_search_select=cross_premiere)
+            search_answers=[8, 4, 3, 5, 1, 0, 3, -1, 3, 6, 2, 9, 2, 8, -1], on_search_select=cross_premiere)
         self.assertTrue(success)
         dialogs = [e for e in screen.events if e[0] == 'search_select']
         self.assertEqual(dialogs[1][2], ('All (8)', 'Movies (4)', 'Shows (4)', 'Only in one list (8)',
                                          'Released — newest first (3)', 'Upcoming — soonest first (3)',
-                                         'Date unknown (2)'))
-        for index, order in ((2, 'BCA'), (4, 'EFD'), (10, 'GH')):
+                                         'Date unknown (2)', 'Upcoming movies (1)', 'Upcoming shows (2)',
+                                         'Released movies (2)', 'Released shows (1)'))
+        for index, order in ((2, 'BCA'), (4, 'EFD'), (10, 'GH'), (12, 'BA'), (14, 'EF')):
             self.assertEqual([label.split(' — ')[1] for label in dialogs[index][2][:-1]],
                              ['Match ' + letter for letter in order])
         self.assertTrue(dialogs[2][2][1].endswith('2026-01-01 UTC'))
@@ -116,8 +117,9 @@ class CatalogueTests(DevelopmentVideoTests):
         success, fresh = self.invoke('?action=search_catalogue', search_text='match', search_answers=[8, 4, -1])
         self.assertTrue(success)
         refreshed = [e for e in fresh.events if e[0] == 'search_select']
-        self.assertEqual(refreshed[1][2][-3:], ('Released — newest first (5)', 'Upcoming — soonest first (1)',
-                                                'Date unknown (2)'))
+        self.assertEqual(refreshed[1][2][4:], ('Released — newest first (5)', 'Upcoming — soonest first (1)',
+                                                'Date unknown (2)', 'Released movies (2)',
+                                                'Released shows (3)'))
         self.assertEqual(refreshed[2][2][:2], dialogs[4][2][:2])
 
     @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
@@ -126,13 +128,15 @@ class CatalogueTests(DevelopmentVideoTests):
         personal[0]['movie']['released'] = '2026-01-03'
         personal[1]['show']['first_aired'] = '2026-01-02T01:00:00Z'
         start = len(self.service.requests)
-        # The show and movie share a numeric ID. The show sorts first only in Upcoming.
-        kwargs = dict(search_text='twin', search_answers=[2, 5, 0, 1])
+        # The only Upcoming show is the second original result and shares the movie's numeric ID.
+        kwargs = dict(search_text='twin', search_answers=[2, 5, 2, 7, 0, 1])
         success, screen = self.invoke('?action=search_catalogue', **kwargs)
         self.assertTrue(success)
         dialogs = [e for e in screen.events if e[0] == 'search_select']
-        self.assertEqual(dialogs[1][2][5:], ('Upcoming — soonest first (2)',))
+        self.assertEqual(dialogs[1][2][5:], ('Upcoming — soonest first (2)', 'Upcoming movies (1)',
+                                            'Upcoming shows (1)'))
         self.assertTrue(dialogs[2][2][0].startswith('Show — Twin'))
+        self.assertEqual(dialogs[4][2], (dialogs[2][2][0], 'Filter results…'))
         [target] = screen.folders
         self.assertNotIn('twin', target.lower())
         success, folder = self.invoke('?' + urlsplit(target).query)

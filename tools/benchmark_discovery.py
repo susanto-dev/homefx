@@ -1,9 +1,7 @@
 """Offline selected-title discovery through the Development Video entry point."""
 import json
 from pathlib import Path
-import ssl
 import sys
-from unittest.mock import patch
 from urllib.parse import urlencode, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tests'))
@@ -113,10 +111,6 @@ def measure():
     client = dev.DevelopmentVideoTests()
     try:
         client.setUp()
-        # All connections use memory sockets. Load the system trust roots once.
-        context = patch('ssl.create_default_context', return_value=ssl.create_default_context())
-        context.start()
-        client.addCleanup(context.stop)
         first = client.paged_fixture()
         service = client.service
         service.list_rows[0]['movie']['title'] = 'Synthetic + movie?'
@@ -127,7 +121,7 @@ def measure():
                 'show_search': _exercise(client, listing, 'show', SEARCH),
                 'related_movies': _exercise(client, listing, 'movie', RELATED)}
     finally:
-        client.doCleanups()
+        client.assertTrue(client.doCleanups(), 'Network guard or fixture cleanup failed')
 
 
 if __name__ == '__main__':
