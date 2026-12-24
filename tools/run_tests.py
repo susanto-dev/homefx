@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+from time import monotonic
 import unittest
 
 
@@ -20,6 +21,23 @@ class CountingResult(unittest.TextTestResult):
     def addSuccess(self, test):
         super().addSuccess(test)
         self.passed += 1
+
+
+class TimedResult(CountingResult):
+    """Measure each scenario once, including its setup, subtests and cleanup."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.timings = []
+
+    def startTest(self, test):
+        super().startTest(test)
+        self.started = monotonic()
+
+    def stopTest(self, test):
+        elapsed = monotonic() - self.started
+        super().stopTest(test)
+        self.timings.append((elapsed, test.id()))
 
 
 def discover_suite(pattern="test*.py"):
@@ -52,11 +70,17 @@ def select_suite(patterns):
     return unittest.TestSuite(selected.values())
 
 
-def run_suite(suite, stream=None):
+def run_suite(suite, stream=None, *, slowest=None):
     """Keep ordinary verbose unittest diagnostics on the supplied stream."""
-    return unittest.TextTestRunner(
-        stream=stream, verbosity=2, resultclass=CountingResult,
+    result = unittest.TextTestRunner(
+        stream=stream, verbosity=2, resultclass=TimedResult if slowest else CountingResult,
     ).run(suite)
+    if slowest and result.timings:
+        result.stream.writeln("Slowest scenarios")
+        ranked = sorted(result.timings, key=lambda item: (-item[0], item[1]))
+        for elapsed, test_id in ranked[:slowest]:
+            result.stream.writeln(f"{elapsed:.3f}s  {test_id}")
+    return result
 
 
 def summarize(result):
@@ -87,12 +111,16 @@ def main(argv=None):
                            help="discovery filename pattern; repeat to combine selections (default: test*.py)")
     parser.add_argument("--summary", type=Path,
                         help="write aggregate counts as JSON, creating parent directories")
+    parser.add_argument("--slowest", type=int, metavar="N",
+                        help="show the N slowest scenarios on stderr")
     args = parser.parse_args(argv)
+    if args.slowest is not None and args.slowest < 1:
+        parser.error("--slowest requires a positive integer")
     patterns = ("test_documentation.py", "test_guide_page.py") if args.documentation else (
         args.pattern or ("test*.py",)
     )
     suite = select_suite(patterns)
-    summary = summarize(run_suite(suite))
+    summary = summarize(run_suite(suite, slowest=args.slowest))
     print("Tests: run={run}, passed={passed}, failures={failures}, errors={errors}, "
           "skipped={skipped}, expected_failures={expected_failures}, "
           "unexpected_successes={unexpected_successes}, success={success}".format(**summary))

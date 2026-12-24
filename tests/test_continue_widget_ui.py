@@ -4,26 +4,18 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
-from widget_fixtures import WidgetDirectoryFixture
-from resources.lib.trakt_auth import TokenSet
+from widget_fixtures import AccountFeedFixture
 from resources.lib.trakt_client import ApiError, Response
 from resources.lib import trakt_views
 from resources.lib import trakt_widget_routes as routes
-from resources.lib.trakt_widget_ui import WidgetDirectoryUI
 
 
-class ContinueWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
+class ContinueWidgetUITests(AccountFeedFixture, unittest.TestCase):
     def setUp(self):
         super().setUp()
-        self.library.select_lists([])
-        self.intercept = self.responses
-        self.library = self.reopen()
-        self.ui = WidgetDirectoryUI(self, self.item, lambda: self, self, dialog=self,
-                                    addon_id='plugin.video.homefx.development')
         fixed = patch.object(trakt_views, '_now', return_value=datetime(2026, 11, 14, tzinfo=timezone.utc))
         fixed.start()
         self.addCleanup(fixed.stop)
-        self.calls.clear()
 
     def responses(self, path):
         if path.startswith(('/users/me/lists?', '/users/likes/lists?')):
@@ -47,12 +39,6 @@ class ContinueWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
                 'title': 'Synthetic episode', 'first_aired': '2020-01-01T00:00:00Z'})
         return None
 
-    def url(self, route, **params):
-        return routes.url(route, addon_id='plugin.video.homefx.development', **params)
-
-    def render(self, target, widget=True):
-        return super().render(target, widget=widget)
-
     def feed(self):
         self.assertEqual(self.render(self.url('trakt_continue_sources')).state, 'ready')
         self.assertEqual(len(self.rows), 3)
@@ -60,14 +46,9 @@ class ContinueWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
         return self.rows[0][0]
 
     def test_static_picker_and_account_source_do_not_read_pause_or_history(self):
-        class Forbidden:
-            def __getattribute__(self, name):
-                raise AssertionError('Static menu opened runtime')
-        result = self.ui.render(Forbidden(), 1, '?route=trakt_widget_menu', widget=True)
-        self.assertEqual(result.state, 'ready')
+        self.assert_static_picker_without_account()
         self.assertEqual([routes.parse(urlsplit(url).query)[0] for url, _, _ in self.rows],
                          ['trakt_sources', 'trakt_movie_sources', 'trakt_show_sources', 'trakt_continue_sources', 'trakt_next_sources', 'trakt_calendar_sources', 'trakt_combined_sources', 'trakt_selected_sources', 'trakt_dashboard_sources', 'trakt_catalogue_sources'])
-        self.assertEqual(self.calls, [])
         target = self.feed()
         self.assertEqual(routes.parse(urlsplit(target).query)[0], 'trakt_continue')
         self.assertFalse(any('/sync/' in path or '/watched/' in path for path in self.calls))
@@ -145,27 +126,11 @@ class ContinueWidgetUITests(WidgetDirectoryFixture, unittest.TestCase):
 
     def test_final_guard_and_cancellation_prevent_submission(self):
         target = self.feed()
-        self.on_item = self.store.disconnect
-        self.assertNotIn(self.render(target).state, {'ready', 'empty', 'partial'})
-        self.assertEqual(self.rows, [])
-        self.assertEqual(self.ends, [(False, False)])
-        self.calls.clear()
-        self.abort = True
-        self.assertEqual(self.render(target).state, 'cancelled')
-        self.assertEqual(self.calls, [])
-        self.assertEqual(self.events, [])
+        self.assert_disconnect_blocks_submission(target)
+        self.assert_cancelled_before_read(target)
 
     def test_feed_reopens_but_old_account_url_does_not_follow_account_switch(self):
-        target = self.feed()
-        self.assertEqual(self.render(target).state, 'ready')
-        expected = [(url, item.label, folder) for url, item, folder in self.rows]
-        self.library = self.reopen()
-        self.assertEqual(self.render(target).state, 'ready')
-        self.assertEqual([(url, item.label, folder) for url, item, folder in self.rows], expected)
-        self.store.install(TokenSet('synthetic-b', 'synthetic-refresh-b', 10000))
-        self.library = self.reopen()
-        self.assertNotIn(self.render(target).state, {'ready', 'empty', 'partial'})
-        self.assertEqual(self.rows, [])
+        self.assert_saved_feed_is_account_bound(self.feed())
 
     def test_removed_pause_detail_is_unavailable_not_stale_metadata(self):
         self.assertEqual(self.render(self.feed()).state, 'ready')

@@ -26,6 +26,19 @@ python3 tools/repository.py
 python3 tools/verify_repository.py dist/repository
 ```
 
+To find expensive [scenarios](../tests/README.md), add `--slowest N` with a
+positive count. For example, compare the five slowest saved widget restart
+scenarios on the same machine before and after changing their setup.
+
+```sh
+python3 tools/run_tests.py --pattern test_widget_restart.py --slowest 5
+```
+
+The ranking on stderr includes each scenario's setup, subtests and cleanup.
+It excludes discovery and shared class or module fixtures. The optional JSON
+summary still contains only aggregate counts and success. Local test timings
+do not measure Kodi performance.
+
 The package command parses XML, checks the entry point/API dependency/assets/licence,
 checks Python syntax against the 3.11 grammar, and creates an allowlisted ZIP with
 fixed timestamps plus a SHA-256 sidecar. It is a focused project validator, not the

@@ -22,12 +22,24 @@ ENV = {'HOMEFX_TRAKT_ENVIRONMENT': 'Development', 'TRAKT_CLIENT_ID': 'synthetic-
        'TRAKT_REDIRECT_URI': 'urn:homefx:synthetic'}
 
 
-class WidgetRestartTests(unittest.TestCase):
+def action(row, name):
+    return row['actions'][name][len('Container.Update('):-1]
+
+
+class WidgetRestartFixture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Share only the original ZIP. Each scenario gets its own extraction,
+        # Kodi profile and subprocesses, including the app replacement test.
+        temporary = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temporary.cleanup)
+        cls.original = builder.build(Path(temporary.name) / 'build', ENV, video=True)
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
-        with ZipFile(builder.build(root / 'build', ENV, video=True)) as archive:
+        with ZipFile(self.original) as archive:
             archive.extractall(root)
         self.install = root / ADDON
         self.serial, self.elapsed, self.account = 0, 0, 'a'
@@ -42,7 +54,6 @@ class WidgetRestartTests(unittest.TestCase):
         self.catalogue_sources = next(row['url'] for row in menu['rows']
                                       if row['label'] == 'Titles across selected lists')
         self.sources = next(row['url'] for row in menu['rows'] if row['label'] == 'Selected lists')
-        self.saved = self.directory(self.sources)['rows'][0]['url']
 
     def invocation(self, target, fail=False, *, limit_path=None, choice=None, interrupt_refresh=False,
                    hold_refresh=False, hold_get=None):
@@ -116,15 +127,35 @@ class WidgetRestartTests(unittest.TestCase):
             self.assertEqual(result['rows'], [])
         return result
 
+    def disconnect(self):
+        disconnected = self.invoke(BASE + '?action=disconnect')
+        self.assertIn('Connection: disconnected.', str(disconnected['details']))
+        self.assertEqual(disconnected['connections'], 0)
+
+    def replace_account(self):
+        self.disconnect()
+        self.account = 'b'
+        self.login()
+
+    def calendar_links(self):
+        self.calendar = True
+        picker = self.directory(self.calendar_sources)
+        self.assertTrue(all(path == '/users/settings' for _, path in picker['requests']))
+        personal, selected = [row['url'] for row in picker['rows']]
+        self.assertNotIn('feed=', personal)
+        self.assertIn('feed=calendar_selected', selected)
+        return personal, selected
+
+
+class SavedRowTests(WidgetRestartFixture):
+    """Reopen saved views and nested links after their source data changes."""
+
     def test_saved_catalogue_and_containing_lists_recheck_membership_after_restart(self):
         self.overlap = 'initial'
         picker = self.directory(self.catalogue_sources)
         sources = {row['label']: row['url'] for row in picker['rows']}
         shared = sources['Shared (in 2 or more lists)']
         unique = sources['Only in one list']
-
-        def action(row, name):
-            return row['actions'][name][len('Container.Update('):-1]
 
         def labels(result):
             return [row['label'] for row in result['rows']]
@@ -194,7 +225,7 @@ class WidgetRestartTests(unittest.TestCase):
         episode, = check_reads(self.directory(episodes), common + episode_reads)
         self.assertEqual([row['label'] for row in both], [episode['label'], film['label']])
         self.assertEqual(len({row['url'] for row in [*both, film, episode]}), 4)
-        seasons = episode['actions']['Browse seasons (reads Trakt history)'][len('Container.Update('):-1]
+        seasons = action(episode, 'Browse seasons (reads Trakt history)')
 
         original = self.serial
         self.elapsed = 3580
@@ -243,7 +274,7 @@ class WidgetRestartTests(unittest.TestCase):
             self.assertEqual(reads.count('/sync/playback'), 1)
         self.assertEqual(self.directory(saved)['rows'], initial['rows'])
         show = initial['rows'][1]
-        seasons = show['actions']['Browse seasons (reads Trakt history)'][len('Container.Update('):-1]
+        seasons = action(show, 'Browse seasons (reads Trakt history)')
         season, = self.directory(seasons)['rows']
         self.assertEqual(season['actions']['Open show progress (All)'], 'Container.Update(' + saved + ')')
         episodes = self.directory(season['url'])
@@ -262,24 +293,13 @@ class WidgetRestartTests(unittest.TestCase):
             self.assertNotIn('Private episode', str(stale['details']))
 
         self.dashboard = False
-        self.invoke(BASE + '?action=disconnect')
-        self.account = 'b'
-        self.login()
+        self.replace_account()
         self.dashboard = True
         rejected = self.invoke(detail)
         self.assertIn('unavailable', str(rejected['details']))
         for stale in (self.directory(saved, success=False), self.directory(season['url'], success=False), rejected):
             self.assertEqual(paths(stale), ['/users/settings'])
             self.assertNotIn('Private episode', str(stale['details']))
-
-    def calendar_links(self):
-        self.calendar = True
-        picker = self.directory(self.calendar_sources)
-        self.assertTrue(all(path == '/users/settings' for _, path in picker['requests']))
-        personal, selected = [row['url'] for row in picker['rows']]
-        self.assertNotIn('feed=', personal)
-        self.assertIn('feed=calendar_selected', selected)
-        return personal, selected
 
     def test_saved_calendars_reopen_and_recheck_membership_after_reselection(self):
         personal, selected = self.calendar_links()
@@ -291,7 +311,7 @@ class WidgetRestartTests(unittest.TestCase):
         self.assertEqual(self.directory(selected)['rows'], initial['rows'])
         removed = initial['rows'][0]
         self.assertIn('Private episode a 20', str(self.invoke(removed['url'])['details']))
-        seasons = removed['actions']['Browse seasons (reads Trakt history)'][len('Container.Update('):-1]
+        seasons = action(removed, 'Browse seasons (reads Trakt history)')
         self.assertIn('select', self.invoke(BASE + '?action=choose', choice=[1])['events'])
         changed = self.directory(selected)
         self.assertEqual(changed['rows'], initial['rows'][1:])
@@ -307,38 +327,30 @@ class WidgetRestartTests(unittest.TestCase):
         personal, selected = self.calendar_links()
         old = [self.directory(url)['rows'][0] for url in (personal, selected)]
         self.calendar = False
-        self.invoke(BASE + '?action=disconnect')
-        self.account = 'b'
-        self.login()
+        self.replace_account()
         fresh = self.calendar_links()
         for target, row, replacement in zip((personal, selected), old, fresh):
             self.assertNotEqual(target, replacement)
             stale = self.directory(target, success=False)
             detail = self.invoke(row['url'])
             self.assertIn('unavailable', str(detail['details']))
-            seasons = row['actions']['Browse seasons (reads Trakt history)'][len('Container.Update('):-1]
+            seasons = action(row, 'Browse seasons (reads Trakt history)')
             for result in (stale, detail, self.directory(seasons, success=False)):
                 self.assertTrue(all(path == '/users/settings' for _, path in result['requests']))
                 self.assertNotIn('Private episode', str(result['details']))
             self.assertIn('Private episode b 20', self.directory(replacement)['rows'][0]['label'])
 
-    def test_saved_widget_reopens_after_refresh_and_recovers_from_late_page_failure(self):
-        initial = self.directory(self.saved)
-        self.assertEqual([row['ident'] for row in initial['rows']], [str(i) for i in range(10000, 10237)])
-        self.assertTrue(all(not row['folder'] for row in initial['rows']))
-        self.elapsed = 3580
-        reopened = self.directory(self.saved)
-        self.assertEqual(reopened['requests'].count(['POST', '/oauth/token']), 1)
-        self.assertEqual(reopened['rows'], initial['rows'])
-        failed = self.directory(self.saved, success=False, fail=True)
-        self.assertEqual([parse_qs(urlsplit(path).query)['page'][0] for _, path in failed['requests']
-                          if '/items?' in path], ['1', '2', '3'])
-        recovered = self.directory(self.saved)
-        self.assertEqual(recovered['rows'], initial['rows'])
-        self.assertNotIn(['POST', '/oauth/token'], recovered['requests'])
-        for path in (self.install.parent / 'profile').rglob('*'):
-            if path.is_file():
-                self.assertNotIn(b'Private fixture', path.read_bytes())
+
+class SavedListFixture(WidgetRestartFixture):
+    def setUp(self):
+        super().setUp()
+        self.saved = self.directory(self.sources)['rows'][0]['url']
+
+    def assert_blocked_without_network(self):
+        blocked = self.directory(self.saved, success=False)
+        self.assertEqual(blocked['connections'], 0)
+        self.assertEqual(blocked['requests'], [])
+        self.assertNotIn('Private fixture', str(blocked))
 
     def assert_local_status(self, expected, wait=None):
         result = self.invoke(BASE + '?action=status')
@@ -362,9 +374,30 @@ class WidgetRestartTests(unittest.TestCase):
         self.assertNotRegex(str(result['details']).lower(), r'synthetic|private|plugin://|https?://|special://')
         self.assertNotIn(str(self.install.parent), message)
 
+
+class RecoveryTests(SavedListFixture):
+    """Check saved pages after failed reads, timeouts and identity changes."""
+
+    def test_saved_widget_reopens_after_refresh_and_recovers_from_late_page_failure(self):
+        initial = self.directory(self.saved)
+        self.assertEqual([row['ident'] for row in initial['rows']], [str(i) for i in range(10000, 10237)])
+        self.assertTrue(all(not row['folder'] for row in initial['rows']))
+        self.elapsed = 3580
+        reopened = self.directory(self.saved)
+        self.assertEqual(reopened['requests'].count(['POST', '/oauth/token']), 1)
+        self.assertEqual(reopened['rows'], initial['rows'])
+        failed = self.directory(self.saved, success=False, fail=True)
+        self.assertEqual([parse_qs(urlsplit(path).query)['page'][0] for _, path in failed['requests']
+                          if '/items?' in path], ['1', '2', '3'])
+        recovered = self.directory(self.saved)
+        self.assertEqual(recovered['rows'], initial['rows'])
+        self.assertNotIn(['POST', '/oauth/token'], recovered['requests'])
+        for path in (self.install.parent / 'profile').rglob('*'):
+            if path.is_file():
+                self.assertNotIn(b'Private fixture', path.read_bytes())
+
     def test_changed_app_identity_cannot_use_or_disconnect_the_original_widget_profile(self):
         root = self.install.parent
-        original = builder.build(root / 'build', ENV, video=True)
         rows = self.directory(self.saved)['rows']
         self.assertEqual(len(rows), 237)
         serial = self.serial
@@ -376,14 +409,10 @@ class WidgetRestartTests(unittest.TestCase):
                 with ZipFile(builder.build(root / key, changed, video=True)) as archive:
                     archive.extractall(root)
                 self.assert_local_status('disconnected', 'no record')
-                blocked = self.directory(self.saved, success=False)
-                self.assertEqual(blocked['connections'], 0)
-                self.assertEqual(blocked['requests'], [])
-                disconnected = self.invoke(BASE + '?action=disconnect')
-                self.assertIn('Connection: disconnected.', str(disconnected['details']))
-                self.assertEqual(disconnected['connections'], 0)
+                self.assert_blocked_without_network()
+                self.disconnect()
 
-                with ZipFile(original) as archive:
+                with ZipFile(self.original) as archive:
                     archive.extractall(root)
                 self.assert_local_status('credentials stored')
                 self.assertEqual(self.directory(self.saved)['rows'], rows)
@@ -406,9 +435,7 @@ class WidgetRestartTests(unittest.TestCase):
         for elapsed, remaining in ((3580, 60), (3630, 10)):
             with self.subTest(elapsed=elapsed):
                 self.elapsed = elapsed - 10
-                blocked = self.directory(self.saved, success=False)
-                self.assertEqual(blocked['connections'], 0)
-                self.assertEqual(blocked['requests'], [])
+                self.assert_blocked_without_network()
                 self.assertEqual(self.serial, original)
                 # Status runs ten seconds after each blocked read.
                 self.assert_local_status('credentials stored', f'{remaining} seconds remaining')
@@ -422,6 +449,71 @@ class WidgetRestartTests(unittest.TestCase):
         reopened = self.directory(self.saved)
         self.assertEqual(reopened['requests'], initial['requests'])
         self.assertEqual(reopened['rows'], initial['rows'])
+
+    def test_exit_after_refresh_send_never_replays_the_saved_widget_grant(self):
+        self.assertEqual(len(self.directory(self.saved)['rows']), 237)
+        preferences, = (self.install.parent / 'profile').rglob('preferences.sqlite3')
+
+        def choices():
+            # Opening the store updates SQLite header bytes even when choices do not change.
+            with closing(sqlite3.connect(preferences.as_uri() + '?mode=ro', uri=True)) as db:
+                return db.execute('SELECT account, selected, revision, epoch, secret FROM selections '
+                                  'CROSS JOIN preference_state CROSS JOIN widget_identity ORDER BY account').fetchall()
+
+        before = choices()
+        self.assertTrue(before)
+        self.elapsed = 3600
+        self.invoke(self.saved, interrupt_refresh=True)
+        sent = self.elapsed
+        self.assert_local_status('refresh in progress')
+
+        # Reopening inside the 120-second claim cannot replay or extend it.
+        for offset, expected in [(109, 'refresh in progress'), (120, 'login required'), (300, 'login required')]:
+            with self.subTest(seconds_after_send=offset):
+                self.elapsed = sent + offset - 10
+                self.assert_blocked_without_network()
+                self.assert_local_status(expected)
+                self.assertTrue(choices() == before)
+
+    def test_server_refresh_limit_requires_login_even_after_cooldown(self):
+        self.elapsed = 3580
+        rejected = self.directory(self.saved, success=False, limit_path='/oauth/token')
+        self.assertEqual(rejected['connections'], 1)
+        self.assertEqual(rejected['requests'], [['POST', '/oauth/token']])
+        self.assert_local_status('login required', '140 seconds remaining')
+        self.elapsed += 150
+        self.assert_blocked_without_network()
+        self.assert_local_status('login required', 'none active')
+
+    def test_last_page_and_detail_are_rejected_after_account_replacement(self):
+        rows = self.directory(self.saved)['rows']
+        first = action(rows[0], 'Open paged list')
+        self.directory(first, success=False, fail=True)
+        page = self.directory(first)['rows']
+        self.assertEqual(page[:-1], rows[:20])
+        last = action(page[-1], 'Last page')
+        end = self.directory(last)['rows']
+        self.assertEqual(end[0]['label'], 'Previous page')
+        self.assertEqual(end[1:], rows[220:])
+        detail = end[-1]['url']
+        self.assertIn('Private fixture a 236', str(self.invoke(detail)['details']))
+        self.invoke(BASE + '?action=disconnect')
+        self.assertEqual(self.directory(self.saved, success=False)['requests'], [])
+        self.account = 'b'
+        self.login()
+        for old in (self.saved, last):
+            stale = self.directory(old, success=False)
+            self.assertFalse(any('/items?' in path for _, path in stale['requests']))
+        stale = self.invoke(detail)
+        self.assertIn('unavailable', str(stale['details']))
+        self.assertFalse(any('/items?' in path for _, path in stale['requests']))
+        fresh = self.directory(self.sources)['rows'][0]['url']
+        self.assertNotEqual(fresh, self.saved)
+        self.assertIn('Private fixture b 236', self.directory(fresh)['rows'][-1]['label'])
+
+
+class OverlapTests(SavedListFixture):
+    """Hold a request while another process changes the same profile."""
 
     def during_request(self, target, while_held, *, success, hold_refresh=False, hold_get=None):
         ready = self.install.parent / 'request.ready'
@@ -455,45 +547,10 @@ class WidgetRestartTests(unittest.TestCase):
         self.assertEqual(result['serial'], rotated)
         return result
 
-    def test_overlapping_saved_widgets_share_one_refresh_then_reopen(self):
-        initial = self.directory(self.saved)
-        self.assertEqual(len(initial['rows']), 237)
-
-        def contender():
-            blocked = self.directory(self.saved, success=False)
-            self.assertEqual(blocked['connections'], 0)
-            self.assertEqual(blocked['requests'], [])
-            self.assertNotIn('Private fixture', str(blocked))
-
-        first = self.during_refresh(contender, success=True)
-        self.assertEqual(first['requests'], [['POST', '/oauth/token']] + initial['requests'])
-        self.assertEqual(first['rows'], initial['rows'])
-        reopened = self.directory(self.saved)
-        self.assertEqual(reopened['requests'], initial['requests'])
-        self.assertEqual(reopened['rows'], initial['rows'])
-
-    def disconnect(self):
-        disconnected = self.invoke(BASE + '?action=disconnect')
-        self.assertIn('Connection: disconnected.', str(disconnected['details']))
-        self.assertEqual(disconnected['connections'], 0)
-
     def assert_late_refresh_rejected(self, result):
         self.assertEqual(result['requests'], [['POST', '/oauth/token']])
         self.assertEqual(result['connections'], 1)
         self.assertNotIn('Private fixture', str(result))
-
-    def test_late_widget_refresh_cannot_restore_disconnected_credentials(self):
-        late = self.during_refresh(self.disconnect, success=False)
-        self.assert_late_refresh_rejected(late)
-        self.assert_local_status('disconnected')
-        blocked = self.directory(self.saved, success=False)
-        self.assertEqual(blocked['connections'], 0)
-        self.assertEqual(blocked['requests'], [])
-
-    def replace_account(self):
-        self.disconnect()
-        self.account = 'b'
-        self.login()
 
     def assert_replacement_widget(self):
         self.assert_local_status('credentials stored')
@@ -507,11 +564,6 @@ class WidgetRestartTests(unittest.TestCase):
         self.assertEqual(len(rows), 237)
         self.assertTrue(all('Private fixture b ' in row['label'] for row in rows))
 
-    def test_late_widget_refresh_cannot_overwrite_replacement_login(self):
-        late = self.during_refresh(self.replace_account, success=False)
-        self.assert_late_refresh_rejected(late)
-        self.assert_replacement_widget()
-
     def assert_interrupted_get(self, target, path, change, initial):
         self.assertEqual(len(initial['requests']), 6)
         self.assertEqual(initial['requests'].count(['GET', path]), 1)
@@ -520,6 +572,28 @@ class WidgetRestartTests(unittest.TestCase):
         self.assertEqual(late['requests'], initial['requests'])
         self.assertEqual(late['connections'], len(initial['requests']))
         self.assertNotIn('Private', str(late))
+
+    def test_overlapping_saved_widgets_share_one_refresh_then_reopen(self):
+        initial = self.directory(self.saved)
+        self.assertEqual(len(initial['rows']), 237)
+
+        first = self.during_refresh(self.assert_blocked_without_network, success=True)
+        self.assertEqual(first['requests'], [['POST', '/oauth/token']] + initial['requests'])
+        self.assertEqual(first['rows'], initial['rows'])
+        reopened = self.directory(self.saved)
+        self.assertEqual(reopened['requests'], initial['requests'])
+        self.assertEqual(reopened['rows'], initial['rows'])
+
+    def test_late_widget_refresh_cannot_restore_disconnected_credentials(self):
+        late = self.during_refresh(self.disconnect, success=False)
+        self.assert_late_refresh_rejected(late)
+        self.assert_local_status('disconnected')
+        self.assert_blocked_without_network()
+
+    def test_late_widget_refresh_cannot_overwrite_replacement_login(self):
+        late = self.during_refresh(self.replace_account, success=False)
+        self.assert_late_refresh_rejected(late)
+        self.assert_replacement_widget()
 
     def test_account_switch_during_final_list_get_discards_all_three_pages(self):
         initial = self.directory(self.saved)
@@ -543,68 +617,3 @@ class WidgetRestartTests(unittest.TestCase):
         self.assertEqual(reopened['rows'], initial['rows'][1:])
         self.assertEqual(reopened['requests'], [request for request in initial['requests']
                                                 if '/lists/1/items' not in request[1]])
-
-    def test_exit_after_refresh_send_never_replays_the_saved_widget_grant(self):
-        self.assertEqual(len(self.directory(self.saved)['rows']), 237)
-        preferences, = (self.install.parent / 'profile').rglob('preferences.sqlite3')
-
-        def choices():
-            # Opening the store updates SQLite header bytes even when choices do not change.
-            with closing(sqlite3.connect(preferences.as_uri() + '?mode=ro', uri=True)) as db:
-                return db.execute('SELECT account, selected, revision, epoch, secret FROM selections '
-                                  'CROSS JOIN preference_state CROSS JOIN widget_identity ORDER BY account').fetchall()
-
-        before = choices()
-        self.assertTrue(before)
-        self.elapsed = 3600
-        self.invoke(self.saved, interrupt_refresh=True)
-        sent = self.elapsed
-        self.assert_local_status('refresh in progress')
-
-        # Reopening inside the 120-second claim cannot replay or extend it.
-        for offset, expected in [(109, 'refresh in progress'), (120, 'login required'), (300, 'login required')]:
-            with self.subTest(seconds_after_send=offset):
-                self.elapsed = sent + offset - 10
-                blocked = self.directory(self.saved, success=False)
-                self.assertEqual(blocked['connections'], 0)
-                self.assertEqual(blocked['requests'], [])
-                self.assert_local_status(expected)
-                self.assertTrue(choices() == before)
-
-    def test_server_refresh_limit_requires_login_even_after_cooldown(self):
-        self.elapsed = 3580
-        rejected = self.directory(self.saved, success=False, limit_path='/oauth/token')
-        self.assertEqual(rejected['connections'], 1)
-        self.assertEqual(rejected['requests'], [['POST', '/oauth/token']])
-        self.assert_local_status('login required', '140 seconds remaining')
-        self.elapsed += 150
-        stale = self.directory(self.saved, success=False)
-        self.assertEqual(stale['connections'], 0)
-        self.assertEqual(stale['requests'], [])
-        self.assert_local_status('login required', 'none active')
-
-    def test_last_page_and_detail_are_rejected_after_account_replacement(self):
-        rows = self.directory(self.saved)['rows']
-        first = rows[0]['actions']['Open paged list'][len('Container.Update('):-1]
-        self.directory(first, success=False, fail=True)
-        page = self.directory(first)['rows']
-        self.assertEqual(page[:-1], rows[:20])
-        last = page[-1]['actions']['Last page'][len('Container.Update('):-1]
-        end = self.directory(last)['rows']
-        self.assertEqual(end[0]['label'], 'Previous page')
-        self.assertEqual(end[1:], rows[220:])
-        detail = end[-1]['url']
-        self.assertIn('Private fixture a 236', str(self.invoke(detail)['details']))
-        self.invoke(BASE + '?action=disconnect')
-        self.assertEqual(self.directory(self.saved, success=False)['requests'], [])
-        self.account = 'b'
-        self.login()
-        for old in (self.saved, last):
-            stale = self.directory(old, success=False)
-            self.assertFalse(any('/items?' in path for _, path in stale['requests']))
-        stale = self.invoke(detail)
-        self.assertIn('unavailable', str(stale['details']))
-        self.assertFalse(any('/items?' in path for _, path in stale['requests']))
-        fresh = self.directory(self.sources)['rows'][0]['url']
-        self.assertNotEqual(fresh, self.saved)
-        self.assertIn('Private fixture b 236', self.directory(fresh)['rows'][-1]['label'])
