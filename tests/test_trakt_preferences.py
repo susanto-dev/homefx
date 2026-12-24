@@ -1,24 +1,38 @@
 """Private preference tests use temporary profiles and fabricated account IDs."""
-from concurrent.futures import ProcessPoolExecutor
 import hashlib
 import os
-from pathlib import Path
 import sqlite3
 import stat
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import closing, contextmanager
+from functools import partial
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx'))
-from resources.lib.trakt_preferences import AccountPreferences, PreferencesError, account_uuid
+from resources.lib.trakt_preferences import (
+    AccountPreferences,
+    PreferencesError,
+    account_uuid,
+)
 
 
 def save_selection(profile, ident):
     AccountPreferences(profile).save('synthetic-account-' + str(ident), ['trakt-list:' + str(ident)])
 
 
-class PreferencesTests(unittest.TestCase):
+
+@contextmanager
+def database(path):
+    # SQLite's transaction context commits or rolls back but leaves the file open.
+    with closing(sqlite3.connect(path)) as conn, conn:
+        yield conn
+
+
+class SelectionTests(unittest.TestCase):
     def test_feed_batch_validates_scope_before_one_ordered_read(self):
         with tempfile.TemporaryDirectory() as profile:
             store = AccountPreferences(profile)
@@ -88,42 +102,8 @@ class PreferencesTests(unittest.TestCase):
             self.assertEqual(store.load('ninth'), ['trakt-list:99'])
             self.assertEqual(sum(bool(store.load('synthetic-account-' + str(i))) for i in range(1, 9)), 7)
 
-    def test_permissions_symlinks_and_sanitized_corruption(self):
-        with tempfile.TemporaryDirectory() as profile:
-            store = AccountPreferences(profile)
-            directory = Path(profile) / 'trakt'
-            path = directory / 'preferences.sqlite3'
-            self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
-            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-            store.save('synthetic', ['trakt-list:1'])
-            with sqlite3.connect(str(path)) as conn:
-                conn.execute("UPDATE selections SET selected='not-json-private'")
-            with self.assertRaisesRegex(PreferencesError, '^preferences_invalid$'):
-                store.load('synthetic')
-        with tempfile.TemporaryDirectory() as profile:
-            root = Path(profile)
-            (root / 'target').mkdir()
-            (root / 'trakt').symlink_to(root / 'target', target_is_directory=True)
-            with self.assertRaisesRegex(PreferencesError, '^preferences_unavailable$'):
-                AccountPreferences(profile)
-        with tempfile.TemporaryDirectory() as profile:
-            root = Path(profile) / 'trakt'
-            root.mkdir()
-            (root / 'preferences.sqlite3').write_bytes(b'synthetic-private-invalid-database')
-            with self.assertRaisesRegex(PreferencesError, '^preferences_unavailable$'):
-                AccountPreferences(profile)
 
-    def test_unknown_schema_is_not_silently_replaced(self):
-        with tempfile.TemporaryDirectory() as profile:
-            AccountPreferences(profile)
-            path = Path(profile) / 'trakt/preferences.sqlite3'
-            with sqlite3.connect(str(path)) as conn:
-                conn.execute('PRAGMA user_version=9')
-            with self.assertRaisesRegex(PreferencesError, '^preferences_version_unsupported$'):
-                AccountPreferences(profile)
-            with sqlite3.connect(str(path)) as conn:
-                self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0], 9)
-
+class RevisionTests(unittest.TestCase):
     def test_clear_epoch_rejects_stale_saves_across_reopened_stores(self):
         with tempfile.TemporaryDirectory() as profile:
             first = AccountPreferences(profile)
@@ -144,17 +124,58 @@ class PreferencesTests(unittest.TestCase):
             self.assertTrue(first.save('synthetic-a', ['trakt-list:5']))  # explicit unconditional API
             self.assertEqual(reopened.load('synthetic-a'), ['trakt-list:5'])
 
+    def test_epoch_and_revision_exhaustion_preserve_integer_state_and_selections(self):
+        maximum = 2 ** 63 - 1
+        with tempfile.TemporaryDirectory() as profile:
+            store = AccountPreferences(profile)
+            store.save('synthetic-a', ['trakt-list:2', 'trakt-list:1'])
+            path = Path(profile) / 'trakt/preferences.sqlite3'
+            with database(path) as conn:
+                conn.execute('UPDATE preference_state SET epoch=?', (maximum - 1,))
+            store.clear('synthetic-b')
+            self.assertEqual(store.snapshot('synthetic-a'), (maximum, ['trakt-list:2', 'trakt-list:1']))
+            for action in (partial(store.clear, 'synthetic-a'), store.clear_all):
+                with self.assertRaisesRegex(PreferencesError, '^preferences_epoch_exhausted$'):
+                    action()
+                self.assertEqual(store.snapshot('synthetic-a'), (maximum, ['trakt-list:2', 'trakt-list:1']))
+            with database(path) as conn:
+                conn.execute('UPDATE selections SET revision=?', (maximum - 1,))
+            self.assertTrue(store.save('synthetic-a', ['trakt-list:3'], expected_epoch=maximum))
+            self.assertFalse(store.save('synthetic-a', ['trakt-list:4'], expected_epoch=maximum - 1))
+            with self.assertRaisesRegex(PreferencesError, '^preferences_revision_exhausted$'):
+                store.save('synthetic-b', ['trakt-list:5'])
+            self.assertEqual(store.load('synthetic-a'), ['trakt-list:3'])
+            self.assertEqual(store.load('synthetic-b'), [])
+            with database(path) as conn:
+                self.assertEqual(conn.execute('SELECT epoch,typeof(epoch) FROM preference_state').fetchone(), (maximum, 'integer'))
+                self.assertEqual(conn.execute('SELECT revision,typeof(revision) FROM selections').fetchone(), (maximum, 'integer'))
+
+    def test_expected_epoch_rejects_values_outside_signed_integer_bounds(self):
+        with tempfile.TemporaryDirectory() as profile:
+            store = AccountPreferences(profile)
+            for value in (-1, True, 1.0, '1', 2 ** 63, 10 ** 100):
+                with self.subTest(value_type=type(value).__name__), mock.patch.object(store, '_connect') as connect:
+                    with self.assertRaisesRegex(PreferencesError, '^invalid_preference_epoch$'):
+                        store.save('synthetic-a', ['trakt-list:1'], expected_epoch=value)
+                    connect.assert_not_called()
+
+
+class MigrationTests(unittest.TestCase):
+    @staticmethod
+    def legacy_database(profile, version, selected):
+        path = Path(profile) / 'trakt/preferences.sqlite3'
+        path.parent.mkdir()
+        key = hashlib.sha256(b'homefx-trakt-account:synthetic-a').hexdigest()
+        with database(path) as conn:
+            conn.execute('CREATE TABLE selections (account TEXT PRIMARY KEY, selected TEXT NOT NULL, revision INTEGER NOT NULL)')
+            conn.execute('INSERT INTO selections VALUES(?,?,?)', (key, selected, 1))
+            conn.execute('PRAGMA user_version=' + str(version))
+        return path
+
     def test_existing_selection_schema_migrates_without_forgetting_choices(self):
         for version in (0, 1):
             with self.subTest(version=version), tempfile.TemporaryDirectory() as profile:
-                root = Path(profile) / 'trakt'
-                root.mkdir()
-                path = root / 'preferences.sqlite3'
-                key = hashlib.sha256(b'homefx-trakt-account:synthetic-a').hexdigest()
-                with sqlite3.connect(str(path)) as conn:
-                    conn.execute('CREATE TABLE selections (account TEXT PRIMARY KEY, selected TEXT NOT NULL, revision INTEGER NOT NULL)')
-                    conn.execute('INSERT INTO selections VALUES(?,?,?)', (key, '["trakt-list:2","trakt-list:1"]', 1))
-                    conn.execute('PRAGMA user_version=' + str(version))
+                path = self.legacy_database(profile, version, '["trakt-list:2","trakt-list:1"]')
                 path.chmod(0o644)
                 migrated = AccountPreferences(profile)
                 self.assertEqual(migrated.snapshot('synthetic-a'), (0, ['trakt-list:2', 'trakt-list:1']))
@@ -163,11 +184,47 @@ class PreferencesTests(unittest.TestCase):
                 migrated.clear_all()
                 self.assertEqual(AccountPreferences(profile).snapshot('synthetic-a'), (1, []))
 
+    def test_malformed_legacy_selection_rolls_back_migration(self):
+        with tempfile.TemporaryDirectory() as profile:
+            path = self.legacy_database(profile, 1, 'private-invalid-json')
+            with self.assertRaisesRegex(PreferencesError, '^preferences_invalid$'):
+                AccountPreferences(profile)
+            with database(path) as conn:
+                self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0], 1)
+                self.assertIsNone(conn.execute("SELECT 1 FROM sqlite_master WHERE name='preference_state'").fetchone())
+                self.assertEqual(conn.execute('SELECT selected FROM selections').fetchone()[0], 'private-invalid-json')
+
+    def test_legacy_state_row_is_not_silently_repaired(self):
+        with tempfile.TemporaryDirectory() as profile:
+            AccountPreferences(profile)
+            path = Path(profile) / 'trakt/preferences.sqlite3'
+            with database(path) as conn:
+                conn.execute('DELETE FROM preference_state')
+                conn.execute('PRAGMA user_version=1')
+            with self.assertRaisesRegex(PreferencesError, '^preferences_invalid$'):
+                AccountPreferences(profile)
+            with database(path) as conn:
+                self.assertEqual(conn.execute('SELECT COUNT(*) FROM preference_state').fetchone()[0], 0)
+                self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0], 1)
+
+    def test_unknown_schema_is_not_silently_replaced(self):
+        with tempfile.TemporaryDirectory() as profile:
+            AccountPreferences(profile)
+            path = Path(profile) / 'trakt/preferences.sqlite3'
+            with database(path) as conn:
+                conn.execute('PRAGMA user_version=9')
+            with self.assertRaisesRegex(PreferencesError, '^preferences_version_unsupported$'):
+                AccountPreferences(profile)
+            with database(path) as conn:
+                self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0], 9)
+
+
+class IntegrityTests(unittest.TestCase):
     def test_corrupt_epoch_is_not_reset_by_constructor(self):
         with tempfile.TemporaryDirectory() as profile:
             AccountPreferences(profile)
             path = Path(profile) / 'trakt/preferences.sqlite3'
-            with sqlite3.connect(str(path)) as conn:
+            with database(path) as conn:
                 conn.execute('DELETE FROM preference_state')
             with self.assertRaisesRegex(PreferencesError, '^preferences_invalid$'):
                 AccountPreferences(profile)
@@ -181,7 +238,7 @@ class PreferencesTests(unittest.TestCase):
                 if kind == 'empty':
                     path.touch()
                 else:
-                    with sqlite3.connect(str(path)) as conn:
+                    with database(path) as conn:
                         conn.execute('CREATE TABLE unrelated (value INTEGER)')
                         conn.execute('PRAGMA user_version=2')
                         if kind == 'missing-state':
@@ -191,36 +248,6 @@ class PreferencesTests(unittest.TestCase):
                 with self.assertRaisesRegex(PreferencesError, '^' + error + '$'):
                     AccountPreferences(profile)
                 self.assertEqual(path.read_bytes(), before)
-
-    def test_malformed_legacy_selection_rolls_back_migration(self):
-        with tempfile.TemporaryDirectory() as profile:
-            directory = Path(profile) / 'trakt'
-            directory.mkdir()
-            path = directory / 'preferences.sqlite3'
-            key = hashlib.sha256(b'homefx-trakt-account:synthetic-a').hexdigest()
-            with sqlite3.connect(str(path)) as conn:
-                conn.execute('CREATE TABLE selections (account TEXT PRIMARY KEY, selected TEXT NOT NULL, revision INTEGER NOT NULL)')
-                conn.execute('INSERT INTO selections VALUES(?,?,?)', (key, 'private-invalid-json', 1))
-                conn.execute('PRAGMA user_version=1')
-            with self.assertRaisesRegex(PreferencesError, '^preferences_invalid$'):
-                AccountPreferences(profile)
-            with sqlite3.connect(str(path)) as conn:
-                self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0], 1)
-                self.assertIsNone(conn.execute("SELECT 1 FROM sqlite_master WHERE name='preference_state'").fetchone())
-                self.assertEqual(conn.execute('SELECT selected FROM selections').fetchone()[0], 'private-invalid-json')
-
-    def test_legacy_state_row_is_not_silently_repaired(self):
-        with tempfile.TemporaryDirectory() as profile:
-            AccountPreferences(profile)
-            path = Path(profile) / 'trakt/preferences.sqlite3'
-            with sqlite3.connect(str(path)) as conn:
-                conn.execute('DELETE FROM preference_state')
-                conn.execute('PRAGMA user_version=1')
-            with self.assertRaisesRegex(PreferencesError, '^preferences_invalid$'):
-                AccountPreferences(profile)
-            with sqlite3.connect(str(path)) as conn:
-                self.assertEqual(conn.execute('SELECT COUNT(*) FROM preference_state').fetchone()[0], 0)
-                self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0], 1)
 
     def test_incompatible_table_shapes_are_rejected_before_writes(self):
         shapes = (
@@ -234,14 +261,14 @@ class PreferencesTests(unittest.TestCase):
             with self.subTest(table=table, columns=columns), tempfile.TemporaryDirectory() as profile:
                 store = AccountPreferences(profile)
                 path = Path(profile) / 'trakt/preferences.sqlite3'
-                with sqlite3.connect(str(path)) as conn:
+                with database(path) as conn:
                     conn.execute('DROP TABLE ' + table)
                     conn.execute('CREATE TABLE ' + table + ' (' + columns + ')')
                     if table == 'preference_state':
                         conn.execute('INSERT INTO preference_state VALUES(1,0)')
                 before = path.read_bytes()
-                for action in (lambda: AccountPreferences(profile),
-                               lambda: store.save('synthetic-a', ['trakt-list:1']), store.clear_all):
+                for action in (partial(AccountPreferences, profile),
+                               partial(store.save, 'synthetic-a', ['trakt-list:1']), store.clear_all):
                     with self.assertRaisesRegex(PreferencesError, '^preferences_invalid$'):
                         action()
                     self.assertEqual(path.read_bytes(), before)
@@ -262,13 +289,13 @@ class PreferencesTests(unittest.TestCase):
                 store = AccountPreferences(profile)
                 store.save('synthetic-a', ['trakt-list:1'])
                 path = Path(profile) / 'trakt/preferences.sqlite3'
-                with sqlite3.connect(str(path)) as conn:
+                with database(path) as conn:
                     conn.execute(query, params)
                 before = path.read_bytes()
-                for action in (lambda: store.load('synthetic-b'),
-                               lambda: store.save('synthetic-b', ['trakt-list:2']),
-                               lambda: store.clear('synthetic-b'), store.clear_all,
-                               lambda: AccountPreferences(profile)):
+                for action in (partial(store.load, 'synthetic-b'),
+                               partial(store.save, 'synthetic-b', ['trakt-list:2']),
+                               partial(store.clear, 'synthetic-b'), store.clear_all,
+                               partial(AccountPreferences, profile)):
                     with self.assertRaisesRegex(PreferencesError, '^preferences_invalid$'):
                         action()
                     self.assertEqual(path.read_bytes(), before)
@@ -277,49 +304,41 @@ class PreferencesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as profile:
             store = AccountPreferences(profile)
             path = Path(profile) / 'trakt/preferences.sqlite3'
-            with sqlite3.connect(str(path)) as conn:
+            with database(path) as conn:
                 conn.execute('DROP TABLE preference_state')
                 conn.execute('CREATE TABLE preference_state (id INTEGER PRIMARY KEY, epoch INTEGER NOT NULL)')
                 conn.executemany('INSERT INTO preference_state VALUES(?,?)', ((1, 3), (2, 4)))
             with self.assertRaisesRegex(PreferencesError, '^preferences_invalid$'):
                 store.clear_all()
-            with sqlite3.connect(str(path)) as conn:
+            with database(path) as conn:
                 self.assertEqual(conn.execute('SELECT * FROM preference_state').fetchall(), [(1, 3), (2, 4)])
 
-    def test_epoch_and_revision_exhaustion_preserve_integer_state_and_selections(self):
-        maximum = 2 ** 63 - 1
-        with tempfile.TemporaryDirectory() as profile:
-            store = AccountPreferences(profile)
-            store.save('synthetic-a', ['trakt-list:2', 'trakt-list:1'])
-            path = Path(profile) / 'trakt/preferences.sqlite3'
-            with sqlite3.connect(str(path)) as conn:
-                conn.execute('UPDATE preference_state SET epoch=?', (maximum - 1,))
-            store.clear('synthetic-b')
-            self.assertEqual(store.snapshot('synthetic-a'), (maximum, ['trakt-list:2', 'trakt-list:1']))
-            for action in (lambda: store.clear('synthetic-a'), store.clear_all):
-                with self.assertRaisesRegex(PreferencesError, '^preferences_epoch_exhausted$'):
-                    action()
-                self.assertEqual(store.snapshot('synthetic-a'), (maximum, ['trakt-list:2', 'trakt-list:1']))
-            with sqlite3.connect(str(path)) as conn:
-                conn.execute('UPDATE selections SET revision=?', (maximum - 1,))
-            self.assertTrue(store.save('synthetic-a', ['trakt-list:3'], expected_epoch=maximum))
-            self.assertFalse(store.save('synthetic-a', ['trakt-list:4'], expected_epoch=maximum - 1))
-            with self.assertRaisesRegex(PreferencesError, '^preferences_revision_exhausted$'):
-                store.save('synthetic-b', ['trakt-list:5'])
-            self.assertEqual(store.load('synthetic-a'), ['trakt-list:3'])
-            self.assertEqual(store.load('synthetic-b'), [])
-            with sqlite3.connect(str(path)) as conn:
-                self.assertEqual(conn.execute('SELECT epoch,typeof(epoch) FROM preference_state').fetchone(), (maximum, 'integer'))
-                self.assertEqual(conn.execute('SELECT revision,typeof(revision) FROM selections').fetchone(), (maximum, 'integer'))
 
-    def test_expected_epoch_rejects_values_outside_signed_integer_bounds(self):
+class PathSafetyTests(unittest.TestCase):
+    def test_permissions_symlinks_and_sanitized_corruption(self):
         with tempfile.TemporaryDirectory() as profile:
             store = AccountPreferences(profile)
-            for value in (-1, True, 1.0, '1', 2 ** 63, 10 ** 100):
-                with self.subTest(value_type=type(value).__name__), mock.patch.object(store, '_connect') as connect:
-                    with self.assertRaisesRegex(PreferencesError, '^invalid_preference_epoch$'):
-                        store.save('synthetic-a', ['trakt-list:1'], expected_epoch=value)
-                    connect.assert_not_called()
+            directory = Path(profile) / 'trakt'
+            path = directory / 'preferences.sqlite3'
+            self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            store.save('synthetic', ['trakt-list:1'])
+            with database(path) as conn:
+                conn.execute("UPDATE selections SET selected='not-json-private'")
+            with self.assertRaisesRegex(PreferencesError, '^preferences_invalid$'):
+                store.load('synthetic')
+        with tempfile.TemporaryDirectory() as profile:
+            root = Path(profile)
+            (root / 'target').mkdir()
+            (root / 'trakt').symlink_to(root / 'target', target_is_directory=True)
+            with self.assertRaisesRegex(PreferencesError, '^preferences_unavailable$'):
+                AccountPreferences(profile)
+        with tempfile.TemporaryDirectory() as profile:
+            root = Path(profile) / 'trakt'
+            root.mkdir()
+            (root / 'preferences.sqlite3').write_bytes(b'synthetic-private-invalid-database')
+            with self.assertRaisesRegex(PreferencesError, '^preferences_unavailable$'):
+                AccountPreferences(profile)
 
     def test_symlink_ancestor_is_rejected_before_chmod_or_creation(self):
         with tempfile.TemporaryDirectory() as root:
@@ -391,9 +410,9 @@ class PreferencesTests(unittest.TestCase):
                     target.write_bytes(b'synthetic-external')
                     Path(str(main) + replacement).symlink_to(target)
                 before = target.read_bytes()
-                for action in (lambda: store.snapshot('synthetic-a'),
-                               lambda: store.save('synthetic-a', ['trakt-list:2']),
-                               lambda: store.clear('synthetic-a'), store.clear_all):
+                for action in (partial(store.snapshot, 'synthetic-a'),
+                               partial(store.save, 'synthetic-a', ['trakt-list:2']),
+                               partial(store.clear, 'synthetic-a'), store.clear_all):
                     with mock.patch('resources.lib.trakt_preferences.sqlite3.connect') as connect:
                         with self.assertRaisesRegex(PreferencesError, '^preferences_unavailable$'):
                             action()
@@ -428,17 +447,34 @@ class PreferencesTests(unittest.TestCase):
                 elif replacement == 'file-mode':
                     self.assertEqual(stat.S_IMODE(main.stat().st_mode), 0o644)
 
-    def test_reopen_accepts_journal_unlinked_by_real_sqlite_commit_after_open(self):
+    def test_connection_initialization_failure_closes_connection_and_sanitizes_error(self):
+        with tempfile.TemporaryDirectory() as profile:
+            store = AccountPreferences(profile)
+            conn = mock.Mock()
+            conn.execute.side_effect = sqlite3.DatabaseError('synthetic-private-path')
+            with (mock.patch('resources.lib.trakt_preferences.sqlite3.connect', return_value=conn),
+                  self.assertRaisesRegex(PreferencesError, '^preferences_unavailable$')):
+                store.load('synthetic-a')
+            conn.close.assert_called_once_with()
+
+
+class JournalRaceTests(unittest.TestCase):
+    @contextmanager
+    def pending_update(self):
+        # Both unlink timings use a real SQLite rollback journal.
         with tempfile.TemporaryDirectory() as profile:
             store = AccountPreferences(profile)
             store.save('synthetic-a', ['trakt-list:1'])
             main = Path(profile) / 'trakt/preferences.sqlite3'
             journal = Path(str(main) + '-journal')
-            writer = sqlite3.connect(str(main))
-            self.addCleanup(writer.close)
-            writer.execute('BEGIN IMMEDIATE')
-            writer.execute("UPDATE selections SET selected='[\"trakt-list:2\"]'")
-            self.assertTrue(journal.is_file())
+            with closing(sqlite3.connect(main)) as writer:
+                writer.execute('BEGIN IMMEDIATE')
+                writer.execute("UPDATE selections SET selected='[\"trakt-list:2\"]'")
+                self.assertTrue(journal.is_file())
+                yield profile, writer, journal
+
+    def test_reopen_accepts_journal_unlinked_by_real_sqlite_commit_after_open(self):
+        with self.pending_update() as (profile, writer, journal):
             real_open = os.open
             opened_links = []
 
@@ -456,15 +492,7 @@ class PreferencesTests(unittest.TestCase):
             self.assertEqual(reopened.load('synthetic-a'), ['trakt-list:2'])
 
     def test_reopen_accepts_journal_unlinked_during_initial_path_inspection(self):
-        with tempfile.TemporaryDirectory() as profile:
-            store = AccountPreferences(profile)
-            store.save('synthetic-a', ['trakt-list:1'])
-            main = Path(profile) / 'trakt/preferences.sqlite3'
-            journal = Path(str(main) + '-journal')
-            writer = sqlite3.connect(str(main))
-            self.addCleanup(writer.close)
-            writer.execute('BEGIN IMMEDIATE')
-            writer.execute("UPDATE selections SET selected='[\"trakt-list:2\"]'")
+        with self.pending_update() as (profile, writer, journal):
             real_lstat = Path.lstat
             inspected = []
 
@@ -492,86 +520,82 @@ class PreferencesTests(unittest.TestCase):
         for suffix in ('-journal', '-wal', '-shm'):
             for replacement in ('safe', 'no-nofollow', 'symlink', 'hardlink', 'fifo', 'mode', 'size'):
                 with self.subTest(suffix=suffix, replacement=replacement), tempfile.TemporaryDirectory() as profile:
-                    store = AccountPreferences(profile)
-                    main = Path(profile) / 'trakt/preferences.sqlite3'
-                    sidecar = Path(str(main) + suffix)
+                    self.check_sidecar_replacement(profile, suffix, replacement)
+
+    def check_sidecar_replacement(self, profile, suffix, replacement):
+        store = AccountPreferences(profile)
+        main = Path(profile) / 'trakt/preferences.sqlite3'
+        sidecar = Path(str(main) + suffix)
+        sidecar.touch(mode=0o600)
+        original_inode = sidecar.stat().st_ino
+        retired = Path(profile) / 'retired'
+        target = Path(profile) / 'synthetic-external'
+        target.write_bytes(b'synthetic')
+        target.chmod(0o600)
+        real_open = os.open
+        changed = []
+
+        def replace_before_open(path, flags, *args, **kwargs):
+            if Path(path) == sidecar and not changed:
+                changed.append(True)
+                sidecar.rename(retired)  # Keep old inode allocated deterministically.
+                if replacement == 'symlink':
+                    sidecar.symlink_to(target)
+                elif replacement == 'hardlink':
+                    os.link(str(target), str(sidecar))
+                elif replacement == 'fifo':
+                    os.mkfifo(str(sidecar), 0o600)
+                else:
                     sidecar.touch(mode=0o600)
-                    original_inode = sidecar.stat().st_ino
-                    retired = Path(profile) / 'retired'
-                    target = Path(profile) / 'synthetic-external'
-                    target.write_bytes(b'synthetic')
-                    target.chmod(0o600)
-                    real_open = os.open
-                    changed = []
+                    if replacement == 'mode':
+                        sidecar.chmod(0o644)
+                    elif replacement == 'size':
+                        with sidecar.open('wb') as stream:
+                            stream.truncate(1024 * 1024 + 1)
+            return real_open(path, flags, *args, **kwargs)
 
-                    def replace_before_open(path, flags, *args, **kwargs):
-                        if Path(path) == sidecar and not changed:
-                            changed.append(True)
-                            sidecar.rename(retired)  # Keep old inode allocated deterministically.
-                            if replacement == 'symlink':
-                                sidecar.symlink_to(target)
-                            elif replacement == 'hardlink':
-                                os.link(str(target), str(sidecar))
-                            elif replacement == 'fifo':
-                                os.mkfifo(str(sidecar), 0o600)
-                            else:
-                                sidecar.touch(mode=0o600)
-                                if replacement == 'mode':
-                                    sidecar.chmod(0o644)
-                                elif replacement == 'size':
-                                    with sidecar.open('wb') as stream:
-                                        stream.truncate(1024 * 1024 + 1)
-                        return real_open(path, flags, *args, **kwargs)
-
-                    nofollow = 0 if replacement == 'no-nofollow' else getattr(os, 'O_NOFOLLOW', 0)
-                    with mock.patch('resources.lib.trakt_preferences.os.open', side_effect=replace_before_open), \
-                            mock.patch('resources.lib.trakt_preferences.os.O_NOFOLLOW', nofollow, create=True):
-                        if replacement == 'safe':
-                            store._safe_paths()
-                        else:
-                            with self.assertRaises(OSError):
-                                store._safe_paths()
-                    self.assertEqual(changed, [True])
-                    self.assertNotEqual(sidecar.lstat().st_ino, original_inode)
-                    self.assertEqual(target.read_bytes(), b'synthetic')
-                    self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+        nofollow = 0 if replacement == 'no-nofollow' else getattr(os, 'O_NOFOLLOW', 0)
+        with mock.patch('resources.lib.trakt_preferences.os.open', side_effect=replace_before_open), \
+                mock.patch('resources.lib.trakt_preferences.os.O_NOFOLLOW', nofollow, create=True):
+            if replacement == 'safe':
+                store._safe_paths()
+            else:
+                with self.assertRaises(OSError):
+                    store._safe_paths()
+        self.assertEqual(changed, [True])
+        self.assertNotEqual(sidecar.lstat().st_ino, original_inode)
+        self.assertEqual(target.read_bytes(), b'synthetic')
+        self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
 
     def test_mandatory_database_unlink_or_replacement_during_open_is_rejected(self):
         for replacement in ('unlink', 'replace'):
             with self.subTest(replacement=replacement), tempfile.TemporaryDirectory() as profile:
-                store = AccountPreferences(profile)
-                main = Path(profile) / 'trakt/preferences.sqlite3'
-                retired = Path(profile) / 'retired'
-                real_open = os.open
-                changed = []
+                self.check_database_replacement(profile, replacement)
 
-                def change_main(path, flags, *args, **kwargs):
-                    if Path(path) == main and not changed:
-                        changed.append(True)
-                        if replacement == 'replace':
-                            main.rename(retired)
-                            main.touch(mode=0o600)
-                        descriptor = real_open(path, flags, *args, **kwargs)
-                        if replacement == 'unlink':
-                            main.unlink()
-                        return descriptor
-                    return real_open(path, flags, *args, **kwargs)
+    def check_database_replacement(self, profile, replacement):
+        store = AccountPreferences(profile)
+        main = Path(profile) / 'trakt/preferences.sqlite3'
+        retired = Path(profile) / 'retired'
+        real_open = os.open
+        changed = []
 
-                with mock.patch('resources.lib.trakt_preferences.os.open', side_effect=change_main), \
-                        mock.patch('resources.lib.trakt_preferences.sqlite3.connect') as connect:
-                    with self.assertRaisesRegex(PreferencesError, '^preferences_unavailable$'):
-                        store.load('synthetic-a')
-                    connect.assert_not_called()
-                self.assertEqual(changed, [True])
+        def change_main(path, flags, *args, **kwargs):
+            if Path(path) == main and not changed:
+                changed.append(True)
+                if replacement == 'replace':
+                    main.rename(retired)
+                    main.touch(mode=0o600)
+                descriptor = real_open(path, flags, *args, **kwargs)
                 if replacement == 'unlink':
-                    self.assertFalse(main.exists())
+                    main.unlink()
+                return descriptor
+            return real_open(path, flags, *args, **kwargs)
 
-    def test_connection_initialization_failure_closes_connection_and_sanitizes_error(self):
-        with tempfile.TemporaryDirectory() as profile:
-            store = AccountPreferences(profile)
-            conn = mock.Mock()
-            conn.execute.side_effect = sqlite3.DatabaseError('synthetic-private-path')
-            with mock.patch('resources.lib.trakt_preferences.sqlite3.connect', return_value=conn):
-                with self.assertRaisesRegex(PreferencesError, '^preferences_unavailable$'):
-                    store.load('synthetic-a')
-            conn.close.assert_called_once_with()
+        with mock.patch('resources.lib.trakt_preferences.os.open', side_effect=change_main), \
+                mock.patch('resources.lib.trakt_preferences.sqlite3.connect') as connect:
+            with self.assertRaisesRegex(PreferencesError, '^preferences_unavailable$'):
+                store.load('synthetic-a')
+            connect.assert_not_called()
+        self.assertEqual(changed, [True])
+        if replacement == 'unlink':
+            self.assertFalse(main.exists())

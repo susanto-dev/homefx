@@ -103,6 +103,42 @@ python3 -m unittest discover -s tests -p test_trakt_session.py -k SessionRefresh
 python3 tools/run_tests.py --pattern test_trakt_session.py --pattern test_trakt_library.py --pattern test_trakt_transport.py
 ```
 
+## Trakt preference recovery
+
+If a saved list disappears, start with the [preference store](test_trakt_preferences.py).
+For a saved row that opens the wrong content, see [widget restart scenarios](#saved-widgets-after-restart).
+
+| Scenario | Group for `-k` |
+|---|---|
+| Check account identity, feed scope and list order | `SelectionTests` |
+| Reject stale saves after clearing lists or reaching revision limits | `RevisionTests` |
+| Upgrade a legacy database or roll back a failed migration | `MigrationTests` |
+| Reject an invalid schema or corrupt rows | `IntegrityTests` |
+| Detect unsafe permissions, links or replaced files | `PathSafetyTests` |
+| Open the database while SQLite removes or recreates a journal | `JournalRaceTests` |
+
+```sh
+python3 -m unittest discover -s tests -p test_trakt_preferences.py -k MigrationTests
+```
+
+## Offline Real-Debrid sessions
+
+The [session tests](test_debrid_session.py) use temporary credential stores
+and simulated responses. For a refresh interrupted by process exit, use
+[process recovery](test_debrid_process_recovery.py).
+
+| Scenario | Group for `-k` |
+|---|---|
+| Poll a device login or replace the account during login | `DeviceLoginTests` |
+| Cancel before or after credentials are saved | `LoginCancellationTests` |
+| Rotate tokens or prevent a second refresh after interruption | `SessionRefreshTests` |
+| Check account status or handle an HTTP 401 | `AccountReadTests` |
+| Block link resolution after an account change or prevent a retry after a timeout | `ResolutionTests` |
+
+```sh
+python3 -m unittest discover -s tests -p test_debrid_session.py -k SessionRefreshTests
+```
+
 ## Saved widgets after restart
 
 [Widget restart tests](test_widget_restart.py) use the packaged Development
