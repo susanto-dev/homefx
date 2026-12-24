@@ -12,7 +12,7 @@ from resources.lib.debrid_session import Session
 from resources.lib.debrid_store import CredentialStore
 
 
-class SessionTests(unittest.TestCase):
+class SessionFixture(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -28,9 +28,9 @@ class SessionTests(unittest.TestCase):
         return Session(store, self.oauth, self.api, 'synthetic-public',
                        clock=lambda: self.now[0], monotonic=lambda: self.tick[0])
 
-    def token_response(self):
+    def token_response(self, expires_in=3600):
         return Response(200, body=dict(access_token='synthetic-new-access',
-            refresh_token='synthetic-new-refresh', token_type='Bearer', expires_in=3600))
+            refresh_token='synthetic-new-refresh', token_type='Bearer', expires_in=expires_in))
 
     def oauth(self, method, path, body):
         self.oauth_calls.append((method, path, body))
@@ -60,18 +60,15 @@ class SessionTests(unittest.TestCase):
         self.store.install(self.bound, Tokens('synthetic-access-' + suffix,
                                              'synthetic-refresh-' + suffix, expires))
 
-    def test_status_and_player_generation_never_refresh(self):
-        self.install(expires=1050)
-        self.assertEqual(self.session.status()['state'], 'refresh_required')
-        self.assertEqual(self.session.current_generation(), 1)
-        self.assertEqual(self.session.cache_key(), 1)
-        self.now[0] = 1050
-        with self.assertRaisesRegex(AuthError, 'session_changed'):
-            self.session.current_generation()
-        self.assertEqual(self.oauth_calls + self.api_calls, [])
-        self.assertNotIn('synthetic', repr(self.session))
-        self.assertNotIn('synthetic', repr(self.session.status()))
+    def reopen_store(self):
+        return CredentialStore(self.directory, clock=lambda: self.now[0])
 
+    def begin_poll(self):
+        self.session.begin_login()
+        self.tick[0] = 5
+
+
+class DeviceLoginTests(SessionFixture):
     def test_login_commits_user_bound_credentials_and_clears_memory(self):
         self.session.begin_login(expected_generation=0)
         self.assertEqual(self.session.login_timing(expected_generation=1),
@@ -79,7 +76,7 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.session.poll_login(expected_generation=1), 'pending')
         self.tick[0] = 5
         self.assertEqual(self.session.poll_login(expected_generation=1), 'authorized')
-        snapshot = CredentialStore(self.directory, clock=lambda: self.now[0]).snapshot()
+        snapshot = self.reopen_store().snapshot()
         self.assertEqual(snapshot.credentials, self.bound)
         self.assertEqual(snapshot.tokens.access_token, 'synthetic-new-access')
         self.assertEqual(snapshot.generation, 2)
@@ -97,32 +94,8 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.session.login_timing(), timing)
         self.assertEqual(len(self.oauth_calls), 1)
 
-    def test_invalid_cancellation_probe_cannot_authorize_or_install(self):
-        self.session.begin_login()
-        self.tick[0] = 5
-        self.assertEqual(self.session.poll_login(cancelled=lambda: None), 'cancelled')
-        self.assertEqual(len(self.oauth_calls), 1)
-        self.assertEqual(self.store.snapshot().state, 'disconnected')
-        self.assertIsNone(self.store.snapshot().tokens)
-
-    def test_cancellation_after_token_response_cannot_install(self):
-        self.session.begin_login()
-        self.tick[0] = 5
-        cancelled = [False]
-        def hook(method, path, body):
-            if path.endswith('/credentials'):
-                return Response(200, body=dict(client_id='synthetic-bound', client_secret='synthetic-secret'))
-            cancelled[0] = True
-            return self.token_response()
-        self.oauth_hook = hook
-        self.assertEqual(self.session.poll_login(cancelled=lambda: cancelled[0]), 'cancelled')
-        self.assertEqual(self.store.snapshot().state, 'disconnected')
-        self.assertIsNone(self.store.snapshot().tokens)
-        self.assertEqual(self.session.login_timing()['state'], 'idle')
-
     def test_new_account_during_token_response_survives_old_login(self):
-        self.session.begin_login()
-        self.tick[0] = 5
+        self.begin_poll()
         def hook(method, path, body):
             if path.endswith('/credentials'):
                 return Response(200, body=dict(client_id='synthetic-bound', client_secret='synthetic-secret'))
@@ -133,7 +106,7 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
 
     def test_other_session_disconnect_during_final_poll_clock_blocks_oauth_dispatch(self):
-        other = self.make_session(CredentialStore(self.directory, clock=lambda: self.now[0]))
+        other = self.make_session(self.reopen_store())
         for step, last_tick in [('credentials', 2), ('token', 4)]:
             with self.subTest(step=step):
                 self.oauth_calls.clear()
@@ -141,7 +114,7 @@ class SessionTests(unittest.TestCase):
                 generation = self.store.snapshot().generation
                 ticks = []
 
-                def clock():
+                def clock(ticks=ticks, last_tick=last_tick, generation=generation):
                     ticks.append(5)
                     if len(ticks) == last_tick:
                         other.disconnect(expected_generation=generation)
@@ -159,8 +132,7 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual(self.session.login_timing()['state'], 'idle')
 
     def test_login_callbacks_cannot_reenter_and_poll_replacement(self):
-        self.session.begin_login()
-        self.tick[0] = 5
+        self.begin_poll()
         def cancelled():
             with self.assertRaisesRegex(AuthError, 'login_in_progress'):
                 self.session.poll_login()
@@ -179,6 +151,89 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.session.login_timing()['state'], 'pending')
         self.assertEqual(len(self.oauth_calls), 2)
 
+
+class LoginCancellationTests(SessionFixture):
+    def test_invalid_cancellation_probe_cannot_authorize_or_install(self):
+        self.begin_poll()
+        self.assertEqual(self.session.poll_login(cancelled=lambda: None), 'cancelled')
+        self.assertEqual(len(self.oauth_calls), 1)
+        self.assertEqual(self.store.snapshot().state, 'disconnected')
+        self.assertIsNone(self.store.snapshot().tokens)
+
+    def test_cancellation_after_token_response_cannot_install(self):
+        self.begin_poll()
+        cancelled = [False]
+        def hook(method, path, body):
+            if path.endswith('/credentials'):
+                return Response(200, body=dict(client_id='synthetic-bound', client_secret='synthetic-secret'))
+            cancelled[0] = True
+            return self.token_response()
+        self.oauth_hook = hook
+        self.assertEqual(self.session.poll_login(cancelled=lambda: cancelled[0]), 'cancelled')
+        self.assertEqual(self.store.snapshot().state, 'disconnected')
+        self.assertIsNone(self.store.snapshot().tokens)
+        self.assertEqual(self.session.login_timing()['state'], 'idle')
+
+    def cancel_at_install(self, *, committed):
+        self.begin_poll()
+        generation = self.store.snapshot().generation
+        entered, release = threading.Event(), threading.Event()
+        original = self.store.install
+        outcomes, errors = [], []
+
+        def pause():
+            entered.set()
+            if not release.wait(3):
+                raise TimeoutError('synthetic test deadline')
+
+        def paused_install(*args, **kwargs):
+            if not committed:
+                pause()
+            result = original(*args, **kwargs)
+            if committed:
+                pause()
+            return result
+
+        self.store.install = paused_install
+
+        def poll():
+            try:
+                outcomes.append(self.session.poll_login(expected_generation=generation))
+            except Exception as error:
+                errors.append(error)
+
+        thread = threading.Thread(target=poll)
+        thread.start()
+        try:
+            self.assertTrue(entered.wait(3))
+            accepted = self.session.cancel_login(expected_generation=generation)
+            if not committed:
+                self.assertEqual(self.store.snapshot().generation, generation + 1)
+        finally:
+            release.set()
+            thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(errors, [])
+        return accepted, outcomes
+
+    def test_accepted_cancel_invalidates_installation_waiting_at_store_boundary(self):
+        accepted, outcomes = self.cancel_at_install(committed=False)
+        self.assertTrue(accepted)
+        self.assertEqual(outcomes, ['cancelled'])
+        reopened = self.reopen_store().snapshot()
+        self.assertEqual(reopened.state, 'disconnected')
+        self.assertIsNone(reopened.credentials)
+        self.assertIsNone(reopened.tokens)
+
+    def test_cancel_after_installation_commit_is_not_reported_as_accepted(self):
+        accepted, outcomes = self.cancel_at_install(committed=True)
+        self.assertFalse(accepted)
+        self.assertEqual(outcomes, ['authorized'])
+        self.assertEqual(self.store.snapshot().state, 'ready')
+        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-new-access')
+
+
+class SessionRefreshTests(SessionFixture):
     def test_refresh_rotates_persisted_pair_once_and_preserves_bound_credentials(self):
         self.install(expires=1050)
         self.assertEqual(self.session.account().type, 'premium')
@@ -187,7 +242,7 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(form['code'], 'synthetic-refresh-old')
         self.assertEqual(form['client_secret'], self.bound.client_secret)
         self.assertEqual(form['grant_type'], 'http://oauth.net/grant_type/device/1.0')
-        snapshot = CredentialStore(self.directory, clock=lambda: self.now[0]).snapshot()
+        snapshot = self.reopen_store().snapshot()
         self.assertEqual(snapshot.credentials, self.bound)
         self.assertEqual(snapshot.tokens.access_token, 'synthetic-new-access')
         self.assertEqual(snapshot.generation, 2)
@@ -210,7 +265,7 @@ class SessionTests(unittest.TestCase):
 
     def test_competing_session_cannot_replay_inflight_refresh(self):
         self.install(expires=1050)
-        competitor = self.make_session(CredentialStore(self.directory, clock=lambda: self.now[0]))
+        competitor = self.make_session(self.reopen_store())
         def hook(*args):
             with self.assertRaisesRegex(AuthError, 'refresh_busy'):
                 competitor.account()
@@ -230,10 +285,27 @@ class SessionTests(unittest.TestCase):
         self.oauth_hook = lost
         with self.assertRaisesRegex(AuthError, '^transport_error$'):
             self.session.account()
-        restarted = self.make_session(CredentialStore(self.directory, clock=lambda: self.now[0]))
+        self.assert_reauth_without_replay()
+
+    def test_refresh_at_validity_margin_requires_new_login_after_restart(self):
+        self.install(expires=1050)
+
+        def delayed(*args):
+            # The 65-second token has exactly the 60-second margin left on arrival.
+            self.now[0] += 5
+            return self.token_response(expires_in=65)
+
+        self.oauth_hook = delayed
+        with self.assertRaisesRegex(AuthError, '^invalid_token_response$'):
+            self.session.account()
+        self.assert_reauth_without_replay()
+
+    def assert_reauth_without_replay(self):
+        restarted = self.make_session(self.reopen_store())
         with self.assertRaisesRegex(AuthError, 'reauthentication_required'):
             restarted.account()
         self.assertEqual(self.store.snapshot().state, 'reauth')
+        self.assertIsNone(self.store.snapshot().tokens)
         self.assertEqual(len(self.oauth_calls), 1)
         self.assertEqual(self.api_calls, [])
 
@@ -259,6 +331,20 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
         self.assertEqual(self.api_calls, [])
 
+
+class AccountReadTests(SessionFixture):
+    def test_status_and_player_generation_never_refresh(self):
+        self.install(expires=1050)
+        self.assertEqual(self.session.status()['state'], 'refresh_required')
+        self.assertEqual(self.session.current_generation(), 1)
+        self.assertEqual(self.session.cache_key(), 1)
+        self.now[0] = 1050
+        with self.assertRaisesRegex(AuthError, 'session_changed'):
+            self.session.current_generation()
+        self.assertEqual(self.oauth_calls + self.api_calls, [])
+        self.assertNotIn('synthetic', repr(self.session))
+        self.assertNotIn('synthetic', repr(self.session.status()))
+
     def test_read_401_clears_only_its_generation(self):
         self.install()
         self.api_hook = lambda *args: Response(401, body={})
@@ -274,6 +360,8 @@ class SessionTests(unittest.TestCase):
             self.session.account()
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
 
+
+class ResolutionTests(SessionFixture):
     def test_resolution_requires_explicit_valid_generation(self):
         self.install()
         link = 'https://host.example/source'
@@ -386,75 +474,3 @@ class SessionTests(unittest.TestCase):
         self.assertFalse(thread.is_alive())
         self.assertEqual(errors, [])
         self.assertEqual(len(self.api_calls), 1)
-
-    def test_accepted_cancel_invalidates_installation_waiting_at_store_boundary(self):
-        self.session.begin_login()
-        self.tick[0] = 5
-        generation = self.store.snapshot().generation
-        entered, release = threading.Event(), threading.Event()
-        original = self.store.install
-        outcomes, errors = [], []
-
-        def blocked_install(*args, **kwargs):
-            entered.set()
-            if not release.wait(3):
-                raise TimeoutError('synthetic test deadline')
-            return original(*args, **kwargs)
-
-        self.store.install = blocked_install
-        def poll():
-            try:
-                outcomes.append(self.session.poll_login(expected_generation=generation))
-            except Exception as error:
-                errors.append(error)
-        thread = threading.Thread(target=poll)
-        thread.start()
-        try:
-            self.assertTrue(entered.wait(3))
-            self.assertTrue(self.session.cancel_login(expected_generation=generation))
-            self.assertEqual(self.store.snapshot().generation, generation + 1)
-        finally:
-            release.set()
-            thread.join(3)
-        self.assertFalse(thread.is_alive())
-        self.assertEqual(errors, [])
-        self.assertEqual(outcomes, ['cancelled'])
-        reopened = CredentialStore(self.directory, clock=lambda: self.now[0]).snapshot()
-        self.assertEqual(reopened.state, 'disconnected')
-        self.assertIsNone(reopened.credentials)
-        self.assertIsNone(reopened.tokens)
-
-    def test_cancel_after_installation_commit_is_not_reported_as_accepted(self):
-        self.session.begin_login()
-        self.tick[0] = 5
-        generation = self.store.snapshot().generation
-        entered, release = threading.Event(), threading.Event()
-        original = self.store.install
-        outcomes, errors = [], []
-
-        def committed_install(*args, **kwargs):
-            result = original(*args, **kwargs)
-            entered.set()
-            if not release.wait(3):
-                raise TimeoutError('synthetic test deadline')
-            return result
-
-        self.store.install = committed_install
-        def poll():
-            try:
-                outcomes.append(self.session.poll_login(expected_generation=generation))
-            except Exception as error:
-                errors.append(error)
-        thread = threading.Thread(target=poll)
-        thread.start()
-        try:
-            self.assertTrue(entered.wait(3))
-            self.assertFalse(self.session.cancel_login(expected_generation=generation))
-        finally:
-            release.set()
-            thread.join(3)
-        self.assertFalse(thread.is_alive())
-        self.assertEqual(errors, [])
-        self.assertEqual(outcomes, ['authorized'])
-        self.assertEqual(self.store.snapshot().state, 'ready')
-        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-new-access')
