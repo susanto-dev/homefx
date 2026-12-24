@@ -1,19 +1,19 @@
 # Complete project backlog
 
-## Source checkpoint after PR #137
+## Source checkpoint after PR #141
 
-[PR #137](https://github.com/susanto-dev/homefx/pull/137) merged at `01b673d`.
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51414833332)
-matched all 238 public files (25,961,982 bytes). Synthetic Preview remains
-at 0.17.41 and the repository at 0.2.0. The inventory uses **55 of 56**
-package records. The last slot remains available for rollback.
+[PR #141](https://github.com/susanto-dev/homefx/pull/141) merged at `254b5dc`.
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51456108635)
+matched all 238 public files (25,966,990 bytes). Synthetic Preview remains
+at 0.17.41 and the repository at 0.2.0. The current [package limit](release-preparation.md#package-limit-and-rollback)
+leaves **73 of 128** records free with that inventory.
 [Recent Development Video changes](#recent-development-video-changes)
 still need device checks.
 
 Jump to the [next TV checks](#next-checks-in-order), [41 active items](#how-to-read-the-backlog)
 or [milestone archive](milestone-archive.md).
 
-## Readiness after PR #137
+## Readiness after PR #141
 
 **Next milestone — one saved Trakt row returns after a full Kodi restart.**
 The owner selected and saved a real list and browsed more than 100 movies in
@@ -51,6 +51,12 @@ History writes, public Trakt access and player integration each require a
 separate decision. [TMDB artwork](tmdb-artwork.md) remains deferred.
 
 ### Build and publication evidence
+
+#### Source checkpoint after PR #137
+
+[PR #137](https://github.com/susanto-dev/homefx/pull/137) merged at `01b673d`.
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51414833332)
+matched all 238 public files (25,961,982 bytes).
 
 #### Source checkpoint after PR #125
 
@@ -93,12 +99,11 @@ The [release record](releases.md) retains the earlier 0.17.24 verifier failure
 and subsequent scoped checks. See also [tooling maintenance](security.md#december-2026-tooling-maintenance).
 
 **Release capacity.** The 0.17.41 inventory uses 55 of
-[56 package records](release-preparation.md#package-limit-and-rollback).
-One slot remains. Updating either add-on would leave no room for a packaged
-revert. The [full rehearsal](release-preparation.md#rehearse-a-full-preview-offline)
-filled all 56 slots with a synthetic update and rejected record 57 despite
-seven free tar entries. Check the [staged proposal](release-preparation.md#rehearse-the-staged-proposal)
-separately.
+[128 package records](release-preparation.md#package-limit-and-rollback).
+The [full rehearsal](release-preparation.md#rehearse-a-full-preview-offline)
+added 73 synthetic packages, rejected record 129 and verified the local
+artifact. Reserve rollback capacity and check the [staged proposal](release-preparation.md#rehearse-the-staged-proposal)
+against both record and byte limits before release.
 
 ## How to read the backlog
 

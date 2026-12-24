@@ -25,7 +25,12 @@ BASE_URL = "https://susanto-dev.github.io/homefx/repository/"
 MAX_PACKAGE = 16 * 1024 * 1024
 MAX_CONTENT = 32 * 1024 * 1024
 MAX_INVENTORY = 64 * 1024
-MAX_RETAINED = 56
+MAX_RETAINED = 128
+# Each retained ZIP and checksum also has a site-root alias. Budget fixed
+# files separately, then allow for directories including the tar root.
+MAX_REPOSITORY_FILES = 2 * MAX_RETAINED + 8
+MAX_SITE_FILES = 4 * MAX_RETAINED + 24
+MAX_SITE_MEMBERS = MAX_SITE_FILES + 8
 MAX_RETAINED_BYTES = 64 * 1024 * 1024
 # Published through 0.17.2 under the original Python 3.8 syntax contract.
 LEGACY_VIDEO_PYTHON_LAST_VERSION = (0, 17, 2)
@@ -360,7 +365,7 @@ def _tree_bytes(directory):
             if path.stat().st_size > MAX_CONTENT:
                 raise ValueError("Output file exceeds size bound")
             total += path.stat().st_size
-            if len(result) >= 256 or total > MAX_RETAINED_BYTES + 2 * MAX_PACKAGE + MAX_CONTENT:
+            if len(result) >= MAX_REPOSITORY_FILES or total > MAX_RETAINED_BYTES + 2 * MAX_PACKAGE + MAX_CONTENT:
                 raise ValueError("Output tree exceeds size bound")
             result[path.relative_to(directory).as_posix()] = path.read_bytes()
         elif not path.is_dir():

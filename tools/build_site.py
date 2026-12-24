@@ -23,7 +23,7 @@ def _tree_bytes(root):
         for name in subdirs + names:
             nodes += 1
             path = Path(directory) / name
-            if nodes > 512 or path.is_symlink():
+            if nodes > repository.MAX_SITE_MEMBERS or path.is_symlink():
                 raise ValueError("Unsafe site output")
             relative = path.relative_to(root).as_posix()
             if path.is_dir():

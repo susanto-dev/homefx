@@ -318,6 +318,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_full_retention_capacity_fits_configured_site_and_rejects_next_release(self):
         import build_site
+        import check_reproducibility
         import release_history
         import unpack_site
         import verify_repository
@@ -332,7 +333,7 @@ class RepositoryTests(unittest.TestCase):
             archives.mkdir()
             retained = []
             # Pin the reviewed boundary independently of the implementation.
-            total_packages = 56
+            total_packages = 128
             for index in range(1, total_packages - 1):
                 version = "0.0." + str(index)
                 (source / "addon.xml").write_text(manifest.replace(
@@ -357,12 +358,15 @@ class RepositoryTests(unittest.TestCase):
             with tarfile.open(bundle) as stream:
                 self.assertLessEqual(len(stream.getmembers()), unpack_site.MAX_MEMBERS)
             staged = unpack_site.unpack(bundle, root / "unpacked")
-            self.assertEqual(build_site._tree_bytes(staged), build_site._tree_bytes(site))
-            # Reject the next total package without pruning or altering the full site.
             before = build_site._tree_bytes(site)
+            self.assertEqual(build_site._tree_bytes(staged), before)
+            self.assertEqual(check_reproducibility._snapshot(site), before)
+            self.assertEqual(r._tree_bytes(site / "repository"), r._tree_bytes(staged / "repository"))
+
+            # Reject package 129 without pruning or altering the full site.
             (source / "addon.xml").write_text(manifest.replace(
-                'version="' + current + '"', 'version="0.0.99"', 1))
-            extra = r._repo_zip(source, archives, "0.0.99")
+                'version="' + current + '"', 'version="0.0.129"', 1))
+            extra = r._repo_zip(source, archives, "0.0.129")
             target = site / "repository/repository.homefx" / extra.name
             target.write_bytes(extra.read_bytes())
             with self.assertRaisesRegex(ValueError, "release count bound"):
@@ -370,7 +374,7 @@ class RepositoryTests(unittest.TestCase):
             target.unlink()
             self.assertEqual(build_site._tree_bytes(site), before)
             data = json.loads(full.read_bytes())
-            data["packages"].append({"id": "repository.homefx", "version": "0.0.99",
+            data["packages"].append({"id": "repository.homefx", "version": "0.0.129",
                 "path": "repository.homefx/" + extra.name, "sha256": hashlib.sha256(extra.read_bytes()).hexdigest()})
             overflow = root / "overflow.json"
             overflow.write_text(json.dumps(data))

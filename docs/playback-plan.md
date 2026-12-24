@@ -19,11 +19,12 @@ A title ID, air date, paused record or list entry is not evidence of a playable
 source. An account download list is not a title catalogue. Do not match a filename
 to a title and silently assume identity. Do not silently fall back between providers.
 
-Retain the Umbrella experiment as a candidate first live path. The
-[feasibility investigation](umbrella-feasibility.md) records the exact upstream source
-revision, GPLv3 declaration and observed candidate routes. No source/assets were copied.
-Verify the installed version/provenance and its supported interface before implementing
-an adapter; then test a movie and episode, cancellation, subtitles, resume and return navigation.
+Evaluate Umbrella first. The [6.8.04 inspection](umbrella-feasibility.md)
+compares upstream source with the packaged routes and identifies separate
+queue, resume and Trakt reporting behavior. Start with the standalone
+[TV baseline](umbrella-feasibility.md#4-bounded-tv-experiment) when the
+owner is ready. Keep HomeFX playback disabled until an external interface,
+title identity and playback event correlation can be verified.
 If that handoff is unsuitable, the direct Real-Debrid path starts with an explicitly
 supplied authorized host link. Source discovery and automatic title-to-source matching
 need a separate reviewed design. Neither route has been selected as proven.
