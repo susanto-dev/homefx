@@ -44,6 +44,26 @@ look for a test name describing the action and expected outcome.
 | Time one list or a whole catalogue | [test_development_video_timing.py](test_development_video_timing.py) |
 | Diagnose a missing row or check a local wait | [test_development_video_help.py](test_development_video_help.py) |
 
+## Saved widgets after restart
+
+[Widget restart tests](test_widget_restart.py) use the packaged Development
+Video add-on. Each scenario extracts a fresh install, creates its own profile
+and launches a new interpreter for each action. The simulated service runs
+offline. Only the original ZIP is shared within each group.
+
+| Scenario | Group for `-k` |
+|---|---|
+| Reopen catalogue, Continue, dashboard or calendar links after a change | `SavedRowTests` |
+| Recover from a failed page, a wait or an interrupted refresh, or reject an old account or app identity | `RecoveryTests` |
+| Disconnect, change lists or refresh while another request is still running | `OverlapTests` |
+
+Run the overlap scenarios first, then check all three groups.
+
+```sh
+python3 -m unittest discover -s tests -p test_widget_restart.py -k OverlapTests
+python3 tools/run_tests.py --pattern test_widget_restart.py
+```
+
 ## Related coverage
 
 | Question | Discovery pattern |

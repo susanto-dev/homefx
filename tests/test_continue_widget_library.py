@@ -1,12 +1,9 @@
 """Account-wide widget joins use fabricated metadata and temporary preferences."""
 from copy import deepcopy
-from pathlib import Path
-import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx'))
+from widget_fixtures import clear_preferences_after_ref_issue
 from resources.lib.trakt_auth import AuthError
 from resources.lib.trakt_client import ApiError
 from resources.lib.trakt_library import Library
@@ -217,12 +214,7 @@ class ContinueWidgetLibraryTests(unittest.TestCase):
 
     def test_epoch_change_while_refs_are_issued_cannot_return_rows(self):
         ref = self.source()
-        original = self.library._preferences.widget_feed_item_refs
-        def changed(*args, **kwargs):
-            values = original(*args, **kwargs)
-            self.preferences.clear_all()
-            return values
-        with patch.object(self.library._preferences, 'widget_feed_item_refs', side_effect=changed):
+        with clear_preferences_after_ref_issue(self.library, self.preferences):
             with self.assertRaises(PreferencesError):
                 self.library.widget_continue(ref)
 

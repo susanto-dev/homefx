@@ -37,7 +37,8 @@ def outcome_suite():
         def test_unexpected_success(self):
             pass
 
-    return unittest.defaultTestLoader.loadTestsFromTestCase(Outcomes)
+    # Keep the fixture complete even when the outer command uses unittest -k.
+    return unittest.TestLoader().loadTestsFromTestCase(Outcomes)
 
 
 class TestRunnerTests(unittest.TestCase):
@@ -52,9 +53,35 @@ class TestRunnerTests(unittest.TestCase):
     def test_default_still_discovers_the_full_suite(self):
         suite = unittest.TestSuite([unittest.FunctionTestCase(lambda: None)])
         with mock.patch.object(run_tests, "discover_suite", return_value=suite) as discover, \
+                mock.patch.object(run_tests, "monotonic") as clock, \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(run_tests.main([]), 0)
         discover.assert_called_once_with("test*.py")
+        clock.assert_not_called()
+
+    def test_slowest_ranks_by_elapsed_time_then_id_and_limits_output(self):
+        cases = {test._testMethodName: test for test in outcome_suite()}
+        suite = unittest.TestSuite([cases["test_pass"], cases["test_skip"],
+                                    cases["test_error"], cases["test_failure"]])
+        # The two four-second cases run in reverse alphabetical order.
+        ticks = [0, 4, 4, 5, 5, 9, 9, 14]
+        with mock.patch.object(run_tests, "monotonic", side_effect=ticks):
+            status, output, errors = self.invoke(suite, ["--slowest", "3"])
+        self.assertEqual(status, 1)
+        self.assertNotIn("Slowest", output)
+        self.assertEqual(errors.split("Slowest scenarios\n")[-1].splitlines(), [
+            f"5.000s  {cases['test_failure'].id()}",
+            f"4.000s  {cases['test_error'].id()}",
+            f"4.000s  {cases['test_pass'].id()}",
+        ])
+
+    def test_slowest_requires_a_positive_count_before_discovery(self):
+        for value in ("0", "-1", "1.5"):
+            with self.subTest(value=value), mock.patch.object(run_tests, "discover_suite") as discover, \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                run_tests.main(["--slowest", value])
+            self.assertEqual(error.exception.code, 2)
+            discover.assert_not_called()
 
     def test_repeated_patterns_run_overlapping_cases_once_and_keep_failures(self):
         groups = [outcome_suite(), unittest.TestSuite([
@@ -97,8 +124,11 @@ class TestRunnerTests(unittest.TestCase):
     def test_all_outcomes_are_counted_without_private_details_in_json(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "nested" / "summary.json"
-            status, output, errors = self.invoke(outcome_suite(), ["--summary", str(target)])
+            status, output, errors = self.invoke(outcome_suite(), ["--summary", str(target), "--slowest", "10"])
             report = json.loads(target.read_text(encoding="utf-8"))
+        ranking = errors.split("Slowest scenarios\n")[-1]
+        self.assertEqual(len(ranking.splitlines()), 6)
+        self.assertNotIn("private", ranking)
         self.assertEqual(status, 1)
         self.assertEqual(report, {
             "run": 6, "passed": 1, "failures": 1, "errors": 1, "skipped": 1,
@@ -115,7 +145,7 @@ class TestRunnerTests(unittest.TestCase):
                     with self.subTest(value=value):
                         self.fail("private subtest detail")
 
-        suite = unittest.defaultTestLoader.loadTestsFromTestCase(Subtests)
+        suite = unittest.TestLoader().loadTestsFromTestCase(Subtests)
         report = run_tests.summarize(run_tests.run_suite(suite, io.StringIO()))
         self.assertEqual(report["run"], 1)
         self.assertEqual(report["passed"], 0)

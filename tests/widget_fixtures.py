@@ -1,10 +1,11 @@
-"""Synthetic widget fixtures shared by directory and picker tests.
+"""Synthetic widget fixtures shared by library, directory and picker tests.
 
 This module contains no discovered test cases and performs no service traffic.
 """
 from pathlib import Path
 import sys
 import tempfile
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx'))
@@ -127,3 +128,71 @@ class WidgetDirectoryFixture:
     def source(self):
         return routes.url('trakt_list', ref=self.library.widget_sources()['items'][0]['ref'])
 
+
+
+def clear_preferences_after_ref_issue(library, preferences):
+    """Simulate a second session clearing preferences just after issuing refs."""
+    issue = library._preferences.widget_feed_item_refs
+
+    def clear(*args, **kwargs):
+        refs = issue(*args, **kwargs)
+        preferences.clear_all()
+        return refs
+
+    return patch.object(library._preferences, 'widget_feed_item_refs', side_effect=clear)
+
+
+class AccountFeedFixture(WidgetDirectoryFixture):
+    """Account feeds use their own responses and source picker without saved lists."""
+
+    addon_id = 'plugin.video.homefx.development'
+
+    def setUp(self):
+        super().setUp()
+        self.library.select_lists([])
+        self.intercept = self.responses
+        self.library = self.reopen()
+        self.ui = WidgetDirectoryUI(self, self.item, lambda: self, self, dialog=self, addon_id=self.addon_id)
+        self.calls.clear()
+
+    def url(self, route, **params):
+        return routes.url(route, addon_id=self.addon_id, **params)
+
+    def render(self, target, widget=True):
+        return super().render(target, widget=widget)
+
+    def assert_static_picker_without_account(self):
+        class Forbidden:
+            def __getattribute__(self, name):
+                raise AssertionError('Static menu opened runtime')
+
+        result = self.ui.render(Forbidden(), 1, '?route=trakt_widget_menu', widget=True)
+        self.assertEqual(result.state, 'ready')
+        self.assertEqual(self.calls, [])
+
+    def assert_disconnect_blocks_submission(self, target):
+        self.on_item = self.store.disconnect
+        self.assertNotIn(self.render(target).state, {'ready', 'empty', 'partial'})
+        self.assertEqual(self.rows, [])
+        self.assertEqual(self.ends, [(False, False)])
+
+    def assert_cancelled_before_read(self, target):
+        self.calls.clear()
+        self.abort = True
+        self.assertEqual(self.render(target).state, 'cancelled')
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.events, [])
+
+    def assert_saved_feed_is_account_bound(self, target):
+        self.assertEqual(self.render(target).state, 'ready')
+        expected = [(url, item.label, folder) for url, item, folder in self.rows]
+        self.library = self.reopen()
+        self.assertEqual(self.render(target).state, 'ready')
+        self.assertEqual([(url, item.label, folder) for url, item, folder in self.rows], expected)
+
+        self.store.install(TokenSet('synthetic-b', 'synthetic-refresh-b', 10000))
+        self.library = self.reopen()
+        self.calls.clear()
+        self.assertNotIn(self.render(target).state, {'ready', 'empty', 'partial'})
+        self.assertEqual(self.rows, [])
+        self.assertEqual(self.calls, ['/users/settings'])
