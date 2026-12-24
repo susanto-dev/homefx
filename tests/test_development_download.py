@@ -9,6 +9,7 @@ import stat
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 from zipfile import ZipFile, ZipInfo
@@ -22,7 +23,6 @@ import check_reproducibility
 import development_download as download
 import guide_page
 import unpack_site
-import verify_repository
 from test_guide_page import PageElements
 from test_site import ListingLinks
 
@@ -30,22 +30,28 @@ CONFIG = {'HOMEFX_TRAKT_ENVIRONMENT': 'Development', 'TRAKT_CLIENT_ID': 'fabrica
           'TRAKT_REDIRECT_URI': 'urn:homefx:fabricated'}
 
 
-class DevelopmentDownloadTests(unittest.TestCase):
+def setUpModule():
+    # Build once across scenario groups. Mutations use private copies.
+    temporary = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(temporary.cleanup)
+    DownloadFixture.prepare(Path(temporary.name))
+
+
+class DownloadFixture(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
-        cls.temporary = tempfile.TemporaryDirectory()
-        cls.root = Path(cls.temporary.name)
+    def prepare(cls, root):
+        cls.root = root
         cls.plain = build_site.build_site(cls.root / 'plain')
         cls.site = build_site.build_site(cls.root / 'configured', development_environment=CONFIG)
-        cls.files, _ = build_site._tree_bytes(cls.site)
-        cls.current = verify_repository.verify(cls.site / 'repository', channel='preview')['current']
+        cls.files, _, cls.repository = check_published._verified_site(cls.site)
+        cls.current = cls.repository['current']
         cls.bootstrap = 'repository.homefx-' + cls.current['repository.homefx'] + '.zip'
         cls.name = download.verify(cls.files)
         cls.pair = {name: cls.files[name] for name in (cls.name, cls.name + '.sha256')}
 
-    @classmethod
-    def tearDownClass(cls):
-        cls.temporary.cleanup()
+
+class ArchiveTests(DownloadFixture):
+    """Reject incomplete, tampered and noncanonical Development downloads."""
 
     def rewrite(self, transform):
         with ZipFile(io.BytesIO(self.pair[self.name])) as source:
@@ -63,6 +69,72 @@ class DevelopmentDownloadTests(unittest.TestCase):
     def reject(self, files):
         with self.assertRaisesRegex(download.DownloadError, '^invalid Development download$'):
             download.verify(files)
+
+    def test_incomplete_extra_wrong_hash_and_checksum_pairs_fail(self):
+        mutations = [
+            {self.name: self.pair[self.name]},
+            {self.name + '.sha256': self.pair[self.name + '.sha256']},
+            dict(self.pair, **{self.name + '.extra': b'private'}),
+            dict(self.pair, **{self.name: self.pair[self.name] + b'changed'}),
+            dict(self.pair, **{self.name + '.sha256': b'wrong'}),
+        ]
+        for files in mutations:
+            with self.subTest(names=sorted(files)):
+                self.reject(files)
+        with patch.object(builder, 'MAX_ZIP', len(self.pair[self.name]) - 1):
+            self.reject(self.pair)
+
+    def test_rehashed_unknown_members_paths_links_and_source_changes_fail(self):
+        def append(name, mode=stat.S_IFREG | 0o644):
+            def transform(entries):
+                entry = ZipInfo(name)
+                entry.external_attr = mode << 16
+                return entries + [(entry, b'private')]
+            return transform
+
+        def linked_existing(entries):
+            entries[0][0].external_attr = (stat.S_IFLNK | 0o777) << 16
+            return entries
+
+        def extra_metadata(entries):
+            entries[0][0].comment = b'private'
+            return entries
+
+        transforms = [linked_existing, extra_metadata, append(builder.ADDON_ID + '/private-token.json'),
+                      append('../outside'), append('/absolute'),
+                      append(builder.ADDON_ID + '/link', stat.S_IFLNK | 0o777),
+                      lambda entries: entries + [entries[0]],
+                      lambda entries: [(entry, b'changed' if entry.filename.endswith('/default.py') else data)
+                                       for entry, data in entries],
+                      lambda entries: entries[1:]]
+        for index, transform in enumerate(transforms):
+            with self.subTest(index=index):
+                self.reject(self.rewrite(transform))
+        with patch.object(builder, 'MAX_TOTAL', 1):
+            self.reject(self.pair)
+        with patch.object(builder, 'MAX_FILE', 1):
+            self.reject(self.pair)
+
+    def test_rehashed_private_production_and_noncanonical_configuration_fail(self):
+        valid = {'schema': 1, 'environment': 'Development', 'client_id': CONFIG['TRAKT_CLIENT_ID'],
+                 'redirect_uri': CONFIG['TRAKT_REDIRECT_URI']}
+        invalid = [dict(valid, client_secret='PRIVATE'), dict(valid, environment='Production'),
+                   dict(valid, schema=True), dict(valid, redirect_uri='/PRIVATE'),
+                   dict(valid, client_id=''), {'schema': 1}]
+        values = [json.dumps(value).encode() for value in invalid]
+        values.extend((b'x' * (download.MAX_CONFIG_BYTES + 1),
+                       json.dumps(valid).encode(),  # valid values, noncanonical packaged bytes
+                       json.dumps(valid).replace('"schema": 1', '"schema": 1, "schema": 1').encode()))
+        for data in values:
+            with self.subTest(size=len(data)):
+                def transform(entries):
+                    return [(entry, data if entry.filename == download.CONFIG_PATH else content)
+                            for entry, content in entries]
+                self.reject(self.rewrite(transform))
+
+
+class PageTests(DownloadFixture):
+    """Check listing links, build identifiers and the install and widget guides."""
 
     def test_download_is_listable_and_existing_repository_bytes_are_unchanged(self):
         plain_files, plain_dirs = build_site._tree_bytes(self.plain)
@@ -133,20 +205,6 @@ class DevelopmentDownloadTests(unittest.TestCase):
                     advanced.feed(build_site._advanced_page(archive, program))
                     self.assertEqual(self.name in advanced.kodi_names, bool(program))
                     self.assertNotIn(video.name, advanced.hrefs)
-
-    def test_incomplete_extra_wrong_hash_and_checksum_pairs_fail(self):
-        mutations = [
-            {self.name: self.pair[self.name]},
-            {self.name + '.sha256': self.pair[self.name + '.sha256']},
-            dict(self.pair, **{self.name + '.extra': b'private'}),
-            dict(self.pair, **{self.name: self.pair[self.name] + b'changed'}),
-            dict(self.pair, **{self.name + '.sha256': b'wrong'}),
-        ]
-        for files in mutations:
-            with self.subTest(names=sorted(files)):
-                self.reject(files)
-        with patch.object(builder, 'MAX_ZIP', len(self.pair[self.name]) - 1):
-            self.reject(self.pair)
 
     def test_video_build_record_matches_the_download_and_omits_configuration(self):
         name = download.verify(self.files, video=True)
@@ -247,17 +305,26 @@ class DevelopmentDownloadTests(unittest.TestCase):
         fingerprint = b'Runtime fingerprint: <code>' + video.runtime_sha256.encode() + b'</code>'
         digest = hashlib.sha256(self.files[video.name]).hexdigest().encode()
         zip_field = b'ZIP SHA-256: <code>' + digest + b'</code>'
+        # Prove a corrupted record stops the full check before fetching.
+        self.assertEqual(page.count(source), 1)
+        self.reject_page(self.site, page.replace(source, b''))
+        # Vary only the page bytes against the same verified site and ZIPs.
         for label, fragment, replacement in [
-                ('missing source', source, b''), ('missing fingerprint', fingerprint, b''),
+                ('missing fingerprint', fingerprint, b''),
                 ('missing ZIP digest', zip_field, b''),
                 ('duplicate ZIP digest', zip_field, zip_field * 2),
                 ('runtime as ZIP digest', zip_field, zip_field.replace(digest, video.runtime_sha256.encode())),
                 ('stale source', source, b'Source version: <code>0.0.0</code>'),
                 ('wrong fingerprint', fingerprint, b'Runtime fingerprint: <code>' + b'0' * 64 + b'</code>'),
                 ('duplicate', fingerprint, fingerprint * 2)]:
-            with self.subTest(change=label):
+            with self.subTest(change=label), patch.object(check_published, '_fetch') as fetch:
                 self.assertIn(fragment, page)
-                self.reject_page(self.site, page.replace(fragment, replacement))
+                changed = dict(self.files)
+                changed['index.html'] = page.replace(fragment, replacement)
+                with self.assertRaisesRegex(check_published.PublishedCheckError,
+                                            '^local Development Video build information$'):
+                    check_published._verify_pages(changed, self.repository, self.name, video)
+                fetch.assert_not_called()
         self.reject_page(self.plain, (self.plain / 'index.html').read_bytes() + source + fingerprint)
         self.reject_page(self.plain, (self.plain / 'index.html').read_bytes() + zip_field)
 
@@ -271,53 +338,9 @@ class DevelopmentDownloadTests(unittest.TestCase):
                 check_published.check(site, fetch=fetch)
             fetch.assert_not_called()
 
-    def test_rehashed_unknown_members_paths_links_and_source_changes_fail(self):
-        def append(name, mode=stat.S_IFREG | 0o644):
-            def transform(entries):
-                entry = ZipInfo(name)
-                entry.external_attr = mode << 16
-                return entries + [(entry, b'private')]
-            return transform
 
-        def linked_existing(entries):
-            entries[0][0].external_attr = (stat.S_IFLNK | 0o777) << 16
-            return entries
-
-        def extra_metadata(entries):
-            entries[0][0].comment = b'private'
-            return entries
-
-        transforms = [linked_existing, extra_metadata, append(builder.ADDON_ID + '/private-token.json'),
-                      append('../outside'), append('/absolute'),
-                      append(builder.ADDON_ID + '/link', stat.S_IFLNK | 0o777),
-                      lambda entries: entries + [entries[0]],
-                      lambda entries: [(entry, b'changed' if entry.filename.endswith('/default.py') else data)
-                                       for entry, data in entries],
-                      lambda entries: entries[1:]]
-        for index, transform in enumerate(transforms):
-            with self.subTest(index=index):
-                self.reject(self.rewrite(transform))
-        with patch.object(builder, 'MAX_TOTAL', 1):
-            self.reject(self.pair)
-        with patch.object(builder, 'MAX_FILE', 1):
-            self.reject(self.pair)
-
-    def test_rehashed_private_production_and_noncanonical_configuration_fail(self):
-        valid = {'schema': 1, 'environment': 'Development', 'client_id': CONFIG['TRAKT_CLIENT_ID'],
-                 'redirect_uri': CONFIG['TRAKT_REDIRECT_URI']}
-        invalid = [dict(valid, client_secret='PRIVATE'), dict(valid, environment='Production'),
-                   dict(valid, schema=True), dict(valid, redirect_uri='/PRIVATE'),
-                   dict(valid, client_id=''), {'schema': 1}]
-        values = [json.dumps(value).encode() for value in invalid]
-        values.extend((b'x' * (download.MAX_CONFIG_BYTES + 1),
-                       json.dumps(valid).encode(),  # valid values, noncanonical packaged bytes
-                       json.dumps(valid).replace('"schema": 1', '"schema": 1, "schema": 1').encode()))
-        for data in values:
-            with self.subTest(size=len(data)):
-                def transform(entries):
-                    return [(entry, data if entry.filename == download.CONFIG_PATH else content)
-                            for entry, content in entries]
-                self.reject(self.rewrite(transform))
+class PublicationTests(DownloadFixture):
+    """Verify builds, published bytes and artifact extraction."""
 
     def test_explicit_configuration_and_rebuild_failure_preserve_existing_output(self):
         before = build_site._tree_bytes(self.site)
@@ -350,8 +373,11 @@ class DevelopmentDownloadTests(unittest.TestCase):
             def corrupted(url, limit, timeout):
                 name = url.removeprefix(check_published.BASE_URL)
                 return b'wrong' if name == bad else self.files[name]
-            with self.assertRaises(check_published.PublishedCheckError):
-                check_published.check(self.site, fetch=corrupted)
+            with self.subTest(corrupt=bad):
+                deadline = time.monotonic() + check_published.TOTAL_TIMEOUT
+                with self.assertRaises(check_published.PublishedCheckError) as error:
+                    check_published._compare(self.files, corrupted, deadline)
+                self.assertEqual(str(error.exception), 'published content mismatch; file: ' + bad)
         with tempfile.TemporaryDirectory() as temporary:
             site = Path(temporary) / 'site'
             shutil.copytree(self.site, site)

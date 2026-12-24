@@ -68,11 +68,34 @@ class PublishedTests(unittest.TestCase):
         return self.files[name]
 
     def test_all_files_exactly_once_and_input_unchanged(self):
-        result = published.check(self.site, fetch=self.fetch)
+        verifier = published.verify_repository
+        with patch.object(verifier, "_snapshot", wraps=verifier._snapshot) as snapshot:
+            result = published.check(self.site, fetch=self.fetch)
+        snapshot.assert_called_once_with(self.site)
         self.assertEqual(result, {"files": len(self.files), "bytes": sum(map(len, self.files.values()))})
         self.assertEqual(len(self.requests), len(self.files))
         self.assertEqual(len({url for url, _, _ in self.requests}), len(self.files))
         self.assertEqual(published.verify_repository._snapshot(self.site)[0], self.files)
+
+    def test_drift_inside_site_snapshot_is_rejected_before_fetch(self):
+        # The standalone repository on disk is valid. Only the bytes captured
+        # for HTTP comparison carry a stale checksum or unexpected directory.
+        verifier = published.verify_repository
+        capture = verifier._snapshot
+        for change in ("checksum", "directory"):
+            def snapshot(root):
+                files, directories = capture(root)
+                if root == self.site:
+                    if change == "checksum":
+                        files["repository/addons.xml.sha256"] = b"stale"
+                    else:
+                        directories.add("repository/nested")
+                return files, directories
+
+            with self.subTest(change=change), patch.object(verifier, "_snapshot", side_effect=snapshot):
+                with self.assertRaisesRegex(published.PublishedCheckError, "^local site verification failed$"):
+                    published.check(self.site, fetch=self.fetch)
+                self.assertEqual(self.requests, [])
 
     def test_remote_missing_corrupt_oversize_or_wrong_type_fails(self):
         for returned in (b"", b"corrupt", b"x" * 10000, "not bytes", None):

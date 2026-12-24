@@ -11,34 +11,21 @@ import package
 import repository
 import verify_repository
 
-MAX_FILES = repository.MAX_SITE_FILES
-MAX_BYTES = 128 * 1024 * 1024
-
 
 class ReproducibilityError(ValueError):
     """Fixed categories only; build paths and source contents are never reported."""
 
 
 def _snapshot(root):
-    files, directories = {}, set()
-    total = 0
-    for path in root.rglob("*"):
-        name = path.relative_to(root).as_posix()
-        if path.is_symlink():
-            raise ReproducibilityError("invalid build output")
-        if path.is_dir():
-            directories.add(name)
-        elif path.is_file():
-            if len(files) >= MAX_FILES or path.stat().st_size > MAX_BYTES - total:
-                raise ReproducibilityError("build output exceeds bounds")
-            data = path.read_bytes()
-            total += len(data)
-            if total > MAX_BYTES:
-                raise ReproducibilityError("build output exceeds bounds")
-            files[name] = data
-        else:
-            raise ReproducibilityError("invalid build output")
-    return files, directories
+    """Apply the same per-file, topology and total size limits to both builds."""
+    return verify_repository._snapshot(root)
+
+
+def _repository_payload(files, channel):
+    # Each channel's distinct notice has already been verified. All other
+    # bytes must agree, including historical archives, sidecars and assets.
+    notice, _ = repository.channel_notice(channel)
+    return {name: data for name, data in files.items() if name != notice}
 
 
 def _build(root, development_environment=None):
@@ -51,44 +38,27 @@ def _build(root, development_environment=None):
         options["development_environment"] = development_environment
     build_site.build_site(site, **options)
     repository.build(candidate, retain_manifest=retained)
-    verified = verify_repository.verify(candidate)
-    public_verified = verify_repository.verify(site / "repository", channel="preview")
-    if verified != public_verified:
-        raise ReproducibilityError("inconsistent repository output")
-    site_files, site_dirs = _snapshot(site)
-    public_files, public_dirs = _snapshot(site / "repository")
-    archive = "plugin.video.homefx-" + verified["current"]["plugin.video.homefx"] + ".zip"
-    bootstrap = "repository.homefx-" + verified["current"]["repository.homefx"] + ".zip"
-    expected_files = {"repository/" + name for name in public_files}
-    expected_files.update({'LICENSE.txt', 'index.html', *build_site.guide_page.PAGES, 'advanced/index.html',
-                           'advanced/' + archive, 'advanced/' + archive + '.sha256'})
-    expected_files.update(name.split('/')[-1] for name in public_files
-                          if name.count('/') == 1 and name.endswith(('.zip', '.zip.sha256')))
-    for video in (False, True):
-        development_archive = development_download.verify(site_files, video=video)
-        if (development_environment is None) != (development_archive is None):
-            raise ReproducibilityError("invalid Development output")
-        if development_archive is not None:
-            expected_files.update({development_archive, development_archive + '.sha256'})
-            if not video:
-                expected_files.update({'advanced/' + development_archive, 'advanced/' + development_archive + '.sha256'})
-    expected_dirs = {"repository", "advanced"} | {"repository/" + name for name in public_dirs}
-    if set(site_files) != expected_files or site_dirs != expected_dirs:
-        raise ReproducibilityError("invalid preview output")
-    for ident, name in (("plugin.video.homefx", archive), ("repository.homefx", bootstrap)):
-        package_path = candidate / ident / name
-        public_path = site / "repository" / ident / name
-        for suffix in ("", ".sha256"):
-            if (site_files[name + suffix] != Path(str(package_path) + suffix).read_bytes()
-                    or site_files[name + suffix] != Path(str(public_path) + suffix).read_bytes()):
-                raise ReproducibilityError("inconsistent preview output")
-    if (site_files["LICENSE.txt"] != (package.ROOT / "LICENSE").read_bytes()
-            or not site_files["index.html"]
-            or any(not 0 < len(site_files[page]) <= build_site.guide_page.MAX_PAGE_BYTES
-                   for page in build_site.guide_page.PAGES)):
-        raise ReproducibilityError("inconsistent preview output")
-    check_published._expected(site)
     repository_files, repository_dirs = _snapshot(candidate)
+    verified = verify_repository._verify_snapshot(repository_files, repository_dirs, "candidate")
+    try:
+        site_files, site_dirs, public_verified = check_published._verified_site(site)
+    except check_published.PublishedCheckError as error:
+        if str(error) == "local download mismatch":
+            raise ReproducibilityError("inconsistent preview output") from None
+        raise ReproducibilityError("invalid preview output") from None
+
+    public_files = {name.removeprefix("repository/"): data for name, data in site_files.items()
+                    if name.startswith("repository/")}
+    if (verified != public_verified
+            or _repository_payload(repository_files, "candidate") != _repository_payload(public_files, "preview")):
+        raise ReproducibilityError("inconsistent repository output")
+
+    # Site verification already checked each optional archive and its pair.
+    # Repeatability additionally requires the requested download mode.
+    for prefix in (development_download.PREFIX, development_download.builder.VIDEO_ID + "-"):
+        present = any(name.startswith(prefix) and name.endswith(".zip") for name in site_files)
+        if present != (development_environment is not None):
+            raise ReproducibilityError("invalid Development output")
     return {"site": (site_files, site_dirs),
             "repository": (repository_files, repository_dirs)}, verified
 
