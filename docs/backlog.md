@@ -27,7 +27,7 @@ selections and Arctic Zephyr Reloaded 3.0.3 layout.
 | Shared titles and search | [Saved rows](testing-on-tv.md#what-the-offline-restart-tests-cover) and [filtered search](../tests/test_catalogue_search_journey.py) recheck changed list membership offline. | Compare two known lists, open a containing list and return from details without losing position. |
 | Watch progress | Offline checks cover [eight movie filters](progress-workloads.md#combined-movie-filters) and [four saved episode rows across UTC midnight](progress-workloads.md#saved-episode-rows-across-midnight). | With permission, compare one movie and one show with known progress. Distinguish unavailable history from an empty result. |
 | Preview distribution | Synthetic private storage passed on TV in 0.17.4. The [offline rehearsal](../tests/test_preview_restart.py) reopens old demo URLs with the current ZIP. | [Check update origin and saved rows](testing-on-tv.md#repository-update-checkpoint) on a disposable installation. Observe automatic updates separately. |
-| Sources and playback | Fabricated sessions, dispatch and player events run offline. Live playback stays disabled. | Choose a supported, authorized source path and one owner for resume and watch history before live testing. |
+| Sources and playback | Fabricated sessions, dispatch and player events run offline. Live playback stays disabled. | Test native Kodi playback with controlled media. Verify source support and assign resume and history ownership before synchronization. |
 
 ### Next checks in order
 
@@ -117,7 +117,7 @@ Implemented means code exists. Published means release bytes are hosted.
 TV results apply only to the reported journey. Mocked or inactive integrations
 cannot be used in Kodi. Public Preview remains synthetic. Development Video
 supports read-only Trakt journeys. Public live access, remote writes, direct
-TMDB, sources and playback remain separate decisions.
+TMDB, provider adoption and live playback activation remain separate decisions.
 
 ## Recent Development Video changes
 
@@ -309,12 +309,16 @@ confirmed credential generation. All six items below remain offline.
 
 ## Sources and playback
 
+Follow the [seven native playback batches](playback-plan.md#implementation-batches).
+Begin with parallel provider review, Kodi adapter work, Real-Debrid recovery
+and subtitle feasibility. TV testing remains deferred.
+
 | ID | Item | Status | Remaining work / acceptance |
 |---|---|---|---|
-| P01 | Authorized source input/discovery | Source decision open. No automatic metadata-to-link matching | Choose an authorized supplied link or a reviewed provider. Confirm rights and title identity |
-| P02 | Umbrella handoff experiment | [Pinned route and licence inspection](umbrella-feasibility.md) complete. No adapter enabled | Verify installed provenance and supported interface before any handoff. Test a movie, episode and cancellation |
+| P01 | Authorized source input/discovery | Native path selected. CocoScrapers evaluation pending | Review licence and interface before adoption. Verify rights and title identity for each source |
+| P02 | Optional Umbrella handoff experiment | [Pinned route and licence inspection](umbrella-feasibility.md) complete. No adapter enabled | Verify installed provenance and supported interface before any handoff. Test a movie, episode and cancellation |
 | P03 | Native playback coordination | [Inactive coordinator](playback-plan.md) tests one dispatch and lost acknowledgement with a recording callback | Review the Kodi adapter and bind dispatch to account and cancellation state |
-| P04 | Playback, subtitles, seek/resume, cancellation/errors | [Simulated AV events](playback-events.md) cover start, samples, pause, resume and end | Verify actual picture and sound, subtitles, seek, stop, errors and return navigation with authorized media |
+| P04 | Playback, subtitles, seek/resume, cancellation/errors | [Simulated AV events](playback-events.md) cover start, samples, pause, resume and end | Check embedded tracks and Kodi’s OpenSubtitles.com service alongside picture, sound, seek, stop, errors and return navigation |
 | P05 | Resume and Trakt scrobbling ownership | No live resume or scrobble owner selected | Choose exactly one owner. Test start, pause, stop, completion and manual correction before writes |
 | P06 | Next aired episode / offer next aired unwatched | Preview offers a demo choice. Development Next rows show metadata | Verify sequencing only after real playback ends, including cancellation and watched reconciliation |
 
