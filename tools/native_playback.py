@@ -11,6 +11,7 @@ from pathlib import Path
 from threading import Lock
 
 from tools.native_next import next_identity
+from tools.native_tracks import pick_track
 
 _ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
 if _ADDON not in sys.path:
@@ -150,6 +151,7 @@ class LocalSelection:
         self._offer_lock = Lock()
         self._offered = set()
         self._resume_closed = False
+        self._finished = False
 
     def choose(self, picker):
         with self._lock:
@@ -192,10 +194,62 @@ class LocalSelection:
         # Once the viewer interacts or we sample progress, never rewind them.
         if result == EventResult.ACCEPTED and event != 'av_started':
             self._resume_closed = True
+            if event in {'ended', 'stopped', 'error'}:
+                self._finished = True
         return result
 
     def snapshot(self):
         return self._selected.snapshot() if self._selected is not None else None
+
+    def _subtitle_active(self):
+        if not self._dispatched or self.snapshot().state not in {'playing', 'paused'}:
+            return False
+        # Ownership probes can pump a terminal callback after the snapshot.
+        return (_blocked_owner(self._cancelled, self._current, self._generation) is None
+                and not self._finished)
+
+    def _manual_subtitles(self, requested, attempt_id, generation, action):
+        if requested is not True:
+            return 'ignored'
+        if (not _integer(attempt_id, 1) or attempt_id != self._attempt_id
+                or not _integer(generation) or generation != self._generation):
+            return 'stale'
+        if not self._offer_lock.acquire(blocking=False):
+            return 'busy'
+        try:
+            if not self._subtitle_active():
+                return 'stale'
+            self._resume_closed = True
+            result = action()
+            # An issued setter cannot be recalled even if the player stopped.
+            if result == 'uncertain':
+                return result
+            return result if self._subtitle_active() else 'stale'
+        except Exception:  # noqa: BLE001 - private player and dialog errors stay local
+            return 'unavailable'
+        finally:
+            self._offer_lock.release()
+
+    def select_subtitle(self, picker, *, attempt_id, generation, requested, preferred=None):
+        """Choose a simulated local track. A missing track never opens search."""
+        return self._manual_subtitles(requested, attempt_id, generation,
+                                      lambda: pick_track(self._player, picker, self._subtitle_active, preferred))
+
+    def search_subtitles(self, open_dialog, *, attempt_id, generation, requested):
+        """Rehearse one viewer-initiated search with a zero-argument dialog recorder.
+
+        The outcomes are fabricated by the harness. Kodi owns any pause,
+        resume or service interaction. Never pass a title or path to the dialog.
+        """
+        def search():
+            result = open_dialog()
+            if type(result) is str and result in {'selected', 'cancelled', 'no_match'}:
+                return result
+            if type(result) is int:
+                return {401: 'login_required', 406: 'quota', 429: 'throttled'}.get(result, 'unavailable')
+            return 'unavailable'
+
+        return self._manual_subtitles(requested, attempt_id, generation, search)
 
     def _eligible(self, state):
         if not self._dispatched or self.snapshot().state != state:

@@ -17,6 +17,8 @@ class NativeJourneyTests(SessionFixture):
         self.install()
         self.generation = self.session.current_generation()
         self.player = RecordingPlayer()
+        self.player.getAvailableSubtitleStreams = Mock(return_value=['fra', 'eng'])
+        self.player.setSubtitleStream = Mock(return_value=None)
         self.addCleanup(self.assertEqual, self.oauth_calls, [])
         self.addCleanup(self.assertEqual, self.api_calls, [])
 
@@ -32,10 +34,19 @@ class NativeJourneyTests(SessionFixture):
         tags = {'attempt_id': 1, 'generation': self.generation}
         self.assertEqual(callbacks.callback('onAVStarted', sequence=1, **tags), EventResult.ACCEPTED)
         self.assertEqual(callbacks.sample(30, 120, sequence=2, **tags), EventResult.ACCEPTED)
-        # Model the events around a viewer opening search and backing out without a download.
-        self.assertEqual(callbacks.callback('onPlayBackPaused', sequence=3, **tags), EventResult.ACCEPTED)
-        self.assertEqual(movie.snapshot().state, 'paused')
-        self.assertEqual(callbacks.callback('onPlayBackResumed', sequence=4, **tags), EventResult.ACCEPTED)
+        # The dialog supplies the player events. HomeFX must not issue a second play.
+        def cancel_search():
+            self.assertEqual(callbacks.callback('onPlayBackPaused', sequence=3, **tags), EventResult.ACCEPTED)
+            self.assertEqual(movie.snapshot().state, 'paused')
+            self.assertEqual(callbacks.callback('onPlayBackResumed', sequence=4, **tags), EventResult.ACCEPTED)
+            return 'cancelled'
+
+        dialog = Mock(side_effect=cancel_search)
+        self.assertEqual(movie.search_subtitles(dialog, requested=True, **tags), 'cancelled')
+        self.player.setSubtitleStream.assert_not_called()
+        self.assertEqual(movie.select_subtitle(lambda _: 1, preferred='eng', requested=True, **tags), 'selected')
+        self.player.setSubtitleStream.assert_called_once_with(1)
+        dialog.assert_called_once_with()
         resumed = movie.snapshot()
         self.assertEqual((resumed.state, resumed.position), ('playing', 30))
         self.assertEqual(callbacks.callback('onPlayBackStopped', sequence=5, **tags), EventResult.ACCEPTED)
@@ -90,6 +101,18 @@ class NativeJourneyTests(SessionFixture):
         tags = {'attempt_id': attempt, 'generation': self.generation}
         self.assertEqual(callbacks.callback('onAVStarted', sequence=1, **tags), EventResult.ACCEPTED)
         return episode, callbacks, tags
+
+    def test_account_replacement_during_subtitle_choice_blocks_switch(self):
+        episode, _, tags = self.start_episode(1)
+
+        def switch_account(_):
+            self.replace_account()
+            return 0
+
+        self.assertEqual(episode.select_subtitle(switch_account, requested=True, **tags), 'stale')
+        self.assertEqual(episode.snapshot().state, 'session_changed')
+        self.player.setSubtitleStream.assert_not_called()
+        self.assertEqual(self.player.items, [SECOND])
 
     def reconciled_pair(self):
         # Only the harness supplies completion and the successor relationship.
