@@ -2,7 +2,9 @@
 
 ## 1. Decision and scope
 
-**Evaluate Umbrella first on the TV. Keep the HomeFX Play action disabled.**
+**Umbrella is optional.** The [native playback plan](playback-plan.md#implementation-batches)
+supersedes the original Umbrella-first sequence. Keep HomeFX Play disabled
+during any standalone trial.
 A separately installed Umbrella could own source selection, playback and
 resume. The first question is whether the installed version can play a known
 authorized movie and episode by itself with automatic history reporting off.
@@ -13,8 +15,7 @@ prove that a widget identifies the same item in Umbrella, or associate a Kodi
 playback event with the specific handoff. Neither route below supplies a
 verified acknowledgement for that purpose. Require an agreed external
 interface and a correlation method before building an adapter. If either
-is unavailable, keep browsing independent and evaluate an explicitly supplied
-authorized link through the [direct path](playback-plan.md#offline-evidence-for-the-direct-path).
+is unavailable, leave the optional adapter disabled.
 Never switch providers automatically.
 
 ## 2. Source snapshot and licence

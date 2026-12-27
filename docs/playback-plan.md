@@ -9,25 +9,40 @@ player. Existing widgets and the installed skin remain the browsing surface.
 | Component | Responsibility | Current evidence |
 |---|---|---|
 | Trakt | Title identities, personal lists and watch state | Development Video selected-list reads passed on TV; public Preview remains synthetic |
-| Source input/provider | Locate a specific source the user is authorized to access | Provider and discovery workflow undecided |
+| Source input/provider | Locate a specific source the user is authorized to access | CocoScrapers is the first evaluation candidate. Compatibility is unverified |
 | Real-Debrid | Account authorization and resolution of supplied supported links | Original injected contracts tested with fabricated responses |
 | Playback coordinator | Keep metadata separate from source, check cancellation/account state and call a player adapter once | Inactive mocked contract |
 | Kodi player | Actual audiovisual playback, subtitles and seek/resume | Device validation pending |
-| Umbrella adapter option | Possible alternate playback handoff | Pinned source routes/licence inspected; no supported external contract or device pass |
+| Umbrella adapter option | Optional alternate handoff outside the native path | Pinned source routes/licence inspected; no supported external contract or device pass |
 
 A title ID, air date, paused record or list entry is not evidence of a playable
 source. An account download list is not a title catalogue. Do not match a filename
 to a title and silently assume identity. Do not silently fall back between providers.
 
-Evaluate Umbrella first. The [6.8.04 inspection](umbrella-feasibility.md)
-compares upstream source with the packaged routes and identifies separate
-queue, resume and Trakt reporting behavior. Start with the standalone
-[TV baseline](umbrella-feasibility.md#4-bounded-tv-experiment) when the
-owner is ready. Keep HomeFX playback disabled until an external interface,
-title identity and playback event correlation can be verified.
-If that handoff is unsuitable, the direct Real-Debrid path starts with an explicitly
-supplied authorized host link. Source discovery and automatic title-to-source matching
-need a separate reviewed design. Neither route has been selected as proven.
+## Implementation batches
+
+The [native playback decision](decisions.md#2026-12-25--native-homefx-playback)
+sets the direction. These batches group [existing backlog items](backlog.md#sources-and-playback).
+All seven are planned. Existing offline contracts are the starting point.
+
+Start batches 1, 2 and 3 in parallel with the service review in 5. Use
+fabricated responses and a recording player until device testing resumes.
+The first device milestone is one controlled, authorized local movie and
+one aired episode through Kodi. It needs no provider account or external add-on.
+
+| Batch | Work and dependencies | Evidence needed to finish |
+|---|---|---|
+| 1. Source feasibility · P01, G02 | Inspect a pinned CocoScrapers version, licence, provenance, dependencies, Kodi 21 compatibility and supported interface. | Record a use or defer decision. Check identity, cancellation and authorized source constraints. If unsuitable, retain explicit authorized input and continue batch 2. |
+| 2. Native Kodi playback · P03, P04 | Connect the inactive coordinator to a Kodi adapter behind a disabled gate. Use controlled media independently of discovery. | One selection produces one dispatch. Correlate AV start and stop, reject stale events, handle cancellation and lost acknowledgement, and restore widget focus. |
+| 3. Real-Debrid sessions · D01–D06 | Reuse the private store, transport and refresh logic. Check registration, quotas and recovery before any approved device trial. | Verify denial, expiry, restart, disconnect and account replacement. An uncertain resolution must never trigger an automatic retry. |
+| 4. Source selection · P01, P03 | After 1 and 2, connect a replaceable provider interface to explicit selection. Require 3 for Real-Debrid links. | Check the exact movie or show and episode, reject ambiguous IDs, handle no results and cancellation, and keep links and credentials out of logs and saved routes. |
+| 5. Subtitles · P04 | Inspect Kodi's OpenSubtitles.com service in parallel. Test with batch 2 before enabling any automation. | Check embedded tracks, preferred language, manual search, delay and cancellation. Missing service, quota exhaustion or no match must leave playback usable. Keep authentication in the service. |
+| 6. Resume and next episode · P05, P06, T06 | After 2 and 4, designate one owner per action. Simulate pause, resume, completion and Trakt reporting first. | One resume prompt, no duplicate history, no next offer on cancellation and only an aired next episode after confirmed completion. Remote writes require a separate decision. |
+| 7. TV acceptance · P04–P06, Q04 | After 2–6, exercise the selected path on Kodi 21.2 with the existing skin. Record skipped integrations separately. | Verify picture, audio, subtitles, seek, stop, errors, restart and return focus for a movie and episode. Recheck saved browsing rows with playback disabled. |
+
+An [optional Umbrella trial](umbrella-feasibility.md#4-bounded-tv-experiment)
+can proceed separately. It requires a supported handoff and correlated events
+before integration. Never retry an uncertain dispatch through another player.
 
 ## Verified service contract and open questions
 
@@ -70,13 +85,16 @@ permission. Network and player adapters must enforce the remaining boundaries.
 
 ## Activation sequence and acceptance
 
+For provider-backed playback, apply these checks in addition to the controlled
+local playback trial.
+
 1. Review registrations and public client IDs. Never send a client secret or token in
    chat or a PR. Verify device polling, expiry, denial and refresh using the TV.
 2. Validate the implemented provider-specific storage, transport and session stack on
    the TV. Automated tests cover interrupted responses, disconnect/account replacement
    and competing refresh attempts; they do not prove Android behavior.
-3. Choose the first live path after the Umbrella experiment and direct-resolution
-   evidence. Confirm the source's rights and title identity explicitly.
+3. Start with an explicitly supplied authorized host link. Confirm title identity
+   and source rights before resolution. Keep discovery conditional on batch 1.
 4. Wire one Kodi player adapter behind an explicit live-mode gate. A callback accepting
    a URL is not evidence that media played. Verify actual audiovisual start, cancellation,
    failure, subtitles, resume and seek on Android/Google TV.
@@ -112,7 +130,7 @@ gated Development Video account test (connect, refresh, restart, disconnect). No
 live route is enabled by the metadata-display batch.
 
 Owner input before activation: confirm an application identity registered for this
-use and permission for a bounded device login test. Before resolution/playback,
+use and permission for a bounded device login test. Before Real-Debrid resolution,
 choose a supplied authorized supported host link or a separately reviewed source
 provider. A title ID/list entry is not sufficient source input. No real credentials
 or links should be sent to chat or CI. Existing Premium costs are separate; no
@@ -180,7 +198,7 @@ The inactive session now requires the generation confirmed for the attempt.
 Refresh before capturing it and reconfirm after an account change. The offline
 checks exercise stale resolution without sending a POST.
 
-The first device exercise should stop at account lifecycle checks. Only after
+The first Real-Debrid device exercise should stop at account lifecycle checks. Only after
 source selection and the account and transport gates pass should one explicitly
 authorized link reach a reviewed player adapter. Establish AV start and
 termination on TV before considering resume persistence or history writes.

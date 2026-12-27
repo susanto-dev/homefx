@@ -379,3 +379,21 @@ and tar counts for the paired ZIP and checksum in both locations. Keep
 enough room for a packaged revert of each changed add-on and validate
 [the full artifact](release-preparation.md#rehearse-a-full-preview-offline)
 when the layout changes.
+
+## 2026-12-25 — Native HomeFX playback
+
+HomeFX will coordinate source selection and playback through Kodi's built-in
+player. This supersedes the Umbrella-first evaluation order. Native control
+lets HomeFX associate a selection with its playback events and return focus
+to the correct widget. The inspected Umbrella routes provided no verified
+acknowledgement for that association. Keep Umbrella optional and separate.
+
+Evaluate CocoScrapers first behind a replaceable source interface. Adoption
+depends on compatibility, licence, service terms and authorized sources.
+Keep Real-Debrid resolution separate from discovery. Use Kodi's existing
+OpenSubtitles.com service for external subtitles and leave credentials with
+the service. Defer a direct subtitle API client.
+
+The [seven implementation batches](playback-plan.md#implementation-batches)
+describe future work. Preview stays synthetic and Development stays read-only.
+This decision activates no accounts, playback, remote writes or dependencies.
