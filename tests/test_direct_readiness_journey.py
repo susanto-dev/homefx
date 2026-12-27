@@ -1,0 +1,81 @@
+"""Explicit account preparation with fresh assemblies and memory-only HTTP."""
+import unittest
+from unittest.mock import Mock
+
+from test_debrid_readiness import ACCOUNT, THROTTLED, DebridFixture, grant
+from test_direct_journey import EPISODE, MEDIA, RESOLVED, SOURCE
+from resources.lib.playback import PlaybackResult
+from tools.direct_session import DirectRecordingSession
+
+
+YES = dict(title_matches=True, authorized=True, host_supported=True)
+
+
+class DirectReadinessJourneyTests(DebridFixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.confirm = Mock(return_value=YES)
+        self.player = Mock(return_value=True)
+
+    def recording(self):
+        return DirectRecordingSession(self.open().session, self.player, lambda: False,
+                                      clock=lambda: self.fixture.tick[0])
+
+    def requests_since(self, start):
+        return [b' '.join(b''.join(sock.sent).split(b' ', 2)[:2]) for sock in self.network.sockets[start:]]
+
+    def test_refresh_requires_fresh_check_before_confirmation_and_separate_play(self):
+        self.fixture.tick[0] = 3550
+        before = len(self.network.calls)
+        self.network.responses.extend([grant('rotated'), ACCOUNT])
+        result = self.recording().prepare(EPISODE, SOURCE, self.confirm)
+        self.assertEqual(result, ('changed', None, None))
+        self.confirm.assert_not_called()
+        self.assertEqual(self.requests_since(before), [b'POST /oauth/v2/token', b'GET /rest/1.0/user'])
+
+        recording = self.recording()
+        self.network.responses.append(ACCOUNT)
+        status, choice, generation = recording.prepare(EPISODE, SOURCE, self.confirm)
+        self.assertEqual((status, generation), ('ready', self.snapshot().generation))
+        self.assertNotEqual(generation, self.initial.generation)
+        self.confirm.assert_called_once_with(EPISODE)
+        self.assertEqual(self.requests_since(before + 2), [b'GET /rest/1.0/user'])
+        self.player.assert_not_called()
+
+        self.network.responses.append(RESOLVED)
+        self.assertEqual(recording.play(choice, EPISODE, generation), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.requests_since(before + 3), [b'POST /rest/1.0/unrestrict/link'])
+        self.assertIn(b'Bearer synthetic-access-rotated', b''.join(self.network.sockets[-1].sent))
+        self.player.assert_called_once_with(MEDIA, EPISODE, 0)
+
+    def test_cooldown_survives_reopen_without_repeating_request_or_prompt(self):
+        before = len(self.network.calls)
+        self.network.responses.append(THROTTLED)
+        for elapsed in (0, 119):
+            self.fixture.tick[0] += elapsed
+            result = self.recording().prepare(EPISODE, SOURCE, self.confirm)
+            self.assertEqual(result, ('throttled', None, None))
+        self.assertEqual(self.requests_since(before), [b'GET /rest/1.0/user'])
+        self.confirm.assert_not_called()
+        self.fixture.tick[0] += 1
+        self.network.responses.append(ACCOUNT)
+        status, _, generation = self.recording().prepare(EPISODE, SOURCE, self.confirm)
+        self.assertEqual((status, generation), ('ready', self.initial.generation))
+        self.assertEqual(self.requests_since(before + 1), [b'GET /rest/1.0/user'])
+        self.confirm.assert_called_once_with(EPISODE)
+        self.player.assert_not_called()
+
+    def test_replacement_in_confirmation_cannot_bind_the_link_to_the_new_account(self):
+        def replace(_):
+            self.login('second')
+            return YES
+
+        self.network.responses.append(ACCOUNT)
+        self.confirm.side_effect = replace
+        before = len(self.network.calls)
+        result = self.recording().prepare(EPISODE, SOURCE, self.confirm)
+        self.assertEqual(result, ('changed', None, None))
+        self.confirm.assert_called_once_with(EPISODE)
+        self.assertNotEqual(self.snapshot().generation, self.initial.generation)
+        self.assertEqual(len(self.network.calls), before + 4)  # One read and three login calls.
+        self.player.assert_not_called()

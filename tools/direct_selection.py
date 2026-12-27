@@ -24,6 +24,13 @@ def _title(identity):
         return None
 
 
+def selection_title(identity, link):
+    """Snapshot the intended title and reject non-fixtures before account preparation."""
+    if type(link) is not str or not re.fullmatch(r'https://host\.example/[A-Za-z0-9_-]{1,64}', link):
+        return None
+    return _title(identity)
+
+
 class DirectSelection:
     """Bind one fabricated link to the exact title and account generation.
 
@@ -33,9 +40,8 @@ class DirectSelection:
     """
 
     def __init__(self, identity, link, generation):
-        self._title = _title(identity)
-        if (self._title is None or not _integer(generation, 1) or type(link) is not str
-                or not re.fullmatch(r'https://host\.example/[A-Za-z0-9_-]{1,64}', link)):
+        self._title = selection_title(identity, link)
+        if self._title is None or not _integer(generation, 1):
             raise ValueError('invalid_selection')
         self._generation = generation
         self._link = link
