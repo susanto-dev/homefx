@@ -5,9 +5,8 @@ from test_debrid_session import Credentials, SessionFixture, Tokens
 from test_native_playback import EPISODE, MOVIE, RecordingPlayer
 
 from tools.native_callbacks import NativeCallbacks
-from tools.native_followup import NextSelection
 from tools.native_playback import EventResult, LocalSelection, PlaybackResult
-from tools.native_resume import ResumeTransfer
+from tools.native_session import RecordingSession
 
 FIRST = '/homefx-rehearsal/first.mkv'
 SECOND = '/homefx-rehearsal/second.mp4'
@@ -22,37 +21,48 @@ class NativeJourneyTests(SessionFixture):
         self.player = RecordingPlayer()
         self.player.getAvailableSubtitleStreams = Mock(return_value=['fra', 'eng'])
         self.player.setSubtitleStream = Mock(return_value=None)
+        self.recording = RecordingSession(self.player, self.generation, lambda: False,
+                                          self.session.current_generation)
         self.addCleanup(self.assertEqual, self.oauth_calls, [])
         self.addCleanup(self.assertEqual, self.api_calls, [])
 
+    def choices(self, title):
+        return [{'identity': title, 'fixture': path, 'authorized': True} for path in (FIRST, SECOND)]
+
     def selection(self, attempt, title):
-        choices = [{'identity': title, 'fixture': path, 'authorized': True} for path in (FIRST, SECOND)]
         selection = LocalSelection(self.player, attempt, self.generation, lambda: False,
-                                   self.session.current_generation, confirmed=title, candidates=choices)
+                                   self.session.current_generation, confirmed=title,
+                                   candidates=self.choices(title))
         return selection, NativeCallbacks(selection)
 
+    def start_recording(self, title):
+        result = self.recording.choose(title, self.choices(title), lambda _: 1)
+        self.assertEqual(result, PlaybackResult.ACCEPTED)
+        callbacks = self.recording.callbacks
+        self.assertEqual(callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+        return self.recording.current, callbacks
+
     def test_movie_subtitle_pause_and_cancel_resume_the_same_attempt(self):
-        movie, callbacks = self.selection(1, MOVIE)
-        self.assertEqual(movie.choose(lambda labels: 1), PlaybackResult.ACCEPTED)
-        tags = {'attempt_id': 1, 'generation': self.generation}
-        self.assertEqual(callbacks.callback('onAVStarted', sequence=1, **tags), EventResult.ACCEPTED)
-        self.assertEqual(callbacks.sample(30, 120, sequence=2, **tags), EventResult.ACCEPTED)
+        movie, callbacks = self.start_recording(MOVIE)
+        controls = self.recording.controls
+        self.assertEqual(callbacks.sample(30, 120)(), EventResult.ACCEPTED)
+
         # The dialog supplies the player events. HomeFX must not issue a second play.
         def cancel_search():
-            self.assertEqual(callbacks.callback('onPlayBackPaused', sequence=3, **tags), EventResult.ACCEPTED)
+            self.assertEqual(callbacks.callback('onPlayBackPaused')(), EventResult.ACCEPTED)
             self.assertEqual(movie.snapshot().state, 'paused')
-            self.assertEqual(callbacks.callback('onPlayBackResumed', sequence=4, **tags), EventResult.ACCEPTED)
+            self.assertEqual(callbacks.callback('onPlayBackResumed')(), EventResult.ACCEPTED)
             return 'cancelled'
 
         dialog = Mock(side_effect=cancel_search)
-        self.assertEqual(movie.search_subtitles(dialog, requested=True, **tags), 'cancelled')
+        self.assertEqual(controls.search_subtitles(dialog, requested=True), 'cancelled')
         self.player.setSubtitleStream.assert_not_called()
-        self.assertEqual(movie.select_subtitle(lambda _: 1, preferred='eng', requested=True, **tags), 'selected')
+        self.assertEqual(controls.select_subtitle(lambda _: 1, preferred='eng', requested=True), 'selected')
         self.player.setSubtitleStream.assert_called_once_with(1)
         dialog.assert_called_once_with()
         resumed = movie.snapshot()
         self.assertEqual((resumed.state, resumed.position), ('playing', 30))
-        self.assertEqual(callbacks.callback('onPlayBackStopped', sequence=5, **tags), EventResult.ACCEPTED)
+        self.assertEqual(callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
         self.assertIsNone(movie.snapshot().watched)
         self.assertEqual(self.player.items, [SECOND])
 
@@ -98,21 +108,14 @@ class NativeJourneyTests(SessionFixture):
         self.assertEqual((stale.state, stale.position), ('session_changed', None))
         self.assertEqual(self.player.items, [FIRST])
 
-    def start_episode(self, attempt):
-        episode, callbacks = self.selection(attempt, EPISODE)
-        self.assertEqual(episode.choose(lambda labels: 1), PlaybackResult.ACCEPTED)
-        tags = {'attempt_id': attempt, 'generation': self.generation}
-        self.assertEqual(callbacks.callback('onAVStarted', sequence=1, **tags), EventResult.ACCEPTED)
-        return episode, callbacks, tags
-
     def test_account_replacement_during_subtitle_choice_blocks_switch(self):
-        episode, _, tags = self.start_episode(1)
+        episode, _ = self.start_recording(EPISODE)
 
         def switch_account(_):
             self.replace_account()
             return 0
 
-        self.assertEqual(episode.select_subtitle(switch_account, requested=True, **tags), 'stale')
+        self.assertEqual(self.recording.controls.select_subtitle(switch_account, requested=True), 'stale')
         self.assertEqual(episode.snapshot().state, 'session_changed')
         self.player.setSubtitleStream.assert_not_called()
         self.assertEqual(self.player.items, [SECOND])
@@ -123,69 +126,66 @@ class NativeJourneyTests(SessionFixture):
                 'aired': True, 'watched': False}
 
     def stop_partial_episode(self):
-        first, callbacks, tags = self.start_episode(1)
-        self.assertEqual(callbacks.sample(30, 120, sequence=2, **tags), EventResult.ACCEPTED)
-        self.assertEqual(callbacks.callback('onPlayBackStopped', sequence=3, **tags), EventResult.ACCEPTED)
-        return first, tags
+        first, callbacks = self.start_recording(EPISODE)
+        self.assertEqual(callbacks.sample(30, 120)(), EventResult.ACCEPTED)
+        delayed = callbacks.sample(95, 120)
+        self.assertEqual(callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        return first, delayed
 
     def test_resumed_episode_ends_before_a_separate_next_source_choice(self):
-        first, old = self.stop_partial_episode()
-        transfer = ResumeTransfer(first)
-        episode, callbacks, tags = self.start_episode(2)
-        self.assertEqual(callbacks.sample(95, 120, sequence=4, **old), EventResult.STALE)
+        first, delayed_sample = self.stop_partial_episode()
+        episode, callbacks = self.start_recording(EPISODE)
+        self.assertEqual(delayed_sample(), EventResult.STALE)
         resume, seeks = Mock(return_value=True), []
-        self.assertTrue(transfer.offer(episode, resume, seeks.append))
-        self.assertFalse(transfer.offer(episode, resume, seeks.append))
+        controls = self.recording.controls
+        self.assertTrue(controls.resume(first, resume, seeks.append))
+        self.assertFalse(controls.resume(first, resume, seeks.append))
         resume.assert_called_once_with(30)
         self.assertEqual(seeks, [30])
-        self.assertEqual(callbacks.sample(120, 120, sequence=2, **tags), EventResult.ACCEPTED)
-        self.assertEqual(callbacks.callback('onPlayBackEnded', sequence=3, **tags), EventResult.ACCEPTED)
+        self.assertEqual(callbacks.sample(120, 120)(), EventResult.ACCEPTED)
+        self.assertEqual(callbacks.callback('onPlayBackEnded')(), EventResult.ACCEPTED)
+        delayed_end = callbacks.callback('onPlayBackEnded')
 
         pair, prompt = self.reconciled_pair(), Mock(return_value=True)
-        following = NextSelection(episode)
-        self.assertTrue(following.offer(pair, prompt, self.reconciled_pair))
+        self.assertTrue(self.recording.offer_next(episode, pair, prompt, self.reconciled_pair))
         prompt.assert_called_once_with(pair['next'])
         self.assertIsNone(episode.snapshot().watched)
         self.assertEqual(self.player.items, [SECOND, SECOND])
 
         picker = Mock(return_value=0)
         choices = [{'identity': pair['next'], 'fixture': SUCCESSOR, 'authorized': True}]
-        successor = following.choose(3, choices, picker)
+        self.assertEqual(self.recording.choose_next(episode, choices, picker), PlaybackResult.ACCEPTED)
         picker.assert_called_once()
-        self.assertIsNotNone(successor)
-        self.assertIs(following.current, successor)
-        current = NativeCallbacks(successor)
-        self.assertEqual(current.callback('onPlayBackEnded', sequence=4, **tags), EventResult.STALE)
+        successor = self.recording.current
+        self.assertEqual(delayed_end(), EventResult.TERMINAL)
         self.assertEqual(successor.snapshot().state, 'waiting')
-        new = {'attempt_id': 3, 'generation': self.generation}
-        self.assertEqual(current.callback('onAVStarted', sequence=1, **new), EventResult.ACCEPTED)
+        self.assertEqual(self.recording.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
         self.assertEqual(successor.snapshot().state, 'playing')
         self.assertIsNone(successor.snapshot().position)
         self.assertEqual(self.player.items, [SECOND, SECOND, SUCCESSOR])
 
     def test_account_replacement_in_next_source_picker_blocks_dispatch(self):
-        episode, callbacks, tags = self.start_episode(1)
-        self.assertEqual(callbacks.callback('onPlayBackEnded', sequence=2, **tags), EventResult.ACCEPTED)
-        following = NextSelection(episode)
+        episode, callbacks = self.start_recording(EPISODE)
+        self.assertEqual(callbacks.callback('onPlayBackEnded')(), EventResult.ACCEPTED)
         pair = self.reconciled_pair()
-        self.assertTrue(following.offer(pair, lambda _: True, self.reconciled_pair))
+        self.assertTrue(self.recording.offer_next(episode, pair, lambda _: True, self.reconciled_pair))
 
         def switch_account(_):
             self.replace_account()
             return 0
 
         choices = [{'identity': pair['next'], 'fixture': SUCCESSOR, 'authorized': True}]
-        self.assertIsNone(following.choose(2, choices, switch_account))
+        result = self.recording.choose_next(episode, choices, switch_account)
+        self.assertEqual(result, PlaybackResult.SESSION_CHANGED)
         self.assertEqual(episode.snapshot().state, 'session_changed')
         self.assertEqual(self.player.items, [SECOND])
 
     def test_account_replacement_during_resume_blocks_seek(self):
         first, _ = self.stop_partial_episode()
-        transfer = ResumeTransfer(first)
-        episode, _, _ = self.start_episode(2)
+        episode, _ = self.start_recording(EPISODE)
         prompt, seeks = Mock(side_effect=lambda _: self.replace_account()), []
-        self.assertFalse(transfer.offer(episode, prompt, seeks.append))
-        self.assertFalse(transfer.offer(episode, prompt, seeks.append))
+        self.assertFalse(self.recording.controls.resume(first, prompt, seeks.append))
+        self.assertFalse(self.recording.controls.resume(first, prompt, seeks.append))
         prompt.assert_called_once_with(30)
         self.assertIsNone(first.stopped_bookmark())
         self.assertEqual(episode.snapshot().state, 'session_changed')
@@ -193,11 +193,11 @@ class NativeJourneyTests(SessionFixture):
         self.assertEqual(self.player.items, [SECOND, SECOND])
 
     def test_account_replacement_during_next_offer_discards_choice(self):
-        episode, callbacks, tags = self.start_episode(1)
-        self.assertEqual(callbacks.callback('onPlayBackEnded', sequence=2, **tags), EventResult.ACCEPTED)
+        episode, callbacks = self.start_recording(EPISODE)
+        self.assertEqual(callbacks.callback('onPlayBackEnded')(), EventResult.ACCEPTED)
         pair, prompt = self.reconciled_pair(), Mock(side_effect=lambda _: self.replace_account())
-        self.assertIsNone(episode.offer_next(pair, prompt))
-        self.assertIsNone(episode.offer_next(pair, prompt))
+        self.assertFalse(self.recording.offer_next(episode, pair, prompt, self.reconciled_pair))
+        self.assertFalse(self.recording.offer_next(episode, pair, prompt, self.reconciled_pair))
         prompt.assert_called_once_with(pair['next'])
         self.assertEqual(episode.snapshot().state, 'session_changed')
         self.assertEqual(self.player.items, [SECOND])

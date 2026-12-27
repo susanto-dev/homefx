@@ -185,8 +185,9 @@ attempt’s progress on its next event. The temporary account tests this guard
 without making a provider account a prerequisite for local playback.
 
 The [callback bridge](../tools/native_callbacks.py) receives an attempt ID,
-account generation and sequence from the harness. A late movie end cannot
-finish a new episode. In the [manual subtitle journey](../tests/test_native_journey.py),
+account generation and sequence. A late movie end cannot finish a new
+episode. The [viewer controls](../tools/native_controls.py) stay bound to
+the selection that opened them. In the [manual subtitle journey](../tests/test_native_journey.py),
 the simulated dialog pauses a movie and resumes at the same position on
 cancellation. The viewer then selects a local track without restarting
 playback. An account switch during an episode's track choice prevents the
@@ -234,14 +235,17 @@ generation. Neither elapsed percentage nor consecutive numbering proves
 that relationship. The harness supplies the reconciled pair. It does
 not read or update Trakt history.
 
-The [next episode rehearsal](../tools/native_followup.py) rechecks the
-pair after the viewer accepts and again after a valid source choice.
-Acceptance alone never starts playback. Even a single authorized fixture
-requires a new source choice. The harness must map fixtures to the correct
-episode within one profile and supply an attempt ID unused anywhere in
-the playback history. The observer waits for a tagged AV start for that
-attempt. A delayed end from the previous episode cannot finish the new
-one. Replacing the account during source selection blocks dispatch.
+The same recording session handles resume, subtitle controls and the
+[next episode offer](../tools/native_followup.py). It rechecks the pair
+after the viewer accepts and again after a valid source choice. Accepting
+alone never starts playback. Even a single authorized fixture requires
+a new choice. An intervening ordinary selection discards the pending
+offer, even if the viewer backs out of that picker.
+
+The harness must map fixtures to the correct episode within one profile.
+The session assigns the successor a fresh attempt ID and waits for its
+tagged AV start. A delayed end from the previous episode cannot finish
+the new one. Replacing the account during source selection blocks dispatch.
 
 Replacing the account during either prompt discards the answer. The
 journey uses a second temporary credential store handle to exercise this

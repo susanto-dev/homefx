@@ -5,75 +5,107 @@ from unittest.mock import Mock
 from test_native_next import NEXT, evidence
 from test_native_playback import EPISODE, FIXTURE, RecordingPlayer
 from test_native_selection import SECOND, source
-from tools.native_followup import NextSelection
-from tools.native_playback import EventResult, LocalSelection, PlaybackResult
+from tools.native_playback import EventResult, PlaybackResult
+from tools.native_session import RecordingSession
 
 
 class NextSelectionTests(unittest.TestCase):
     def setUp(self):
         self.player = RecordingPlayer()
         self.candidates = [source(SECOND, NEXT)]
+        self.original = [source(identity=EPISODE)]
 
     def ended(self):
-        previous = LocalSelection(self.player, 1, 4, lambda: False, lambda: 4,
-                                  confirmed=EPISODE, candidates=[source(identity=EPISODE)])
-        self.assertEqual(previous.choose(lambda _: 0), PlaybackResult.ACCEPTED)
-        self.assertEqual(previous.observe(1, 4, 1, 'av_started'), EventResult.ACCEPTED)
-        self.assertEqual(previous.observe(1, 4, 2, 'ended'), EventResult.ACCEPTED)
-        return NextSelection(previous)
+        session = RecordingSession(self.player, 4, lambda: False, lambda: 4)
+        self.assertEqual(session.choose(EPISODE, self.original, lambda _: 0), PlaybackResult.ACCEPTED)
+        self.assertEqual(session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertEqual(session.callbacks.callback('onPlayBackEnded')(), EventResult.ACCEPTED)
+        return session, session.current
 
     def test_missing_evidence_reader_or_decline_cannot_open_picker(self):
         picker = Mock(return_value=0)
         for reader in (None, evidence):
-            handoff = self.ended()
+            session, previous = self.ended()
             prompt = Mock(return_value=False)
-            self.assertFalse(handoff.offer(evidence(), prompt, reader))
+            self.assertFalse(session.offer_next(previous, evidence(), prompt, reader))
             self.assertEqual(prompt.call_count, int(reader is not None))
-            self.assertFalse(handoff.offer(evidence(), lambda _: True, evidence))
-            self.assertIsNone(handoff.choose(2, self.candidates, picker))
+            self.assertFalse(session.offer_next(previous, evidence(), lambda _: True, evidence))
+            self.assertEqual(session.choose_next(previous, self.candidates, picker), PlaybackResult.ALREADY_ATTEMPTED)
         picker.assert_not_called()
 
-    def test_attempt_reuse_wrong_title_or_relabeled_file_consumes_choice(self):
+    def test_wrong_title_or_relabeled_file_consumes_choice(self):
         picker = Mock(return_value=0)
-        for attempt, candidates in ((1, self.candidates), (2, [source(SECOND, EPISODE)]),
-                                    (2, [source(FIXTURE, NEXT), source(SECOND, NEXT)])):
-            handoff = self.ended()
-            self.assertTrue(handoff.offer(evidence(), lambda _: True, evidence))
-            self.assertIsNone(handoff.choose(attempt, candidates, picker))
-            self.assertIsNone(handoff.choose(3, self.candidates, picker))
-            self.assertIsNone(handoff.current)
+        for candidates in ([source(SECOND, EPISODE)], [source(FIXTURE, NEXT), source(SECOND, NEXT)]):
+            session, previous = self.ended()
+            self.assertTrue(session.offer_next(previous, evidence(), lambda _: True, evidence))
+            self.assertEqual(session.choose_next(previous, candidates, picker), PlaybackResult.INVALID_INPUT)
+            self.assertEqual(session.choose_next(previous, self.candidates, picker), PlaybackResult.ALREADY_ATTEMPTED)
+            self.assertIsNone(session.current)
         picker.assert_not_called()
-        self.assertEqual(self.player.items, [FIXTURE] * 3)
+        self.assertEqual(self.player.items, [FIXTURE] * 2)
 
     def test_back_or_changed_evidence_at_picker_cannot_dispatch(self):
-        for choice, latest in ((-1, evidence()), (0, dict(evidence(), watched=True)), (0, TimeoutError())):
-            handoff = self.ended()
+        for choice, latest, result in ((-1, evidence(), PlaybackResult.CANCELLED),
+                                       (0, dict(evidence(), watched=True), PlaybackResult.CANCELLED),
+                                       (0, TimeoutError(), PlaybackResult.STATE_UNAVAILABLE)):
+            session, previous = self.ended()
             read = Mock(side_effect=[evidence(), latest])
-            self.assertTrue(handoff.offer(evidence(), lambda _: True, read))
-            self.assertIsNone(handoff.choose(2, self.candidates, lambda _: choice))
+            self.assertTrue(session.offer_next(previous, evidence(), lambda _: True, read))
+            self.assertEqual(session.choose_next(previous, self.candidates, lambda _: choice), result)
             self.assertEqual(read.call_count, 1 if choice == -1 else 2)
-            self.assertIsNone(handoff.current)
+            self.assertIsNone(session.current)
         self.assertEqual(self.player.items, [FIXTURE] * 3)
 
+    def test_same_title_from_another_session_cannot_claim_offer(self):
+        _, foreign = self.ended()
+        session, previous = self.ended()
+        prompt = Mock(return_value=True)
+        self.assertFalse(session.offer_next(foreign, evidence(), prompt, evidence))
+        prompt.assert_not_called()
+        self.assertTrue(session.offer_next(previous, evidence(), prompt, evidence))
+        picker = Mock(return_value=0)
+        self.assertEqual(session.choose_next(foreign, self.candidates, picker), PlaybackResult.ALREADY_ATTEMPTED)
+        picker.assert_not_called()
+        self.assertEqual(session.choose_next(previous, self.candidates, picker), PlaybackResult.ACCEPTED)
+        picker.assert_called_once()
+
+    def test_intervening_normal_choice_discards_approval_even_on_back(self):
+        session, previous = self.ended()
+        self.assertTrue(session.offer_next(previous, evidence(), lambda _: True, evidence))
+        self.assertEqual(session.choose(EPISODE, self.original, lambda _: -1), PlaybackResult.CANCELLED)
+        picker = Mock(return_value=0)
+        self.assertEqual(session.choose_next(previous, self.candidates, picker), PlaybackResult.ALREADY_ATTEMPTED)
+        picker.assert_not_called()
+        self.assertEqual(self.player.items, [FIXTURE])
+
     def test_start_inside_lost_acknowledgement_keeps_callback_target_without_retry(self):
-        handoff = self.ended()
+        session, previous = self.ended()
         nested, events = [], []
 
         def on_play():
-            events.append(handoff.current.observe(2, 4, 1, 'av_started'))
+            events.append(session.callbacks.callback('onAVStarted')())
             raise TimeoutError()
 
-        def pick(labels):
-            nested.append(handoff.choose(3, self.candidates, lambda _: 0))
+        def overlap():
+            nested.append(session.choose(EPISODE, self.original, lambda _: 0))
+            nested.append(session.choose_next(previous, self.candidates, lambda _: 0))
+
+        def approve(_):
+            overlap()
+            return True
+
+        def pick(_):
+            overlap()
             return 0
 
-        self.assertTrue(handoff.offer(evidence(), lambda _: True, evidence))
-        self.assertIsNone(handoff.current)
+        self.assertTrue(session.offer_next(previous, evidence(), approve, evidence))
+        self.assertIs(session.current, previous)
         self.assertEqual(self.player.items, [FIXTURE])
         self.player.on_play = on_play
-        self.assertIsNone(handoff.choose(2, self.candidates, pick))
-        self.assertEqual(nested, [None])
+        self.assertEqual(session.choose_next(previous, self.candidates, pick), PlaybackResult.START_UNCERTAIN)
+        self.assertEqual(nested, [PlaybackResult.ALREADY_ATTEMPTED] * 4)
         self.assertEqual(events, [EventResult.ACCEPTED])
-        self.assertEqual(handoff.current.snapshot().state, 'playing')
-        self.assertIsNone(handoff.choose(3, self.candidates, pick))
+        self.assertEqual(session.current.snapshot().state, 'playing')
+        overlap()
+        self.assertEqual(nested, [PlaybackResult.ALREADY_ATTEMPTED] * 6)
         self.assertEqual(self.player.items, [FIXTURE, SECOND])
