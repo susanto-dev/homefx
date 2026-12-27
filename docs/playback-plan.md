@@ -319,11 +319,19 @@ The journey tests replace the account before resolution. Supplying either the
 old or the new generation with an old selection sends no request. A fresh
 confirmation sends only the chosen link under the new account. Only a
 synthetic result on `cdn.example` can reach the recording player. A truncated
-reply consumes the selection even if the caller reopens the session. This
-one-use rule applies to one selection object within one profile. It cannot
-prevent a separate process from constructing a new one. Never pass selections
-between profiles. Two profiles may report the same generation for different
-accounts. No picker or player route ships with this rehearsal.
+reply consumes the selection even if the caller reopens the session.
+
+The [two-profile journey](../tests/test_direct_profile_journey.py) gives two
+different accounts the same generation number. A prepared choice belongs
+to the exact recording session that confirmed it. Submitting it to another
+idle recorder spends the choice before either account can resolve the link.
+The second profile must prepare and confirm its own source. Recreating a
+recorder also requires a fresh confirmation, even within the same profile.
+
+This check protects one prepared object in memory. Manually constructed
+standalone fixtures remain unbound to a recorder. Never pass them between
+profiles. A separate process can still construct a new selection. No picker
+or player route ships with this rehearsal.
 
 The [direct recording session](../tools/direct_session.py) reserves its
 recorder before asking the simulated provider to resolve a link. In the

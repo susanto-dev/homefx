@@ -39,11 +39,14 @@ class DirectSelection:
     consumption discards the link. The caller must still guard resolution.
     """
 
-    def __init__(self, identity, link, generation):
+    def __init__(self, identity, link, generation, *, _owner=None):
         self._title = selection_title(identity, link)
         if self._title is None or not _integer(generation, 1):
             raise ValueError('invalid_selection')
         self._generation = generation
+        # Only standalone fixtures lack a recording session. A generation
+        # number alone cannot distinguish two profiles.
+        self._owner = _owner
         self._link = link
         self._confirmed = False
         self._lock = Lock()
@@ -57,9 +60,11 @@ class DirectSelection:
             self._confirmed = True
             return self
 
-    def consume(self, identity, generation):
+    def consume(self, identity, generation, *, _owner=None):
         with self._lock:
             link, self._link = self._link, None
+            if self._owner is not None and self._owner is not _owner:
+                return None
             if (self._confirmed and _integer(generation, 1) and generation == self._generation
                     and _title(identity) == self._title):
                 return link
