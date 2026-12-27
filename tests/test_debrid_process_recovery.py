@@ -138,41 +138,54 @@ class DebridProcessRecoveryTests(unittest.TestCase):
             worker.close()
 
     def test_concurrent_process_cannot_replay_or_restore_superseded_refresh(self):
+        for boundary in ("receiving", "before_commit"):
+            self.check_superseded_refresh(boundary, generation=1)
+
+    def test_account_change_after_refresh_commit_blocks_original_process_read(self):
+        # The new grant is durable, but the original account GET has not started.
+        self.check_superseded_refresh("after_commit", generation=2)
+
+    def check_superseded_refresh(self, boundary, generation):
         self.now = 1000
         replacement = Credentials("synthetic-other", "synthetic-other-secret")
         fresh = Tokens("synthetic-fresh", "synthetic-fresh-refresh", 5000)
-        for boundary in ("receiving", "before_commit"):
-            for action in ("replace", "disconnect"):
-                with self.subTest(boundary=boundary, action=action), tempfile.TemporaryDirectory() as directory:
-                    self.profile = Path(directory)
-                    self.assertTrue(self.reopen().install(ORIGINAL, OLD))
-                    network = Connections([])
-                    with self.paused_refresh(boundary):
-                        pending = self.reopen().snapshot()
-                        self.assertEqual((pending.state, pending.generation), ("refreshing", 1))
-                        self.assertIsNone(pending.credentials)
-                        self.assertIsNone(pending.tokens)
-                        reader = self.session(network)
+        for action in ("replace", "disconnect"):
+            with self.subTest(boundary=boundary, action=action), tempfile.TemporaryDirectory() as directory:
+                self.profile = Path(directory)
+                self.assertTrue(self.reopen().install(ORIGINAL, OLD))
+                network = Connections([])
+                with self.paused_refresh(boundary):
+                    snapshot = self.reopen().snapshot()
+                    self.assertEqual(snapshot.generation, generation)
+                    reader = self.session(network)
+                    if boundary == "after_commit":
+                        self.assertEqual(snapshot.state, "ready")
+                        self.assertEqual((snapshot.credentials, snapshot.tokens), (ORIGINAL, ROTATED))
+                        self.assertFalse(reader.disconnect(expected_generation=1))
+                    else:
+                        self.assertEqual(snapshot.state, "refreshing")
+                        self.assertIsNone(snapshot.credentials)
+                        self.assertIsNone(snapshot.tokens)
                         with self.assertRaisesRegex(AuthError, "^refresh_busy$"):
                             reader.account()
-                        if action == "replace":
-                            self.assertTrue(self.reopen().install(replacement, fresh, expected_generation=1))
-                        else:
-                            self.assertTrue(reader.disconnect(expected_generation=1))
-
-                    current = self.reopen().snapshot()
-                    self.assertEqual(current.generation, 2)
                     if action == "replace":
-                        self.assertEqual(current.state, "ready")
-                        self.assertEqual((current.credentials, current.tokens), (replacement, fresh))
-                        self.assert_account_read(fresh.access_token)
+                        self.assertTrue(self.reopen().install(replacement, fresh, expected_generation=generation))
                     else:
-                        self.assertEqual(current.state, "disconnected")
-                        self.assertIsNone(current.credentials)
-                        self.assertIsNone(current.tokens)
-                        with self.assertRaisesRegex(AuthError, "^reauthentication_required$"):
-                            self.session(network).account()
-                    self.assertFalse(network.calls)
+                        self.assertTrue(reader.disconnect(expected_generation=generation))
+
+                current = self.reopen().snapshot()
+                self.assertEqual(current.generation, generation + 1)
+                if action == "replace":
+                    self.assertEqual(current.state, "ready")
+                    self.assertEqual((current.credentials, current.tokens), (replacement, fresh))
+                    self.assert_account_read(fresh.access_token)
+                else:
+                    self.assertEqual(current.state, "disconnected")
+                    self.assertIsNone(current.credentials)
+                    self.assertIsNone(current.tokens)
+                    with self.assertRaisesRegex(AuthError, "^reauthentication_required$"):
+                        self.session(network).account()
+                self.assertFalse(network.calls)
 
     def test_abandoned_claim_blocks_replay_and_late_completion_after_new_login(self):
         for boundary in ("receiving", "before_commit"):

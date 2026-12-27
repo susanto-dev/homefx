@@ -1,0 +1,84 @@
+# Kodi subtitle service review
+
+**Use Kodi’s player controls for the first trial.** Let the viewer choose an
+embedded track, adjust delay or open subtitle search. Leave automatic search
+on playback start and a direct OpenSubtitles API client out of HomeFX.
+This covers the source review in [batch 5](playback-plan.md#implementation-batches).
+Device acceptance is still open.
+
+## What opens a search
+
+Kodi 21.2 Omega has [separate movie and TV service settings](https://github.com/xbmc/xbmc/blob/d1a1d48c3cb3722d39264ffdd8132f755ffecd27/system/settings/settings.xml#L839-L869).
+Both allow an empty selection. A missing external service should leave local
+playback usable.
+
+1. Kodi’s [Search control](https://github.com/xbmc/xbmc/blob/d1a1d48c3cb3722d39264ffdd8132f755ffecd27/xbmc/video/dialogs/GUIDialogSubtitleSettings.cpp#L187-L206)
+   opens a dialog. [Opening it](https://github.com/xbmc/xbmc/blob/d1a1d48c3cb3722d39264ffdd8132f755ffecd27/xbmc/video/dialogs/GUIDialogSubtitles.cpp#L196-L213)
+   can pause the player and starts a search if a service is selected.
+   Simply opening this dialog can disclose viewing information.
+2. Kodi [passes search languages and a preferred language](https://github.com/xbmc/xbmc/blob/d1a1d48c3cb3722d39264ffdd8132f755ffecd27/xbmc/video/dialogs/GUIDialogSubtitles.cpp#L345-L389).
+   The [service entry point](https://github.com/opensubtitles-dev/service.subtitles.opensubtitles-com/blob/69f9eaeff5465ad41672feb6c1032f8d5c84d5e8/resources/lib/subtitle_downloader.py#L111-L149)
+   handles search, manual text search and download. Search can use media
+   identifiers or fall back to a filename. Treat results as candidates.
+3. Kodi’s [download-first setting](https://github.com/xbmc/xbmc/blob/d1a1d48c3cb3722d39264ffdd8132f755ffecd27/xbmc/video/dialogs/GUIDialogSubtitles.cpp#L415-L426)
+   defaults off. It can act on a nonempty result when the player has zero
+   subtitle tracks and the current file differs from the last automatic
+   download. An existing track in the wrong language still counts. Leave
+   this setting off for manual testing and preserve the viewer’s settings.
+
+## Interface and privacy
+
+The [native player adapter](playback-events.md) should follow the active
+playback attempt through AV start, pause, resume and termination. Kodi
+owns track selection and delay. HomeFX should neither open a dialog on AV
+start nor initiate another search, seek, resume decision or dispatch after
+the viewer closes one. Ignore late callbacks from a prior attempt.
+
+Keep credentials, session refresh and quota handling inside the subtitle
+service. The [manifest](https://github.com/opensubtitles-dev/service.subtitles.opensubtitles-com/blob/69f9eaeff5465ad41672feb6c1032f8d5c84d5e8/addon.xml#L1-L14)
+recommends registration. The [client](https://github.com/opensubtitles-dev/service.subtitles.opensubtitles-com/blob/69f9eaeff5465ad41672feb6c1032f8d5c84d5e8/resources/lib/osclient/provider.py#L415-L429)
+also attempts downloads without credentials. Availability and daily allowance
+depend on the service. Do not promise a fixed allowance or anonymous access.
+The [download handler](https://github.com/opensubtitles-dev/service.subtitles.opensubtitles-com/blob/69f9eaeff5465ad41672feb6c1032f8d5c84d5e8/resources/lib/osclient/provider.py#L461-L481)
+can retry a 401 once with credentials. It distinguishes daily exhaustion
+(406) from throttling (429). HomeFX must add no retry.
+
+The service can [read the playing path](https://github.com/opensubtitles-dev/service.subtitles.opensubtitles-com/blob/69f9eaeff5465ad41672feb6c1032f8d5c84d5e8/resources/lib/data_collector.py#L51-L55).
+Its [filename cleanup](https://github.com/opensubtitles-dev/service.subtitles.opensubtitles-com/blob/69f9eaeff5465ad41672feb6c1032f8d5c84d5e8/resources/lib/utilities.py#L89-L108)
+alone cannot establish privacy for all signed URLs. Start with authorized
+local media. Before trying provider-backed search, check with synthetic
+path and query markers that credentials and private links cannot reach
+search requests, diagnostics or cached results. Keep that trial deferred
+if this cannot be verified.
+
+## Acceptance scenarios
+
+Use fabricated player events and service outcomes offline. These are proposed
+checks. Run the TV column later with the installed skin and a controlled
+movie and episode. No real account is needed for embedded tracks.
+
+| Scenario | Offline expectation | Kodi 21.2 TV check |
+|---|---|---|
+| Preferred embedded track | AV start triggers no external request | Select a language, adjust delay, seek and confirm sync |
+| Wrong language or no track | No inferred match or automatic download | Open search explicitly and verify the movie or episode and language before choosing |
+| Cancel or no match | Pause and resume keep one attempt | Back returns to the same video and preserves the prior pause state |
+| Service absent, login rejected, 406 or 429 | No HomeFX retry, redispatch or completion | Verify absence with local media. Simulate failures offline instead of consuming quota |
+| Stop or change item during search | Old events cannot affect a new attempt | Check the next video has no stale track and Back restores widget focus |
+
+## Evidence boundary
+
+On 2026-12-27 the [Kodi Omega mirror](https://mirrors.kodi.tv/addons/omega/service.subtitles.opensubtitles-com/)
+listed [OpenSubtitles.com 1.0.90](https://mirrors.kodi.tv/addons/omega/service.subtitles.opensubtitles-com/service.subtitles.opensubtitles-com-1.0.90.zip).
+The archive measured 465,613 bytes with SHA-256
+`e327c92ac9d09bfcb2330eb217a15632b3b04d655ccf064aaf8a33e3f04c7660`.
+The manifest declares `service.subtitles.opensubtitles-com`, the
+`xbmc.subtitle.module` extension, Python API 3.0.0, Requests 2.25.1+matrix.1
+and GPL-2.0-only. Keep it separately installed.
+
+Compared with [upstream v1.0.90](https://github.com/opensubtitles-dev/service.subtitles.opensubtitles-com/tree/69f9eaeff5465ad41672feb6c1032f8d5c84d5e8),
+`addon.xml`, `service.py` and four files under `resources/lib` matched byte
+for byte — `subtitle_downloader.py`, `data_collector.py`, `utilities.py`
+and `osclient/provider.py`. This static comparison supports an Omega trial.
+It does not authenticate the whole package or establish Android compatibility.
+No external code was installed, imported, executed or bundled. No account,
+search, playback or subtitle download was used.

@@ -9,7 +9,7 @@ player. Existing widgets and the installed skin remain the browsing surface.
 | Component | Responsibility | Current evidence |
 |---|---|---|
 | Trakt | Title identities, personal lists and watch state | Development Video selected-list reads passed on TV; public Preview remains synthetic |
-| Source input/provider | Locate a specific source the user is authorized to access | CocoScrapers is the first evaluation candidate. Compatibility is unverified |
+| Source input/provider | Locate a specific source the user is authorized to access | [CocoScrapers 1.0.45 deferred](source-feasibility.md). Start with explicitly selected local media |
 | Real-Debrid | Account authorization and resolution of supplied supported links | Original injected contracts tested with fabricated responses |
 | Playback coordinator | Keep metadata separate from source, check cancellation/account state and call a player adapter once | Inactive mocked contract |
 | Kodi player | Actual audiovisual playback, subtitles and seek/resume | Device validation pending |
@@ -23,20 +23,18 @@ to a title and silently assume identity. Do not silently fall back between provi
 
 The [native playback decision](decisions.md#2026-12-25--native-homefx-playback)
 sets the direction. These batches group [existing backlog items](backlog.md#sources-and-playback).
-All seven are planned. Existing offline contracts are the starting point.
-
-Start batches 1, 2 and 3 in parallel with the service review in 5. Use
-fabricated responses and a recording player until device testing resumes.
+The source and subtitle reviews are complete. Continue the offline player
+and account work in parallel. Keep discovery and live playback disabled.
 The first device milestone is one controlled, authorized local movie and
 one aired episode through Kodi. It needs no provider account or external add-on.
 
 | Batch | Work and dependencies | Evidence needed to finish |
 |---|---|---|
-| 1. Source feasibility · P01, G02 | Inspect a pinned CocoScrapers version, licence, provenance, dependencies, Kodi 21 compatibility and supported interface. | Record a use or defer decision. Check identity, cancellation and authorized source constraints. If unsuitable, retain explicit authorized input and continue batch 2. |
-| 2. Native Kodi playback · P03, P04 | Connect the inactive coordinator to a Kodi adapter behind a disabled gate. Use controlled media independently of discovery. | One selection produces one dispatch. Correlate AV start and stop, reject stale events, handle cancellation and lost acknowledgement, and restore widget focus. |
+| 1. Source feasibility · P01, G02 | [Defer CocoScrapers 1.0.45](source-feasibility.md). Continue batch 2 independently. | Reconsider only with verified provenance, licence and terms, an authorized source filter, exact identity and cancellation support. |
+| 2. Native Kodi playback · P03, P04 | [Local rehearsal](#offline-local-playback) exercises a recording player with synthetic fixtures. | Review a gated Kodi adapter, confirm the selected file, correlate actual AV start and stop, test cancellation and restore widget focus. |
 | 3. Real-Debrid sessions · D01–D06 | Reuse the private store, transport and refresh logic. Check registration, quotas and recovery before any approved device trial. | Verify denial, expiry, restart, disconnect and account replacement. An uncertain resolution must never trigger an automatic retry. |
 | 4. Source selection · P01, P03 | After 1 and 2, connect a replaceable provider interface to explicit selection. Require 3 for Real-Debrid links. | Check the exact movie or show and episode, reject ambiguous IDs, handle no results and cancellation, and keep links and credentials out of logs and saved routes. |
-| 5. Subtitles · P04 | Inspect Kodi's OpenSubtitles.com service in parallel. Test with batch 2 before enabling any automation. | Check embedded tracks, preferred language, manual search, delay and cancellation. Missing service, quota exhaustion or no match must leave playback usable. Keep authentication in the service. |
+| 5. Subtitles · P04 | [Kodi 21.2 service review](subtitle-feasibility.md) recommends manual controls with batch 2. Leave credentials in OpenSubtitles.com’s add-on. | Test embedded tracks, preferred language, delay and cancellation. Open search only on viewer request. Missing service, quota exhaustion or no match must leave playback usable. |
 | 6. Resume and next episode · P05, P06, T06 | After 2 and 4, designate one owner per action. Simulate pause, resume, completion and Trakt reporting first. | One resume prompt, no duplicate history, no next offer on cancellation and only an aired next episode after confirmed completion. Remote writes require a separate decision. |
 | 7. TV acceptance · P04–P06, Q04 | After 2–6, exercise the selected path on Kodi 21.2 with the existing skin. Record skipped integrations separately. | Verify picture, audio, subtitles, seek, stop, errors, restart and return focus for a movie and episode. Recheck saved browsing rows with playback disabled. |
 
@@ -166,6 +164,21 @@ is scheduled. The next explicit read still checks the shared request budget.
 
 The tests leave the device registration, pending-response classification,
 provider entitlement and Android storage checks above open.
+
+## Offline local playback
+
+Run `python3 tools/run_tests.py --pattern test_native_playback.py` for the
+[movie and episode scenarios](../tests/test_native_playback.py). The
+[rehearsal](../tools/native_playback.py) pairs a confirmed identity with a
+synthetic filename under `/homefx-rehearsal/`. The recorder never opens a
+file. A cancelled, expired or mismatched selection consumes the attempt.
+Even if AV start arrives before the player call loses its acknowledgement,
+a second dispatch is blocked.
+
+The tests tag each event with an attempt, account generation and sequence.
+Those tags let the observer reject stale events. A real Kodi adapter still
+needs a way to associate a callback with the correct attempt. Assigning
+every callback to the latest selection would misattribute late events.
 
 ## Offline evidence for the direct path
 
