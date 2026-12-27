@@ -51,11 +51,32 @@ path and query markers that credentials and private links cannot reach
 search requests, diagnostics or cached results. Keep that trial deferred
 if this cannot be verified.
 
+## Offline manual controls
+
+The [recording player journey](../tests/test_native_journey.py) uses a
+viewer request tagged with the current attempt and account generation.
+The [picker](../tools/native_tracks.py) preserves stream order, numbers
+duplicate entries and highlights an exact language code match ignoring
+case. It displays only two- or three-letter codes and substitutes a
+neutral label for other names. The viewer still chooses the track.
+
+[Kodi 21.2](https://github.com/xbmc/xbmc/blob/d1a1d48c3cb3722d39264ffdd8132f755ffecd27/xbmc/interfaces/legacy/Player.cpp#L515-L547)
+returns each stream's language or a fallback name. These labels cannot
+prove whether a stream is embedded or external. Rechecking the list before
+selection catches changed labels but cannot detect a swap of identically
+labelled tracks. For a valid index, `setSubtitleStream` also enables
+visibility. Its void return gives no confirmation of the result. In the
+rehearsal, `selected` for a track means the setter returned normally.
+Verify the actual language and visible text separately on TV.
+
+The [search tests](../tests/test_native_subtitles.py) inject a dialog
+that takes no arguments. Results and service errors are fabricated.
+The harness does not establish what Kodi or the service sends externally.
+
 ## Acceptance scenarios
 
-Use fabricated player events and service outcomes offline. These are proposed
-checks. Run the TV column later with the installed skin and a controlled
-movie and episode. No real account is needed for embedded tracks.
+Run the TV column later with the installed skin and a controlled movie and
+episode. No real account is needed for embedded tracks.
 
 | Scenario | Offline expectation | Kodi 21.2 TV check |
 |---|---|---|

@@ -1,0 +1,59 @@
+"""Offline manual subtitle choice against a recording player."""
+
+import re
+
+
+def _streams(player):
+    values = player.getAvailableSubtitleStreams()
+    if type(values) not in (list, tuple) or len(values) > 64:
+        raise ValueError('invalid_streams')
+    if any(type(value) is not str or len(value) > 256 for value in values):
+        raise ValueError('invalid_stream')
+    return tuple(values)
+
+
+def _label(number, value, preferred):
+    # Kodi can return a fallback name, including a filename. Keep every
+    # stream in its original slot but only display simple language codes.
+    code = value.lower() if re.fullmatch('[a-zA-Z]{2,3}', value) else None
+    suffix = ' (preferred)' if code and code == preferred else ''
+    return f"{number}. {code or 'Unknown'}{suffix}"
+
+
+def pick_track(player, picker, active, preferred=None):
+    """Require an explicit index, then recheck the same list and playback.
+
+    Equal language lists cannot prove track identity. A normal void setter
+    return records dispatch only. Never retry a possibly issued selection.
+    """
+    if preferred is not None:
+        if type(preferred) is not str or not re.fullmatch('[a-zA-Z]{2,3}', preferred):
+            return 'invalid'
+        preferred = preferred.lower()
+    try:
+        if active() is not True:
+            return 'stale'
+        streams = _streams(player)
+        if active() is not True:
+            return 'stale'
+        if not streams:
+            return 'unavailable'
+        labels = tuple(_label(i, value, preferred) for i, value in enumerate(streams, 1))
+        choice = picker(labels)
+        if active() is not True:
+            return 'stale'
+        if type(choice) is not int or not -1 <= choice < len(streams):
+            return 'invalid'
+        if choice == -1:
+            return 'cancelled'
+        if _streams(player) != streams or active() is not True:
+            return 'stale'
+    except Exception:  # noqa: BLE001 - never expose player or picker exception text
+        return 'unavailable'
+
+    try:
+        if player.setSubtitleStream(choice) is None and active() is True:
+            return 'selected'
+    except Exception:  # noqa: BLE001 - the setter may already have applied the change
+        return 'uncertain'
+    return 'uncertain'

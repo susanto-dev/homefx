@@ -34,7 +34,7 @@ one aired episode through Kodi. It needs no provider account or external add-on.
 | 2. Native Kodi playback · P03, P04 | [Local rehearsal](#offline-local-playback) exercises a recording player with synthetic fixtures. | Review a gated Kodi adapter, confirm the selected file, correlate actual AV start and stop, test cancellation and restore widget focus. |
 | 3. Real-Debrid sessions · D01–D06 | Reuse the private store, transport and refresh logic. Check registration, quotas and recovery before any approved device trial. | Verify denial, expiry, restart, disconnect and account replacement. An uncertain resolution must never trigger an automatic retry. |
 | 4. Source selection · P01, P03 | The [offline picker](#offline-local-playback) checks explicit selection against a confirmed identity. Real-Debrid links require batch 3. | Check the exact movie or show and episode, reject ambiguous IDs, handle no results and cancellation, and keep links and credentials out of logs and saved routes. |
-| 5. Subtitles · P04 | [Kodi 21.2 service review](subtitle-feasibility.md) recommends manual controls with batch 2. Leave credentials in OpenSubtitles.com’s add-on. | Test embedded tracks, preferred language, delay and cancellation. Open search only on viewer request. Missing service, quota exhaustion or no match must leave playback usable. |
+| 5. Subtitles · P04 | [Offline manual controls](subtitle-feasibility.md#offline-manual-controls) rehearse track selection and viewer-requested search. Leave credentials in OpenSubtitles.com’s add-on. | Check track identity, visibility, language, delay, cancellation and return focus on TV. Verify privacy before trying search on a provider link. |
 | 6. Resume and next episode · P05, P06, T06 | [Offline offers](#resume-and-next-episode-offers) rehearse one resume decision and one explicit next choice. Live ownership and Trakt reporting remain open. | One resume prompt, no duplicate history, no next offer on cancellation and only an aired next episode after confirmed completion. Remote writes require a separate decision. |
 | 7. TV acceptance · P04–P06, Q04 | After 2–6, exercise the selected path on Kodi 21.2 with the existing skin. Record skipped integrations separately. | Verify picture, audio, subtitles, seek, stop, errors, restart and return focus for a movie and episode. Recheck saved browsing rows with playback disabled. |
 
@@ -186,9 +186,11 @@ without making a provider account a prerequisite for local playback.
 
 The [callback bridge](../tools/native_callbacks.py) receives an attempt ID,
 account generation and sequence from the harness. A late movie end cannot
-finish a new episode. A simulated pause and resume around subtitle search
-keeps the original position and issues no new play request. No subtitle
-dialog or download runs in the test.
+finish a new episode. In the [manual subtitle journey](../tests/test_native_journey.py),
+the simulated dialog pauses a movie and resumes at the same position on
+cancellation. The viewer then selects a local track without restarting
+playback. An account switch during an episode's track choice prevents the
+setter call. No Kodi dialog, service call or download runs in these tests.
 
 [Kodi 21.2 player callbacks](https://github.com/xbmc/xbmc/blob/d1a1d48c3cb3722d39264ffdd8132f755ffecd27/xbmc/interfaces/legacy/Player.h)
 for AV start, pause, resume, end, stop and error carry no attempt IDs.
@@ -202,7 +204,8 @@ The [offline journey](../tests/test_native_journey.py) stops an episode,
 supplies its last sample as a temporary bookmark and explicitly selects the
 same fixture again. The selection owns both prompts in this rehearsal.
 After AV start it can offer a partial bookmark for that exact title, file
-and account generation. A new sample or pause closes the resume window.
+and account generation. A new sample, pause or manual subtitle action
+closes the resume window.
 Accepting records one seek. No bookmark is stored on disk.
 
 The selection requires an end event before offering the next episode
