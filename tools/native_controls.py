@@ -1,0 +1,43 @@
+"""Bind simulated viewer actions to their originating recording selection."""
+from threading import Lock
+
+from tools.native_playback import LocalSelection
+from tools.native_resume import ResumeTransfer
+
+
+class PlaybackControls:
+    """Keep this handle with the original UI. Never retarget a delayed action.
+
+    The recording session owns a single player and allocates increasing IDs.
+    Subtitle and resume actions share the selection's existing dialog guard.
+    """
+
+    def __init__(self, selection):
+        if type(selection) is not LocalSelection:
+            raise ValueError('invalid_controls_target')
+        self._selection = selection
+        self._resume_lock = Lock()
+        self._used = False
+
+    def select_subtitle(self, picker, *, requested, preferred=None):
+        selection = self._selection
+        return selection.select_subtitle(picker, attempt_id=selection._attempt_id,
+                                         generation=selection._generation, requested=requested,
+                                         preferred=preferred)
+
+    def search_subtitles(self, open_dialog, *, requested):
+        selection = self._selection
+        return selection.search_subtitles(open_dialog, attempt_id=selection._attempt_id,
+                                          generation=selection._generation, requested=requested)
+
+    def resume(self, previous, prompt, seek):
+        """Spend one resume decision before any ownership probe or prompt."""
+        with self._resume_lock:
+            if self._used:
+                return False
+            self._used = True
+        current = self._selection
+        if (type(previous) is not LocalSelection or previous._player is not current._player
+                or previous._attempt_id >= current._attempt_id):
+            return False
+        return ResumeTransfer(previous).offer(current, prompt, seek)
