@@ -4,13 +4,17 @@ The harness supplies a recording player and a previously confirmed identity/file
 pair. Fixture names are synthetic, never opened or resolved. A real adapter would
 need both an authorized media picker and a way to correlate Kodi callbacks.
 """
-from pathlib import Path
 import re
 import sys
-from threading import Lock
 import time
+from pathlib import Path
+from threading import Lock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx'))
+from tools.native_next import next_identity
+
+_ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
+if _ADDON not in sys.path:
+    sys.path.insert(0, _ADDON)
 from resources.lib.playback import PlaybackResult, _metadata
 from resources.lib.playback_events import EventResult, PlaybackEvents, _integer
 
@@ -142,6 +146,10 @@ class LocalSelection:
         self._cancelled, self._current, self._generation = cancelled, current_generation, generation
         self._lock, self._used = Lock(), False
         self._selected = None
+        self._dispatched = False
+        self._offer_lock = Lock()
+        self._offered = set()
+        self._resume_closed = False
 
     def choose(self, picker):
         with self._lock:
@@ -172,12 +180,68 @@ class LocalSelection:
                                             fixture=self._files[choice], clock=self._clock)
         except Exception:
             return PlaybackResult.STATE_UNAVAILABLE
-        return self._selected.dispatch(self._identity)
+        result = self._selected.dispatch(self._identity)
+        self._dispatched = result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN)
+        return result
 
     def observe(self, attempt_id, generation, sequence, event, position=None, duration=None):
         if self._selected is None:
             return EventResult.STALE
-        return self._selected.observe(attempt_id, generation, sequence, event, position, duration)
+        result = self._selected.observe(attempt_id, generation, sequence, event, position, duration)
+        # A pause/resume pair can restore "playing" while a prompt is open.
+        # Once the viewer interacts or we sample progress, never rewind them.
+        if result == EventResult.ACCEPTED and event != 'av_started':
+            self._resume_closed = True
+        return result
 
     def snapshot(self):
         return self._selected.snapshot() if self._selected is not None else None
+
+    def _eligible(self, state):
+        if not self._dispatched or self.snapshot().state != state:
+            return False
+        if _blocked_owner(self._cancelled, self._current, self._generation) is not None:
+            return False
+        return state == 'ended' or not self._resume_closed
+
+    def _offer(self, state, ask, accept):
+        # Never wait on or nest dialogs. The prompt may pump player events.
+        if not self._offer_lock.acquire(blocking=False):
+            return None
+        try:
+            if state in self._offered or not self._eligible(state):
+                return None
+            self._offered.add(state)
+            if ask() is True and self._eligible(state):
+                return accept()
+        except Exception:
+            # An uncertain prompt or seek is consumed, never replayed.
+            return None
+        finally:
+            self._offer_lock.release()
+        return None
+
+    def offer_resume(self, bookmark, prompt, seek):
+        """Offer a matching partial bookmark at AV start. Never infer a sample from a seek."""
+        if (self._selected is None or type(bookmark) is not dict or
+                set(bookmark) != {'identity', 'generation', 'fixture', 'position', 'duration'}):
+            return False
+        try:
+            identity = _metadata(bookmark['identity'])
+        except ValueError:
+            return False
+        position, duration = bookmark['position'], bookmark['duration']
+        if (identity != self._identity or type(bookmark['fixture']) is not str
+                or bookmark['fixture'] != self._selected._fixture
+                or not _integer(bookmark['generation']) or bookmark['generation'] != self._generation
+                or duration is None or not PlaybackEvents._sample(position, duration)
+                or not 0 < position < duration):
+            return False
+        return self._offer('playing', lambda: prompt(position), lambda: seek(position) is None) is True
+
+    def offer_next(self, candidate, prompt):
+        """Return a confirmed successor for a new selection, without dispatching it."""
+        identity = next_identity(self._identity, candidate, self._generation)
+        if identity is None:
+            return None
+        return self._offer('ended', lambda: prompt(dict(identity)), lambda: identity)

@@ -319,8 +319,8 @@ Real-Debrid recovery offline. TV testing remains deferred.
 | P02 | Optional Umbrella handoff experiment | [Pinned route and licence inspection](umbrella-feasibility.md) complete. No adapter enabled | Verify installed provenance and supported interface before any handoff. Test a movie, episode and cancellation |
 | P03 | Native playback coordination | [Local rehearsal](playback-plan.md#offline-local-playback) checks single dispatch, lost acknowledgement, account replacement and stale tagged events | Verify the Kodi adapter can match real callbacks to the correct selection and account, including cancellation |
 | P04 | Playback, subtitles, seek/resume, cancellation/errors | [Simulated pause and resume](playback-plan.md#offline-local-playback) support a [manual subtitle trial](subtitle-feasibility.md) | Check picture, sound, embedded tracks, manual search, delay, seek, stop, errors and return navigation |
-| P05 | Resume and Trakt scrobbling ownership | No live resume or scrobble owner selected | Choose exactly one owner. Test start, pause, stop, completion and manual correction before writes |
-| P06 | Next aired episode / offer next aired unwatched | Preview offers a demo choice. Development Next rows show metadata | Verify sequencing only after real playback ends, including cancellation and watched reconciliation |
+| P05 | Resume and Trakt scrobbling ownership | [Offline resume prompt](playback-plan.md#resume-and-next-episode-offers) checks title, file and account before a single simulated seek | Choose one live owner per action. Verify completion, reporting and manual correction before writes |
+| P06 | Next aired episode / offer next aired unwatched | [Offline next offer](playback-plan.md#resume-and-next-episode-offers) requires a tagged end and a reconciled episode pair. Acceptance returns metadata only | Verify real end events, cancellation and watched reconciliation before offering a successor on TV |
 
 ## Distribution, quality and governance
 

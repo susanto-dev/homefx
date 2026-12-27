@@ -1,0 +1,112 @@
+"""A synthetic bookmark may prompt one explicit seek on the selected file."""
+import unittest
+from unittest.mock import Mock
+
+from test_native_playback import EPISODE, FIXTURE, MOVIE, RecordingPlayer
+from test_native_selection import SECOND, source
+
+from tools.native_playback import EventResult, LocalSelection, PlaybackResult
+
+
+class ResumeTests(unittest.TestCase):
+    def setUp(self):
+        self.generation, self.cancelled = 4, False
+        self.bookmark = {'identity': EPISODE, 'generation': 4, 'fixture': FIXTURE, 'position': 42, 'duration': 120}
+        self.seeks = []
+
+    def selection(self, start=True, owner=None):
+        selected = LocalSelection(RecordingPlayer(), 1, 4, lambda: self.cancelled, owner or (lambda: self.generation),
+                                  confirmed=EPISODE, candidates=[source(FIXTURE, EPISODE), source(SECOND, EPISODE)])
+        self.assertEqual(selected.choose(lambda _: 0), PlaybackResult.ACCEPTED)
+        if start:
+            self.assertEqual(selected.observe(1, 4, 1, 'av_started'), EventResult.ACCEPTED)
+        return selected
+
+    def test_wait_for_start_then_seek_once_without_inventing_progress(self):
+        selected = self.selection(start=False)
+        prompt = Mock(return_value=True)
+        self.assertFalse(selected.offer_resume(self.bookmark, prompt, self.seeks.append))
+        self.assertEqual(selected.observe(1, 4, 1, 'av_started'), EventResult.ACCEPTED)
+        self.assertTrue(selected.offer_resume(self.bookmark, prompt, self.seeks.append))
+        self.assertFalse(selected.offer_resume(self.bookmark, prompt, self.seeks.append))
+        prompt.assert_called_once_with(42)
+        self.assertEqual(self.seeks, [42])
+        self.assertIsNone(selected.snapshot().position)
+
+    def test_unrelated_or_invalid_bookmarks_never_prompt(self):
+        prompt = Mock(return_value=True)
+        for change in ({'identity': MOVIE}, {'identity': dict(EPISODE, season=1)}, {'generation': 3},
+                       {'fixture': SECOND}, {'position': True}, {'position': 0}, {'position': 120},
+                       {'position': float('nan')}, {'duration': None}, {'duration': float('inf')}):
+            with self.subTest(change=change):
+                self.assertFalse(self.selection().offer_resume(dict(self.bookmark, **change), prompt, self.seeks.append))
+        prompt.assert_not_called()
+        self.assertEqual(self.seeks, [])
+
+    def test_no_replay_on_decline_malformed_response_or_uncertain_seek(self):
+        for answer in (False, None, 1, RuntimeError(), True):
+            with self.subTest(answer=answer):
+                selected = self.selection()
+                prompt, seek = Mock(side_effect=[answer]), Mock(side_effect=TimeoutError())
+                self.assertFalse(selected.offer_resume(self.bookmark, prompt, seek))
+                self.assertFalse(selected.offer_resume(self.bookmark, prompt, seek))
+                prompt.assert_called_once_with(42)
+                self.assertEqual(seek.call_count, int(answer is True))
+
+    def test_player_activity_or_owner_change_during_dialog_blocks_seek(self):
+        for change in ('sample', 'pause_resume', 'stopped', 'cancel', 'switch'):
+            with self.subTest(change=change):
+                self.generation, self.cancelled = 4, False
+                selected = self.selection()
+
+                def confirm(_, action=change, player=selected):
+                    if action == 'cancel':
+                        self.cancelled = True
+                    elif action == 'switch':
+                        self.generation += 1
+                    elif action == 'sample':
+                        player.observe(1, 4, 2, 'sample', 30, 120)
+                    elif action == 'pause_resume':
+                        player.observe(1, 4, 2, 'paused')
+                        player.observe(1, 4, 3, 'resumed')
+                    else:
+                        player.observe(1, 4, 2, 'stopped')
+                    return True
+
+                self.assertFalse(selected.offer_resume(self.bookmark, confirm, self.seeks.append))
+        self.assertEqual(self.seeks, [])
+
+    def test_guard_probe_cannot_open_a_nested_prompt(self):
+        nested, other = [], Mock(return_value=True)
+
+        def owner():
+            if probing:
+                nested.append(selected.offer_resume(self.bookmark, other, self.seeks.append))
+            return self.generation
+
+        probing = False
+        selected = self.selection(owner=owner)
+        probing = True
+        self.assertTrue(selected.offer_resume(self.bookmark, lambda _: True, self.seeks.append))
+        self.assertTrue(nested)
+        self.assertFalse(any(nested))
+        other.assert_not_called()
+        self.assertEqual(self.seeks, [42])
+
+    def test_end_during_dialog_cannot_nest_next_or_resume(self):
+        selected = self.selection()
+        candidate = {'generation': 4, 'completed': EPISODE, 'next': dict(EPISODE, episode=4),
+                     'aired': True, 'watched': False}
+        nested, other_prompt = [], Mock(return_value=True)
+
+        def confirm(_):
+            nested.append(selected.offer_resume(self.bookmark, other_prompt, self.seeks.append))
+            nested.append(selected.observe(1, 4, 2, 'ended'))
+            nested.append(selected.offer_next(candidate, other_prompt))
+            return True
+
+        self.assertFalse(selected.offer_resume(self.bookmark, confirm, self.seeks.append))
+        self.assertEqual(nested, [False, EventResult.ACCEPTED, None])
+        other_prompt.assert_not_called()
+        self.assertEqual(self.seeks, [])
+        self.assertEqual(selected.offer_next(candidate, other_prompt), candidate['next'])

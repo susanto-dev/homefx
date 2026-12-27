@@ -35,7 +35,7 @@ one aired episode through Kodi. It needs no provider account or external add-on.
 | 3. Real-Debrid sessions · D01–D06 | Reuse the private store, transport and refresh logic. Check registration, quotas and recovery before any approved device trial. | Verify denial, expiry, restart, disconnect and account replacement. An uncertain resolution must never trigger an automatic retry. |
 | 4. Source selection · P01, P03 | The [offline picker](#offline-local-playback) checks explicit selection against a confirmed identity. Real-Debrid links require batch 3. | Check the exact movie or show and episode, reject ambiguous IDs, handle no results and cancellation, and keep links and credentials out of logs and saved routes. |
 | 5. Subtitles · P04 | [Kodi 21.2 service review](subtitle-feasibility.md) recommends manual controls with batch 2. Leave credentials in OpenSubtitles.com’s add-on. | Test embedded tracks, preferred language, delay and cancellation. Open search only on viewer request. Missing service, quota exhaustion or no match must leave playback usable. |
-| 6. Resume and next episode · P05, P06, T06 | After 2 and 4, designate one owner per action. Simulate pause, resume, completion and Trakt reporting first. | One resume prompt, no duplicate history, no next offer on cancellation and only an aired next episode after confirmed completion. Remote writes require a separate decision. |
+| 6. Resume and next episode · P05, P06, T06 | [Offline offers](#resume-and-next-episode-offers) rehearse one resume decision and one explicit next choice. Live ownership and Trakt reporting remain open. | One resume prompt, no duplicate history, no next offer on cancellation and only an aired next episode after confirmed completion. Remote writes require a separate decision. |
 | 7. TV acceptance · P04–P06, Q04 | After 2–6, exercise the selected path on Kodi 21.2 with the existing skin. Record skipped integrations separately. | Verify picture, audio, subtitles, seek, stop, errors, restart and return focus for a movie and episode. Recheck saved browsing rows with playback disabled. |
 
 An [optional Umbrella trial](umbrella-feasibility.md#4-bounded-tv-experiment)
@@ -195,6 +195,29 @@ for AV start, pause, resume, end, stop and error carry no attempt IDs.
 A real adapter still needs evidence that each callback belongs to its
 selection. Never assign an ambiguous callback to the latest selection.
 TV focus, subtitle behavior and playback remain unverified.
+
+### Resume and next episode offers
+
+The [offline journey](../tests/test_native_journey.py) stops an episode,
+supplies its last sample as a temporary bookmark and explicitly selects the
+same fixture again. The selection owns both prompts in this rehearsal.
+After AV start it can offer a partial bookmark for that exact title, file
+and account generation. A new sample or pause closes the resume window.
+Accepting records one seek. No bookmark is stored on disk.
+
+The selection requires an end event before offering the next episode
+and [separate evidence](../tools/native_next.py) that the current episode is
+complete and its successor is aired and unwatched. The pair must identify
+regular episodes in forward order within the same show and account
+generation. Neither elapsed percentage nor consecutive numbering proves
+that relationship. Accepting returns metadata for a fresh selection.
+It never starts another episode or marks anything watched.
+
+Replacing the account during either prompt discards the answer. The
+journey uses a second temporary credential store handle to exercise this
+race without service requests. Before live use, verify callback identity,
+decide which component owns resume and which reports history, and agree
+how to reconcile completion with Trakt. Remote writes remain disabled.
 
 ## Offline evidence for the direct path
 
