@@ -7,7 +7,7 @@ from resources.lib.debrid_client import Download
 from resources.lib.playback import PlaybackAttempt, PlaybackResult
 
 
-def play_selected(selection, identity, generation, session, player, cancelled, *, clock=time.monotonic):
+def play_selected(selection, identity, generation, session, player, cancelled, *, clock=time.monotonic, _owner=None):
     """Spend one confirmed selection before calling any injected dependency.
 
     Supply a session backed by memory responses only. The recorder receives
@@ -19,7 +19,7 @@ def play_selected(selection, identity, generation, session, player, cancelled, *
 
     # Validate and dispatch the same snapshot even if a callback changes the UI.
     title = identity.copy() if type(identity) is dict else None
-    source = selection.consume(title, generation)
+    source = selection.consume(title, generation, _owner=_owner)
     if source is None:
         return PlaybackResult.SOURCE_MISSING
 

@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import Mock
 
 from test_direct_playback import MOVIE, LINK, MEDIA
+from tools.direct_playback import play_selected
 from tools.direct_session import DirectRecordingSession
 from resources.lib.debrid_client import Account, Download
 from resources.lib.playback import PlaybackResult
@@ -43,10 +44,34 @@ class PreparationTests(unittest.TestCase):
 
         state, selection, generation = self.recording.prepare(original, LINK, decide)
         self.assertEqual((state, generation, observed), ('ready', 7, [MOVIE]))
-        self.assertEqual(selection.consume(MOVIE, generation), LINK)
         self.provider.account.assert_called_once_with()
         self.provider.unrestrict.assert_not_called()
         self.player.assert_not_called()
+        self.assertEqual(self.recording.play(selection, MOVIE, generation), PlaybackResult.ACCEPTED)
+        self.provider.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.player.assert_called_once_with(MEDIA, MOVIE, 0)
+
+    def assert_spent(self, selection, generation):
+        self.assertEqual(self.recording.play(selection, MOVIE, generation), PlaybackResult.SOURCE_MISSING)
+        self.provider.unrestrict.assert_not_called()
+        self.player.assert_not_called()
+
+    def test_raw_consumption_discards_prepared_choice_without_returning_link(self):
+        _, selection, generation = self.prepare(lambda _: YES)
+        self.assertIsNone(selection.consume(MOVIE, generation))
+        self.assert_spent(selection, generation)
+
+    def test_standalone_dispatch_cannot_use_a_prepared_choice(self):
+        _, selection, generation = self.prepare(lambda _: YES)
+        result = play_selected(selection, MOVIE, generation, self.provider, self.player, lambda: False)
+        self.assertEqual(result, PlaybackResult.SOURCE_MISSING)
+        self.assert_spent(selection, generation)
+
+    def test_sharing_provider_and_player_does_not_share_approval(self):
+        other = DirectRecordingSession(self.provider, self.player, lambda: False)
+        _, selection, generation = self.prepare(lambda _: YES)
+        self.assertEqual(other.play(selection, MOVIE, generation), PlaybackResult.SOURCE_MISSING)
+        self.assert_spent(selection, generation)
 
     def test_incomplete_or_failed_confirmation_discards_the_decision(self):
         for answer in (True, {}, dict(YES, title_matches=1), dict(YES, authorized=False), dict(YES, extra=True)):
@@ -113,6 +138,8 @@ class PreparationTests(unittest.TestCase):
         self.provider.account.side_effect = None
         state, selection, generation = self.prepare(prompt)
         self.assertEqual((state, generation), ('ready', 8))
-        self.assertEqual(selection.consume(MOVIE, generation), LINK)
         prompt.assert_called_once_with(MOVIE)
         self.provider.unrestrict.assert_called_once()
+        self.assertEqual(self.recording.play(selection, MOVIE, generation), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.provider.unrestrict.call_count, 2)
+        self.provider.unrestrict.assert_called_with(LINK, expected_generation=8)

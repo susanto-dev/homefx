@@ -23,6 +23,7 @@ class DirectRecordingSession:
 
     def __init__(self, session, player, cancelled, *, clock=time.monotonic, track_player=None):
         self._session, self._player = session, player
+        self._selection_owner = object()
         self._track_player = track_player
         self._cancelled, self._clock = cancelled, clock
         self._lock = Lock()
@@ -116,7 +117,7 @@ class DirectRecordingSession:
             status, generation = check_account(self._session, self._cancelled)
             if status != 'ready':
                 return status, None, None
-            selection = DirectSelection(title, link, generation)
+            selection = DirectSelection(title, link, generation, _owner=self._selection_owner)
             try:
                 answer = confirm(dict(title))
             except Exception:  # noqa: BLE001 - a private dialog failure cannot approve a source
@@ -173,7 +174,7 @@ class DirectRecordingSession:
             return self._player(url, title, resume)
 
         result = play_selected(selection, identity, generation, self._session, dispatch,
-                               self._cancelled, clock=tick)
+                               self._cancelled, clock=tick, _owner=self._selection_owner)
         if blocked is not None:
             return blocked
         if result == PlaybackResult.START_REJECTED:
