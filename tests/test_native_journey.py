@@ -1,4 +1,6 @@
 """Exercise selection through tagged callbacks using a recorder and a temporary account."""
+from unittest.mock import Mock
+
 from test_debrid_session import Credentials, SessionFixture, Tokens
 from test_native_playback import EPISODE, MOVIE, RecordingPlayer
 
@@ -58,6 +60,11 @@ class NativeJourneyTests(SessionFixture):
         self.assertIsNone(episode.snapshot().watched)
         self.assertEqual(self.player.items, [FIRST, SECOND])
 
+    def replace_account(self):
+        self.reopen_store().install(Credentials('synthetic-second', 'synthetic-other-secret'),
+                                    Tokens('synthetic-new-access', 'synthetic-new-refresh', 5000))
+        return True
+
     def test_other_session_replaces_account_during_choice_and_invalidates_prior_events(self):
         movie, callbacks = self.selection(1, MOVIE)
         self.assertEqual(movie.choose(lambda labels: 0), PlaybackResult.ACCEPTED)
@@ -68,8 +75,7 @@ class NativeJourneyTests(SessionFixture):
         episode, _ = self.selection(2, EPISODE)
 
         def replace_account(labels):
-            self.reopen_store().install(Credentials('synthetic-second', 'synthetic-other-secret'),
-                                        Tokens('synthetic-new-access', 'synthetic-new-refresh', 5000))
+            self.replace_account()
             return 1
 
         self.assertEqual(episode.choose(replace_account), PlaybackResult.SESSION_CHANGED)
@@ -77,3 +83,61 @@ class NativeJourneyTests(SessionFixture):
         stale = movie.snapshot()
         self.assertEqual((stale.state, stale.position), ('session_changed', None))
         self.assertEqual(self.player.items, [FIRST])
+
+    def start_episode(self, attempt):
+        episode, callbacks = self.selection(attempt, EPISODE)
+        self.assertEqual(episode.choose(lambda labels: 1), PlaybackResult.ACCEPTED)
+        tags = {'attempt_id': attempt, 'generation': self.generation}
+        self.assertEqual(callbacks.callback('onAVStarted', sequence=1, **tags), EventResult.ACCEPTED)
+        return episode, callbacks, tags
+
+    def reconciled_pair(self):
+        # Only the harness supplies completion and the successor relationship.
+        return {'generation': self.generation, 'completed': EPISODE, 'next': dict(EPISODE, season=3, episode=1),
+                'aired': True, 'watched': False}
+
+    def test_stopped_episode_resumes_once_and_next_choice_returns_only_metadata(self):
+        first, callbacks, tags = self.start_episode(1)
+        self.assertEqual(callbacks.sample(30, 120, sequence=2, **tags), EventResult.ACCEPTED)
+        self.assertEqual(callbacks.callback('onPlayBackStopped', sequence=3, **tags), EventResult.ACCEPTED)
+        stopped = first.snapshot()
+        bookmark = {'identity': EPISODE, 'fixture': SECOND, 'generation': self.generation,
+                    'position': stopped.position, 'duration': stopped.duration}
+
+        episode, callbacks, tags = self.start_episode(2)
+        resume, seeks = Mock(return_value=True), []
+        self.assertTrue(episode.offer_resume(bookmark, resume, seeks.append))
+        self.assertFalse(episode.offer_resume(bookmark, resume, seeks.append))
+        resume.assert_called_once_with(30)
+        self.assertEqual(seeks, [30])
+        self.assertEqual(callbacks.sample(120, 120, sequence=2, **tags), EventResult.ACCEPTED)
+        self.assertEqual(callbacks.callback('onPlayBackEnded', sequence=3, **tags), EventResult.ACCEPTED)
+
+        pair, prompt = self.reconciled_pair(), Mock(return_value=True)
+        self.assertEqual(episode.offer_next(pair, prompt), pair['next'])
+        self.assertIsNone(episode.offer_next(pair, prompt))
+        prompt.assert_called_once_with(pair['next'])
+        self.assertIsNone(episode.snapshot().watched)
+        self.assertEqual(self.player.items, [SECOND, SECOND])
+
+    def test_account_replacement_during_resume_blocks_seek(self):
+        episode, _, _ = self.start_episode(1)
+        bookmark = {'identity': EPISODE, 'fixture': SECOND, 'generation': self.generation,
+                    'position': 30, 'duration': 120}
+        prompt, seeks = Mock(side_effect=lambda _: self.replace_account()), []
+        self.assertFalse(episode.offer_resume(bookmark, prompt, seeks.append))
+        self.assertFalse(episode.offer_resume(bookmark, prompt, seeks.append))
+        prompt.assert_called_once_with(30)
+        self.assertEqual(episode.snapshot().state, 'session_changed')
+        self.assertEqual(seeks, [])
+        self.assertEqual(self.player.items, [SECOND])
+
+    def test_account_replacement_during_next_offer_discards_choice(self):
+        episode, callbacks, tags = self.start_episode(1)
+        self.assertEqual(callbacks.callback('onPlayBackEnded', sequence=2, **tags), EventResult.ACCEPTED)
+        pair, prompt = self.reconciled_pair(), Mock(side_effect=lambda _: self.replace_account())
+        self.assertIsNone(episode.offer_next(pair, prompt))
+        self.assertIsNone(episode.offer_next(pair, prompt))
+        prompt.assert_called_once_with(pair['next'])
+        self.assertEqual(episode.snapshot().state, 'session_changed')
+        self.assertEqual(self.player.items, [SECOND])
