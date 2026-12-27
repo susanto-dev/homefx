@@ -33,7 +33,7 @@ one aired episode through Kodi. It needs no provider account or external add-on.
 | 1. Source feasibility · P01, G02 | [Defer CocoScrapers 1.0.45](source-feasibility.md). Continue batch 2 independently. | Reconsider only with verified provenance, licence and terms, an authorized source filter, exact identity and cancellation support. |
 | 2. Native Kodi playback · P03, P04 | [Local rehearsal](#offline-local-playback) exercises a recording player with synthetic fixtures. | Review a gated Kodi adapter, confirm the selected file, correlate actual AV start and stop, test cancellation and restore widget focus. |
 | 3. Real-Debrid sessions · D01–D06 | Reuse the private store, transport and refresh logic. Check registration, quotas and recovery before any approved device trial. | Verify denial, expiry, restart, disconnect and account replacement. An uncertain resolution must never trigger an automatic retry. |
-| 4. Source selection · P01, P03 | The [offline picker](#offline-local-playback) checks explicit selection against a confirmed identity. Real-Debrid links require batch 3. | Check the exact movie or show and episode, reject ambiguous IDs, handle no results and cancellation, and keep links and credentials out of logs and saved routes. |
+| 4. Source selection · P01, P03 | The [local picker](#offline-local-playback) and [direct link rehearsal](#offline-evidence-for-the-direct-path) check separate source and title choices. Live Real-Debrid links require batch 3. | Check the exact movie or show and episode, reject ambiguous IDs, handle no results and cancellation, and keep links and credentials out of logs and saved routes. |
 | 5. Subtitles · P04 | [Offline manual controls](subtitle-feasibility.md#offline-manual-controls) rehearse track selection and viewer-requested search. Leave credentials in OpenSubtitles.com’s add-on. | Check track identity, visibility, language, delay, cancellation and return focus on TV. Verify privacy before trying search on a provider link. |
 | 6. Resume and next episode · P05, P06, T06 | [Offline offers](#resume-and-next-episode-offers) rehearse one resume decision and one explicit next choice. Live ownership and Trakt reporting remain open. | One resume prompt, no duplicate history, no next offer on cancellation and only an aired next episode after confirmed completion. Remote writes require a separate decision. |
 | 7. TV acceptance · P04–P06, Q04 | After 2–6, exercise the selected path on Kodi 21.2 with the existing skin. Record skipped integrations separately. | Verify picture, audio, subtitles, seek, stop, errors, restart and return focus for a movie and episode. Recheck saved browsing rows with playback disabled. |
@@ -223,6 +223,23 @@ decide which component owns resume and which reports history, and agree
 how to reconcile completion with Trakt. Remote writes remain disabled.
 
 ## Offline evidence for the direct path
+
+Run `python tools/run_tests.py --pattern 'test_direct_*.py'` for the explicit
+link rehearsal. The tools accept a fabricated link on `host.example` and
+bind it to one movie or episode and the current account generation. The
+caller must separately confirm the title match, permission to use the source
+and host support. These are simulated answers. They establish neither rights
+nor real provider support.
+
+The journey tests replace the account before resolution. Supplying either the
+old or the new generation with an old selection sends no request. A fresh
+confirmation sends only the chosen link under the new account. Only a
+synthetic result on `cdn.example` can reach the recording player. A truncated
+reply consumes the selection even if the caller reopens the session. This
+one-use rule applies to one selection object within one profile. It cannot
+prevent a separate process from constructing a new one. Never pass selections
+between profiles. Two profiles may report the same generation for different
+accounts. No picker or player route ships with this rehearsal.
 
 Run `python tools/run_tests.py --pattern test_playback_journey.py` in the
 [development environment](development.md). The tests use the inactive
