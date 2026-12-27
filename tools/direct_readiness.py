@@ -73,5 +73,5 @@ def check_account(session, cancelled):
         if error.args == ('session_changed',):
             return 'changed', None
     except Exception:  # noqa: BLE001 - do not return private provider details
-        pass
+        return 'unavailable', None
     return 'unavailable', None
