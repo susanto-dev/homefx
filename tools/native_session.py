@@ -1,5 +1,6 @@
 """Coordinate explicit local attempts for one offline recording player."""
 import time
+import weakref
 from threading import Lock
 
 from tools.native_capture import CapturedCallbacks
@@ -26,6 +27,7 @@ class RecordingSession:
         self._lock = Lock()
         self._choosing = False
         self._last_id = 0
+        self._last_dispatch = None
         self._offered = False
         self._pending = None
         self._origin = None
@@ -188,7 +190,7 @@ class RecordingSession:
                     # Publish only after the one-use picker has been entered,
                     # before a synchronous AV start can arrive inside play().
                     callbacks = CapturedCallbacks(selection)
-                    controls = PlaybackControls(selection)
+                    controls = PlaybackControls(selection, previous_dispatch=self._last_dispatch)
                     with self._lock:
                         self._current, self._callbacks, self._controls = selection, callbacks, controls
                 return choice
@@ -196,6 +198,9 @@ class RecordingSession:
             result = selection.choose(pick)
             with self._lock:
                 if result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN):
+                    # A cancelled picker spends an attempt ID but never replaces
+                    # the prior dispatch. Keep identity without retaining history.
+                    self._last_dispatch = weakref.ref(selection)
                     self._origin = origin
                 else:
                     self._current = self._callbacks = self._controls = None

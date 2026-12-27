@@ -242,6 +242,15 @@ one offer. Accepting records a seek request at 30 seconds. Only a later
 sample can establish the new position. No bookmark is stored on disk.
 This rehearsal exercises neither a real Kodi seek nor TV playback.
 
+The [replay journey](../tests/test_native_replay_journey.py) selects the
+same episode a third time. Session controls only accept the immediately
+preceding dispatch in that session. The harness must keep that selection
+alive. Cancelling a picker before dispatch leaves the prior stop eligible,
+but even a dispatch with uncertain acknowledgement supersedes it.
+Stopping after the seek without another sample cannot bring back the
+original 30-second offer. A fresh sample at 65 seconds followed by a stop
+allows a new offer at 65 seconds.
+
 The selection requires an end event before offering the next episode
 and [separate evidence](../tools/native_next.py) that the current episode is
 complete and its successor is aired and unwatched. The pair must identify
