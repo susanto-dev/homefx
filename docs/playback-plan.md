@@ -200,13 +200,20 @@ TV focus, subtitle behavior and playback remain unverified.
 
 ### Resume and next episode offers
 
-The [offline journey](../tests/test_native_journey.py) stops an episode,
-supplies its last sample as a temporary bookmark and explicitly selects the
-same fixture again. The selection owns both prompts in this rehearsal.
-After AV start it can offer a partial bookmark for that exact title, file
-and account generation. A new sample, pause or manual subtitle action
-closes the resume window.
-Accepting records one seek. No bookmark is stored on disk.
+The [offline journey](../tests/test_native_journey.py) samples an episode at
+30 of 120 seconds, receives a tagged stop and explicitly selects the same
+fixture again. The [resume transfer](../tools/native_resume.py) reads the
+stopped selection's last partial sample with a known duration. It requires
+distinct attempt IDs and a matching title, file and account generation.
+Keep both selections in the same profile. Generation numbers alone cannot
+identify a profile.
+
+After the second AV start, a delayed sample tagged with the first attempt
+cannot change the offer. A new sample from the current attempt, a pause or
+a manual subtitle action closes the resume window. Each transfer allows
+one offer. Accepting records a seek request at 30 seconds. Only a later
+sample can establish the new position. No bookmark is stored on disk.
+This rehearsal exercises neither a real Kodi seek nor TV playback.
 
 The selection requires an end event before offering the next episode
 and [separate evidence](../tools/native_next.py) that the current episode is

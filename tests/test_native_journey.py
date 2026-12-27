@@ -6,6 +6,7 @@ from test_native_playback import EPISODE, MOVIE, RecordingPlayer
 
 from tools.native_callbacks import NativeCallbacks
 from tools.native_playback import EventResult, LocalSelection, PlaybackResult
+from tools.native_resume import ResumeTransfer
 
 FIRST = '/homefx-rehearsal/first.mkv'
 SECOND = '/homefx-rehearsal/second.mp4'
@@ -119,18 +120,20 @@ class NativeJourneyTests(SessionFixture):
         return {'generation': self.generation, 'completed': EPISODE, 'next': dict(EPISODE, season=3, episode=1),
                 'aired': True, 'watched': False}
 
-    def test_stopped_episode_resumes_once_and_next_choice_returns_only_metadata(self):
+    def stop_partial_episode(self):
         first, callbacks, tags = self.start_episode(1)
         self.assertEqual(callbacks.sample(30, 120, sequence=2, **tags), EventResult.ACCEPTED)
         self.assertEqual(callbacks.callback('onPlayBackStopped', sequence=3, **tags), EventResult.ACCEPTED)
-        stopped = first.snapshot()
-        bookmark = {'identity': EPISODE, 'fixture': SECOND, 'generation': self.generation,
-                    'position': stopped.position, 'duration': stopped.duration}
+        return first, tags
 
+    def test_stopped_episode_resumes_once_and_next_choice_returns_only_metadata(self):
+        first, old = self.stop_partial_episode()
+        transfer = ResumeTransfer(first)
         episode, callbacks, tags = self.start_episode(2)
+        self.assertEqual(callbacks.sample(95, 120, sequence=4, **old), EventResult.STALE)
         resume, seeks = Mock(return_value=True), []
-        self.assertTrue(episode.offer_resume(bookmark, resume, seeks.append))
-        self.assertFalse(episode.offer_resume(bookmark, resume, seeks.append))
+        self.assertTrue(transfer.offer(episode, resume, seeks.append))
+        self.assertFalse(transfer.offer(episode, resume, seeks.append))
         resume.assert_called_once_with(30)
         self.assertEqual(seeks, [30])
         self.assertEqual(callbacks.sample(120, 120, sequence=2, **tags), EventResult.ACCEPTED)
@@ -144,16 +147,17 @@ class NativeJourneyTests(SessionFixture):
         self.assertEqual(self.player.items, [SECOND, SECOND])
 
     def test_account_replacement_during_resume_blocks_seek(self):
-        episode, _, _ = self.start_episode(1)
-        bookmark = {'identity': EPISODE, 'fixture': SECOND, 'generation': self.generation,
-                    'position': 30, 'duration': 120}
+        first, _ = self.stop_partial_episode()
+        transfer = ResumeTransfer(first)
+        episode, _, _ = self.start_episode(2)
         prompt, seeks = Mock(side_effect=lambda _: self.replace_account()), []
-        self.assertFalse(episode.offer_resume(bookmark, prompt, seeks.append))
-        self.assertFalse(episode.offer_resume(bookmark, prompt, seeks.append))
+        self.assertFalse(transfer.offer(episode, prompt, seeks.append))
+        self.assertFalse(transfer.offer(episode, prompt, seeks.append))
         prompt.assert_called_once_with(30)
+        self.assertIsNone(first.stopped_bookmark())
         self.assertEqual(episode.snapshot().state, 'session_changed')
         self.assertEqual(seeks, [])
-        self.assertEqual(self.player.items, [SECOND])
+        self.assertEqual(self.player.items, [SECOND, SECOND])
 
     def test_account_replacement_during_next_offer_discards_choice(self):
         episode, callbacks, tags = self.start_episode(1)
