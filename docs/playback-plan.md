@@ -192,6 +192,17 @@ cancellation. The viewer then selects a local track without restarting
 playback. An account switch during an episode's track choice prevents the
 setter call. No Kodi dialog, service call or download runs in these tests.
 
+The [recording session](../tools/native_session.py) assigns a fresh attempt
+ID for each choice. The recorder binds an event to its originating selection
+and assigns its sequence when captured, before delivery. The
+[same-file replay tests](../tests/test_native_session_journey.py) exercise
+an AV start inside a player call that loses its acknowledgement. A tagged
+stop allows another explicit choice of the same movie. A delayed end still
+belongs to the first attempt. Only an accepted stop, end or error releases
+an issued attempt. Losing ownership before a stop arrives suppresses the
+bookmark and blocks another dispatch. This coordination covers one
+in-memory session with a recorder that knows which call emitted the event.
+
 [Kodi 21.2 player callbacks](https://github.com/xbmc/xbmc/blob/d1a1d48c3cb3722d39264ffdd8132f755ffecd27/xbmc/interfaces/legacy/Player.h)
 for AV start, pause, resume, end, stop and error carry no attempt IDs.
 A real adapter still needs evidence that each callback belongs to its
