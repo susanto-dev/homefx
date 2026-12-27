@@ -310,9 +310,20 @@ class LocalSelection:
             return False
         return self._offer('playing', lambda: prompt(position), lambda: seek(position) is None) is True
 
-    def offer_next(self, candidate, prompt):
-        """Return a confirmed successor for a new selection, without dispatching it."""
+    def offer_next(self, candidate, prompt, *, recheck=None):
+        """Optionally reread offline evidence after approval. Never dispatch the successor."""
         identity = next_identity(self._identity, candidate, self._generation)
         if identity is None:
             return None
-        return self._offer('ended', lambda: prompt(dict(identity)), lambda: identity)
+
+        def confirm():
+            if prompt(dict(identity)) is not True:
+                return False
+            if recheck is None:
+                return True
+            # Keep the reread inside the one-use offer. Both callbacks can
+            # change ownership, so _offer checks eligibility again afterwards.
+            return (self._eligible('ended')
+                    and next_identity(self._identity, recheck(), self._generation) == identity)
+
+        return self._offer('ended', confirm, lambda: identity)
