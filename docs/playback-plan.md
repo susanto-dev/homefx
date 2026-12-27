@@ -33,7 +33,7 @@ one aired episode through Kodi. It needs no provider account or external add-on.
 | 1. Source feasibility · P01, G02 | [Defer CocoScrapers 1.0.45](source-feasibility.md). Continue batch 2 independently. | Reconsider only with verified provenance, licence and terms, an authorized source filter, exact identity and cancellation support. |
 | 2. Native Kodi playback · P03, P04 | [Local rehearsal](#offline-local-playback) exercises a recording player with synthetic fixtures. | Review a gated Kodi adapter, confirm the selected file, correlate actual AV start and stop, test cancellation and restore widget focus. |
 | 3. Real-Debrid sessions · D01–D06 | Reuse the private store, transport and refresh logic. Check registration, quotas and recovery before any approved device trial. | Verify denial, expiry, restart, disconnect and account replacement. An uncertain resolution must never trigger an automatic retry. |
-| 4. Source selection · P01, P03 | After 1 and 2, connect a replaceable provider interface to explicit selection. Require 3 for Real-Debrid links. | Check the exact movie or show and episode, reject ambiguous IDs, handle no results and cancellation, and keep links and credentials out of logs and saved routes. |
+| 4. Source selection · P01, P03 | The [offline picker](#offline-local-playback) checks explicit selection against a confirmed identity. Real-Debrid links require batch 3. | Check the exact movie or show and episode, reject ambiguous IDs, handle no results and cancellation, and keep links and credentials out of logs and saved routes. |
 | 5. Subtitles · P04 | [Kodi 21.2 service review](subtitle-feasibility.md) recommends manual controls with batch 2. Leave credentials in OpenSubtitles.com’s add-on. | Test embedded tracks, preferred language, delay and cancellation. Open search only on viewer request. Missing service, quota exhaustion or no match must leave playback usable. |
 | 6. Resume and next episode · P05, P06, T06 | After 2 and 4, designate one owner per action. Simulate pause, resume, completion and Trakt reporting first. | One resume prompt, no duplicate history, no next offer on cancellation and only an aired next episode after confirmed completion. Remote writes require a separate decision. |
 | 7. TV acceptance · P04–P06, Q04 | After 2–6, exercise the selected path on Kodi 21.2 with the existing skin. Record skipped integrations separately. | Verify picture, audio, subtitles, seek, stop, errors, restart and return focus for a movie and episode. Recheck saved browsing rows with playback disabled. |
@@ -167,7 +167,8 @@ provider entitlement and Android storage checks above open.
 
 ## Offline local playback
 
-Run `python3 tools/run_tests.py --pattern test_native_playback.py` for the
+Run `python3 tools/run_tests.py --pattern 'test_native*.py'` for all local
+playback scenarios. Start with the
 [movie and episode scenarios](../tests/test_native_playback.py). The
 [rehearsal](../tools/native_playback.py) pairs a confirmed identity with a
 synthetic filename under `/homefx-rehearsal/`. The recorder never opens a
@@ -175,10 +176,25 @@ file. A cancelled, expired or mismatched selection consumes the attempt.
 Even if AV start arrives before the player call loses its acknowledgement,
 a second dispatch is blocked.
 
-The tests tag each event with an attempt, account generation and sequence.
-Those tags let the observer reject stale events. A real Kodi adapter still
-needs a way to associate a callback with the correct attempt. Assigning
-every callback to the latest selection would misattribute late events.
+The [selection and callback tests](../tests/test_native_journey.py) exercise
+a picker that exposes numbered format labels and requires an explicit choice.
+The harness supplies authorization and identity for synthetic candidates.
+These fields cannot prove real source rights. A second session replacing
+the account during selection blocks the new dispatch and clears the prior
+attempt’s progress on its next event. The temporary account tests this guard
+without making a provider account a prerequisite for local playback.
+
+The [callback bridge](../tools/native_callbacks.py) receives an attempt ID,
+account generation and sequence from the harness. A late movie end cannot
+finish a new episode. A simulated pause and resume around subtitle search
+keeps the original position and issues no new play request. No subtitle
+dialog or download runs in the test.
+
+[Kodi 21.2 player callbacks](https://github.com/xbmc/xbmc/blob/d1a1d48c3cb3722d39264ffdd8132f755ffecd27/xbmc/interfaces/legacy/Player.h)
+for AV start, pause, resume, end, stop and error carry no attempt IDs.
+A real adapter still needs evidence that each callback belongs to its
+selection. Never assign an ambiguous callback to the latest selection.
+TV focus, subtitle behavior and playback remain unverified.
 
 ## Offline evidence for the direct path
 

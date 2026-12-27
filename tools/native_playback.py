@@ -12,7 +12,28 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx'))
 from resources.lib.playback import PlaybackResult, _metadata
-from resources.lib.playback_events import EventResult, PlaybackEvents
+from resources.lib.playback_events import EventResult, PlaybackEvents, _integer
+
+
+def _check_fixture(fixture):
+    if (type(fixture) is not str or
+            not re.fullmatch(r'/homefx-rehearsal/[A-Za-z0-9_-]{1,64}\.(mkv|mp4)', fixture)):
+        raise ValueError('invalid_local_fixture')
+
+
+def _blocked_owner(cancelled, current_generation, expected):
+    try:
+        stopped = cancelled()
+        if type(stopped) is not bool:
+            return PlaybackResult.STATE_UNAVAILABLE
+        if stopped:
+            return PlaybackResult.CANCELLED
+        current = current_generation()
+        if type(current) is not int or current != expected:
+            return PlaybackResult.SESSION_CHANGED
+    except Exception:
+        return PlaybackResult.STATE_UNAVAILABLE
+    return None
 
 
 class NativePlayback:
@@ -24,9 +45,7 @@ class NativePlayback:
 
     def __init__(self, player, attempt_id, generation, cancelled, current_generation,
                  *, confirmed, fixture, clock=time.monotonic):
-        if (type(fixture) is not str or
-                not re.fullmatch(r'/homefx-rehearsal/[A-Za-z0-9_-]{1,64}\.(mkv|mp4)', fixture)):
-            raise ValueError('invalid_local_fixture')
+        _check_fixture(fixture)
         self._identity = _metadata(confirmed)
         self._fixture = fixture
         self._play = player.play
@@ -43,19 +62,11 @@ class NativePlayback:
                 return PlaybackResult(state)
             if state == 'unavailable':
                 return PlaybackResult.STATE_UNAVAILABLE
-            # The observer's last clock call may pump a cancellation or account
-            # change. Read ownership last on both sides of the player call.
-            cancelled = self._cancelled()
-            if type(cancelled) is not bool:
-                return PlaybackResult.STATE_UNAVAILABLE
-            if cancelled:
-                return PlaybackResult.CANCELLED
-            current = self._current()
-            if type(current) is not int or current != self._generation:
-                return PlaybackResult.SESSION_CHANGED
         except Exception:
             return PlaybackResult.STATE_UNAVAILABLE
-        return None
+        # The observer's last clock call may pump a cancellation or account
+        # change. Read ownership last on both sides of the player call.
+        return _blocked_owner(self._cancelled, self._current, self._generation)
 
     def dispatch(self, metadata):
         """Consume this attempt, even on mismatch, cancellation or lost acknowledgement."""
@@ -92,3 +103,81 @@ class NativePlayback:
 
     def snapshot(self):
         return self._events.snapshot()
+
+
+def _candidate_files(candidates, identity):
+    # Validate the entire synthetic batch before presenting any choice. The
+    # harness supplies authorization explicitly. A filename never establishes it.
+    if type(candidates) not in (tuple, list) or len(candidates) > 20:
+        raise ValueError('invalid_candidate_list')
+    files = []
+    for candidate in candidates:
+        if (type(candidate) is not dict or set(candidate) != {'identity', 'fixture', 'authorized'}
+                or candidate['authorized'] is not True or _metadata(candidate['identity']) != identity):
+            raise ValueError('invalid_candidate')
+        fixture = candidate['fixture']
+        _check_fixture(fixture)
+        if fixture in files:
+            raise ValueError('duplicate_candidate')
+        files.append(fixture)
+    return tuple(files)
+
+
+class LocalSelection:
+    """One explicit picker decision, including when only one source qualifies.
+
+    The picker receives an immutable tuple of display labels and returns a
+    zero-based index or -1 for Back. Only the selected attempt receives events.
+    The AV startup clock starts after selection, not while the user decides.
+    """
+
+    def __init__(self, player, attempt_id, generation, cancelled, current_generation,
+                 *, confirmed, candidates, clock=time.monotonic):
+        if (not _integer(attempt_id, 1) or not _integer(generation)
+                or not all(callable(f) for f in (cancelled, current_generation, clock))):
+            raise ValueError('invalid_selection_configuration')
+        self._identity = _metadata(confirmed)
+        self._files = _candidate_files(candidates, self._identity)
+        self._player, self._attempt_id, self._clock = player, attempt_id, clock
+        self._cancelled, self._current, self._generation = cancelled, current_generation, generation
+        self._lock, self._used = Lock(), False
+        self._selected = None
+
+    def choose(self, picker):
+        with self._lock:
+            if self._used:
+                return PlaybackResult.ALREADY_ATTEMPTED
+            self._used = True
+        blocked = _blocked_owner(self._cancelled, self._current, self._generation)
+        if blocked is not None:
+            return blocked
+        if not self._files:
+            return PlaybackResult.SOURCE_MISSING
+        labels = tuple(f'Source {index} ({path[-3:].upper()})'
+                       for index, path in enumerate(self._files, 1))
+        try:
+            choice = picker(labels)
+        except Exception:
+            return PlaybackResult.STATE_UNAVAILABLE
+        blocked = _blocked_owner(self._cancelled, self._current, self._generation)
+        if blocked is not None:
+            return blocked
+        if type(choice) is not int or not -1 <= choice < len(labels):
+            return PlaybackResult.INVALID_INPUT
+        if choice == -1:
+            return PlaybackResult.CANCELLED
+        try:
+            self._selected = NativePlayback(self._player, self._attempt_id, self._generation,
+                                            self._cancelled, self._current, confirmed=self._identity,
+                                            fixture=self._files[choice], clock=self._clock)
+        except Exception:
+            return PlaybackResult.STATE_UNAVAILABLE
+        return self._selected.dispatch(self._identity)
+
+    def observe(self, attempt_id, generation, sequence, event, position=None, duration=None):
+        if self._selected is None:
+            return EventResult.STALE
+        return self._selected.observe(attempt_id, generation, sequence, event, position, duration)
+
+    def snapshot(self):
+        return self._selected.snapshot() if self._selected is not None else None
