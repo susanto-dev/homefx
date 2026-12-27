@@ -1,8 +1,10 @@
 """Reserve one offline recorder across explicit, synthetic provider selections."""
 from threading import Lock
 import time
+from weakref import ref
 
 from tools.direct_playback import PlaybackResult, play_selected
+from tools.direct_tracks import EmbeddedTracks
 from tools.native_capture import CapturedCallbacks
 from tools.native_playback import _blocked_owner
 from resources.lib.playback_events import MAX_ID, EventError, PlaybackEvents, _seconds
@@ -16,18 +18,53 @@ class DirectRecordingSession:
     a dispatched recording. Losing observation alone cannot prove a stop.
     """
 
-    def __init__(self, session, player, cancelled, *, clock=time.monotonic):
+    def __init__(self, session, player, cancelled, *, clock=time.monotonic, track_player=None):
         self._session, self._player = session, player
+        self._track_player = track_player
         self._cancelled, self._clock = cancelled, clock
         self._lock = Lock()
         self._busy = False
         self._last_id = 0
-        self._observer = self._callbacks = None
+        self._observer = self._callbacks = self._tracks = None
 
     @property
     def callbacks(self):
         with self._lock:
             return self._callbacks
+
+    @property
+    def tracks(self):
+        """Keep this handle with the originating UI, even when the same link is replayed."""
+        with self._lock:
+            return self._tracks
+
+    def _bind_tracks(self, attempt, generation):
+        if self._track_player is None:
+            return None
+        session = ref(self)
+
+        def active():
+            current = session()
+            return current is not None and current._track_active(attempt, generation)
+
+        return EmbeddedTracks(self._track_player, active)
+
+    def _track_active(self, attempt, generation):
+        with self._lock:
+            if self._busy or attempt != self._last_id or self._observer is None:
+                return False
+            observer = self._observer
+        try:
+            if observer.snapshot().state not in ('playing', 'paused'):
+                return False
+        except EventError:
+            return False
+        if _blocked_owner(self._cancelled, self._session.current_generation, generation) is not None:
+            return False
+        # The final ownership check can itself pump a stop notification.
+        with self._lock:
+            return (not self._busy and self._observer is observer
+                    and observer._state in ('playing', 'paused'))
 
     def snapshot(self):
         with self._lock:
@@ -39,7 +76,7 @@ class DirectRecordingSession:
 
     def play(self, selection, identity, generation):
         with self._lock:
-            if self._busy:
+            if self._busy or (self._tracks is not None and self._tracks.busy):
                 return PlaybackResult.ALREADY_ATTEMPTED
             self._busy = True
         try:
@@ -50,7 +87,7 @@ class DirectRecordingSession:
             if self._last_id >= MAX_ID or not callable(self._player):
                 return PlaybackResult.STATE_UNAVAILABLE
             with self._lock:
-                self._observer = self._callbacks = None
+                self._observer = self._callbacks = self._tracks = None
             return self._submit(selection, identity, generation)
         finally:
             with self._lock:
@@ -78,6 +115,7 @@ class DirectRecordingSession:
                 owner = self._session.current_generation
                 observer = PlaybackEvents(self._last_id, generation, self._cancelled, owner, tick)
                 handle = CapturedCallbacks.for_dispatch(observer, self._last_id, generation)
+                tracks = self._bind_tracks(self._last_id, generation)
                 blocked = (PlaybackResult.EXPIRED if last - started >= 60
                            else _blocked_owner(self._cancelled, owner, generation))
             except Exception:  # noqa: BLE001 - no private dependency errors
@@ -85,7 +123,7 @@ class DirectRecordingSession:
             if blocked is not None:
                 return False
             with self._lock:
-                self._observer, self._callbacks = observer, handle
+                self._observer, self._callbacks, self._tracks = observer, handle, tracks
             return self._player(url, title, resume)
 
         result = play_selected(selection, identity, generation, self._session, dispatch,
@@ -99,5 +137,5 @@ class DirectRecordingSession:
             if current is None or current.state != 'waiting' or not self.callbacks.close_if_unused():
                 return PlaybackResult.START_UNCERTAIN
             with self._lock:
-                self._observer = self._callbacks = None
+                self._observer = self._callbacks = self._tracks = None
         return result

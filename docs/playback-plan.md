@@ -283,6 +283,11 @@ observed progress but cannot establish that playback stopped. The
 reservation covers one in-memory session. Only the harness knows which
 attempt produced each callback.
 
+After AV start, the viewer can manually choose a simulated embedded track
+on the same recording. The [subtitle checks](subtitle-feasibility.md#offline-manual-controls)
+cover cancellation, private labels and account replacement. External search
+on provider links remains deferred pending a separate privacy check.
+
 Run `python tools/run_tests.py --pattern test_playback_journey.py` in the
 [development environment](development.md). The tests use the inactive
 `build_debrid` assembly, isolated SQLite stores and HTTP responses from memory

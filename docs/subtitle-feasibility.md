@@ -73,6 +73,15 @@ The [search tests](../tests/test_native_subtitles.py) inject a dialog
 that takes no arguments. Results and service errors are fabricated.
 The harness does not establish what Kodi or the service sends externally.
 
+The [direct provider rehearsal](../tests/test_direct_journey.py) limits its
+subtitle controls to simulated embedded tracks. A fabricated path with a
+private query marker appears as `Unknown` in the picker. Cancelling and
+then explicitly choosing a track keeps playback paused at the same position
+without another provider request. An account change during the picker
+discards the choice. This path has no external search or download action.
+Masking a label cannot establish that a subtitle service would handle the
+playing path privately.
+
 ## Acceptance scenarios
 
 Run the TV column later with the installed skin and a controlled movie and
