@@ -220,8 +220,17 @@ and [separate evidence](../tools/native_next.py) that the current episode is
 complete and its successor is aired and unwatched. The pair must identify
 regular episodes in forward order within the same show and account
 generation. Neither elapsed percentage nor consecutive numbering proves
-that relationship. Accepting returns metadata for a fresh selection.
-It never starts another episode or marks anything watched.
+that relationship. The harness supplies the reconciled pair. It does
+not read or update Trakt history.
+
+The [next episode rehearsal](../tools/native_followup.py) rechecks the
+pair after the viewer accepts and again after a valid source choice.
+Acceptance alone never starts playback. Even a single authorized fixture
+requires a new source choice. The harness must map fixtures to the correct
+episode within one profile and supply an attempt ID unused anywhere in
+the playback history. The observer waits for a tagged AV start for that
+attempt. A delayed end from the previous episode cannot finish the new
+one. Replacing the account during source selection blocks dispatch.
 
 Replacing the account during either prompt discards the answer. The
 journey uses a second temporary credential store handle to exercise this

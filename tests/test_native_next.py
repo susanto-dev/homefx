@@ -91,6 +91,51 @@ class NextOfferTests(unittest.TestCase):
         self.assertEqual(self.player.items, [FIXTURE])
         self.assertIsNone(selection.snapshot().watched)
 
+    def test_recheck_cannot_reenter_and_returns_detached_choice(self):
+        selection = self.started()
+        self.assertEqual(selection.observe(8, 4, 2, 'ended'), EventResult.ACCEPTED)
+        fresh, nested, results = evidence(), Mock(return_value=True), []
+
+        def reread():
+            results.append(selection.offer_next(evidence(), nested))
+            return fresh
+
+        result = selection.offer_next(evidence(), lambda _: True, recheck=reread)
+        fresh['next'].clear()
+        self.assertEqual(result, NEXT)
+        self.assertEqual(results, [None])
+        nested.assert_not_called()
+
+    def test_changed_or_unavailable_evidence_consumes_approval_without_fallback(self):
+        for change in ('watched', 'next', 'unavailable'):
+            with self.subTest(change=change):
+                selection = self.started()
+                self.assertEqual(selection.observe(8, 4, 2, 'ended'), EventResult.ACCEPTED)
+                pair = evidence()
+
+                def approve(_, field=change, current=pair):
+                    if field == 'watched':
+                        current['watched'] = True
+                    elif field == 'next':
+                        current['next']['episode'] += 1
+                    return True
+
+                reread = Mock(return_value=pair, side_effect=TimeoutError if change == 'unavailable' else None)
+                self.assertIsNone(selection.offer_next(pair, approve, recheck=reread))
+                reread.assert_called_once_with()
+                self.assertIsNone(selection.offer_next(evidence(), lambda _: True))
+
+    def test_account_change_during_recheck_discards_matching_successor(self):
+        selection = self.started()
+        self.assertEqual(selection.observe(8, 4, 2, 'ended'), EventResult.ACCEPTED)
+
+        def replace():
+            self.generation += 1
+            return evidence()
+
+        self.assertIsNone(selection.offer_next(evidence(), lambda _: True, recheck=replace))
+        self.assertEqual(self.generation, 5)
+
     def test_cancellation_or_account_change_after_end_suppresses_prompt(self):
         prompt = Mock(return_value=True)
         for field, value in (('cancelled', True), ('generation', 5)):
@@ -112,7 +157,9 @@ class NextOfferTests(unittest.TestCase):
                     return answer
 
                 prompt = Mock(side_effect=decide)
-                self.assertIsNone(selection.offer_next(evidence(), prompt))
+                reread = Mock(return_value=evidence())
+                self.assertIsNone(selection.offer_next(evidence(), prompt, recheck=reread))
                 self.assertIsNone(selection.offer_next(evidence(), prompt))
                 prompt.assert_called_once_with(NEXT)
+                reread.assert_not_called()
                 self.assertEqual(self.player.items, [FIXTURE])

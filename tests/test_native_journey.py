@@ -5,11 +5,13 @@ from test_debrid_session import Credentials, SessionFixture, Tokens
 from test_native_playback import EPISODE, MOVIE, RecordingPlayer
 
 from tools.native_callbacks import NativeCallbacks
+from tools.native_followup import NextSelection
 from tools.native_playback import EventResult, LocalSelection, PlaybackResult
 from tools.native_resume import ResumeTransfer
 
 FIRST = '/homefx-rehearsal/first.mkv'
 SECOND = '/homefx-rehearsal/second.mp4'
+SUCCESSOR = '/homefx-rehearsal/successor.mkv'
 
 
 class NativeJourneyTests(SessionFixture):
@@ -126,7 +128,7 @@ class NativeJourneyTests(SessionFixture):
         self.assertEqual(callbacks.callback('onPlayBackStopped', sequence=3, **tags), EventResult.ACCEPTED)
         return first, tags
 
-    def test_stopped_episode_resumes_once_and_next_choice_returns_only_metadata(self):
+    def test_resumed_episode_ends_before_a_separate_next_source_choice(self):
         first, old = self.stop_partial_episode()
         transfer = ResumeTransfer(first)
         episode, callbacks, tags = self.start_episode(2)
@@ -140,11 +142,42 @@ class NativeJourneyTests(SessionFixture):
         self.assertEqual(callbacks.callback('onPlayBackEnded', sequence=3, **tags), EventResult.ACCEPTED)
 
         pair, prompt = self.reconciled_pair(), Mock(return_value=True)
-        self.assertEqual(episode.offer_next(pair, prompt), pair['next'])
-        self.assertIsNone(episode.offer_next(pair, prompt))
+        following = NextSelection(episode)
+        self.assertTrue(following.offer(pair, prompt, self.reconciled_pair))
         prompt.assert_called_once_with(pair['next'])
         self.assertIsNone(episode.snapshot().watched)
         self.assertEqual(self.player.items, [SECOND, SECOND])
+
+        picker = Mock(return_value=0)
+        choices = [{'identity': pair['next'], 'fixture': SUCCESSOR, 'authorized': True}]
+        successor = following.choose(3, choices, picker)
+        picker.assert_called_once()
+        self.assertIsNotNone(successor)
+        self.assertIs(following.current, successor)
+        current = NativeCallbacks(successor)
+        self.assertEqual(current.callback('onPlayBackEnded', sequence=4, **tags), EventResult.STALE)
+        self.assertEqual(successor.snapshot().state, 'waiting')
+        new = {'attempt_id': 3, 'generation': self.generation}
+        self.assertEqual(current.callback('onAVStarted', sequence=1, **new), EventResult.ACCEPTED)
+        self.assertEqual(successor.snapshot().state, 'playing')
+        self.assertIsNone(successor.snapshot().position)
+        self.assertEqual(self.player.items, [SECOND, SECOND, SUCCESSOR])
+
+    def test_account_replacement_in_next_source_picker_blocks_dispatch(self):
+        episode, callbacks, tags = self.start_episode(1)
+        self.assertEqual(callbacks.callback('onPlayBackEnded', sequence=2, **tags), EventResult.ACCEPTED)
+        following = NextSelection(episode)
+        pair = self.reconciled_pair()
+        self.assertTrue(following.offer(pair, lambda _: True, self.reconciled_pair))
+
+        def switch_account(_):
+            self.replace_account()
+            return 0
+
+        choices = [{'identity': pair['next'], 'fixture': SUCCESSOR, 'authorized': True}]
+        self.assertIsNone(following.choose(2, choices, switch_account))
+        self.assertEqual(episode.snapshot().state, 'session_changed')
+        self.assertEqual(self.player.items, [SECOND])
 
     def test_account_replacement_during_resume_blocks_seek(self):
         first, _ = self.stop_partial_episode()
