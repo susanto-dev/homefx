@@ -12,10 +12,11 @@ class PlaybackControls:
     Subtitle and resume actions share the selection's existing dialog guard.
     """
 
-    def __init__(self, selection):
+    def __init__(self, selection, *, previous_dispatch=None):
         if type(selection) is not LocalSelection:
             raise ValueError('invalid_controls_target')
         self._selection = selection
+        self._previous_dispatch = previous_dispatch
         self._resume_lock = Lock()
         self._used = False
 
@@ -37,7 +38,8 @@ class PlaybackControls:
                 return False
             self._used = True
         current = self._selection
-        if (type(previous) is not LocalSelection or previous._player is not current._player
+        if (self._previous_dispatch is None or self._previous_dispatch() is not previous
+                or type(previous) is not LocalSelection or previous._player is not current._player
                 or previous._attempt_id >= current._attempt_id):
             return False
         return ResumeTransfer(previous).offer(current, prompt, seek)
