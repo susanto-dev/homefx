@@ -272,6 +272,17 @@ prevent a separate process from constructing a new one. Never pass selections
 between profiles. Two profiles may report the same generation for different
 accounts. No picker or player route ships with this rehearsal.
 
+The [direct recording session](../tools/direct_session.py) reserves its
+recorder before asking the simulated provider to resolve a link. In the
+[provider journeys](../tests/test_direct_journey.py), AV starts before the
+recorder loses its acknowledgement. Another confirmed link sends no POST
+until a tagged stop and a separate explicit submission. Both links resolve
+to the same synthetic media URL. A delayed end from the first attempt
+cannot finish the second. Replacing the account inside dispatch clears
+observed progress but cannot establish that playback stopped. The
+reservation covers one in-memory session. Only the harness knows which
+attempt produced each callback.
+
 Run `python tools/run_tests.py --pattern test_playback_journey.py` in the
 [development environment](development.md). The tests use the inactive
 `build_debrid` assembly, isolated SQLite stores and HTTP responses from memory

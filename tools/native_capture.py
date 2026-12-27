@@ -3,7 +3,7 @@ from threading import Lock
 
 from tools.native_callbacks import NativeCallbacks, _EVENTS
 from tools.native_playback import EventResult, LocalSelection, PlaybackEvents
-from resources.lib.playback_events import MAX_ID
+from resources.lib.playback_events import MAX_ID, _integer
 
 
 class CapturedCallbacks:
@@ -17,10 +17,34 @@ class CapturedCallbacks:
     def __init__(self, selection):
         if type(selection) is not LocalSelection:
             raise ValueError('invalid_capture_target')
-        self._selection = selection
-        self._bridge = NativeCallbacks(selection)
+        self._bind(selection, selection._attempt_id, selection._generation)
+
+    @classmethod
+    def for_dispatch(cls, observer, attempt_id, generation):
+        """Bind once at direct recorder dispatch, before any events arrive."""
+        if (type(observer) is not PlaybackEvents or not _integer(attempt_id, 1)
+                or not _integer(generation) or observer._attempt != attempt_id
+                or observer._generation != generation or observer._state != 'waiting'):
+            raise ValueError('invalid_capture_target')
+        capture = cls.__new__(cls)
+        capture._bind(observer, attempt_id, generation)
+        return capture
+
+    def _bind(self, target, attempt_id, generation):
+        self._selection = target if type(target) is LocalSelection else None
+        self._bridge = NativeCallbacks(target)
+        self._attempt, self._generation = attempt_id, generation
         self._lock = Lock()
         self._sequence = 0
+        self._closed = False
+
+    def close_if_unused(self):
+        """Retire a rejected dispatch only if no notification is in flight or delivered."""
+        with self._lock:
+            if self._sequence:
+                return False
+            self._closed = True
+            return True
 
     def callback(self, name):
         if type(name) is not str or name not in _EVENTS:
@@ -35,13 +59,15 @@ class CapturedCallbacks:
     def _capture(self, forward, *args):
         selection = self._selection
         with self._lock:
-            if selection._selected is None or not selection._selected._issued:
+            if self._closed:
+                return lambda: EventResult.STALE
+            if selection is not None and (selection._selected is None or not selection._selected._issued):
                 return lambda: EventResult.STALE
             if self._sequence >= MAX_ID:
                 return lambda: EventResult.INVALID
             self._sequence += 1
             sequence = self._sequence
-        attempt, generation = selection._attempt_id, selection._generation
+        attempt, generation = self._attempt, self._generation
 
         def deliver():
             nonlocal forward

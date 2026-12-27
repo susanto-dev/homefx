@@ -5,7 +5,50 @@ from unittest.mock import patch
 from test_native_playback import MOVIE, RecordingPlayer
 from test_native_selection import source
 from tools.native_capture import CapturedCallbacks
-from tools.native_playback import EventResult, LocalSelection, PlaybackResult
+from tools.native_playback import EventResult, LocalSelection, PlaybackEvents, PlaybackResult
+
+
+class DispatchCaptureTests(unittest.TestCase):
+    def test_rejected_unused_handle_cannot_capture_late_events(self):
+        observer = PlaybackEvents(2, 4, lambda: False, lambda: 4)
+        capture = CapturedCallbacks.for_dispatch(observer, 2, 4)
+        self.assertEqual(capture.callback('unknown')(), EventResult.INVALID)
+        self.assertTrue(capture.close_if_unused())
+        self.assertEqual(capture.callback('onAVStarted')(), EventResult.STALE)
+        self.assertEqual(capture.sample(5, 10)(), EventResult.STALE)
+        self.assertEqual(observer.snapshot().state, 'waiting')
+
+    def test_pending_start_blocks_retirement_before_delivery(self):
+        observer = PlaybackEvents(2, 4, lambda: False, lambda: 4)
+        capture = CapturedCallbacks.for_dispatch(observer, 2, 4)
+        start = capture.callback('onAVStarted')
+        self.assertFalse(capture.close_if_unused())
+        self.assertEqual(start(), EventResult.ACCEPTED)
+        self.assertFalse(capture.close_if_unused())
+        self.assertEqual(capture.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+
+    def test_direct_capture_requires_matching_tags_and_a_fresh_observer(self):
+        observer = PlaybackEvents(1, 0, lambda: False, lambda: 0)
+        for target, attempt, generation in ((None, 1, 0), (observer, 2, 0), (observer, 1, 1),
+                                            (observer, True, 0), (observer, 1, False)):
+            with self.assertRaisesRegex(ValueError, '^invalid_capture_target$'):
+                CapturedCallbacks.for_dispatch(target, attempt, generation)
+        capture = CapturedCallbacks.for_dispatch(observer, 1, 0)
+        self.assertEqual(capture.callback('onAVStarted')(), EventResult.ACCEPTED)
+        with self.assertRaisesRegex(ValueError, '^invalid_capture_target$'):
+            CapturedCallbacks.for_dispatch(observer, 1, 0)
+
+    def test_direct_samples_and_callbacks_share_one_delivery_order(self):
+        observer = PlaybackEvents(2, 4, lambda: False, lambda: 4)
+        capture = CapturedCallbacks.for_dispatch(observer, 2, 4)
+        self.assertEqual(capture.callback('onAVStarted')(), EventResult.ACCEPTED)
+        delayed = capture.callback('onPlayBackStopped')
+        sample = capture.sample(35, 60)
+        self.assertEqual(sample(), EventResult.ACCEPTED)
+        self.assertEqual(sample(), EventResult.STALE)
+        self.assertEqual(delayed(), EventResult.STALE)
+        snapshot = observer.snapshot()
+        self.assertEqual((snapshot.state, snapshot.position), ('playing', 35))
 
 
 class CaptureTests(unittest.TestCase):
