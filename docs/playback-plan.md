@@ -56,8 +56,10 @@ classifier. A real registration/device experiment must establish that behavior b
 supplying any production classifier. The authorization module itself stores nothing. The separate 0.8 provider store is
 exercised only by tests; the current Kodi adapter does not create it.
 
-The API documents a 250-request/minute ceiling and 429 responses. Local bounds are
-not a cross-invocation quota manager. The inactive transport enforces TLS, a fixed API host, byte/time limits, form
+The API documents a 250-request/minute ceiling and 429 responses. The inactive
+provider assembly shares a rolling request budget and 429 cooldowns across
+invocations in one local profile. Other profiles and devices have separate
+budgets. The transport enforces TLS, a fixed API host, byte/time limits, form
 encoding, cancellation checks and redacted failures. Device verification is pending;
 OS DNS resolution is outside Python socket deadlines.
 Mutating resolution requests are not automatically retried after uncertain outcomes.
@@ -261,6 +263,16 @@ bind it to one movie or episode and the current account generation. The
 caller must separately confirm the title match, permission to use the source
 and host support. These are simulated answers. They establish neither rights
 nor real provider support.
+
+The [account preparation journeys](../tests/test_direct_readiness_journey.py)
+check the account before presenting the source decision. A successful read
+allows confirmation only if the same generation remains ready. It cannot
+establish entitlement to the link. Refresh changes the generation, so
+the viewer must request a fresh check. Replacing the account during
+confirmation discards the answer. A simulated 429 with a 120-second wait
+still blocks a reopened session at 119 seconds. A separate request at 120
+seconds can reach the account again. No timer, retry or automatic playback
+follows a check. Only an explicit play request can submit the chosen link.
 
 The journey tests replace the account before resolution. Supplying either the
 old or the new generation with an old selection sends no request. A fresh

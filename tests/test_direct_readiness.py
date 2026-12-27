@@ -1,0 +1,90 @@
+"""Account preparation is separate from link confirmation and resolution."""
+import unittest
+from unittest.mock import Mock
+
+from tools.direct_readiness import check_account, recheck
+from resources.lib.debrid_auth import AuthError, RefreshDeferred
+from resources.lib.debrid_client import Account, DebridError
+
+
+class DirectReadinessTests(unittest.TestCase):
+    def setUp(self):
+        self.session = Mock(spec_set=['status', 'account', 'current_generation'])
+        self.status = {'state': 'ready', 'generation': 3, 'login': 'idle'}
+        self.session.status.return_value = self.status
+        self.session.current_generation.return_value = 3
+        self.session.account.return_value = Account('free', 0, '2030-01-01T00:00:00+00:00')
+        self.cancelled = False
+
+    def check(self):
+        return check_account(self.session, lambda: self.cancelled)
+
+    def test_stable_account_allows_confirmation_without_exporting_entitlement(self):
+        self.assertEqual(self.check(), ('ready', 3))
+        self.assertEqual(recheck(self.session, lambda: False, 3), 'ready')
+        self.status['state'] = 'refresh_required'
+        self.assertEqual(recheck(self.session, lambda: False, 3), 'changed')
+        self.session.account.assert_called_once_with()
+
+    def test_unready_or_malformed_login_cannot_start_a_read(self):
+        for change, result in (({'state': 'disconnected'}, 'disconnected'),
+                               ({'state': 'reauth'}, 'reauth'),
+                               ({'state': 'refreshing'}, 'unavailable'),
+                               ({'login': 'pending'}, 'unavailable'),
+                               ({'generation': True}, 'unavailable'),
+                               ({'generation': 0}, 'unavailable')):
+            with self.subTest(change=change):
+                self.session.status.return_value = dict(self.status, **change)
+                self.assertEqual(self.check(), (result, None))
+        self.session.account.assert_not_called()
+
+    def test_cancellation_before_and_during_read(self):
+        for self.cancelled, result in ((True, 'cancelled'), (0, 'unavailable')):
+            self.assertEqual(self.check(), (result, None))
+        self.session.account.assert_not_called()
+        self.cancelled = False
+
+        def stop():
+            self.cancelled = True
+            return self.session.account.return_value
+
+        self.session.account.side_effect = stop
+        self.assertEqual(self.check(), ('cancelled', None))
+        self.session.account.assert_called_once_with()
+
+    def test_refresh_or_replacement_needs_another_explicit_check(self):
+        def switch():
+            self.status.update(state='ready', generation=4)
+            self.session.current_generation.return_value = 4
+            return self.session.account.return_value
+
+        for state in ('ready', 'refresh_required'):
+            with self.subTest(state=state):
+                self.session.account.reset_mock()
+                self.session.current_generation.return_value = 3
+                self.status.update(generation=3)
+                self.status['state'] = state
+                self.session.account.side_effect = switch
+                self.assertEqual(self.check(), ('changed', None))
+                self.session.account.assert_called_once_with()
+                self.session.account.side_effect = None
+                self.assertEqual(self.check(), ('ready', 4))
+
+    def test_final_owner_check_and_account_shape_fail_closed(self):
+        self.session.current_generation.side_effect = [3, 4]
+        self.assertEqual(self.check(), ('changed', None))
+        self.session.current_generation.side_effect = None
+        self.session.account.return_value = Mock(spec=Account)
+        self.assertEqual(self.check(), ('unavailable', None))
+
+    def test_fixed_failures_do_not_retry_or_return_error_text(self):
+        for failure, result in ((DebridError('rate_limit', 429), 'throttled'),
+                                (DebridError('reauthenticate', 401), 'reauth'),
+                                (AuthError('session_changed'), 'changed'),
+                                (RefreshDeferred('rate_limited'), 'throttled'),
+                                (TimeoutError('private'), 'unavailable')):
+            with self.subTest(result=result):
+                self.session.account.reset_mock()
+                self.session.account.side_effect = failure
+                self.assertEqual(self.check(), (result, None))
+                self.session.account.assert_called_once_with()

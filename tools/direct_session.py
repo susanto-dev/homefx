@@ -1,9 +1,12 @@
 """Reserve one offline recorder across explicit, synthetic provider selections."""
+from contextlib import contextmanager
 from threading import Lock
 import time
 from weakref import ref
 
 from tools.direct_playback import PlaybackResult, play_selected
+from tools.direct_readiness import check_account, recheck
+from tools.direct_selection import DirectSelection, selection_title
 from tools.direct_tracks import EmbeddedTracks
 from tools.native_capture import CapturedCallbacks
 from tools.native_playback import _blocked_owner
@@ -74,24 +77,67 @@ class DirectRecordingSession:
         except EventError:
             return None
 
-    def play(self, selection, identity, generation):
+    @contextmanager
+    def _reserve(self):
+        """Exclude overlapping checks and dispatch without locking across callbacks."""
         with self._lock:
-            if self._busy or (self._tracks is not None and self._tracks.busy):
-                return PlaybackResult.ALREADY_ATTEMPTED
-            self._busy = True
+            acquired = not self._busy and (self._tracks is None or not self._tracks.busy)
+            if acquired:
+                self._busy = True
+        if not acquired:
+            yield PlaybackResult.ALREADY_ATTEMPTED
+            return
         try:
             if self._observer is not None:
                 current = self.snapshot()
                 if current is None or current.state not in ('ended', 'stopped', 'error'):
-                    return PlaybackResult.ALREADY_ATTEMPTED
+                    yield PlaybackResult.ALREADY_ATTEMPTED
+                    return
             if self._last_id >= MAX_ID or not callable(self._player):
-                return PlaybackResult.STATE_UNAVAILABLE
+                yield PlaybackResult.STATE_UNAVAILABLE
+                return
+            # Retire a proven terminal attempt before an account read can
+            # refresh the grant and invalidate the previous generation.
             with self._lock:
                 self._observer = self._callbacks = self._tracks = None
-            return self._submit(selection, identity, generation)
+            yield None
         finally:
             with self._lock:
                 self._busy = False
+
+    def prepare(self, identity, link, confirm):
+        """Read the synthetic account, then confirm a selection without resolving it."""
+        title = selection_title(identity, link)
+        if title is None or not callable(confirm):
+            return 'invalid', None, None
+        with self._reserve() as blocked:
+            if blocked is not None:
+                return ('busy' if blocked == PlaybackResult.ALREADY_ATTEMPTED else 'unavailable'), None, None
+            status, generation = check_account(self._session, self._cancelled)
+            if status != 'ready':
+                return status, None, None
+            selection = DirectSelection(title, link, generation)
+            try:
+                answer = confirm(dict(title))
+            except Exception:  # noqa: BLE001 - a private dialog failure cannot approve a source
+                return 'unavailable', None, None
+            if type(answer) is not dict:
+                return 'declined', None, None
+            answer = answer.copy()
+            if (any(type(key) is not str for key in answer)
+                    or set(answer) != {'title_matches', 'authorized', 'host_supported'}
+                    or selection.confirm(**answer) is None):
+                return 'declined', None, None
+            status = recheck(self._session, self._cancelled, generation)
+            if status != 'ready':
+                return status, None, None
+            return 'ready', selection, generation
+
+    def play(self, selection, identity, generation):
+        with self._reserve() as blocked:
+            if blocked is not None:
+                return blocked
+            return self._submit(selection, identity, generation)
 
     def _submit(self, selection, identity, generation):
         # Include observer setup in the attempt's existing 60-second budget.

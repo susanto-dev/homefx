@@ -1,0 +1,77 @@
+"""Check a memory-backed provider session before asking for a synthetic source."""
+import sys
+from pathlib import Path
+
+_ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
+if _ADDON not in sys.path:
+    sys.path.insert(0, _ADDON)
+from resources.lib.debrid_auth import AuthError
+from resources.lib.debrid_client import Account, DebridError
+from resources.lib.playback_events import _integer
+
+
+def _status(session, cancelled):
+    stop = cancelled()
+    if stop is not False:
+        return ('cancelled' if stop is True else 'unavailable'), None
+    status = session.status()
+    if type(status) is not dict or type(status.get('login')) is not str or status['login'] != 'idle':
+        return 'unavailable', None
+    state, generation = status.get('state'), status.get('generation')
+    if type(state) is str:
+        if state in ('disconnected', 'reauth'):
+            return state, None
+        if state in ('ready', 'refresh_required') and _integer(generation, 1):
+            return state, generation
+    return 'unavailable', None
+
+
+def recheck(session, cancelled, generation):
+    """Local guard only. Never refresh or resolve from a confirmation dialog."""
+    try:
+        state, current = _status(session, cancelled)
+        if current is None:
+            return state
+        if state != 'ready' or not _integer(generation, 1) or current != generation:
+            return 'changed'
+        owner = session.current_generation()
+        return 'ready' if _integer(owner, 1) and owner == generation else 'changed'
+    except Exception:  # noqa: BLE001 - keep local state failures private
+        return 'unavailable'
+
+
+def check_account(session, cancelled):
+    """Read once. A successful check permits confirmation, never establishes source rights.
+
+    The account read can refresh a grant. Its result carries no generation, so
+    discard it on any transition and let the viewer request another check.
+    """
+    try:
+        state, generation = _status(session, cancelled)
+        if generation is None:
+            return state, None
+        if state == 'ready':
+            guard = recheck(session, cancelled, generation)
+            if guard != 'ready':
+                return guard, None
+        if type(session.account()) is not Account:
+            return 'unavailable', None
+        guard = recheck(session, cancelled, generation)
+        if guard != 'ready':
+            return guard, None
+        return ('ready', generation) if state == 'ready' else ('changed', None)
+    except DebridError as error:
+        if error.kind == 'rate_limit':
+            return 'throttled', None
+        if error.kind == 'reauthenticate':
+            return 'reauth', None
+    except AuthError as error:
+        if error.args == ('rate_limited',):
+            return 'throttled', None
+        if error.args == ('reauthentication_required',):
+            return 'reauth', None
+        if error.args == ('session_changed',):
+            return 'changed', None
+    except Exception:  # noqa: BLE001 - do not return private provider details
+        pass
+    return 'unavailable', None
