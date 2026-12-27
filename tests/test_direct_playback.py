@@ -1,0 +1,76 @@
+"""Explicit fixture selection through single-use resolution and dispatch."""
+import unittest
+from unittest.mock import Mock
+
+from tools.direct_playback import PlaybackResult, play_selected
+from tools.direct_selection import DirectSelection
+from resources.lib.debrid_client import Download
+
+
+MOVIE = {'kind': 'movie', 'trakt_id': 19}
+LINK = 'https://host.example/fixture'
+MEDIA = 'https://cdn.example/clip_1.mp4'
+
+
+class DirectDispatchTests(unittest.TestCase):
+    def setUp(self):
+        self.session = Mock()
+        self.session.current_generation.return_value = 7
+        self.session.unrestrict.return_value = Download('demo', MEDIA, 'other.mkv', 42)
+        self.player = Mock(return_value=True)
+
+    def selected(self):
+        return DirectSelection(MOVIE, LINK, 7).confirm(
+            title_matches=True, authorized=True, host_supported=True)
+
+    def play(self, selection, title=MOVIE, cancelled=lambda: False):
+        return play_selected(selection, title, 7, self.session, self.player, cancelled)
+
+    def test_dispatch_keeps_the_confirmed_title_during_navigation(self):
+        title = MOVIE.copy()
+
+        def navigate():
+            title['trakt_id'] += 1
+            return False
+
+        self.assertEqual(self.play(self.selected(), title, navigate), PlaybackResult.ACCEPTED)
+        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.player.assert_called_once_with(MEDIA, MOVIE, 0)
+
+    def test_untrusted_picker_and_stale_title_cannot_reach_session(self):
+        self.assertEqual(self.play(Mock()), PlaybackResult.INVALID_INPUT)
+        selection = self.selected()
+        self.assertEqual(self.play(selection, dict(MOVIE, trakt_id=20)), PlaybackResult.SOURCE_MISSING)
+        self.assertEqual(self.play(selection), PlaybackResult.SOURCE_MISSING)
+        self.assertEqual(self.session.mock_calls, [])
+        self.player.assert_not_called()
+
+    def test_cancellation_spends_the_decision_even_before_resolution(self):
+        selection = self.selected()
+        self.assertEqual(self.play(selection, cancelled=lambda: True), PlaybackResult.CANCELLED)
+        self.assertEqual(self.play(selection), PlaybackResult.SOURCE_MISSING)
+        self.session.unrestrict.assert_not_called()
+        self.player.assert_not_called()
+
+    def test_post_resolution_account_change_blocks_dispatch(self):
+        self.session.current_generation.side_effect = [7, 8]
+        self.assertEqual(self.play(self.selected()), PlaybackResult.SESSION_CHANGED)
+        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.player.assert_not_called()
+
+    def test_only_a_synthetic_media_fixture_can_reach_the_recorder(self):
+        for url in ('https://other.example/clip', 'https://cdn.example:443/clip',
+                    MEDIA + '?key=test', MEDIA + '#part', MEDIA + '|Cookie=test',
+                    MEDIA + '/../other', MEDIA + '%20', MEDIA + '.exe', MEDIA + '\n', None):
+            with self.subTest(url=url):
+                self.session.unrestrict.return_value = Download('demo', url, 'clip.mp4', 42)
+                self.assertEqual(self.play(self.selected()), PlaybackResult.RESOLVE_FAILED)
+        self.player.assert_not_called()
+
+    def test_lost_acknowledgement_does_not_reissue_resolution_or_dispatch(self):
+        selection = self.selected()
+        self.player.side_effect = TimeoutError('fixture')
+        self.assertEqual(self.play(selection), PlaybackResult.START_UNCERTAIN)
+        self.assertEqual(self.play(selection), PlaybackResult.SOURCE_MISSING)
+        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.player.assert_called_once_with(MEDIA, MOVIE, 0)
