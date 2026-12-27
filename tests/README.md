@@ -184,7 +184,7 @@ python3 tools/run_tests.py --pattern test_development_download.py --slowest 5
 | Does a complete user journey work across components? | `test_*journey*.py` |
 | Does navigation stay within the expected request budget? | `test_*benchmark.py` |
 | How does Trakt handle account changes or failures? | `test_trakt*.py`, `test_account*.py` |
-| What do the offline provider and player simulations cover? | `test_debrid*.py`, `test_playback*.py` |
+| What do the offline provider and player simulations cover? | `test_debrid*.py`, `test_playback*.py`, `test_native*.py` |
 | Are previous packages retained and updates reproducible? | `test_repository.py`, `test_release*.py`, `test_reproducibility.py` |
 
 ## Keep scenarios distinct
