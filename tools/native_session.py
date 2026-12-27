@@ -5,8 +5,10 @@ from threading import Lock
 from tools.native_capture import CapturedCallbacks
 from tools.native_controls import PlaybackControls
 from tools.native_followup import NextOffer
+from tools.native_next import next_identity
 from tools.native_origin import ContinueOrigin
 from tools.native_playback import LocalSelection, PlaybackResult, _blocked_owner
+from tools.native_series import reconcile_snapshot
 from resources.lib.playback_events import MAX_ID, EventError
 
 
@@ -52,12 +54,50 @@ class RecordingSession:
 
     def offer_next(self, previous, candidate, prompt, recheck):
         """Bind one approval to the session's exact completed selection."""
+        return self._offer_next(previous, prompt, lambda: (candidate, recheck))
+
+    def offer_from_series(self, previous, successor, read_rows, prompt):
+        """Check a supplied successor against fresh synthetic series rows at each decision."""
+        def prepare():
+            completed = dict(previous._identity)
+            # Validate the proposed relationship only. The series must
+            # independently establish both statuses before any prompt.
+            proposal = dict(completed=completed, next=successor, generation=self._generation,
+                            aired=True, watched=False)
+            following = next_identity(completed, proposal, self._generation)
+            if following is None or not previous._eligible('ended'):
+                return None, None
+
+            def read_snapshot():
+                rows = read_rows(completed['show_trakt_id'])
+                return reconcile_snapshot(completed, following, self._generation, rows)
+
+            initial = read_snapshot()
+            if initial is None:
+                return None, None
+            candidate, episode_ids = initial
+
+            def recheck():
+                latest = read_snapshot()
+                return latest[0] if latest is not None and latest[1] == episode_ids else None
+
+            return candidate, recheck
+
+        return self._offer_next(previous, prompt, prepare)
+
+    def _offer_next(self, previous, prompt, prepare):
         with self._lock:
             if (previous is None or previous is not self._current or not self._available()
                     or self._offered or self._last_id >= MAX_ID):
                 return False
             self._choosing = self._offered = True
         try:
+            # A series read may itself pump events. Reserve before reading,
+            # without holding the session lock across any caller code.
+            try:
+                candidate, recheck = prepare()
+            except Exception:
+                return False
             if not callable(recheck):
                 return False
             identity = previous.offer_next(candidate, prompt, recheck=recheck)

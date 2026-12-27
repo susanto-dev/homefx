@@ -247,8 +247,27 @@ and [separate evidence](../tools/native_next.py) that the current episode is
 complete and its successor is aired and unwatched. The pair must identify
 regular episodes in forward order within the same show and account
 generation. Neither elapsed percentage nor consecutive numbering proves
-that relationship. The harness supplies the reconciled pair. It does
-not read or update Trakt history.
+that relationship. The harness supplies the known successor and keeps
+the series reader in the same account and profile as the recording.
+
+The [series check](../tools/native_series.py) compares the pair with a
+complete, unfiltered series view. The finished episode must be aired and
+marked watched. The successor must match the dashboard’s first aired
+unwatched regular episode in story order. Unknown watched state or an
+unknown air date anywhere in the view blocks the offer.
+The recorder pins both episode Trakt IDs on the first read. If either
+season and episode number maps to a different ID on a later read, the
+recorder cancels the offer.
+
+The [offline journey](../tests/test_native_series_journey.py) opens a fresh
+`Library` before prompting, after approval and after a valid source choice.
+Each view of the one-season fixture takes four simulated GETs for seasons,
+episodes, watched progress and pauses. That totals 12 reads on success,
+eight if completion changes during confirmation and four if completion
+is missing initially. A successor watched during the picker cancels the
+dispatch on the third check. These counts describe fabricated responses
+only. Larger shows and pagination can cost more. Live freshness, latency
+and changes after the final read still need evaluation.
 
 The same recording session handles resume, subtitle controls and the
 [next episode offer](../tools/native_followup.py). It rechecks the pair
