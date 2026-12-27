@@ -17,13 +17,17 @@ _ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
 if _ADDON not in sys.path:
     sys.path.insert(0, _ADDON)
 from resources.lib.playback import PlaybackResult, _metadata
-from resources.lib.playback_events import EventResult, PlaybackEvents, _integer
+from resources.lib.playback_events import EventError, EventResult, PlaybackEvents, _integer
 
 
 def _check_fixture(fixture):
     if (type(fixture) is not str or
             not re.fullmatch(r'/homefx-rehearsal/[A-Za-z0-9_-]{1,64}\.(mkv|mp4)', fixture)):
         raise ValueError('invalid_local_fixture')
+
+
+def _partial_sample(position, duration):
+    return duration is not None and PlaybackEvents._sample(position, duration) and 0 < position < duration
 
 
 def _blocked_owner(cancelled, current_generation, expected):
@@ -275,6 +279,20 @@ class LocalSelection:
             self._offer_lock.release()
         return None
 
+    def stopped_bookmark(self):
+        """Copy the last measured partial sample after a correlated stop, for this profile only."""
+        if not self._dispatched:
+            return None
+        try:
+            stopped = self.snapshot()
+        except EventError:
+            return None
+        if (stopped.state != 'stopped' or not _partial_sample(stopped.position, stopped.duration)
+                or _blocked_owner(self._cancelled, self._current, self._generation) is not None):
+            return None
+        return {'identity': dict(self._identity), 'generation': self._generation,
+                'fixture': self._selected._fixture, 'position': stopped.position, 'duration': stopped.duration}
+
     def offer_resume(self, bookmark, prompt, seek):
         """Offer a matching partial bookmark at AV start. Never infer a sample from a seek."""
         if (self._selected is None or type(bookmark) is not dict or
@@ -288,8 +306,7 @@ class LocalSelection:
         if (identity != self._identity or type(bookmark['fixture']) is not str
                 or bookmark['fixture'] != self._selected._fixture
                 or not _integer(bookmark['generation']) or bookmark['generation'] != self._generation
-                or duration is None or not PlaybackEvents._sample(position, duration)
-                or not 0 < position < duration):
+                or not _partial_sample(position, duration)):
             return False
         return self._offer('playing', lambda: prompt(position), lambda: seek(position) is None) is True
 

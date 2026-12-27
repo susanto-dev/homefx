@@ -1,0 +1,34 @@
+"""Rehearse a single in-memory resume decision between local selections."""
+from threading import Lock
+
+from tools.native_playback import LocalSelection
+
+
+class ResumeTransfer:
+    """Use once after AV start on a fresh selection in the same profile.
+
+    The harness supplies both attempts. Account generations are local to a
+    profile. No position is persisted and no live player is constructed.
+    """
+
+    def __init__(self, previous):
+        self._previous = previous
+        self._lock = Lock()
+
+    def offer(self, current, prompt, seek):
+        """Consume before probing ownership or opening a potentially nested dialog."""
+        with self._lock:
+            previous, self._previous = self._previous, None
+        if (type(previous) is not LocalSelection or type(current) is not LocalSelection
+                or previous is current or previous._attempt_id == current._attempt_id):
+            return False
+        bookmark = previous.stopped_bookmark()
+        if bookmark is None:
+            return False
+
+        def confirm(position):
+            # Recheck the source first. Its probes can pump events on the
+            # destination, which offer_resume guards again before seeking.
+            return prompt(position) is True and previous.stopped_bookmark() == bookmark
+
+        return current.offer_resume(bookmark, confirm, seek)
