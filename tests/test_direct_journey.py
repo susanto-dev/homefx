@@ -31,15 +31,59 @@ class DirectJourneyTests(DebridFixture, unittest.TestCase):
         return play_selected(selection, EPISODE, generation, self.open().session,
                              self.player, lambda: False, clock=lambda: self.fixture.tick[0])
 
-    def recording(self):
+    def recording(self, track_player=None):
         return DirectRecordingSession(self.open().session, self.player, lambda: False,
-                                      clock=lambda: self.fixture.tick[0])
+                                      clock=lambda: self.fixture.tick[0], track_player=track_player)
 
     def assert_resolution(self, account, link=SOURCE):
         headers, form = b''.join(self.network.sockets[-1].sent).split(b'\r\n\r\n', 1)
         self.assertTrue(headers.startswith(b'POST /rest/1.0/unrestrict/link HTTP/1.1'))
         self.assertIn(f'Authorization: Bearer synthetic-access-{account}'.encode(), headers)
         self.assertEqual(parse_qs(form.decode(), keep_blank_values=True, strict_parsing=True), {'link': [link]})
+
+    def start_with_tracks(self):
+        tracks = Mock(spec_set=['getAvailableSubtitleStreams', 'setSubtitleStream'])
+        tracks.getAvailableSubtitleStreams.return_value = [MEDIA + '?marker=private', 'eng']
+        tracks.setSubtitleStream.return_value = None
+        recording = self.recording(tracks)
+        generation = self.initial.generation
+        self.network.responses.append(RESOLVED)
+        self.assertEqual(recording.play(self.confirmed(generation), EPISODE, generation), PlaybackResult.ACCEPTED)
+        self.assertEqual(recording.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertEqual(tracks.mock_calls, [])
+        return recording, tracks
+
+    def test_paused_track_choice_hides_private_names_and_needs_no_provider_request(self):
+        before = len(self.network.calls)
+        recording, tracks = self.start_with_tracks()
+        self.assertEqual(recording.callbacks.sample(22, 120)(), EventResult.ACCEPTED)
+        self.assertEqual(recording.callbacks.callback('onPlayBackPaused')(), EventResult.ACCEPTED)
+        picker = Mock(return_value=-1)
+        self.assertEqual(recording.tracks.select_subtitle(picker, requested=True, preferred='eng'), 'cancelled')
+        picker.assert_called_once_with(('1. Unknown', '2. eng (preferred)'))
+        tracks.setSubtitleStream.assert_not_called()
+
+        picker.return_value = 1
+        self.assertEqual(recording.tracks.select_subtitle(picker, requested=True), 'selected')
+        picker.assert_called_with(('1. Unknown', '2. eng'))
+        tracks.setSubtitleStream.assert_called_once_with(1)
+        state = recording.snapshot()
+        self.assertEqual((state.state, state.position), ('paused', 22))
+        self.assertEqual(len(self.network.calls), before + 1)
+        self.assert_resolution('first')
+        self.player.assert_called_once_with(MEDIA, EPISODE, 0)
+
+    def test_account_replacement_in_track_picker_discards_choice(self):
+        recording, tracks = self.start_with_tracks()
+
+        def replace(_):
+            self.login('second')
+            return 1
+
+        self.assertEqual(recording.tracks.select_subtitle(replace, requested=True), 'stale')
+        self.assertEqual(recording.snapshot().state, 'session_changed')
+        tracks.setSubtitleStream.assert_not_called()
+        self.player.assert_called_once_with(MEDIA, EPISODE, 0)
 
     def test_lost_acknowledgement_blocks_another_resolution_until_stop_and_explicit_choice(self):
         recording = self.recording()

@@ -113,3 +113,83 @@ class DirectRecordingTests(unittest.TestCase):
         self.session._last_id = MAX_ID
         self.assertEqual(self.play(), PlaybackResult.STATE_UNAVAILABLE)
         self.provider.unrestrict.assert_not_called()
+
+    def with_tracks(self):
+        tracks = Mock()
+        tracks.getAvailableSubtitleStreams.return_value = ['eng']
+        tracks.setSubtitleStream.return_value = None
+        self.session = DirectRecordingSession(self.provider, self.player, lambda: self.cancelled,
+                                              track_player=tracks)
+        return tracks
+
+    def test_rejection_clears_handle_and_late_picker_cannot_target_new_play(self):
+        self.assertIsNone(self.session.tracks)
+        tracks = self.with_tracks()
+        old = []
+
+        def reject(*args):
+            old.append(self.session.tracks)
+            return False
+
+        self.player.side_effect = reject
+        self.assertEqual(self.play(), PlaybackResult.START_REJECTED)
+        self.assertIsNone(self.session.tracks)
+        self.player.side_effect = None
+        self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertEqual(old[0].select_subtitle(lambda _: 0, requested=True), 'stale')
+        tracks.getAvailableSubtitleStreams.assert_not_called()
+
+    def test_synchronous_start_only_allows_choice_after_dispatch_returns(self):
+        tracks = self.with_tracks()
+        results = []
+
+        def start(*args):
+            results.append(self.session.callbacks.callback('onAVStarted')())
+            results.append(self.session.tracks.select_subtitle(lambda _: 0, requested=True))
+            raise TimeoutError()
+
+        self.player.side_effect = start
+        self.assertEqual(self.play(), PlaybackResult.START_UNCERTAIN)
+        self.assertEqual(results, [EventResult.ACCEPTED, 'stale'])
+        tracks.getAvailableSubtitleStreams.assert_not_called()
+        self.assertEqual(self.session.callbacks.callback('onPlayBackPaused')(), EventResult.ACCEPTED)
+        self.assertEqual(self.session.tracks.select_subtitle(lambda _: 0, requested=True), 'selected')
+        tracks.setSubtitleStream.assert_called_once_with(0)
+
+    def test_terminal_event_inside_setter_keeps_reservation_until_return(self):
+        tracks = self.with_tracks()
+        results = []
+
+        def stop(_):
+            results.append(self.session.callbacks.callback('onPlayBackStopped')())
+            results.append(self.play())
+
+        tracks.setSubtitleStream.side_effect = stop
+        self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertEqual(self.session.tracks.select_subtitle(lambda _: 0, requested=True), 'uncertain')
+        self.assertEqual(results, [EventResult.ACCEPTED, PlaybackResult.ALREADY_ATTEMPTED])
+        self.provider.unrestrict.assert_called_once()
+        self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
+
+    def test_stop_during_final_owner_probe_suppresses_setter(self):
+        tracks = self.with_tracks()
+        events = []
+
+        def owner():
+            nonlocal probes
+            if tracks.getAvailableSubtitleStreams.call_count == 2:
+                probes += 1
+                # First the observer snapshot, then the final ownership check.
+                if probes == 2:
+                    events.append(self.session.callbacks.callback('onPlayBackStopped')())
+            return 7
+
+        probes = 0
+        self.provider.current_generation.side_effect = owner
+        self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertEqual(self.session.tracks.select_subtitle(lambda _: 0, requested=True), 'stale')
+        self.assertEqual(events, [EventResult.ACCEPTED])
+        tracks.setSubtitleStream.assert_not_called()

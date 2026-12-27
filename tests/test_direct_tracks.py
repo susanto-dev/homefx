@@ -1,0 +1,61 @@
+"""A provider recording exposes embedded track choices only on explicit request."""
+import unittest
+from unittest.mock import Mock
+
+from tools.direct_tracks import EmbeddedTracks
+
+
+class EmbeddedTracksTests(unittest.TestCase):
+    def setUp(self):
+        self.player = Mock(spec=['getAvailableSubtitleStreams', 'setSubtitleStream'])
+        self.player.getAvailableSubtitleStreams.return_value = ['eng', 'https://cdn.example/private']
+        self.active = Mock(return_value=True)
+        self.tracks = EmbeddedTracks(self.player, self.active)
+
+    def test_no_implicit_selection_or_search_when_unavailable(self):
+        picker = Mock()
+        for request in (None, False, 1, 'yes'):
+            self.assertEqual(self.tracks.select_subtitle(picker, requested=request), 'ignored')
+        self.active.assert_not_called()
+        self.player.getAvailableSubtitleStreams.assert_not_called()
+        self.player.getAvailableSubtitleStreams.return_value = []
+        self.assertEqual(self.tracks.select_subtitle(picker, requested=True), 'unavailable')
+        picker.assert_not_called()
+        self.player.setSubtitleStream.assert_not_called()
+        self.assertFalse(self.tracks.busy)
+
+    def test_picker_and_uncertain_setter_exclude_nested_requests_without_leaking_path(self):
+        nested, states = Mock(), []
+
+        def overlap():
+            states.append((self.tracks.busy, self.tracks.select_subtitle(nested, requested=True)))
+
+        def pick(labels):
+            overlap()
+            return 0
+
+        def lost_acknowledgement(index):
+            overlap()
+            raise TimeoutError('private')
+
+        picker = Mock(side_effect=pick)
+        self.player.setSubtitleStream.side_effect = lost_acknowledgement
+        self.assertEqual(self.tracks.select_subtitle(picker, requested=True, preferred='eng'), 'uncertain')
+        picker.assert_called_once_with(('1. eng (preferred)', '2. Unknown'))
+        self.player.setSubtitleStream.assert_called_once_with(0)
+        self.assertEqual(states, [(True, 'busy'), (True, 'busy')])
+        nested.assert_not_called()
+        self.assertFalse(self.tracks.busy)
+
+    def test_guard_owns_reservation_until_stale_result(self):
+        states = []
+
+        def guard():
+            states.append(self.tracks.busy)
+            return False
+
+        self.active.side_effect = guard
+        self.assertEqual(self.tracks.select_subtitle(Mock(), requested=True), 'stale')
+        self.assertEqual(states, [True])
+        self.player.getAvailableSubtitleStreams.assert_not_called()
+        self.assertFalse(self.tracks.busy)
