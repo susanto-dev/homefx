@@ -212,6 +212,19 @@ A real adapter still needs evidence that each callback belongs to its
 selection. Never assign an ambiguous callback to the latest selection.
 TV focus, subtitle behavior and playback remain unverified.
 
+### Return to Continue
+
+The [offline return journey](../tests/test_native_return_journey.py) starts
+with a read-only Continue row. The harness supplies a separate authorized
+fixture and explicitly chooses it. After a tagged stop, the harness reopens
+Continue and supplies the fresh rows to the recording session. The session
+can suggest the original item's new index even if a more recent pause moved
+it. A missing episode or the same movie in another profile yields no target.
+
+Finding the index makes no additional feed request and starts no playback.
+The widget rows remain nonplayable. Actual focus restoration in the installed
+Kodi skin still needs a TV check.
+
 ### Resume and next episode offers
 
 The [offline journey](../tests/test_native_journey.py) samples an episode at

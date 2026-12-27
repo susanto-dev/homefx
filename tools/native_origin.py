@@ -1,0 +1,91 @@
+"""Identify a nonplayable Continue item across offline widget refreshes."""
+import re
+import sys
+from pathlib import Path
+
+_ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
+if _ADDON not in sys.path:
+    sys.path.insert(0, _ADDON)
+from resources.lib.playback import _metadata
+from resources.lib.playback_events import _integer
+
+
+def _reference(value):
+    return type(value) is str and re.fullmatch('[a-f0-9]{64}', value) is not None
+
+
+def _rows(result):
+    if type(result) is not dict or type(result.get('items')) is not list or len(result['items']) > 50:
+        raise ValueError
+    refs, titles, episodes, rows = set(), set(), set(), []
+    for row in result['items']:
+        if type(row) is not dict or row.get('playable') is not False:
+            raise ValueError
+        ref, kind, number = row['item_ref'], row['kind'], row['trakt_id']
+        if not _reference(ref) or type(kind) is not str or not _integer(number, 1):
+            raise ValueError
+        if ref in refs or (kind, number) in titles:
+            raise ValueError
+        refs.add(ref)
+        titles.add((kind, number))
+        if 'id' in row and (type(row['id']) is not str or row['id'] != f'trakt:{kind}:{number}'):
+            raise ValueError
+        if kind == 'episode':
+            show = row['show_trakt_id']
+            if 'show_id' in row and (not _integer(row['show_id'], 1) or row['show_id'] != show):
+                raise ValueError
+            identity = dict(kind=kind, show_trakt_id=show, season=row['season'], episode=row['episode'])
+        else:
+            identity = dict(kind=kind, trakt_id=number)
+        identity = _metadata(identity)
+        if kind == 'episode':
+            coordinates = show, identity['season'], identity['episode']
+            if coordinates in episodes:
+                raise ValueError
+            episodes.add(coordinates)
+        rows.append((ref, number, identity))
+    return rows
+
+
+class ContinueOrigin:
+    """Keep private feed references and identity, never the original display position."""
+
+    def __init__(self, source_ref, result, index):
+        try:
+            if not _reference(source_ref) or type(index) is not int or index < 0:
+                raise ValueError
+            rows = _rows(result)
+            item = rows[index]
+            guard = result['guard']
+            if guard() is not None or result['guard'] is not guard or rows != _rows(result):
+                raise ValueError
+        except Exception:  # noqa: BLE001 - never expose private view or guard details
+            raise ValueError('invalid_continue_origin') from None
+        self._source, self._item, self._guard = source_ref, item, guard
+
+    @property
+    def identity(self):
+        return self._item[2].copy()
+
+    def valid(self):
+        try:
+            return self._guard() is None
+        except Exception:  # noqa: BLE001 - expired or unavailable widget
+            return False
+
+    def locate(self, source_ref, result, *, final_check=None):
+        """Return a current index only when both views remain valid and unambiguous."""
+        if not _reference(source_ref) or source_ref != self._source:
+            return None
+        try:
+            rows = _rows(result)
+            index = rows.index(self._item)
+            guard = result['guard']
+            # Even a final player ownership check can pump a widget refresh.
+            if (guard() is None and self.valid()
+                    and (final_check is None or final_check() is True)
+                    and result['guard'] is guard and rows == _rows(result)):
+                return index
+        except Exception:  # noqa: BLE001 - missing item, invalid view or failed guard
+            return None
+        return None

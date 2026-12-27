@@ -5,8 +5,9 @@ from threading import Lock
 from tools.native_capture import CapturedCallbacks
 from tools.native_controls import PlaybackControls
 from tools.native_followup import NextOffer
-from tools.native_playback import LocalSelection, PlaybackResult
-from resources.lib.playback_events import MAX_ID
+from tools.native_origin import ContinueOrigin
+from tools.native_playback import LocalSelection, PlaybackResult, _blocked_owner
+from resources.lib.playback_events import MAX_ID, EventError
 
 
 class RecordingSession:
@@ -25,6 +26,7 @@ class RecordingSession:
         self._last_id = 0
         self._offered = False
         self._pending = None
+        self._origin = None
         self._current = self._callbacks = self._controls = None
 
     @property
@@ -74,10 +76,34 @@ class RecordingSession:
             return PlaybackResult.INVALID_INPUT
         return self._choose(None, candidates, picker, previous)
 
-    def choose(self, confirmed, candidates, picker):
-        return self._choose(confirmed, candidates, picker, None)
+    def return_index(self, previous, source_ref, result):
+        """Consume a terminal selection's return target. Never read a feed or move focus."""
+        with self._lock:
+            if (self._origin is None or previous is not self._current
+                    or self._pending is not None or not self._available()):
+                return None
+            self._choosing = True
+            origin, self._origin = self._origin, None
+        try:
+            if not self._returnable(previous):
+                return None
+            # Check ownership after feed guards but before the final row comparison.
+            return origin.locate(source_ref, result, final_check=lambda: self._returnable(previous))
+        finally:
+            with self._lock:
+                self._choosing = False
 
-    def _choose(self, confirmed, candidates, picker, previous):
+    def _returnable(self, previous):
+        try:
+            return (previous.snapshot().state in ('ended', 'stopped', 'error')
+                    and _blocked_owner(self._cancelled, self._owner, self._generation) is None)
+        except EventError:
+            return False
+
+    def choose(self, confirmed, candidates, picker, *, origin=None):
+        return self._choose(confirmed, candidates, picker, None, origin)
+
+    def _choose(self, confirmed, candidates, picker, previous, origin=None):
         with self._lock:
             # Only an accepted terminal player event sets _finished. Expiry,
             # cancellation or a changed account cannot release an issued play.
@@ -93,6 +119,7 @@ class RecordingSession:
                 confirmed = offer.identity
             # Even a cancelled intervening choice supersedes the prior offer.
             self._pending = None
+            self._origin = None
             self._offered = False
             self._choosing = True
             self._last_id += 1
@@ -108,10 +135,16 @@ class RecordingSession:
 
             if offer is not None and previous._selected._fixture in selection._files:
                 return PlaybackResult.INVALID_INPUT
+            if origin is not None and (type(origin) is not ContinueOrigin or origin.identity != selection._identity):
+                return PlaybackResult.INVALID_INPUT
 
             def pick(labels):
+                if origin is not None and not origin.valid():
+                    return -1
                 choice = picker(labels) if offer is None else offer.pick(picker, labels)
                 if type(choice) is int and 0 <= choice < len(labels):
+                    if origin is not None and not origin.valid():
+                        return -1
                     # Publish only after the one-use picker has been entered,
                     # before a synchronous AV start can arrive inside play().
                     callbacks = CapturedCallbacks(selection)
@@ -121,8 +154,10 @@ class RecordingSession:
                 return choice
 
             result = selection.choose(pick)
-            if result not in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN):
-                with self._lock:
+            with self._lock:
+                if result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN):
+                    self._origin = origin
+                else:
                     self._current = self._callbacks = self._controls = None
             return result
         finally:
