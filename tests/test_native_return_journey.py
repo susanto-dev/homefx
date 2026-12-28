@@ -52,6 +52,39 @@ class ContinueReturnJourneyTests(unittest.TestCase):
         self.assertEqual(self.feed.calls, calls)
         self.assertEqual(self.player.items, [FIXTURE])
 
+    def test_owner_probe_that_clears_preferences_after_startup_check_blocks_dispatch(self):
+        ref, result = self.continue_view(self.profile)
+        guard = result['guard']
+        setup = checked = False
+
+        def clock():
+            nonlocal setup
+            setup = True
+            return 0
+
+        def check_view():
+            nonlocal checked
+            guard()
+            checked = setup
+
+        def owner():
+            nonlocal checked
+            if checked:
+                checked = False
+                AccountPreferences(self.profile).clear_all()
+            return self.feed.cache_key()
+
+        result['guard'] = check_view
+        origin = ContinueOrigin(ref, result, 0)
+        calls = list(self.feed.calls)
+        session = RecordingSession(self.player, self.feed.generation, lambda: False, owner, clock=clock)
+        candidate = {'identity': origin.identity, 'fixture': FIXTURE, 'authorized': True}
+        outcome = session.choose(origin.identity, [candidate], lambda _: 0, origin=origin)
+        self.assertEqual(outcome, PlaybackResult.CANCELLED)
+        self.assertIsNone(session.callbacks)
+        self.assertEqual(self.feed.calls, calls)
+        self.assertEqual(self.player.items, [])
+
     def test_episode_moves_after_a_more_recent_movie_pause(self):
         previous = self.record_and_stop(0)
         self.feed.responses[('paused',)][0]['paused_at'] = '2020-01-04T00:00:00Z'

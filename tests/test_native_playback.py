@@ -131,6 +131,21 @@ class LocalDispatchTests(unittest.TestCase):
         self.assertEqual(selection.dispatch(MOVIE), PlaybackResult.ALREADY_ATTEMPTED)
         self.assertEqual(self.player.items, [FIXTURE])
 
+    def test_view_check_consuming_the_startup_budget_blocks_dispatch(self):
+        for seconds, expected_checks in ((30, 1), (16, 2), (15, 2)):
+            with self.subTest(seconds=seconds):
+                selection = self.selection()
+                started = self.now
+
+                def slow_view(cost=seconds):
+                    self.now += cost
+                    return True
+
+                self.assertEqual(selection.dispatch(MOVIE, final_check=slow_view), PlaybackResult.EXPIRED)
+                self.assertEqual(self.now - started, expected_checks * seconds)
+                self.assertEqual(selection.dispatch(MOVIE), PlaybackResult.ALREADY_ATTEMPTED)
+                self.assertEqual(self.player.items, [])
+
     def test_account_replacement_on_last_clock_read_blocks_dispatch(self):
         reads = []
 
