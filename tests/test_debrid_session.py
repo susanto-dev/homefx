@@ -332,6 +332,37 @@ class SessionRefreshTests(SessionFixture):
         self.assertEqual(self.api_calls, [])
 
 
+class UnauthorizedCleanupTests(SessionFixture):
+    def setUp(self):
+        super().setUp()
+        self.install()
+        self.api_hook = lambda *args: Response(401, body={})
+        disconnect = self.store.disconnect
+
+        def replace_before_clear(expected_generation):
+            # A second invocation wins the store lock after the response check.
+            self.reopen_store().install(self.bound, Tokens('new-access', 'new-refresh', 5000))
+            return disconnect(expected_generation=expected_generation)
+
+        self.store.disconnect = replace_before_clear
+
+    def assert_replacement_preserved(self):
+        self.assertEqual(self.reopen_store().snapshot().tokens.access_token, 'new-access')
+        self.assertEqual(len(self.api_calls), 1)
+        self.assertEqual(self.oauth_calls, [])
+
+    def test_stale_read_does_not_request_reauthentication(self):
+        with self.assertRaisesRegex(AuthError, '^session_changed$'):
+            self.session.account()
+        self.assert_replacement_preserved()
+
+    def test_sent_resolution_becomes_uncertain_without_retry(self):
+        with self.assertRaisesRegex(DebridError, 'uncertain$'):
+            self.session.unrestrict('https://host.example/source', expected_generation=1)
+        self.assertEqual(self.session.data_revision, 2)
+        self.assert_replacement_preserved()
+
+
 class AccountReadTests(SessionFixture):
     def test_status_and_player_generation_never_refresh(self):
         self.install(expires=1050)

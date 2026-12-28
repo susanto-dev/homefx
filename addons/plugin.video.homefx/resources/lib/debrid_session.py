@@ -297,12 +297,13 @@ class Session:
             except DebridError as error:
                 try:
                     self._current(generation)
+                    if (error.kind == "reauthenticate"
+                            and not self._store.disconnect(expected_generation=generation)):
+                        raise AuthError("session_changed")
                 except AuthError:
                     if attempted:
                         raise DebridError("uncertain") from None
                     raise
-                if error.kind == "reauthenticate":
-                    self._store.disconnect(expected_generation=generation)
                 raise
             except AuthError:
                 if attempted:

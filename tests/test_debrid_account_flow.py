@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx'))
 from resources.lib.account_flow import AccountFlow, FlowResult
@@ -133,6 +134,36 @@ class ProviderFlowTests(unittest.TestCase):
         self.assertEqual(self.flow.disconnect(), FlowResult.SESSION_CHANGED)
         self.assertEqual(self.store.snapshot().generation, previous + 1)
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-replacement')
+
+    def test_abort_during_final_replacement_clock_read_preserves_grant(self):
+        self.install()
+        before = self.store.snapshot()
+        self.session.status = Mock(wraps=self.session.status)
+
+        def clock():
+            if self.session.status.call_count == 2:  # Generation rechecked after confirmation.
+                self.cancel = True
+            return self.tick
+
+        self.flow.clock = clock
+        self.assertEqual(self.flow.connect(), FlowResult.CANCELLED)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.store.snapshot(), before)
+
+    def test_abort_during_prompt_clock_read_discards_code_before_display(self):
+        self.session.login_timing = Mock(wraps=self.session.login_timing)
+
+        def clock():
+            if self.session.login_timing.called:
+                self.cancel = True
+            return self.tick
+
+        self.flow.clock = clock
+        self.assertEqual(self.flow.connect(), FlowResult.CANCELLED)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.ui.codes, [])
+        self.assertEqual(self.ui.closed, 0)
+        self.assertEqual(self.session.status()['login'], 'idle')
 
     def test_account_replaced_while_showing_code_reports_session_change(self):
         self.ui.show_hook = self.install

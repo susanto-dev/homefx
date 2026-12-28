@@ -86,6 +86,10 @@ class AccountFlow:
                 previous = now
                 if now >= deadline:
                     raise _Stopped(FlowResult.TIMEOUT)
+                # Shutdown may have arrived while sampling the clock. Stop
+                # before replacing a grant, displaying a code or polling.
+                if _signal(self.cancelled()):
+                    raise _Stopped(FlowResult.CANCELLED)
                 return now
 
             status = self.session.status()
