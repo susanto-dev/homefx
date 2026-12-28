@@ -2,8 +2,8 @@
 import unittest
 from unittest.mock import Mock
 
-from test_native_playback import MOVIE, RecordingPlayer
-from test_native_selection import source
+from test_native_playback import FIXTURE, MOVIE, RecordingPlayer
+from test_native_selection import SECOND, source
 from tools.native_playback import EventResult, PlaybackResult
 from tools.native_session import RecordingSession
 
@@ -39,6 +39,39 @@ class RecordingControlTests(unittest.TestCase):
         self.assertEqual(current.select_subtitle(picker, requested=True, preferred='fra'), 'selected')
         picker.assert_called_once_with(('1. eng', '2. fra (preferred)'))
         self.player.setSubtitleStream.assert_called_once_with(1)
+
+    def test_file_switch_after_track_verification_keeps_dispatched_choice_uncertain(self):
+        def playing_file():
+            if self.player.getAvailableSubtitleStreams.call_count == 3:
+                # The picker verifies the stream list, then the outer controls
+                # check the playing file once more before returning.
+                return next(after_reread, SECOND)
+            return FIXTURE
+
+        after_reread = iter([FIXTURE, SECOND])
+        self.session = RecordingSession(self.player, 4, lambda: False, lambda: 4, playing_file=playing_file)
+        controls = self.start()
+        picker = Mock(return_value=1)
+        self.assertEqual(controls.select_subtitle(picker, requested=True), 'uncertain')
+        self.assertEqual(controls.select_subtitle(picker, requested=True), 'stale')
+        picker.assert_called_once()
+        self.player.setSubtitleStream.assert_called_once_with(1)
+
+    def test_failed_final_observation_after_track_dispatch_is_uncertain(self):
+        controls = self.start()
+        selection = self.session.current
+        snapshot = selection.snapshot
+
+        def observe():
+            state = snapshot()
+            if self.player.getAvailableSubtitleStreams.call_count == 3:
+                # The next observation, after track verification, is unavailable.
+                selection.snapshot = Mock(side_effect=RuntimeError('private failure'))
+            return state
+
+        selection.snapshot = observe
+        self.assertEqual(controls.select_subtitle(lambda _: 0, requested=True), 'uncertain')
+        self.player.setSubtitleStream.assert_called_once_with(0)
 
     def test_terminal_callback_inside_search_cannot_open_new_picker_until_return(self):
         controls = self.start()

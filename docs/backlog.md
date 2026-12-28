@@ -1,21 +1,24 @@
 # Complete project backlog
 
-## Source checkpoint after PR #141
+## Source checkpoint after PR #191
 
-[PR #141](https://github.com/susanto-dev/homefx/pull/141) merged at `254b5dc`.
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51456108635)
-matched all 238 public files (25,966,990 bytes). Synthetic Preview remains
-at 0.17.41 and the repository at 0.2.0. The current [package limit](release-preparation.md#package-limit-and-rollback)
-leaves **73 of 128** records free with that inventory.
-[Recent Development Video changes](#recent-development-video-changes)
-still need device checks.
+[PR #191](https://github.com/susanto-dev/homefx/pull/191) merged on
+28 December 2026 at [`69d0454`](https://github.com/susanto-dev/homefx/commit/69d045427f282bc9002765b992be421b3fc5978a).
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/52280807005)
+matched all 286 public files (33,699,982 bytes).
+The [inventory at that commit](https://github.com/susanto-dev/homefx/blob/69d045427f282bc9002765b992be421b3fc5978a/releases/inventory.json)
+contains synthetic Preview **0.17.53** and repository **0.2.0**. It uses
+**67 of 128** package records, leaving **61** for future releases and rollbacks.
+Development Video remains a separate, read-only Trakt build.
 
-Jump to the [next TV checks](#next-checks-in-order), [41 active items](#how-to-read-the-backlog)
-or [milestone archive](milestone-archive.md).
+Jump to the [next TV checks](#next-checks-in-order),
+[recent Development Video changes](#recent-development-video-changes),
+[41 active items](#how-to-read-the-backlog) or [milestone archive](milestone-archive.md).
 
-## Readiness after PR #141
+## Readiness after PR #191
 
-**Next milestone — one saved Trakt row returns after a full Kodi restart.**
+**TV checks are deferred.** The next device milestone is one saved Trakt
+row returning after a full Kodi restart.
 The owner selected and saved a real list and browsed more than 100 movies in
 Development Video. The remaining question is whether the installed skin
 restores the row and its focus with the same account. Keep the working login,
@@ -27,7 +30,7 @@ selections and Arctic Zephyr Reloaded 3.0.3 layout.
 | Shared titles and search | [Saved rows](testing-on-tv.md#what-the-offline-restart-tests-cover) and [filtered search](../tests/test_catalogue_search_journey.py) recheck changed list membership offline. | Compare two known lists, open a containing list and return from details without losing position. |
 | Watch progress | Offline checks cover [eight movie filters](progress-workloads.md#combined-movie-filters) and [four saved episode rows across UTC midnight](progress-workloads.md#saved-episode-rows-across-midnight). | With permission, compare one movie and one show with known progress. Distinguish unavailable history from an empty result. |
 | Preview distribution | Synthetic private storage passed on TV in 0.17.4. The [offline rehearsal](../tests/test_preview_restart.py) reopens old demo URLs with the current ZIP. | [Check update origin and saved rows](testing-on-tv.md#repository-update-checkpoint) on a disposable installation. Observe automatic updates separately. |
-| Sources and playback | Fabricated sessions, dispatch and player events run offline. Live playback stays disabled. | Test native Kodi playback with controlled media. Verify source support and assign resume and history ownership before synchronization. |
+| Sources and playback | The [recording player](playback-plan.md#offline-local-playback) checks the chosen file, callbacks, subtitles, resume and next episode offers offline. [Simulated direct links](playback-plan.md#offline-evidence-for-the-direct-path) require a fresh check after account replacement. | Review a gated native Kodi adapter before testing one authorized local movie and one aired episode. Live playback and Real-Debrid access remain disabled. |
 
 ### Next checks in order
 
@@ -47,10 +50,21 @@ selections and Arctic Zephyr Reloaded 3.0.3 layout.
    identify the expected episodes. Stop on a failed history read. Keep
    unknown status separate from confirmed unwatched episodes.
 
-History writes, public Trakt access and player integration each require a
-separate decision. [TMDB artwork](tmdb-artwork.md) remains deferred.
+**Decisions before activation.** [Native Kodi playback](playback-plan.md#implementation-batches)
+is the primary path. [Umbrella](umbrella-feasibility.md) is optional and
+[CocoScrapers](source-feasibility.md) remains deferred. Decide who owns
+resume and history reporting before enabling writes. Public Trakt access
+and a [Real-Debrid device trial](playback-plan.md#next-bounded-real-debrid-milestone)
+each need separate approval. [TMDB artwork](tmdb-artwork.md) remains deferred.
 
 ### Build and publication evidence
+
+#### Source checkpoint after PR #141
+
+[PR #141](https://github.com/susanto-dev/homefx/pull/141) merged at `254b5dc`.
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51456108635)
+matched all 238 public files (25,966,990 bytes) for Preview 0.17.41 and
+repository 0.2.0.
 
 #### Source checkpoint after PR #137
 
@@ -98,7 +112,7 @@ at `88b75a5` with 194 files for 0.17.30.
 The [release record](releases.md) retains the earlier 0.17.24 verifier failure
 and subsequent scoped checks. See also [tooling maintenance](security.md#december-2026-tooling-maintenance).
 
-**Release capacity.** The 0.17.41 inventory uses 55 of
+**Historical capacity check.** The 0.17.41 inventory used 55 of
 [128 package records](release-preparation.md#package-limit-and-rollback).
 The [full rehearsal](release-preparation.md#rehearse-a-full-preview-offline)
 added 73 synthetic packages, rejected record 129 and verified the local
@@ -120,6 +134,24 @@ supports read-only Trakt journeys. Public live access, remote writes, direct
 TMDB, provider adoption and live playback activation remain separate decisions.
 
 ## Recent Development Video changes
+
+### Read-only browsing and recovery through PR #191
+
+- **Fewer reads.** [Continue watching](../tests/test_continue_library.py)
+  skips detail requests for watched movies. A fixture with 50 watched
+  movies needed only the pause and watched-history reads. The
+  [combined catalogue](selected-catalogue.md#updates-and-limits) skips
+  list discovery for empty or oversized selections and sorts only matching
+  titles in date folders.
+- **Account changes and shutdown.** [Trakt reads](architecture.md) stay
+  tied to the account that opened a view, including later pages. Reopen
+  the view after an account switch or required refresh. [Account checks](provider-account-flow.md)
+  suppress stale prompts. [List selection](../tests/test_trakt_list_ui.py)
+  stops an uncommitted save on shutdown and preserves a completed save.
+- **Verification.** Use the [test index by scenario](../tests/README.md)
+  and [release notes](recent-releases.md) to match checks to features.
+  [Offline workloads](catalogue-workloads.md) measure request counts and
+  local processing. Skin timing and focus still need the TV checks above.
 
 ### Comparing views and recovering saved rows (PRs #126–137)
 
@@ -336,7 +368,7 @@ upgrade audit. Older tooling rejects inventories after record 48.
 | R02 | Index, packages and checksums | [Staged rehearsal](release-preparation.md#rehearse-the-staged-proposal) checks the proposed packages, site and artifact together | Recheck count, byte and artifact limits for each proposal. Preserve all published package paths and hashes |
 | R03 | Hosting, upgrades and rollback | [Upgrade audit](release-preparation.md#audit-an-upgrade-or-rollback-path-offline) reviews manifests and widget declarations across retained versions | Keep compatible rollback tooling. Test Preview origin, automatic updates and saved URLs on a disposable TV profile |
 | Q01 | Python 3.11/3.12, manifests and packaging | Automated checks include [catalogue](catalogue-workloads.md) and [progress](progress-workloads.md) workloads, real package fixtures and restart tests | Keep both Python suites and repeatability checks. Measure device latency separately |
-| Q02 | Weekly security/dependency/Action update checks and SHA pins | [Security scans](security.md) and dependency inventory checks run with pinned Actions | Triage advisories and scanner failures. Review changes manually |
+| Q02 | Weekly security/dependency/Action update checks and SHA pins | [Weekly graph comparison](security.md#compare-the-github-dependency-graph-with-main) checks Python and Action pins. [PR #186](https://github.com/susanto-dev/homefx/pull/186) updated checkout to v7.0.1 | Triage advisories, scan failures and graph warnings. Reconcile the older filelock entry against the lock. Alert counts remain unknown without authorized access |
 | Q03 | Full Kodi add-on checker, pinned linter, package hash lock | Ruff, dependency hash locks and manifest checks in place. Full official checker pending | Review secure offline inputs and repository schema compatibility before claiming a full checker pass |
 | Q04 | Device readiness and private reporting | Preview 0.17.4 storage, program lifecycle and real Video list browsing passed separately. The [phone checklist](widgets.md#check-a-saved-row-after-restart) separates skin timing from catalogue reads | Verify restart, Back and focus on TV. Share only [sanitized results](testing-on-tv.md#one-row-result-to-share) |
 | G01 | Original-code licence | MIT notice retained for original code | Owner to confirm final licence preference |
