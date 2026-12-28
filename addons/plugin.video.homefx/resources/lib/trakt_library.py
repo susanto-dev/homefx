@@ -649,31 +649,30 @@ class Library:
                 'combined_movies', ref, early_limit='combined_movies_limit')
             read = self._guarded_reader(guard)
             now = trakt_views._now(None)
-            normalized, metadata, unsupported = {}, [], 0
+            normalized, unsupported = {}, 0
             for key in selected:
                 source = available[key]
                 entries = read('list_items', source.owner, source.trakt_id)
                 view = trakt_views.browse_list(entries, now)
                 unsupported += view['unsupported_count']
                 # Compare only normalized movie fields, ignoring per-list rank and notes.
-                raw = (entry['movie'] for entry in entries if entry['type'] == 'movie')
-                movies = (row for row in view['items'] if row['kind'] == 'movie')
-                for media, row in zip(raw, movies, strict=True):
+                for row in view['items']:
+                    if row['kind'] != 'movie':
+                        continue
                     ident = row['trakt_id']
                     if ident in normalized:
                         if normalized[ident] != row:
                             raise ApiError('conflicting_metadata')
                         continue
-                    if len(metadata) >= 10000:
+                    if len(normalized) >= 10000:
                         raise ApiError('combined_movies_limit')
                     normalized[ident] = row
-                    metadata.append(media)
 
             rows = []
-            if metadata:
+            if normalized:
                 pauses = read('paused')
                 watched = read('watched_movies')
-                rows = self._movie_rows(metadata, watched, pauses, now, movie_filter)
+                rows = self._movie_rows(normalized.values(), watched, pauses, now, movie_filter)
             result = self._page_result({'items': rows, 'unsupported_count': unsupported,
                                         'guard': guard}, page)
             refs = self._preferences.widget_feed_item_refs(account, 'combined_movies',
@@ -1453,12 +1452,8 @@ class Library:
             raise
 
     @staticmethod
-    def _movie_rows(metadata, watched, pauses, now, movie_filter):
-        if (not isinstance(watched, (list, tuple))
-                or any(type(i) is not int or not 1 <= i < 2**63 for i in watched)
-                or len(set(watched)) != len(watched)):
-            raise ApiError("invalid_progress")
-        rows = trakt_views.movies(metadata, frozenset(watched), pauses, now, strict_pauses=True)
+    def _movie_rows(movies, watched, pauses, now, movie_filter):
+        rows = trakt_views._list_movie_progress(movies, watched, pauses, now)
         return trakt_views.movie_filter(rows, movie_filter)
 
     def movie_view(self, key, now=None, movie_filter="all", *, _guard=None):
@@ -1474,13 +1469,8 @@ class Library:
             revision = self._data_revision()
             source = self.list_items(key)
             self._assert_view(generation, revision)
-            trakt_views.browse_list(source, now)  # Validate complete list, including mixed types.
-            metadata = []
-            for item in source:
-                if not isinstance(item, dict):
-                    raise ApiError("invalid_metadata")
-                if item.get("type") == "movie":
-                    metadata.append(item.get("movie"))
+            view = trakt_views.browse_list(source, now)
+            metadata = [row for row in view['items'] if row['kind'] == 'movie']
             if not metadata:
                 self._assert_view(generation, revision)
                 return []

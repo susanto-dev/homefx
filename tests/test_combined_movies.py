@@ -101,6 +101,31 @@ class CombinedMoviesTests(unittest.TestCase):
                 self.assertEqual(self.session.calls, ['lists', 'list_items', 'list_items',
                                                        'paused', 'watched_movies'])
 
+    def test_merged_progress_reuses_validated_descriptions_and_dates(self):
+        for entry in (self.session.sources[1][1], self.session.sources[2][0]):
+            media = entry['movie']
+            media['ids']['tmdb'] = 500
+            media.update(overview='A synthetic movie.', rating=8.25, votes=10, year=2020)
+        self.session.pauses.append(dict(self.session.pauses[0], movie={'ids': {'trakt': 1}}))
+        with patch.object(trakt_views, 'metadata_rows', wraps=trakt_views.metadata_rows) as normalize:
+            rows = self.view()['items']
+        # Each of the six list entries is validated, including the repeated movie.
+        self.assertEqual(sum(len(call.args[0]) for call in normalize.call_args_list), 6)
+        self.assertEqual([r['trakt_id'] for r in rows], [2, 5, 3, 4, 1])
+        paused, undated, watched = rows[0], rows[-2], rows[-1]
+        self.assertEqual((paused['tmdb_id'], paused['year'], paused['overview'],
+                          paused['trakt_rating'], paused['trakt_votes'], paused['progress']),
+                         (500, 2020, 'A synthetic movie.', 8.25, 10, 42))
+        self.assertEqual((undated['release_status'], undated['release_at']), ('unknown_date', None))
+        self.assertEqual((watched['progress'], watched['last_played']), (0, None))
+        self.assertTrue(all(r['pause_checked'] for r in rows))
+
+    def test_conflicting_optional_fields_are_rejected_before_history(self):
+        self.session.sources[2][0]['movie']['overview'] = 'Different description'
+        with self.assertRaisesRegex(ApiError, 'conflicting_metadata'):
+            self.view()
+        self.assertNotIn('paused', self.session.calls)
+
     def test_no_pause_requires_complete_evidence_in_both_scopes(self):
         list_ref = self.library.widget_sources()['items'][0]['ref']
         for pauses in (None, (), [{}], [{'type': 'movie'}], [{'type': 'unknown'}]):
