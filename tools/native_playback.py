@@ -457,6 +457,12 @@ class LocalSelection:
         return self._offer('playing', lambda: prompt(position), request_seek) is True
 
     def offer_next(self, candidate, prompt, *, recheck=None):
+        """Standalone offers only. The recording session owns its prompt and reread."""
+        if self._session is not None:
+            return None
+        return self._offer_next(candidate, prompt, recheck=recheck)
+
+    def _offer_next(self, candidate, prompt, *, recheck):
         """Optionally reread offline evidence after approval. Never dispatch the successor."""
         identity = next_identity(self._identity, candidate, self._generation)
         if identity is None:

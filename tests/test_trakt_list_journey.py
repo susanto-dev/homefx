@@ -47,6 +47,8 @@ class TraktListJourneyTests(unittest.TestCase):
                     "user": {"ids": {"slug": "synthetic-owner"}}}}])
             if "/items?" in path:
                 return Response(200, body=self.items)
+            if path.startswith("/calendars/my/shows/"):
+                return Response(200, body=[])
             self.fail("unexpected operation")
 
         def no_auth(*args):
@@ -123,6 +125,92 @@ class TraktListJourneyTests(unittest.TestCase):
         reopened = Library(self.session, preferences=AccountPreferences(self.temp.name))
         self.assertEqual([ref.key for ref in reopened.selected_lists()],
                          ["trakt-list:2", "trakt-list:1"])
+
+    def test_list_discovery_cannot_pair_old_choices_with_another_account(self):
+        load = self.library.lists
+
+        def switch(**kwargs):
+            refs = load(**kwargs)
+            self.store.install(TokenSet('synthetic-account-b', 'synthetic-refresh-b', 10000))
+            load()  # Another open activates the replacement before returning the original lists.
+            return refs
+
+        def choose(*args):
+            self.fail('Stale names must not reach the picker')
+
+        for operation, args in ((self.library.choose_lists, (choose,)),
+                                (self.library.select_lists, (['trakt-list:1'],)),
+                                (self.library.selected_lists, ()),
+                                (self.library.widget_sources, ())):
+            with self.subTest(operation=operation.__name__):
+                self.store.install(TokenSet('synthetic-account-a', 'synthetic-refresh-a', 10000))
+                self.preferences.save('synthetic-uuid-a', ['trakt-list:1'])
+                self.preferences.save('synthetic-uuid-b', ['trakt-list:2'])
+                with patch.object(self.library, 'lists', side_effect=switch):
+                    with self.assertRaisesRegex(AuthError, 'session_changed'):
+                        operation(*args)
+                self.assertEqual(self.preferences.load('synthetic-uuid-a'), ['trakt-list:1'])
+                self.assertEqual(self.preferences.load('synthetic-uuid-b'), ['trakt-list:2'])
+                self.assertIsNone(self.library._account)
+
+    def test_widget_sources_cannot_adopt_a_new_revision_during_list_discovery(self):
+        self.library.select_lists(['trakt-list:1'])
+        load = self.library.lists
+
+        def revise(**kwargs):
+            refs = load(**kwargs)
+            self.session.data_revision += 1
+            load()
+            return refs
+
+        with patch.object(self.library, 'lists', side_effect=revise):
+            with self.assertRaisesRegex(ApiError, 'data_changed'):
+                self.library.widget_sources()
+        self.assertEqual(self.library._cache._entries, {})
+
+    def test_saved_catalogue_and_calendar_cannot_read_a_replacement_account(self):
+        self.library.select_lists(['trakt-list:1'])
+        source = self.library.widget_catalogue_sources()['items'][0]
+        calendar = self.library.widget_calendar_sources()['items'][0]['ref']
+        resolve = self.library._account_widget_context
+
+        def switch(feed):
+            context = resolve(feed)
+            self.store.install(TokenSet('synthetic-account-b', 'synthetic-refresh-b', 10000))
+            self.library.lists()
+            self.calls.clear()
+            return context
+
+        for operation, params in ((self.library.widget_catalogue, source),
+                                  (self.library.widget_calendar, {'ref': calendar})):
+            with self.subTest(operation=operation.__name__):
+                self.store.install(TokenSet('synthetic-account-a', 'synthetic-refresh-a', 10000))
+                with patch.object(self.library, '_account_widget_context', side_effect=switch):
+                    with self.assertRaisesRegex(AuthError, 'session_changed'):
+                        operation(**params)
+                self.assertEqual(self.calls, [])
+                self.assertEqual(self.library._cache._entries, {})
+
+    def test_switch_during_final_preference_snapshot_cannot_clear_old_choices(self):
+        self.library.select_lists(['trakt-list:1'])
+        snapshot = self.preferences.snapshot
+        confirmed = False
+
+        def choose(*args):
+            nonlocal confirmed
+            confirmed = True
+            return []
+
+        def switch(account):
+            result = snapshot(account)
+            if confirmed:
+                self.store.install(TokenSet('synthetic-account-b', 'synthetic-refresh-b', 10000))
+            return result
+
+        with patch.object(self.preferences, 'snapshot', side_effect=switch):
+            with self.assertRaisesRegex(AuthError, 'session_changed'):
+                self.library.choose_lists(choose)
+        self.assertEqual(self.preferences.load('synthetic-uuid-a'), ['trakt-list:1'])
 
     def test_cancel_does_not_save_even_if_account_changed_during_dialog(self):
         self.library.select_lists(["trakt-list:1"])

@@ -74,6 +74,41 @@ class SeriesJourneyTests(AccountFixture):
         self.assertEqual(self.player.items, [FIXTURE, SECOND])
         self.assert_reads(3)
 
+    def pair(self):
+        return dict(completed=FIRST, next=NEXT, generation=self.account.cache_key(),
+                    aired=True, watched=False)
+
+    def test_delayed_offer_from_prior_episode_cannot_prompt_during_replay(self):
+        pair = self.pair()
+        prompt, recheck = Mock(return_value=True), Mock(return_value=pair)
+        self.assertEqual(self.session.choose(FIRST, [source(identity=FIRST)], lambda _: 0), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertIsNone(self.previous.offer_next(pair, prompt, recheck=recheck))
+        prompt.assert_not_called()
+        recheck.assert_not_called()
+        self.assertEqual(self.session.current.snapshot().state, 'playing')
+        self.assertEqual(self.player.items, [FIXTURE, FIXTURE])
+        self.assertEqual(self.requests, [])
+        self.oauth.assert_not_called()
+
+    def test_delayed_offer_cannot_consume_the_real_series_prompt_during_first_read(self):
+        pair = self.pair()
+        stale, prompt = Mock(return_value=True), Mock(return_value=True)
+        answers = []
+
+        def read(show_id):
+            if not self.requests:
+                answers.append(self.previous.offer_next(pair, stale))
+            return self.read_rows(show_id)
+
+        self.assertTrue(self.session.offer_from_series(self.previous, NEXT, read, prompt))
+        self.assertEqual(answers, [None])
+        stale.assert_not_called()
+        prompt.assert_called_once_with(NEXT)
+        self.assertEqual(self.session.choose_next(self.previous, self.sources, lambda _: 0), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.player.items, [FIXTURE, SECOND])
+        self.assert_reads(3)
+
     def test_completion_revoked_during_confirmation_discards_approval(self):
         def confirm(_):
             self.watched.clear()
