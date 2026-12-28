@@ -724,7 +724,7 @@ class Library:
     def widget_combined_page(self, ref, movie_filter, page):
         return self._combined_movies(ref, movie_filter, self._page_number(page))
 
-    def _combined_movies(self, ref, movie_filter, page, *, detail=False):
+    def _combined_movies(self, ref, movie_filter, page, *, target=None):
         self._widget_reference(ref)
         if type(movie_filter) is not str or movie_filter not in trakt_views.MOVIE_FILTERS:
             raise ApiError('invalid_filter')
@@ -737,11 +737,11 @@ class Library:
             for key in selected:
                 source = available[key]
                 entries = read('list_items', source.owner, source.trakt_id)
-                view = trakt_views.browse_list(entries, now, only_kind='movie')
+                view = trakt_views.browse_list(entries, now, only_kind='movie', compact=True)
                 unsupported += view['unsupported_count']
                 # Compare only normalized movie fields, ignoring per-list rank and notes.
                 for row in view['items']:
-                    ident = row['trakt_id']
+                    ident = row.trakt_id
                     if ident in normalized:
                         if normalized[ident] != row:
                             raise ApiError('conflicting_metadata')
@@ -751,24 +751,32 @@ class Library:
                     normalized[ident] = row
                 del entries, view  # Discard the previous response before the next read.
 
-            rows = []
-            if normalized:
-                pauses = read('paused')
-                watched = read('watched_movies')
-                # All overlapping sources agree. Only these fresh browse_list
-                # projections receive progress, never raw or cached list items.
-                rows = trakt_views._list_movie_progress(normalized.values(), watched, pauses, now,
-                                                        reuse_projections=True)
-                del normalized, pauses, watched
-                # Detail matches every eligible reference regardless of rank.
-                select = trakt_views.movie_subset if detail else trakt_views.movie_filter
-                rows = select(rows, movie_filter)
+            pauses = read('paused') if normalized else []
+            watched = read('watched_movies') if normalized else ()
+            rows, display = trakt_views._combined_movie_progress(
+                normalized.values(), watched, pauses, now, movie_filter, detail=target is not None)
+            del normalized, pauses, watched
             result = self._page_result({'items': rows, 'unsupported_count': unsupported,
                                         'guard': guard}, page)
-            refs = self._preferences.widget_feed_item_refs(account, 'combined_movies',
-                [('movie', row['trakt_id']) for row in result['items']], expected_epoch=epoch)
-            for row, item_ref in zip(result['items'], refs, strict=True):
-                row['item_ref'] = item_ref
+            visible = result['items']
+            if target is None:
+                # Expand the page or full directory in place and release history
+                # before deriving up to 10,000 opaque references.
+                for index, title in enumerate(visible):
+                    visible[index] = display(title)
+                del display
+                refs = self._preferences.widget_feed_item_refs(account, 'combined_movies',
+                    [('movie', row['trakt_id']) for row in visible], expected_epoch=epoch)
+                for row, item_ref in zip(visible, refs, strict=True):
+                    row['item_ref'] = item_ref
+            else:
+                # A saved detail must still match exactly one eligible movie.
+                refs = self._preferences.widget_feed_item_refs(account, 'combined_movies',
+                    [('movie', title.trakt_id) for title in visible], expected_epoch=epoch)
+                guard()
+                row = display(self._matched_entry(visible, refs, target))
+                row['item_ref'] = target
+                result['items'], result['unsupported_count'] = [row], 0
             guard()
             return result
         except (AuthError, ApiError):
@@ -778,12 +786,7 @@ class Library:
     def widget_combined_details(self, ref, movie_filter, item_ref):
         self._widget_reference(item_ref)
         try:
-            result = self._combined_movies(ref, movie_filter, None, detail=True)
-            matches = [row for row in result['items'] if hmac.compare_digest(row['item_ref'], item_ref)]
-            if len(matches) != 1:
-                raise ApiError('unavailable_selection')
-            result['guard']()
-            return {'items': matches, 'unsupported_count': 0, 'guard': result['guard']}
+            return self._combined_movies(ref, movie_filter, None, target=item_ref)
         except (AuthError, ApiError):
             self.clear()
             raise

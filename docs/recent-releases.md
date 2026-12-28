@@ -509,3 +509,11 @@ identify their first source. In the offline Real-Debrid tests, delayed
 cleanup from an earlier sign-in leaves a newer attempt intact. Cancelling
 before the final device code request stops it. Preview stays synthetic
 and Development stays read-only.
+
+## Combined movie pages and expired sign-in codes (0.17.81 candidate)
+
+Development uses less memory for combined movie pages by building display
+rows only after filtering and paging. The offline Real-Debrid sign-in
+flow discards a code that expires before it arrives. A new attempt requires
+an explicit sign-in request. Preview stays synthetic and Development stays
+read-only.

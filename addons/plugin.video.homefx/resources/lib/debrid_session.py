@@ -106,6 +106,10 @@ class Session:
                 if not self._owns_login(login, generation):
                     login.cancel()
                     return None
+                # Issuance time counts against the device code lifetime.
+                # Discard a terminal attempt even though no prompt was shown.
+                if login.state == "expired":
+                    raise AuthError("device_code_expired")
                 return prompt
             except Exception as error:
                 if isinstance(error, AuthError) and self._attempt()[0] is not login:

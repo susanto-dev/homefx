@@ -222,6 +222,55 @@ class CombinedMoviesTests(unittest.TestCase):
         with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
             self.library.widget_combined_details(self.ref, 'all', saved)
 
+    def test_combined_pages_and_detail_preserve_single_list_progress_across_filters(self):
+        # Same-day releases and tied pauses exercise the text identity tiebreaker.
+        titles = [movie(i, (None, '2024-01-01', '2024-01-01', '2030-01-01')[i % 4])
+                  for i in range(81, 0, -1)]
+        self.session.sources = {1: titles, 2: deepcopy(titles[::3])}
+        self.session.watched = tuple(range(1, 82, 5))
+        self.session.pauses = [{'type': 'movie', 'movie': {'ids': {'trakt': i}}, 'progress': 40,
+                                'paused_at': f'2025-01-01T00:00:00.00000{i % 3}Z'}
+                               for i in range(1, 82, 2)]
+        ref = self.library.widget_sources()['items'][0]['ref']
+        for mode in sorted(trakt_views.MOVIE_FILTERS):
+            with self.subTest(mode=mode):
+                expected = self.library.widget_list(ref, movie_filter=mode)['items']
+                rows = []
+                for page in range(1, (len(expected) + 19) // 20 + 1):
+                    result = self.library.widget_combined_page(self.ref, mode, page)
+                    self.assertEqual(result['total_items'], len(expected))
+                    rows.extend(result['items'])
+                self.assertEqual([dict(row, item_ref=None) for row in rows],
+                                 [dict(row, item_ref=None) for row in expected])
+                saved = rows[-1]
+                detail = self.library.widget_combined_details(self.ref, mode, saved['item_ref'])
+                self.assertEqual(detail['items'], [saved])
+
+    def test_combined_movie_display_waits_for_filter_page_and_unique_detail_membership(self):
+        self.session.sources = {1: [movie(i) for i in range(1, 102)], 2: [movie(2)]}
+        displayed = []
+        display = trakt_views._ListTitle.display
+
+        def project(record):
+            displayed.append(record.trakt_id)
+            return display(record)
+
+        with patch.object(trakt_views._ListTitle, 'display', project):
+            self.view('unfinished')
+            self.assertEqual(displayed, [2])
+            displayed.clear()
+            page = self.library.widget_combined_page(self.ref, 'all', 6)
+            saved, = page['items']
+            self.assertEqual(displayed, [saved['trakt_id']])
+            displayed.clear()
+            self.library.widget_combined_details(self.ref, 'all', saved['item_ref'])
+            self.assertEqual(displayed, [saved['trakt_id']])
+            self.session.pauses.append({'type': 'movie', 'movie': {'ids': {'trakt': 101}},
+                                        'progress': 50, 'paused_at': 'bad date'})
+            with self.assertRaisesRegex(ApiError, 'invalid_progress'):
+                self.library.widget_combined_page(self.ref, 'watched', 1)
+            self.assertEqual(displayed, [saved['trakt_id']])
+
     def test_detail_skips_sorting_but_checks_every_eligible_movie_and_rejects_ambiguity(self):
         saved = self.view('unwatched')['items'][0]['item_ref']
         self.session.calls.clear()

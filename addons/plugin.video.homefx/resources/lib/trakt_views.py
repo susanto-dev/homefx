@@ -190,6 +190,10 @@ class _ListTitle:
     release_status: str
     description: dict | None
 
+    @property
+    def progress_status(self):
+        return "unknown_date" if self.release_at is None else self.release_status
+
     def display(self):
         row = {"kind": self.kind, "trakt_id": self.trakt_id, "title": self.title, "year": self.year,
                "watched": None, "release_status": self.release_status, "playable": False,
@@ -205,7 +209,8 @@ def browse_list(items, now=None, *, only_kind=None, window=None, compact=False):
     Season, episode and person entries are explicitly counted as unsupported in
     this browser. Unknown types and malformed supported rows fail the whole read.
     only_kind and window limit display work, never validation or duplicate detection.
-    A catalogue keeps compact records until it knows which rows to display.
+    Catalogues and combined movie feeds can retain compact records until
+    they know which rows to display.
     """
     now = _now(now)
     if only_kind not in (None, "movie", "show"):
@@ -566,16 +571,21 @@ def _movie_pauses(rows, now):
     return {ident: value for ident, value in latest.items() if 0 < value[0] < 100}
 
 
-def _list_movie_progress(rows, watched, paused, now, *, reuse_projections=False):
-    """Join validated movies. Only private, disposable browse_list rows may be reused."""
+def _movie_history(watched, paused, now):
+    """Validate both complete snapshots before filtering any title."""
     if (not isinstance(watched, (list, tuple))
             or any(type(i) is not int or not 1 <= i < 2**63 for i in watched)):
         raise ApiError("invalid_progress")
     watched_ids = frozenset(watched)
     if len(watched_ids) != len(watched):
         raise ApiError("invalid_progress")
+    return watched_ids, _movie_pauses(paused, now)
+
+
+def _list_movie_progress(rows, watched, paused, now, *, reuse_projections=False):
+    """Join validated movies. Only private, disposable browse_list rows may be reused."""
     now = _now(now)
-    pauses = _movie_pauses(paused, now)
+    watched_ids, pauses = _movie_history(watched, paused, now)
     result = list(rows) if reuse_projections else [dict(row) for row in rows]
     for row in result:
         row["pause_checked"] = True
@@ -611,25 +621,31 @@ The supplied movie release date is metadata, not regional streaming availability
     return result
 
 
+def _newest_key(group, instant, ident):
+    return (group, -instant.toordinal(), -instant.hour, -instant.minute,
+            -instant.second, -instant.microsecond, ident)
+
+
+def _widget_key(ident, release_at, status, watched, progress, last_played):
+    release = release_at or MIN_TIME
+    if watched is True:
+        return _newest_key(5, release, ident) if release_at is not None else (6, ident)
+    if status == "upcoming":
+        return (2, release, ident)
+    if status == "unknown_date":
+        return (3, MIN_TIME, ident)
+    if watched is None:
+        return (4, MIN_TIME, ident)
+    if progress > 0:
+        return _newest_key(0, last_played or MIN_TIME, ident)
+    return _newest_key(1, release, ident)
+
+
 def widget_order(rows):
     """Unfinished, aired unwatched, upcoming, unknown date/status, then watched."""
-    def newest(group, instant, ident):
-        return (group, -instant.toordinal(), -instant.hour, -instant.minute,
-                -instant.second, -instant.microsecond, ident)
-
     def key(row):
-        release = row["release_at"] or MIN_TIME
-        if row["watched"] is True:
-            return newest(5, release, row["id"]) if row["release_at"] is not None else (6, row["id"])
-        if row["release_status"] == "upcoming":
-            return (2, release, row["id"])
-        if row["release_status"] == "unknown_date":
-            return (3, MIN_TIME, row["id"])
-        if row["watched"] is None:
-            return (4, MIN_TIME, row["id"])
-        unfinished = row["progress"] > 0
-        instant = (row["last_played"] or MIN_TIME) if unfinished else release
-        return newest(0 if unfinished else 1, instant, row["id"])
+        return _widget_key(row["id"], row["release_at"], row["release_status"],
+                           row["watched"], row["progress"], row["last_played"])
     return sorted(rows, key=key)
 
 
@@ -648,23 +664,57 @@ def movie_subset(rows, selection):
         raise ApiError("invalid_filter")
     if selection not in {"all", "upcoming"} and any(type(row.get("watched")) is not bool for row in rows):
         raise ApiError("watched_status_unavailable")
+    if selection == "released_no_pause" and any(row.get("pause_checked") is not True for row in rows):
+        raise ApiError("invalid_progress")
+    if selection == "all":
+        return rows
+    return [row for row in rows if _movie_matches(selection, row["watched"], row["release_status"],
+                                                  row["aired_unwatched"], row["progress"])]
+
+
+def _movie_matches(selection, watched, status, aired_unwatched, progress):
     if selection == "unwatched":
-        rows = [row for row in rows if row["watched"] is False]
-    elif selection == "watched":
-        rows = [row for row in rows if row["watched"] is True]
-    elif selection == "released_no_pause":
-        if any(row.get("pause_checked") is not True for row in rows):
-            raise ApiError("invalid_progress")
-        rows = [row for row in rows if row["aired_unwatched"] and row["progress"] == 0]
-    elif selection == "undated_unwatched":
-        rows = [row for row in rows if row["watched"] is False and row["release_status"] == "unknown_date"]
-    elif selection == "released_unwatched":
-        rows = [row for row in rows if row["aired_unwatched"]]
-    elif selection == "unfinished":
-        rows = [row for row in rows if row["aired_unwatched"] and row["progress"] > 0]
-    elif selection == "upcoming":
-        rows = [row for row in rows if row["release_status"] == "upcoming"]
-    return rows
+        return watched is False
+    if selection == "watched":
+        return watched is True
+    if selection == "released_no_pause":
+        return aired_unwatched and progress == 0
+    if selection == "undated_unwatched":
+        return watched is False and status == "unknown_date"
+    if selection == "released_unwatched":
+        return aired_unwatched
+    if selection == "unfinished":
+        return aired_unwatched and progress > 0
+    if selection == "upcoming":
+        return status == "upcoming"
+    raise ApiError("invalid_filter")
+
+
+def _combined_movie_progress(titles, watched, paused, now, selection, *, detail):
+    """Filter compact list records and defer display until paging or detail matching."""
+    watched_ids, pauses = _movie_history(watched, paused, now)
+
+    def eligible(title):
+        seen = title.trakt_id in watched_ids
+        status = title.progress_status
+        progress, _ = pauses.get(title.trakt_id, (0, None))
+        return _movie_matches(selection, seen, status, status == "aired" and not seen, progress)
+
+    def key(title):
+        progress, last_played = pauses.get(title.trakt_id, (0, None))
+        status = title.progress_status
+        return _widget_key("trakt:movie:" + str(title.trakt_id), title.release_at, status,
+                           title.trakt_id in watched_ids, progress, last_played)
+
+    def display(title):
+        row = title.display()
+        row["pause_checked"] = True
+        return _with_progress(row, title.trakt_id in watched_ids, pauses.get(title.trakt_id), now)
+
+    rows = list(titles) if selection == "all" else [title for title in titles if eligible(title)]
+    if not detail:
+        rows.sort(key=key)
+    return rows, display
 
 
 def continued(paused, now=None):
