@@ -10,11 +10,25 @@ from resources.lib.debrid_client import Account, DebridError
 from resources.lib.playback_events import _integer
 
 
+def _interruption(cancelled):
+    try:
+        stop = cancelled()
+    except Exception:  # noqa: BLE001 - cancellation failures are not provider responses
+        return 'unavailable'
+    if stop is False:
+        return None
+    return 'cancelled' if stop is True else 'unavailable'
+
+
 def _status(session, cancelled):
-    stop = cancelled()
-    if stop is not False:
-        return ('cancelled' if stop is True else 'unavailable'), None
+    blocked = _interruption(cancelled)
+    if blocked:
+        return blocked, None
     status = session.status()
+    # A local probe can pump cancellation even before a refresh is needed.
+    blocked = _interruption(cancelled)
+    if blocked:
+        return blocked, None
     if type(status) is not dict or type(status.get('login')) is not str or status['login'] != 'idle':
         return 'unavailable', None
     state, generation = status.get('state'), status.get('generation')
@@ -35,6 +49,9 @@ def recheck(session, cancelled, generation):
         if state != 'ready' or not _integer(generation, 1) or current != generation:
             return 'changed'
         owner = session.current_generation()
+        blocked = _interruption(cancelled)
+        if blocked:
+            return blocked
         return 'ready' if _integer(owner, 1) and owner == generation else 'changed'
     except Exception:  # noqa: BLE001 - keep local state failures private
         return 'unavailable'

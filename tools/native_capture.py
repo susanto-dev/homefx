@@ -40,6 +40,11 @@ class CapturedCallbacks:
         self._terminal_captured = False
 
     @property
+    def sequence(self):
+        with self._lock:
+            return self._sequence
+
+    @property
     def terminal_captured(self):
         with self._lock:
             return self._terminal_captured
@@ -57,14 +62,20 @@ class CapturedCallbacks:
             return lambda: EventResult.INVALID
         return self._capture(_EVENTS[name], self._bridge.callback, name)
 
-    def sample(self, position, duration=None):
+    def sample(self, position, duration=None, *, expected_sequence=None):
         if not PlaybackEvents._sample(position, duration):
             return lambda: EventResult.INVALID
-        return self._capture('sample', self._bridge.sample, position, duration)
+        return self._capture('sample', self._bridge.sample, position, duration,
+                             expected_sequence=expected_sequence)
 
-    def _capture(self, event, forward, *args):
+    def _capture(self, event, forward, *args, expected_sequence=None):
         selection = self._selection
         with self._lock:
+            # A simultaneous notification must not be overtaken by a pair of
+            # timer reads started before it. Check and allocate under one lock.
+            if expected_sequence is not None and (
+                    not _integer(expected_sequence) or expected_sequence != self._sequence):
+                return lambda: EventResult.STALE
             if self._closed:
                 return lambda: EventResult.STALE
             if selection is not None and (selection._selected is None or not selection._selected._issued):

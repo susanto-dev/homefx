@@ -1,0 +1,131 @@
+"""Explicit position reads from a recording player bound to one local attempt."""
+import unittest
+from unittest.mock import Mock
+
+from test_native_playback import FIXTURE, MOVIE, RecordingPlayer
+from test_native_selection import SECOND, source
+from tools.native_playback import EventResult, PlaybackResult
+from tools.native_sampling import PositionSampler
+from tools.native_session import RecordingSession
+
+
+class PositionSamplerTests(unittest.TestCase):
+    def setUp(self):
+        self.player = RecordingPlayer()
+        self.player.getPlayingFile = Mock(return_value=FIXTURE)
+        self.player.getTime = Mock(return_value=30.5)
+        self.player.getTotalTime = Mock(return_value=100)
+        self.generation = 4
+        self.session = RecordingSession(self.player, 4, lambda: False, lambda: self.generation,
+                                        playing_file=self.player.getPlayingFile)
+        self.choose()
+        self.sampler = PositionSampler(self.session.callbacks)
+
+    def choose(self):
+        self.assertEqual(self.session.choose(MOVIE, [source()], lambda _: 0), PlaybackResult.ACCEPTED)
+
+    def deliver(self, name):
+        self.assertEqual(self.session.callbacks.callback(name)(), EventResult.ACCEPTED)
+
+    def test_paused_seek_updates_the_next_explicit_resume_offer(self):
+        self.assertEqual(self.sampler.sample(), EventResult.STALE)
+        self.player.getTime.assert_not_called()
+        self.deliver('onAVStarted')
+        self.assertEqual(self.sampler.sample(), EventResult.ACCEPTED)
+        self.assertEqual(self.session.current.snapshot().progress, 30.5)
+        self.deliver('onPlayBackPaused')
+        self.player.getTime.return_value = 9
+        self.assertEqual(self.sampler.sample(), EventResult.ACCEPTED)
+        self.deliver('onPlayBackStopped')
+        previous = self.session.current
+        self.choose()
+        self.deliver('onAVStarted')
+        self.assertEqual(self.sampler.sample(), EventResult.STALE)
+        self.assertEqual(self.player.getTime.call_count, 2)
+        seeks = []
+        self.assertTrue(self.session.controls.resume(previous, lambda _: True, seeks.append))
+        self.assertEqual(seeks, [9])
+
+    def test_unknown_duration_clears_previous_progress_and_bookmark(self):
+        self.deliver('onAVStarted')
+        for value in (None, 0.0):
+            self.player.getTotalTime.return_value = 100
+            self.assertEqual(self.sampler.sample(), EventResult.ACCEPTED)
+            self.player.getTotalTime.return_value = value
+            self.assertEqual(self.sampler.sample(), EventResult.ACCEPTED)
+            result = self.session.current.snapshot()
+            self.assertEqual((result.position, result.duration, result.progress), (30.5, None, None))
+        self.deliver('onPlayBackStopped')
+        self.assertIsNone(self.session.current.stopped_bookmark())
+
+    def test_bad_readings_never_set_position(self):
+        self.deliver('onAVStarted')
+        for position, duration in ((True, 30), (float('nan'), 20), (-1, 100), (12, False),
+                                   (13, 12), (10, 604801), (10, float('inf'))):
+            with self.subTest(position=position, duration=duration):
+                self.player.getTime.return_value = position
+                self.player.getTotalTime.return_value = duration
+                self.assertEqual(self.sampler.sample(), EventResult.INVALID)
+        self.player.getTime.side_effect = RuntimeError('private')
+        self.assertEqual(self.sampler.sample(), EventResult.INVALID)
+        self.assertIsNone(self.session.current.snapshot().position)
+
+    def test_nested_sample_and_pause_resume_pair_cannot_mix_readings(self):
+        self.deliver('onAVStarted')
+        nested = []
+
+        def read():
+            nested.append(self.sampler.sample())
+            self.deliver('onPlayBackPaused')
+            self.deliver('onPlayBackResumed')
+            return 21
+
+        self.player.getTime.side_effect = read
+        self.assertEqual(self.sampler.sample(), EventResult.STALE)
+        self.assertEqual(nested, [EventResult.BUSY])
+        self.player.getTotalTime.assert_not_called()
+        self.assertIsNone(self.session.current.snapshot().position)
+
+    def test_undelivered_pause_is_not_overtaken_by_sampling(self):
+        self.deliver('onAVStarted')
+        pause = self.session.callbacks.callback('onPlayBackPaused')
+        self.assertEqual(self.sampler.sample(), EventResult.STALE)
+        self.player.getTime.assert_not_called()
+        self.assertEqual(pause(), EventResult.ACCEPTED)
+        self.assertEqual(self.sampler.sample(), EventResult.ACCEPTED)
+
+    def test_stop_during_duration_read_vetoes_sample_until_replay(self):
+        self.deliver('onAVStarted')
+        pending = []
+
+        def read():
+            pending.append(self.session.callbacks.callback('onPlayBackStopped'))
+            return 100
+
+        self.player.getTotalTime.side_effect = read
+        self.assertEqual(self.sampler.sample(), EventResult.STALE)
+        self.assertEqual(pending[0](), EventResult.ACCEPTED)
+        self.assertIsNone(self.session.current.stopped_bookmark())
+
+    def test_file_switch_during_duration_read_vetoes_position(self):
+        self.deliver('onAVStarted')
+
+        def read():
+            self.player.getPlayingFile.return_value = SECOND
+            return 100
+
+        self.player.getTotalTime.side_effect = read
+        self.assertEqual(self.sampler.sample(), EventResult.STALE)
+        self.assertIsNone(self.session.current.snapshot().position)
+
+    def test_account_change_during_position_read_blocks_duration_read(self):
+        self.deliver('onAVStarted')
+
+        def read():
+            self.generation += 1
+            return 30
+
+        self.player.getTime.side_effect = read
+        self.assertEqual(self.sampler.sample(), EventResult.STALE)
+        self.player.getTotalTime.assert_not_called()
+        self.assertEqual(self.session.current.snapshot().state, 'session_changed')

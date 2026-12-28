@@ -244,6 +244,17 @@ Kodi skin still needs a TV check.
 
 ### Resume and next episode offers
 
+The [offline position sampler](../tools/native_sampling.py) keeps the
+original callback handle and requires the selected-file check. It reads
+`getTime()` and `getTotalTime()` on the recorder while playing or paused.
+A notification captured between reads invalidates the pair. Sampling
+also waits for the latest captured sequence to be accepted. A rejected
+or lost event can therefore block sampling until a later accepted event
+on the same attempt. A duration
+of zero or `None` clears the previous duration and prevents a resume offer.
+Separate reads cannot detect a silent change and return to the same path.
+The harness chooses when to sample. No timer or Kodi player is installed.
+
 The [offline journey](../tests/test_native_journey.py) samples an episode at
 30 of 120 seconds, receives a tagged stop and explicitly selects the same
 fixture again. The [resume transfer](../tools/native_resume.py) reads the
@@ -346,7 +357,9 @@ idle recorder spends the choice before either account can resolve the link.
 The second profile must prepare and confirm its own source. Recreating a
 recorder also requires a fresh confirmation, even within the same profile.
 
-This check protects one prepared object in memory. Manually constructed
+This check protects one prepared object in memory. Python copy and pickle
+operations cannot duplicate the approval. Concurrent submissions of the
+same choice can resolve and dispatch at most once. Manually constructed
 standalone fixtures remain unbound to a recorder. Never pass them between
 profiles. A separate process can still construct a new selection. No picker
 or player route ships with this rehearsal.

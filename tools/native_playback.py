@@ -239,7 +239,7 @@ class LocalSelection:
     def snapshot(self):
         return self._selected.snapshot() if self._selected is not None else None
 
-    def _subtitle_active(self):
+    def _recording_active(self):
         if not self._dispatched or self.snapshot().state not in {'playing', 'paused'}:
             return False
         if self._terminal_captured or self._check_file() is not None:
@@ -257,14 +257,14 @@ class LocalSelection:
         if not self._offer_lock.acquire(blocking=False):
             return 'busy'
         try:
-            if not self._subtitle_active():
+            if not self._recording_active():
                 return 'stale'
             self._resume_closed = True
             result = action()
             # An issued setter cannot be recalled even if the player stopped.
             if result == 'uncertain':
                 return result
-            return result if self._subtitle_active() else 'stale'
+            return result if self._recording_active() else 'stale'
         except Exception:  # noqa: BLE001 - private player and dialog errors stay local
             return 'unavailable'
         finally:
@@ -273,7 +273,7 @@ class LocalSelection:
     def select_subtitle(self, picker, *, attempt_id, generation, requested, preferred=None):
         """Choose a simulated local track. A missing track never opens search."""
         return self._manual_subtitles(requested, attempt_id, generation,
-                                      lambda: pick_track(self._player, picker, self._subtitle_active, preferred))
+                                      lambda: pick_track(self._player, picker, self._recording_active, preferred))
 
     def search_subtitles(self, open_dialog, *, attempt_id, generation, requested):
         """Rehearse one viewer-initiated search with a zero-argument dialog recorder.

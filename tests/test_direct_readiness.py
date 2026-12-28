@@ -52,6 +52,30 @@ class DirectReadinessTests(unittest.TestCase):
         self.assertEqual(self.check(), ('cancelled', None))
         self.session.account.assert_called_once_with()
 
+    def test_cancellation_during_refresh_status_prevents_account_and_refresh(self):
+        def needs_refresh():
+            self.cancelled = True
+            return dict(self.status, state='refresh_required')
+
+        self.session.status.side_effect = needs_refresh
+        self.assertEqual(self.check(), ('cancelled', None))
+        self.session.account.assert_not_called()
+
+    def test_owner_probe_cannot_outlive_permission_to_read(self):
+        for stop, expected in ((True, 'cancelled'), (None, 'unavailable'), (0, 'unavailable'),
+                               (RuntimeError('private'), 'unavailable')):
+            with self.subTest(stop=stop):
+                self.session.account.reset_mock()
+                cancelled = Mock(return_value=False)
+
+                def owner(result=stop):
+                    cancelled.side_effect = [result]
+                    return 3
+
+                self.session.current_generation.side_effect = owner
+                self.assertEqual(check_account(self.session, cancelled), (expected, None))
+                self.session.account.assert_not_called()
+
     def test_refresh_or_replacement_needs_another_explicit_check(self):
         def switch():
             self.status.update(state='ready', generation=4)
