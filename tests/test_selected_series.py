@@ -255,6 +255,43 @@ class SelectedSeriesTests(unittest.TestCase):
         with self.assertRaisesRegex(ApiError, 'duplicate_metadata'):
             self.reopen().widget_selected_details(feed, ref, rows[-1]['item_ref'])
 
+    def test_detail_checks_one_locator_batch_and_restores_only_its_show_for_browsing(self):
+        self.session.count = 3
+        self.session.watched.add((1, 2))
+        self.session.pause(1, 3, '2025-12-24')
+        read = self.session.read
+
+        def nullable_title(operation, *args):
+            result = read(operation, *args)
+            if operation == 'season_episodes' and args[0] == 1:
+                result['episodes'][2]['title'] = None
+            return result
+
+        feed = 'selected_unwatched'
+        ref = self.refs[feed]
+        with patch.object(self.session, 'read', nullable_title):
+            saved = self.rows(feed)[0]
+            self.assertTrue(saved['title_unknown'])
+            for nested in (False, True):
+                self.session.calls.clear()
+                with patch.object(self.preferences, 'widget_feed_item_refs',
+                                  wraps=self.preferences.widget_feed_item_refs) as issue:
+                    if nested:
+                        items = self.library.widget_feed_episodes(feed, ref, saved['item_ref'], 1)['items']
+                        # The watched episode is absent from the feed but present in its folder.
+                        self.assertEqual([r['trakt_id'] for r in items], [10001, 10002, 10003])
+                        self.assertTrue(items[1]['watched'])
+                        self.assertNotIn('title_unknown', items[0])
+                        self.assertEqual(dict(items[-1], item_ref=saved['item_ref']), saved)
+                    else:
+                        details = self.library.widget_selected_details(feed, ref, saved['item_ref'])
+                        self.assertEqual(details['items'], [saved])
+                    issue.assert_called_once()
+                    self.assertCountEqual(issue.call_args.args[2], [('episode', ident) for ident in
+                                                                  (20001, 20002, 20003, 10001, 10003)])
+                    for show in (1, 2):
+                        self.assertEqual(self.session.calls.count(('show_progress', show, False)), 1)
+
     def test_pages_keep_global_order_and_counts_when_each_show_overflows_a_page(self):
         self.session.count = 90
         for show in (1, 2):

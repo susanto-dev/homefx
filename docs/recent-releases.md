@@ -533,3 +533,11 @@ keeps fewer rows in memory for early pages. Trakt sign-in checks code
 expiry again after the final cancellation check and respects shutdown
 or timeout during a failed code request. Preview stays synthetic and
 Development stays read-only.
+
+## Saved episode details and provider recovery (0.17.84 candidate)
+
+Development uses less memory when opening saved episode details across
+multiple shows. It checks all candidates and restores only the chosen
+show for season browsing. The offline Real-Debrid rehearsal rejects late
+sign-in codes and detects account changes before suggesting a refresh.
+Preview stays synthetic and Development stays read-only.

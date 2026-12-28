@@ -151,6 +151,11 @@ class Session:
                 if aborted():
                     self.cancel_login(expected_generation=generation)
                     return "cancelled"
+                # The last shutdown probe can consume the remaining code lifetime.
+                if login.expired():
+                    if not self.cancel_login(expected_generation=generation):
+                        return "cancelled"
+                    return "expired"
                 if not self._store.install(credentials, tokens,
                                            expected_generation=generation):
                     self.cancel_login(expected_generation=generation)
@@ -292,6 +297,9 @@ class Session:
             raise AuthError("session_changed")
         snapshot = self._current(generation)
         if snapshot.tokens.expires_at <= _wall(self._clock) + self._margin:
+            # A margin check can run a replacement callback. Never recommend
+            # refreshing the old grant when this choice no longer belongs to it.
+            self._ready_generation(generation)
             raise AuthError("refresh_required")
         return snapshot
 

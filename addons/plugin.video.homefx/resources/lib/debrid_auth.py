@@ -134,7 +134,7 @@ class DeviceLogin:
         self._pending_response = pending_response
         self.state = "new"
         self.prompt = self.next_poll = self.credentials = self.tokens = None
-        self._code = self._interval = self._last = None
+        self._code = self._interval = self._last = self._deadline = None
         self._polling = False
 
     def __repr__(self):
@@ -149,6 +149,10 @@ class DeviceLogin:
             raise AuthError("invalid_clock")
         self._last = value
         return value
+
+    def expired(self):
+        """Recheck the issuance deadline after the private prompt is cleared."""
+        return self._deadline is not None and self._now() >= self._deadline
 
     def _finish(self, state):
         self.state = state
@@ -194,7 +198,8 @@ class DeviceLogin:
                     or not _number(body.get("expires_in"), 1, 3600)):
                 raise AuthError("invalid_device_response")
             self._code, self._interval = body["device_code"], body["interval"]
-            self.prompt = Prompt(body["user_code"], VERIFY_URL, started + body["expires_in"])
+            self._deadline = started + body["expires_in"]
+            self.prompt = Prompt(body["user_code"], VERIFY_URL, self._deadline)
             if self._stopped(cancelled):
                 return None
             self.next_poll = self._last + self._interval
