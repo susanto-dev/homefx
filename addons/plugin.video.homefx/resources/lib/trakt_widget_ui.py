@@ -458,6 +458,7 @@ class WidgetDirectoryUI:
                                        **({'filter': params['filter']} if 'filter' in params else {}))
                     folder = row['kind'] == 'show'
                 elif route == 'trakt_feed_episodes':
+                    label = _continue_episode_title(row)
                     scope = {key: params[key] for key in ('feed', 'ref', 'item')}
                     target = self._url('trakt_feed_episode_details', **scope,
                                        season=row['season'], episode=row['episode'])

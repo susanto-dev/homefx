@@ -145,7 +145,14 @@ class TraktSearchUI(TraktListUI):
         # Skip validation of up to 10,000 titles when the read was cancelled.
         if self.cancelled():
             return ListResult('cancelled')
+        # Closing progress can reenter the adapter. Bind labels, filter indices
+        # and folder actions to the same snapshot before releasing its rows.
         fields = self._label_fields(rows, kind)
+        filters = self._filters(rows) if local and fields else []
+        if local:
+            folder = result.get('folder')
+            del result
+        del rows
         cancelled = self.cancelled()
         self._close()
 
@@ -154,16 +161,15 @@ class TraktSearchUI(TraktListUI):
 
         if cancelled or self.cancelled():
             return ListResult('cancelled')
-        if not rows:
+        if not fields:
             if self._view_cancelled(guard):
                 return ListResult('cancelled')
             return ListResult('partial' if unsupported else 'empty', unsupported_count=unsupported)
         heading = 'Selected list results' if local else 'Trakt title results'
         if unsupported:
             heading += ' (unsupported entries skipped)'
-        filters = self._filters(rows) if local else []
         selected = 0
-        indices = filters[0][1] if local else range(len(rows))
+        indices = filters[0][1] if local else range(len(fields))
         ranges = None
         page, focus = 0, 0
         while True:
@@ -243,7 +249,7 @@ class TraktSearchUI(TraktListUI):
                 if action == -1:
                     continue
                 if action:
-                    route, params = result['folder'](index, seasons=action == 2)
+                    route, params = folder(index, seasons=action == 2)
                     if interrupted():
                         return ListResult('cancelled')
                     open_folder(route, **params)

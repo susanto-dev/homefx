@@ -235,8 +235,16 @@ class Session:
         if snapshot.state != "ready":
             raise AuthError("reauthentication_required")
         if snapshot.tokens.expires_at <= self._now() + self._margin:
-            refreshed = refresh_tokens(self._store, self._oauth, self._client_id,
-                                       self._redirect_uri, snapshot.generation)
+            try:
+                refreshed = refresh_tokens(self._store, self._oauth, self._client_id,
+                                           self._redirect_uri, snapshot.generation)
+            except AuthError as error:
+                # A failed refresh claim describes only its original grant.
+                # Do not request another login for a replacement account.
+                if (error.args == ("reauthentication_required",)
+                        and self._store.snapshot().generation != snapshot.generation):
+                    raise AuthError("session_changed") from None
+                raise
             if refreshed is None:
                 current = self._store.snapshot()
                 if current.state == "refreshing":

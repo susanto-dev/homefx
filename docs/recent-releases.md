@@ -397,3 +397,12 @@ provides one, without an extra request. In the offline provider rehearsal,
 a grant that needs refreshing at the final check requires a fresh account
 check and source confirmation. HomeFX discards the choice without sending
 the link. Preview stays synthetic and Development stays read-only.
+
+## Episode labels, saved-list search and Trakt refresh (0.17.67 candidate)
+
+Season folders opened from a feed now show episode numbers and the series
+name when available. Local search keeps filters and folder actions tied
+to the displayed titles when the loading dialog closes. If you switch
+Trakt accounts during a failed refresh, Development avoids asking you to
+sign in again for the replacement account. Preview stays synthetic and
+Development stays read-only.

@@ -434,6 +434,35 @@ class SearchUITests(unittest.TestCase):
         self.assertIn(labels[0], details[1])
         self.assertNotIn(self.query.strip(), repr(self.events) + repr(result))
 
+    def test_progress_close_cannot_retarget_a_filtered_title_or_its_folder(self):
+        self.rows = [dict(self.row(1), list_count=1), dict(self.row(2, 'show'), list_count=2)]
+        movie, show = 'a' * 64, 'b' * 64
+
+        def folder(items):
+            def resolve(index, *, seasons):
+                self.assertFalse(seasons)
+                return 'trakt_catalogue_lists', dict(feed='catalogue_all', ref='c' * 64, item=items[index])
+            return resolve
+
+        payload = dict(items=self.rows, guard=self.capture_view_guard(), unsupported_count=0,
+                       folder=folder((movie, show)))
+        self.search_catalogue = lambda _: payload
+
+        def close():
+            self.rows.reverse()
+            payload['folder'] = folder((show, movie))
+
+        self.on_close = close
+        self.answers = [2, 1, 0, 1]  # Filter, Movies, first title, Show containing lists.
+        opened = []
+        result = self.ui.search(self.factory, 'catalogue',
+                                open_folder=lambda route, **params: opened.append((route, params)))
+        self.assertEqual(result.state, 'ready')
+        filtered = [event for event in self.events if event[0] == 'select'][2]
+        self.assertIn('Movies (1)', filtered[1])
+        self.assertIn('Movie — (B)Synthetic 1', filtered[2][0])
+        self.assertEqual(opened, [('trakt_catalogue_lists', dict(feed='catalogue_all', ref='c' * 64, item=movie))])
+
     def test_filter_switch_resets_paging_and_back_restores_filtered_focus(self):
         self.rows = [dict(self.row(i, 'show' if i % 2 else 'movie'), list_count=2 if i % 2 else 1)
                      for i in range(1, 126)]

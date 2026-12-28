@@ -169,8 +169,9 @@ class _Workload(unittest.TestCase):
             ok, screen = pending.result(timeout=15)
         self.assertTrue(resumed.is_set())
         self.assertEqual(ok, not replace)
-        rows['catalogue'] = self.check_row('catalogue', owner, ok, screen, rotating=True,
-                                            expected=[] if replace else None, failure='authorization is needed')
+        rows['catalogue'] = self.check_row(
+            'catalogue', owner, ok, screen, rotating=True, expected=[] if replace else None,
+            failure='Account or list choices changed. Reopen the view before continuing.')
         if replace:
             for name, target in self.targets.items():
                 stale = _Service(self, setup.elapsed)
