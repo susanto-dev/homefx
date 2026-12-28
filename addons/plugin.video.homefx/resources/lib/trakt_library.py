@@ -860,7 +860,11 @@ class Library:
             # feed eligibility and cross-show episode IDs. Delay copying show
             # metadata until we know which episodes will actually be returned.
             scoped = page is not None or target is not None
-            rows, seen = [], set()
+            window = _page_window(page) if feed not in DASHBOARD_FEEDS else None
+            total = 0
+            # As in the series join, a dictionary of IDs uses less space than
+            # a sparse set at the 5,000-episode limit.
+            rows, seen = [], {}
             budget = {'seasons': 0, 'episodes': 0, 'limit_error': limit_error}
             pauses = read('paused') if shows else []
             if not isinstance(pauses, list):
@@ -874,7 +878,7 @@ class Library:
                     episode_id = metadata_id(episode['trakt_id'])
                     if episode_id in seen:
                         raise ApiError('duplicate_metadata')
-                    seen.add(episode_id)
+                    seen[episode_id] = None
                 if series_by_show is not None:
                     series_by_show[ident] = (show, series)
                 if feed in DASHBOARD_FEEDS:
@@ -885,15 +889,29 @@ class Library:
                     if feed in EPISODE_WINDOWS:
                         visible = trakt_views.episode_window(series, feed, now)
                     elif feed == 'selected_unwatched':
-                        visible = trakt_views.episode_filter(series, 'aired_unwatched')
+                        # The combined feed orders unfinished episodes by air time,
+                        # whereas a single show's folder orders them by last pause.
+                        visible = [row for row in series if row['aired_unwatched']]
                     else:
                         visible = trakt_views.show_progress(series, feed.removeprefix('selected_'))
+                    if window is not None:
+                        total += len(visible)
+                        # An episode below the requested prefix in its own show
+                        # cannot enter that prefix when other shows are merged.
+                        if len(visible) > window.stop:
+                            self._sort_selected_rows(feed, visible)
+                            del visible[window.stop:]
                     rows.extend(visible if scoped else self._with_show_identity(visible, show))
+                    del visible
+                del series
                 guard()
+            del seen, pauses, partial_ids
             if target is None:
                 self._sort_selected_rows(feed, rows)
-            result = self._page_result({'items': rows, 'unsupported_count': unsupported,
-                                        'guard': guard}, page)
+            result = {'items': rows, 'unsupported_count': unsupported, 'guard': guard}
+            if window is not None:
+                result.update(items=rows[window.start:window.stop], total_items=total)
+            result = self._page_result(result, page)
             item_refs = self._preferences.widget_feed_item_refs(account, feed,
                 [(row['kind'], row['trakt_id']) for row in result['items']], expected_epoch=epoch)
             if target is not None:
@@ -1139,8 +1157,8 @@ class Library:
         if page is None:
             return result
         rows = result['items']
-        # A service-ordered projection supplies the full count with its visible
-        # rows. Locally sorted or filtered views still supply the entire list.
+        # A pre-sliced projection supplies the full count with its visible
+        # rows. Other views supply the entire list.
         total = result.get('total_items', len(rows))
         if total > 10000:
             raise ApiError('result_limit')
@@ -1556,9 +1574,11 @@ class Library:
             pauses = read("paused") if _pauses is None else _pauses
             rows = trakt_views.episodes({"show_id": show_id, "episodes": episodes},
                                         progress, pauses, now)
-            result = trakt_views.episode_filter(rows, episode_filter)
+            # episodes() already returns narrative order.
+            if episode_filter != 'all':
+                rows = trakt_views.episode_filter(rows, episode_filter)
             self._assert_view(generation, revision)
-            return result
+            return rows
         except (AuthError, ApiError):
             self.clear()
             raise

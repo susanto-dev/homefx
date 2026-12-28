@@ -112,11 +112,14 @@ class AccountFlow:
             try:
                 prompt = self.session.begin_login(expected_generation=generation)
             except (AuthError, DebridAuthError) as error:
-                if error.args != ("device_code_expired",):
+                if error.args not in (("device_code_expired",), ("device_code_failed",)):
                     raise
+                # A cancelled transport can surface as a failed issuance.
                 checkpoint()
                 if self.session.status()["generation"] != generation + 1:
                     raise _Stopped(FlowResult.SESSION_CHANGED) from None
+                if error.args == ("device_code_failed",):
+                    raise
                 raise _Stopped(FlowResult.EXPIRED) from None
             if prompt is None:
                 raise _Stopped(FlowResult.SESSION_CHANGED)

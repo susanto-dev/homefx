@@ -179,6 +179,25 @@ class AccountFlowTests(unittest.TestCase):
         self.assertEqual(self.flow.connect(), FlowResult.AUTHORIZED)
         self.assertEqual(self.calls[1:], [('/oauth/device/code', 10), ('/oauth/device/token', 21)])
 
+    def test_failed_issuance_respects_shutdown_and_interaction_deadline(self):
+        def interrupted(*args):
+            self.calls.append(args[1])
+            self.cancel = shutdown
+            self.tick = elapsed
+            raise OSError('synthetic transport failure')
+
+        self.session._oauth = interrupted
+        for shutdown, elapsed, outcome in ((True, 1, FlowResult.CANCELLED),
+                                            (False, 600, FlowResult.TIMEOUT),
+                                            (False, 1, FlowResult.FAILED)):
+            with self.subTest(shutdown=shutdown, elapsed=elapsed):
+                self.tick, self.cancel = 0, False
+                self.calls.clear()
+                self.assertEqual(self.flow.connect(), outcome)
+                self.assertEqual(self.calls, ['/oauth/device/code'])
+                self.assertEqual((self.ui.codes, self.waits), ([], []))
+                self.assertEqual(self.session.status()['login'], 'idle')
+
     def test_replacement_during_failed_issuance_preserves_new_grant(self):
         def fail(*args):
             self.install()
@@ -395,6 +414,25 @@ class AccountFlowTests(unittest.TestCase):
             # The session checks its own expiry first. Time reaches the code
             # deadline at the controller's subsequent cancellation probe.
             self.flow.clock = lambda: self.expires
+            return 1000
+
+        self.token_hook = lambda: setattr(self.session, '_clock', wall_clock)
+        self.assertEqual(self.flow.connect(), FlowResult.EXPIRED)
+        self.assertEqual(self.store.snapshot().state, 'disconnected')
+        self.assertEqual(self.session.status()['login'], 'idle')
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(self.ui.closed, 1)
+
+    def test_device_code_expires_inside_final_shutdown_probe(self):
+        self.expires = 30
+
+        def wall_clock():
+            # The second shutdown probe runs after the flow reads its clock.
+            def delayed():
+                if self.flow.cancelled.call_count == 2:
+                    self.tick = self.expires
+                return False
+            self.flow.cancelled = Mock(side_effect=delayed)
             return 1000
 
         self.token_hook = lambda: setattr(self.session, '_clock', wall_clock)
