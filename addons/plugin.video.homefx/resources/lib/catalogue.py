@@ -135,20 +135,24 @@ def view(route, items, state, key="", query="", today=None, episode_filter="all"
                       key=lambda x: (x["season"], x["episode"]))
     if route == "continue":
         return ordered([x for x in values if x["progress"] > 0 and not x["watched"]
-                        and x["date"] <= today.isoformat()], today)
+                        and _aired(x, today)], today)
     if route == "next":
         # One next aired unwatched episode per show, in narrative order.
         result = []
         for show in [x for x in values if x["kind"] == "tvshow"]:
-            candidates = [x for x in view("show", items, state, show["id"])
-                          if not x["watched"] and x["date"] <= today.isoformat()]
+            candidates = view("show", items, state, show["id"], today=today, episode_filter="aired_unwatched")
             if candidates:
                 result.append(candidates[0])
         return ordered(result, today)
     if route == "upcoming":
-        end = (today + timedelta(days=7)).isoformat()
-        return sorted([x for x in values if x["kind"] == "episode"
-                       and today.isoformat() < x["date"] <= end], key=lambda x: x["date"])
+        end = today + timedelta(days=7)
+        result = []
+        for episode in values:
+            if episode["kind"] == "episode":
+                released = _release(episode)
+                if released is not None and today < released <= end:
+                    result.append(episode)
+        return sorted(result, key=_release)
     if route == "search":
         return [x for x in values if query.casefold() in x["title"].casefold()]
     if route == "similar":
@@ -160,13 +164,13 @@ def view(route, items, state, key="", query="", today=None, episode_filter="all"
 
 
 def continuation(items, current_id, today=None):
+    today = today or date.today()
     current = items[current_id]
     episodes = view("show", items, {}, current.get("show", ""))
     after = [x for x in episodes if (x["season"], x["episode"]) >
              (current.get("season", 0), current.get("episode", 0))]
-    if not after or after[0]["date"] > (today or date.today()).isoformat():
+    if not after or not _aired(after[0], today):
         return None, None
     immediate = after[0]
-    unwatched = next((x for x in after if not x["watched"] and
-                     x["date"] <= (today or date.today()).isoformat()), None)
+    unwatched = next((x for x in after if not x["watched"] and _aired(x, today)), None)
     return immediate, unwatched

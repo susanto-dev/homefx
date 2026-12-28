@@ -301,3 +301,12 @@ at a time per Trakt session. If cancellation succeeds before HomeFX saves
 the connection, a delayed response cannot reconnect the account. If the
 save finishes first, the account stays connected. Preview stays synthetic
 and Development stays read-only.
+
+## Browsing episodes and large search results (0.17.55 candidate)
+
+Preview uses the same date throughout episode browsing. Trakt calendars
+reject conflicting titles for the same show, and large searches wait
+until you choose to jump before building page ranges. Widgets stop if
+Kodi shuts down while the loading dialog opens and avoid closing the
+same directory twice. Preview stays synthetic and Development stays
+read-only.

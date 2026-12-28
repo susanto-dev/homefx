@@ -262,10 +262,19 @@ class SearchUITests(unittest.TestCase):
 
         prepared = []
         self.capture_view_guard = lambda: guard
-        self.ui._ranges = lambda size: prepared.append(size) or []
-        self.assertEqual(self.run_search().state, 'cancelled')
+        self.rows = [dict(row, list_count=1) for row in self.rows]
+        filters = self.ui._filters
+        self.ui._filters = lambda rows: prepared.append(len(rows)) or filters(rows)
+        self.assertEqual(self.run_search('catalogue').state, 'cancelled')
         self.assertEqual(self.answers, [-1])
         self.assertEqual(self.events[-1], ('close',))
+
+    def test_shutdown_while_building_jump_ranges_never_opens_a_second_dialog(self):
+        self.rows = [self.row(i) for i in range(1, 62)]
+        self.answers = [21, -1]
+        self.ui._ranges = lambda size: setattr(self, 'abort', True) or []
+        self.assertEqual(self.run_search().state, 'cancelled')
+        self.assertEqual(self.answers, [-1])
 
     def test_shutdown_during_answer_guard_stops_back_details_and_more_pickers(self):
         for kind, answer in [('movie', -1), ('movie', 0), ('movie', 21), ('catalogue', 22)]:
@@ -409,6 +418,18 @@ class SearchUITests(unittest.TestCase):
         self.events.clear()
         self.assertEqual(self.run_search('catalogue').state, 'failed')
         self.assertFalse(any(e[0] == 'select' for e in self.events))
+
+    def test_jump_labels_are_built_only_when_opened_and_reset_for_a_new_filter(self):
+        from unittest.mock import patch
+        self.rows = [dict(self.row(i, kind), list_count=1) for i in range(1, 63) for kind in ('movie', 'show')]
+        # Skip the initial 124-title jump menu. Open the movie jump twice,
+        # then switch back to All and jump to page 7.
+        self.answers = [22, 1, 21, -1, 21, -1, 22, 0, 21, 6, 3, -1]
+        with patch.object(self.ui, '_ranges', wraps=self.ui._ranges) as ranges:
+            self.assertEqual(self.run_search('catalogue').state, 'ready')
+            self.assertEqual([call.args[0] for call in ranges.call_args_list], [62, 124])
+        self.assertEqual(len(self.requests), 1)
+        self.assertIn('Show — (B)Synthetic 62', next(e[2] for e in self.events if e[0] == 'detail'))
 
     def test_local_search_change_during_jump_prevents_next_display(self):
         self.rows = [dict(self.row(i), list_count=1) for i in range(1, 62)]

@@ -25,6 +25,16 @@ def pause(ident, when, kind="movie", progress=30):
 
 
 class DemoBrowsingInvariants(unittest.TestCase):
+    def test_unknown_episode_dates_never_authorize_resume_next_or_continuation(self):
+        for value in (None, "", "2026-02-30"):
+            with self.subTest(value=value):
+                items = catalogue.catalogue(TODAY)
+                items["e2"]["date"] = value
+                self.assertEqual([x["id"] for x in catalogue.view("continue", items, {}, today=TODAY)], ["m1"])
+                self.assertEqual([x["id"] for x in catalogue.view("next", items, {}, today=TODAY)], ["e4"])
+                self.assertEqual(catalogue.continuation(items, "e1", TODAY), (None, None))
+                self.assertEqual([x["id"] for x in catalogue.view("upcoming", items, {}, today=TODAY)], ["e5"])
+
     def test_multiple_unfinished_titles_use_recency_before_release_date(self):
         def item(ident, released, progress=0, played="", watched=False):
             return {"id": ident, "date": released, "progress": progress,

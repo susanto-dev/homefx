@@ -39,6 +39,7 @@ def _project(payload, start, end):
             or len(payload["entries"]) > MAX_ROWS):
         raise ApiError("invalid_calendar_metadata")
     rows, identities, coordinates = [], {}, {}
+    show_titles = {}
     for source in payload["entries"]:
         if type(source) is not dict:
             raise ApiError("invalid_calendar_metadata")
@@ -59,8 +60,14 @@ def _project(payload, start, end):
             raise ApiError("conflicting_calendar_episode")
         if not start <= stamp < end:
             raise ApiError("calendar_window_mismatch")
+        # A single calendar snapshot must label each series consistently.
+        title = show.get("title")
+        if show_id not in show_titles:
+            show_titles[show_id] = _text(title)
+        elif type(title) is not str or title != show_titles[show_id]:
+            raise ApiError("conflicting_metadata")
         row = {"id": "trakt:episode:" + str(ident), "kind": "episode", "trakt_id": ident,
-               "show_id": show_id, "show_title": _text(show.get("title")),
+               "show_id": show_id, "show_title": show_titles[show_id],
                "title": _text(episode.get("title"), "Episode S%02dE%02d" % (season, number)), "season": season, "episode": number,
                "release_at": stamp, "release_status": "upcoming", "watched": None,
                "playable": False, "aired_unwatched": False}

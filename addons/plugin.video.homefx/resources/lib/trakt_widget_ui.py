@@ -198,11 +198,14 @@ class WidgetDirectoryUI:
     def __repr__(self):
         return 'WidgetDirectoryUI(<private interaction>)'
 
-    def cancelled(self):
+    def _aborted(self):
         aborted = self._monitor.abortRequested()
         if type(aborted) is not bool:
             raise ValueError('invalid_ui_result')
-        if aborted:
+        return aborted
+
+    def cancelled(self):
+        if self._aborted():
             return True
         if self._progress is not None:
             cancelled = self._progress.iscanceled()
@@ -657,7 +660,12 @@ class WidgetDirectoryUI:
             else:
                 if not widget:
                     self._progress = self._progress_factory()
+                    # The dialog cannot report cancellation until it is open.
+                    if self._aborted():
+                        raise _StagingCancelled()
                     self._progress.create('HomeFX — Trakt lists', 'Loading read-only account data…')
+                    if self.cancelled():
+                        raise _StagingCancelled()
                     self._progress.update(0)
                 if self.cancelled():
                     result = ListResult('cancelled')
@@ -803,7 +811,8 @@ class WidgetDirectoryUI:
                 if self.cancelled():
                     raise _StagingCancelled()
                 self._check_delivery(guard)
-            self._plugin.endOfDirectory(handle, succeeded=successful, cacheToDisc=False)
+            if not self._finish_directory(handle, successful):
+                return ListResult('failed')
         except _StagingCancelled:
             result = ListResult('cancelled')
             if not details and not self._fail_directory(handle, result):
@@ -842,8 +851,13 @@ class WidgetDirectoryUI:
         except Exception:
             reported = False
         # A failed status display must not prevent best-effort failed finalization.
+        return self._finish_directory(handle, False) and reported
+
+    def _finish_directory(self, handle, succeeded):
+        # Kodi may have consumed the handle before raising. Never issue a
+        # second completion for the same directory, even on an empty view.
         try:
-            self._plugin.endOfDirectory(handle, succeeded=False, cacheToDisc=False)
+            self._plugin.endOfDirectory(handle, succeeded=succeeded, cacheToDisc=False)
         except Exception:
             return False
-        return reported
+        return True

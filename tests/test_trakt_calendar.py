@@ -114,6 +114,21 @@ class CalendarTests(unittest.TestCase):
             with self.subTest(conflict=conflict), self.assertRaisesRegex(ApiError, "conflicting_calendar_episode"):
                 calendar.upcoming(Session([entry(), conflict]), "2026-11-13", now=NOW)
 
+    def test_conflicting_series_labels_fail_before_filtering_until_explicit_reopen(self):
+        later = entry(102, number=2)
+        later["show"]["title"] = "Different series"
+        source = Session([entry(), later, entry(201, show=20)])
+        for selected in (None, {20}):
+            with self.subTest(selected=selected), self.assertRaisesRegex(ApiError, "conflicting_metadata"):
+                calendar.upcoming(source, "2026-11-13", now=NOW, allowed_show_ids=selected)
+        request = ["activate", ("calendar_shows", "2026-11-13", 7)]
+        self.assertEqual(source.calls, request * 2)
+
+        later["show"]["title"] = "Invented series"
+        rows = calendar.upcoming(source, "2026-11-13", now=NOW)
+        self.assertEqual([row["trakt_id"] for row in rows], [101, 102, 201])
+        self.assertEqual(source.calls, request * 3)
+
     def test_unknown_title_is_numeric_but_unknown_date_never_becomes_upcoming(self):
         row = entry()
         row["episode"]["title"] = None

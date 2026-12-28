@@ -446,6 +446,27 @@ class WidgetDirectoryTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.ends, [(False, False)])
         self.assertNotIn('synthetic-private-category', result.message)
 
+    def test_lost_directory_acknowledgement_does_not_finish_the_same_handle_twice(self):
+        target = self.source()
+        finish = self.endOfDirectory
+
+        def lose_acknowledgement(*args, **kwargs):
+            finish(*args, **kwargs)
+            raise RuntimeError('synthetic-private-end')
+
+        self.endOfDirectory = lose_acknowledgement
+        for empty in (False, True):
+            with self.subTest(empty=empty):
+                if empty:
+                    self.items = []
+                self.library = self.reopen()
+                self.assertEqual(self.render(target, widget=True).state, 'failed')
+                self.assertEqual(self.ends, [(True, False)])
+                self.assertFalse(self.details)
+        self.endOfDirectory = finish
+        self.assertEqual(self.render(target, widget=True).state, 'empty')
+        self.assertEqual(self.ends, [(True, False)])
+
     def test_failed_end_is_not_masked_by_original_changed_result(self):
         target = self.source()
         self.on_add = lambda: self.preferences.save('synthetic-a', [])
