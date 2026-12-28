@@ -23,9 +23,10 @@ in both Continue watching and Next aired; the views answer different questions.
 
 Unknown air dates appear in none of these views. Watched progress takes precedence
 over a stale pause. A future date does not establish that a playable source exists.
-The existing **Aired unwatched episodes — all regular seasons** remains separate:
-it orders unfinished entries first and then newest aired first. Existing saved
-widget routes and ordinary show-to-season browsing remain unchanged.
+For one show, **Aired unwatched episodes — all regular seasons** lists
+unfinished episodes by most recent pause, followed by the remaining
+episodes by newest air time. The [combined view across saved lists](selected-series.md)
+sorts both groups by newest air time. Ordinary season browsing keeps story order.
 
 ## Choose a folder, then assign a skin row
 

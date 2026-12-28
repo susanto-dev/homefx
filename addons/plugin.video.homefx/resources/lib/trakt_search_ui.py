@@ -129,16 +129,13 @@ class TraktSearchUI(TraktListUI):
         self._close()
 
         def interrupted():
-            # A view guard can process shutdown while checking account or
-            # list ownership. Discard the answer before using it or showing more UI.
-            if self.cancelled():
-                return True
-            guard()
-            return self.cancelled()
+            return self.cancelled() or self._view_cancelled(guard)
 
-        if cancelled or interrupted():
+        if cancelled or self.cancelled():
             return ListResult('cancelled')
         if not rows:
+            if self._view_cancelled(guard):
+                return ListResult('cancelled')
             return ListResult('partial' if unsupported else 'empty', unsupported_count=unsupported)
         heading = 'Selected list results' if local else 'Trakt title results'
         if unsupported:
@@ -237,5 +234,3 @@ class TraktSearchUI(TraktListUI):
                 detail += '\nWatched status: unknown. Release date: unknown.'
             self._dialog.textviewer('HomeFX — Title metadata',
                                     detail + '\nMetadata only. No playable availability is established.')
-            if interrupted():
-                return ListResult('cancelled')

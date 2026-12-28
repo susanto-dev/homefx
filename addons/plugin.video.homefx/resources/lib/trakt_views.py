@@ -502,10 +502,14 @@ The supplied movie release date is metadata, not regional streaming availability
 
 def widget_order(rows):
     """Unfinished, aired unwatched, upcoming, unknown date/status, then watched."""
+    def newest(group, instant, ident):
+        return (group, -instant.toordinal(), -instant.hour, -instant.minute,
+                -instant.second, -instant.microsecond, ident)
+
     def key(row):
         release = row["release_at"] or MIN_TIME
         if row["watched"] is True:
-            return (5, -release.toordinal(), row["id"])
+            return newest(5, release, row["id"]) if row["release_at"] is not None else (6, row["id"])
         if row["release_status"] == "upcoming":
             return (2, release, row["id"])
         if row["release_status"] == "unknown_date":
@@ -514,8 +518,7 @@ def widget_order(rows):
             return (4, MIN_TIME, row["id"])
         unfinished = row["progress"] > 0
         instant = (row["last_played"] or MIN_TIME) if unfinished else release
-        return (0 if unfinished else 1, -instant.toordinal(), -instant.hour, -instant.minute,
-                -instant.second, -instant.microsecond, row["id"])
+        return newest(0 if unfinished else 1, instant, row["id"])
     return sorted(rows, key=key)
 
 

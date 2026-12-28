@@ -500,8 +500,8 @@ class _ListChoices:
     def __init__(self, library, dialog, cancelled):
         self._library, self._dialog, self._cancelled = library, dialog, cancelled
 
-    def capture_view_guard(self):
-        return self._library.capture_view_guard()
+    def capture_view_guard(self, *, selected=None):
+        return self._library.capture_view_guard(selected=selected)
 
     def choose_lists(self, chooser, *, cancelled=None):
         def confirm(refs, selected):
@@ -513,6 +513,7 @@ class _ListChoices:
                 owner = 'Personal' if ref.writable else 'Liked'
                 position = f'List {positions[ref.key]} — ' if ref.key in positions else ''
                 display.append(replace(ref, name=f'{position}{owner} — {ref.name}'))
+            guard = self.capture_view_guard(selected=selected)
             chosen = chooser(tuple(display), selected)
             if chosen is None or self._cancelled():
                 return None
@@ -522,6 +523,8 @@ class _ListChoices:
                 prompt = (f'{question}\nPreviously saved: {len(selected)}. Missing from this lookup: {missing}. '
                           f'New selection: {len(chosen)}.\nRows for removed lists may stop working. '
                           'Choose No to keep your saved choices. Trakt lists will not change.')
+                # The last cancellation probe can replace the saved selection.
+                guard()
                 if self._dialog.yesno(TITLE, prompt) is not True or self._cancelled():
                     return None
             return chosen
@@ -1049,7 +1052,7 @@ class _SavedListCheck(TraktListUI):
                 if self.cancelled():
                     return False
                 snapshot = self._snapshot(library)
-                guard = library.capture_view_guard()
+                guard = library.capture_view_guard(selected=tuple(key for key, _ in snapshot))
                 if self.cancelled():
                     return False
             except Exception:
@@ -1060,19 +1063,14 @@ class _SavedListCheck(TraktListUI):
                 self._close()
             if self.cancelled():
                 return False
-            guard()
-            # Closing progress can re-enter Kodi. Recheck ordered choices against
-            # the invocation's list index before reporting saved positions.
-            if self._snapshot(library) != snapshot:
-                raise ApiError('preferences_changed')
-            guard()
+            # Recheck saved positions on both sides of the final monitor poll.
             message = self._report(snapshot)
+            if self._view_cancelled(guard):
+                return False
         except Exception as error:
             state = _error_state(error) if isinstance(error, (AuthError, ApiError)) else 'failed'
             if not self.cancelled():
                 self._dialog.textviewer(heading, ListResult(state).message)
-            return False
-        if self.cancelled():
             return False
         self._dialog.textviewer(heading, message)
         guard()

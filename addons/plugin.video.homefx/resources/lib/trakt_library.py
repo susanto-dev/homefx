@@ -248,15 +248,23 @@ class Library:
             self.clear()
             raise
 
-    def capture_view_guard(self):
-        """Pin the loaded view before UI callbacks can re-enter this library."""
+    def capture_view_guard(self, *, selected=None):
+        """Pin the loaded view and, for list pickers, the displayed order of saved keys."""
         generation, revision = self._generation, self._revision
+        account, epoch = self._account, self._preferences_epoch
+        expected = tuple(selected) if selected is not None else None
         if generation is None or revision is None:
             raise AuthError("session_changed")
 
         def check():
             try:
                 self._assert_view(generation, revision)
+                if expected is not None:
+                    current_epoch, keys = ((epoch, self._selected) if self._preferences is None
+                                           else self._preferences.snapshot(account))
+                    if current_epoch != epoch or tuple(keys) != expected:
+                        raise PreferencesError('preferences_changed')
+                    self._assert_view(generation, revision)
             except (AuthError, ApiError):
                 self.clear()
                 raise

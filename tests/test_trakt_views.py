@@ -116,6 +116,14 @@ class ViewTests(unittest.TestCase):
         rows = views.movies(source, set(), pauses, NOW, strict_pauses=True)
         self.assertEqual([r["trakt_id"] for r in views.movie_filter(rows, "unfinished")], [2, 3, 1])
 
+    def test_watched_movies_use_full_release_time_then_identity_and_undated_last(self):
+        metadata = [{"ids": {"trakt": ident}, "title": "Synthetic", "released": released}
+                    for ident, released in ((1, None), (2, "2026-11-01T12:00:00.1Z"),
+                                            (4, "2026-11-01T13:00:00.2+01:00"),
+                                            (3, "2026-11-01T12:00:00.2Z"))]
+        rows = views.movies(metadata, {1, 2, 3, 4}, now=NOW)
+        self.assertEqual([r["trakt_id"] for r in views.movie_filter(rows, "watched")], [3, 4, 2, 1])
+
     def test_unpaused_episode_widget_keeps_subsecond_air_order(self):
         source = {"show_id": 10, "episodes": [episode(1, "2026-11-01T00:00:00.1Z"),
                                                episode(2, "2026-11-01T00:00:00.2Z")]}

@@ -204,6 +204,29 @@ class TraktListUITests(unittest.TestCase):
         result = self.ui.list(self.library, 'trakt-list:1')
         self.assertEqual((result.state, result.rows), ('changed', ()))
 
+    def test_switch_in_post_guard_monitor_poll_blocks_picker_and_results(self):
+        def after_close():
+            def switch():
+                self.store.install(TokenSet('synthetic-b', 'synthetic-refresh', 10000))
+                self.abortRequested = lambda: False
+                return False
+
+            def clock():
+                self.abortRequested = switch
+                library._session._clock = lambda: 1000
+                return 1000
+
+            library._session._clock = clock
+
+        self.on_close = after_close
+        for choosing in (False, True):
+            with self.subTest(choosing=choosing):
+                self.store.install(TokenSet('synthetic-a', 'synthetic-refresh', 10000))
+                library = self.reopen()
+                result = self.ui.choose(library) if choosing else self.ui.list(library, 'trakt-list:1')
+                self.assertEqual((result.state, result.rows), ('changed', ()))
+                self.assertEqual(self.prompts, [])
+
     def test_reentrant_new_account_read_does_not_bless_old_results(self):
         def switch_and_read():
             self.store.install(TokenSet('synthetic-b', 'synthetic-refresh', 10000))

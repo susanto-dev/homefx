@@ -132,8 +132,11 @@ history)** and a season for that season's episode folder. This makes the cross-s
 folder reachable in a picker without relying on a context-menu action.
 
 The all-regular-seasons view excludes specials and requires known aired/unwatched
-evidence. Unfinished entries come first, then newest aired first; it does not choose
-the next narrative episode or provide a global Next aired feed. It may read a season
+evidence. For one show, it lists unfinished episodes by most recent pause,
+then the rest by newest air time. In the [combined Aired unwatched view](selected-series.md),
+unfinished episodes still come first and both groups use newest air time first.
+
+The single-show folder may read a season
 collection, one episode collection per regular season, watched progress and paused
 pages, in addition to normal account/list reads. Bounds of 50 seasons / 5,000 episodes
 reject oversized or incomplete results; other limits can stop sooner. Fresh opens
