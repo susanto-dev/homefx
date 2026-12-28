@@ -139,6 +139,32 @@ def _list_description(media):
     return result
 
 
+def _supported_titles(items):
+    if not isinstance(items, list) or len(items) > 10000:
+        raise ApiError("invalid_metadata")
+    for item in items:
+        if not isinstance(item, dict):
+            raise ApiError("invalid_metadata")
+        kind = item.get("type")
+        if not isinstance(kind, str) or kind not in {"movie", "show", "season", "episode", "person"}:
+            raise ApiError("invalid_metadata")
+        if kind in {"season", "episode", "person"}:
+            if _id(item.get(kind)) is None:
+                raise ApiError("invalid_metadata")
+            continue
+        yield item
+
+
+def list_members(items):
+    """Validate the entire list and retain supported entries in source order."""
+    seen, members = {"movie": set(), "show": set()}, []
+    for item in _supported_titles(items):
+        kind = item["type"]
+        _validate_title(item.get(kind), kind, seen[kind], project=False)
+        members.append(item)
+    return members
+
+
 def browse_list(items, now=None, *, only_kind=None, window=None):
     """Normalize movie/show entries in list order without inventing watch state.
 
@@ -149,21 +175,10 @@ def browse_list(items, now=None, *, only_kind=None, window=None):
     now = _now(now)
     if only_kind not in (None, "movie", "show"):
         raise ApiError("invalid_filter")
-    if not isinstance(items, list) or len(items) > 10000:
-        raise ApiError("invalid_metadata")
-    rows, seen, unsupported = [], {"movie": set(), "show": set()}, 0
+    rows, seen = [], {"movie": set(), "show": set()}
     total = 0
-    for item in items:
-        if not isinstance(item, dict):
-            raise ApiError("invalid_metadata")
-        kind = item.get("type")
-        if not isinstance(kind, str) or kind not in {"movie", "show", "season", "episode", "person"}:
-            raise ApiError("invalid_metadata")
-        if kind in {"season", "episode", "person"}:
-            if _id(item.get(kind)) is None:
-                raise ApiError("invalid_metadata")
-            unsupported += 1
-            continue
+    for item in _supported_titles(items):
+        kind = item["type"]
         media = item.get(kind)
         project = only_kind is None or kind == only_kind
         if window is not None and project:
@@ -180,7 +195,7 @@ def browse_list(items, now=None, *, only_kind=None, window=None):
                    release_at=release,
                    release_status="unknown" if release is None else "upcoming" if release > now else "aired")
         rows.append(row)
-    result = {"items": rows, "unsupported_count": unsupported}
+    result = {"items": rows, "unsupported_count": len(items) - len(seen["movie"]) - len(seen["show"])}
     if window is not None:
         result["total_items"] = total
     return result

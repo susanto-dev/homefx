@@ -229,6 +229,10 @@ class LocalSelection:
                 return PlaybackResult.STATE_UNAVAILABLE
         result = self._selected.dispatch(self._identity, final_check=final_check)
         self._dispatched = result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN)
+        # A callback can start checking the selected file inside play().
+        # Do not wait for it or repeat the probe. File loss is permanent.
+        if result == PlaybackResult.ACCEPTED and (self._file_lock.locked() or self._file_lost):
+            return PlaybackResult.START_UNCERTAIN
         return result
 
     def _check_file(self):

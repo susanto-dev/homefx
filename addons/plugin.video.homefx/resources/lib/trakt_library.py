@@ -9,7 +9,7 @@ import re
 import time
 
 from .trakt_auth import AuthError, _number
-from .trakt_client import ApiError, ListRef, _metadata_text, search_arguments, metadata_id, metadata_rows, season_arguments, episode_arguments, calendar_arguments
+from .trakt_client import ApiError, ListRef, _metadata_text, search_arguments, metadata_id, metadata_identities, metadata_rows, season_arguments, episode_arguments, calendar_arguments
 from . import trakt_views, trakt_calendar
 from .trakt_preferences import CALENDAR_KINDS, CATALOGUE_FEEDS, CATALOGUE_TYPED_DATES, CONTINUE_KINDS, DASHBOARD_FEEDS, EPISODE_WINDOWS, SELECTED_FEEDS, PreferencesError, account_uuid
 
@@ -1082,7 +1082,7 @@ class Library:
         """Resolve selected membership before reading; never accept a caller list ID."""
         return self._widget_list(ref, movie_filter, page=None)[0]
 
-    def _widget_list(self, ref, movie_filter, page, *, detail=False, shows_only=False):
+    def _widget_list(self, ref, movie_filter, page, *, target=None, shows_only=False):
         """Keep account, epoch and selected key private for nested discovery reads."""
         self._widget_reference(ref)
         if movie_filter is not None and (type(movie_filter) is not str or movie_filter not in trakt_views.MOVIE_FILTERS):
@@ -1099,13 +1099,25 @@ class Library:
             source = available[key]
             now = trakt_views._now(None)
             only_kind = 'movie' if movie_filter is not None else 'show' if shows_only else None
+            if target is not None and movie_filter is None:
+                entries = trakt_views.list_members(read('list_items', source.owner, source.trakt_id))
+                guard()
+                item_refs = self._preferences.widget_item_refs(account, key,
+                    [(entry['type'], entry[entry['type']]['ids']['trakt']) for entry in entries],
+                    expected_epoch=epoch)
+                guard()
+                entry = self._matched_entry(entries, item_refs, target)
+                result = trakt_views.browse_list([entry], now)
+                result['items'][0]['item_ref'] = target
+                guard()
+                return dict(result, guard=guard), account, epoch, key
             # Only service order is known before the join. Movie progress
             # filtering and sorting still require every movie projection.
             window = _page_window(page) if movie_filter is None else None
             result = trakt_views.browse_list(read('list_items', source.owner, source.trakt_id), now,
                                              only_kind=only_kind, window=window)
             if movie_filter is not None:
-                rows = self._list_movies(result, read, now, movie_filter, detail=detail)
+                rows = self._list_movies(result, read, now, movie_filter, detail=target is not None)
                 result = {'items': rows, 'unsupported_count': 0}
             elif shows_only:
                 result['unsupported_count'] = 0
@@ -1117,6 +1129,9 @@ class Library:
             for row, item_ref in zip(rows, item_refs):
                 row['item_ref'] = item_ref
             guard()
+            if target is not None:
+                result['items'] = [self._matched_entry(rows, item_refs, target)]
+                guard()
             return result, account, epoch, key
         except (AuthError, ApiError):
             self.clear()
@@ -1166,20 +1181,18 @@ class Library:
         return result
 
     @staticmethod
-    def _widget_member(result, item_ref):
-        matches = [row for row in result['items'] if hmac.compare_digest(row['item_ref'], item_ref)]
+    def _matched_entry(entries, locators, target):
+        matches = [entry for entry, locator in zip(entries, locators, strict=True)
+                   if hmac.compare_digest(locator, target)]
         if len(matches) != 1:
             raise ApiError('unavailable_selection')
-        result['guard']()
         return matches[0]
 
     def widget_details(self, ref, item_ref, movie_filter=None):
         """Return one list member's metadata; no source lookup or remote mutation."""
         self._widget_reference(item_ref)
         try:
-            result = self._widget_list(ref, movie_filter, page=None, detail=True)[0]
-            row = self._widget_member(result, item_ref)
-            return {'items': [row], 'unsupported_count': 0, 'guard': result['guard']}
+            return self._widget_list(ref, movie_filter, page=None, target=item_ref)[0]
         except (AuthError, ApiError):
             self.clear()
             raise
@@ -1188,14 +1201,14 @@ class Library:
         """Search a selected title or find related movies, never playable sources."""
         return self._widget_discovery(ref, item_ref, mode, page=None)
 
-    def _widget_discovery(self, ref, item_ref, mode, page):
+    def _widget_discovery(self, ref, item_ref, mode, page, *, target=None):
         self._widget_reference(ref)
         self._widget_reference(item_ref)
         if type(mode) is not str or mode not in {'search', 'related'}:
             raise ApiError('invalid_discovery')
         try:
-            source, account, epoch, key = self._widget_list(ref, movie_filter=None, page=None)
-            title = self._widget_member(source, item_ref)
+            source, account, epoch, key = self._widget_list(ref, movie_filter=None, page=None, target=item_ref)
+            title, = source['items']
             guard = source['guard']
             del source  # Keep just the verified title across the discovery read.
             read = self._guarded_reader(guard)
@@ -1206,6 +1219,17 @@ class Library:
                 if title['kind'] != 'movie':
                     raise ApiError('invalid_discovery')
                 entries = read('related_movies', metadata_id(title['trakt_id']))
+            if target is not None:
+                identities = metadata_identities(entries, title['kind'], wrapped=mode == 'search')
+                guard()
+                locators = self._preferences.widget_discovery_refs(account, key,
+                    (title['kind'], title['trakt_id']), mode, identities, expected_epoch=epoch)
+                guard()
+                entry = self._matched_entry(entries, locators, target)
+                row, = metadata_rows([entry], title['kind'], wrapped=mode == 'search')
+                row['result_ref'] = target
+                guard()
+                return {'items': [row], 'unsupported_count': 0, 'guard': guard}
             rows = metadata_rows(entries, title['kind'], wrapped=mode == 'search', window=_page_window(page))
             result = {'items': rows, 'unsupported_count': 0, 'guard': guard}
             if page is not None:
@@ -1227,13 +1251,7 @@ class Library:
         """Recheck current result membership instead of accepting a raw media ID."""
         self._widget_reference(result_ref)
         try:
-            result = self.widget_discovery(ref, item_ref, mode)
-            matches = [row for row in result['items']
-                       if hmac.compare_digest(row['result_ref'], result_ref)]
-            if len(matches) != 1:
-                raise ApiError('unavailable_selection')
-            result['guard']()
-            return {'items': matches, 'unsupported_count': 0, 'guard': result['guard']}
+            return self._widget_discovery(ref, item_ref, mode, page=None, target=result_ref)
         except (AuthError, ApiError):
             self.clear()
             raise

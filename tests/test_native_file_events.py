@@ -1,4 +1,6 @@
 """Only the chosen synthetic file can supply playback progress or completion."""
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 import unittest
 from unittest.mock import Mock
 
@@ -32,6 +34,50 @@ class PlayingFileTests(unittest.TestCase):
         self.player.getPlayingFile.assert_called_once_with()
         self.assertEqual(self.event('onPlayBackEnded'), EventResult.ACCEPTED)
         self.assertTrue(self.session.offer_next(self.session.current, evidence(), lambda _: True, evidence))
+
+    def test_failed_file_check_inside_play_leaves_start_uncertain_until_tagged_stop(self):
+        for value in (FIXTURE, TimeoutError('private')):
+            with self.subTest(value=type(value).__name__):
+                starts = []
+                self.player.on_play = lambda events=starts: events.append(self.event('onAVStarted'))
+                self.player.getPlayingFile.side_effect = [value]
+                result = self.choose()
+                self.assertEqual(starts, [EventResult.STALE])
+                self.assertEqual(self.choose(), PlaybackResult.ALREADY_ATTEMPTED)
+                self.assertEqual(self.event('onPlayBackStopped'), EventResult.ACCEPTED)
+                self.assertIsNone(self.session.current.stopped_bookmark())
+                self.assertEqual(result, PlaybackResult.START_UNCERTAIN)
+        self.assertEqual(self.player.items, [SECOND, SECOND])
+        self.assertEqual(self.player.getPlayingFile.call_count, 2)
+
+    def test_pending_file_check_cannot_block_acknowledgement_or_release_recorder(self):
+        checking, release = Event(), Event()
+        starts = []
+
+        def verify():
+            checking.set()
+            if not release.wait(5):
+                raise TimeoutError()
+            return SECOND
+
+        def play():
+            starts.append(worker.submit(self.session.callbacks.callback('onAVStarted')))
+            checking.wait(5)
+
+        self.player.getPlayingFile.side_effect = verify
+        self.player.on_play = play
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            try:
+                self.assertEqual(self.choose(), PlaybackResult.START_UNCERTAIN)
+                self.assertTrue(checking.is_set())
+                self.assertFalse(starts[0].done())
+                self.assertEqual(self.choose(), PlaybackResult.ALREADY_ATTEMPTED)
+            finally:
+                release.set()
+            self.assertEqual(starts[0].result(), EventResult.ACCEPTED)
+        self.assertEqual(self.session.current.snapshot().state, 'playing')
+        self.assertEqual(self.player.items, [SECOND])
+        self.player.getPlayingFile.assert_called_once_with()
 
     def test_unverified_start_requires_a_terminal_event_and_a_fresh_dispatch(self):
         for value in (FIXTURE, SECOND.upper(), SECOND.encode(), None, TimeoutError('private')):
