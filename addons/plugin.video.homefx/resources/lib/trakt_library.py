@@ -383,7 +383,7 @@ class Library:
         guard()
         return account, epoch, refs, guard
 
-    def _selected_feed_context(self, feed, ref, *, early_limit=None):
+    def _selected_feed_context(self, feed, ref, *, early_limit):
         """Pin the account and ordered selection before enumerating available lists."""
         account, epoch, current, _ = self._account_widget_context(feed)
         if ref is not None and not hmac.compare_digest(ref, current):
@@ -399,7 +399,7 @@ class Library:
             return tuple(keys), refs
 
         selected, refs = snapshot()
-        if early_limit and len(selected) > 5:
+        if len(selected) > 5:
             raise ApiError(early_limit)
 
         def guard():
@@ -410,7 +410,9 @@ class Library:
                 self.clear()
                 raise
 
-        lists = self._read('lists', expected_generation=generation, expected_revision=revision)
+        # No saved keys need remote discovery, but the empty view still owns a guard.
+        lists = (self._read('lists', expected_generation=generation, expected_revision=revision)
+                 if selected else ())
         guard()
         available = {source.key: source for source in lists}
         if any(key not in available for key in selected):
@@ -736,8 +738,6 @@ class Library:
     @staticmethod
     def _selected_shows(selected, available, read, now, max_shows, limit_error):
         """Keep one validated show per Trakt ID across the complete selected lists."""
-        if len(selected) > 5:
-            raise ApiError(limit_error)
         shows, unsupported = {}, 0
         for key in selected:
             source = available[key]
@@ -763,7 +763,7 @@ class Library:
         now = trakt_views._now(None)
         try:
             account, epoch, _, selected, _, available, guard = self._selected_feed_context(
-                feed, ref)
+                feed, ref, early_limit=limit_error)
             read = self._guarded_reader(guard)
             shows, unsupported = self._selected_shows(selected, available, read, now, 10, limit_error)
             rows, seen = [], set()

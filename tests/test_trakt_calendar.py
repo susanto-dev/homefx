@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons/plugin.video.homefx"))
 from resources.lib import trakt_calendar as calendar
+from resources.lib import trakt_client
 from resources.lib.trakt_auth import AuthError
 from resources.lib.trakt_client import ApiError, Client, Response
 
@@ -122,6 +123,38 @@ class CalendarTests(unittest.TestCase):
             invalid = entry(stamp=stamp)
             with self.subTest(stamp=stamp), self.assertRaises(ApiError):
                 calendar.upcoming(Session([invalid]), "2026-11-13", now=NOW)
+
+    def test_grouped_rows_fail_before_filtering_and_only_explicit_refresh_recovers(self):
+        for group in ({"episode_type": "full_season"}, {"episode_type": "multiple_episodes"},
+                      {"episodes": []}):
+            with self.subTest(group=group):
+                grouped = entry(201, show=20)
+                grouped["episode"].update(group)
+                client = Client(lambda *args, card=grouped: Response(200, {}, [entry(), card]), "id", "token")
+                with self.assertRaisesRegex(ApiError, "invalid_metadata"):
+                    client.calendar_shows("2026-11-13")
+
+                source = Session([entry(), grouped])
+                with self.assertRaisesRegex(ApiError, "invalid_calendar_metadata"):
+                    calendar.upcoming(source, "2026-11-13", now=NOW, allowed_show_ids={10})
+                request = ["activate", ("calendar_shows", "2026-11-13", 7)]
+                self.assertEqual(source.calls, request)
+                source.entries = [entry(102, number=2)]
+                rows = calendar.upcoming(source, "2026-11-13", now=NOW, allowed_show_ids={10})
+                self.assertEqual([row["trakt_id"] for row in rows], [102])
+                self.assertEqual(source.calls, request * 2)
+
+    def test_identical_nested_dates_reuse_validation_but_distinct_offsets_are_parsed(self):
+        first, second = entry(), entry(102, number=2)
+        second["episode"]["first_aired"] = "2026-11-14T05:45:00+05:45"
+        client = Client(lambda *args: Response(200, {}, [first, second]), "id", "token")
+        with patch.object(trakt_client, "_metadata_stamp", wraps=trakt_client._metadata_stamp) as parse:
+            entries = client.calendar_shows("2026-11-13")["entries"]
+            self.assertEqual(parse.call_count, 3)
+            parse.reset_mock()
+            rows = calendar.upcoming(Session(entries), "2026-11-13", now=NOW)
+        self.assertEqual([row["trakt_id"] for row in rows], [101, 102])
+        self.assertEqual(parse.call_count, 3)
 
     def test_calendar_client_rejects_offset_minute_overflow_before_projection(self):
         row = entry(stamp="2026-11-14T00:00:00+00:99")

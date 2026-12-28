@@ -174,11 +174,15 @@ The original four folders, Only in one list and unfiltered local matches
 sort by title ignoring case, then year (missing years last), media kind and
 Trakt ID. Date folders and date filters use this order for ties before
 dividing results into pages. Movies and shows with the same numeric ID stay separate.
-Each new combined search or catalogue open, including a page or detail, can read all
-selected lists again. Limits are **5 selected lists and 10,000 distinct titles**
-before filtering. For larger selections, browse or search one list. Unsupported
-entries are skipped. A failed list read or conflicting details for the same
-title identity stop the result, even on page one.
+Combined searches and catalogue views support **5 selected lists and 10,000
+distinct titles** before filtering. After checking your account, HomeFX skips
+loading personal and liked lists if you have no saved selection or more than
+five lists selected. With no selection the view is empty. For larger selections,
+browse or search one list.
+
+Opening a page or detail can read all selected lists again. Unsupported entries
+are skipped. A failed list read or conflicting details for the same title
+identity stop the result, even on page one.
 
 Catalogue details recheck membership. If a show drops from two lists to one,
 its old Shared detail stops working and All can still show it. Discovery and

@@ -236,7 +236,14 @@ def show_progress(rows, selection):
     """
     if type(selection) is not str or selection not in {"continue", "next", "upcoming"}:
         raise ApiError("invalid_filter")
-    return _select_progress(_regular_progress(rows), selection)
+    regular = _regular_progress(rows)
+    if selection == "upcoming":
+        return sorted(_upcoming(regular), key=_air_order)
+    unwatched = _aired_unwatched(regular)
+    if selection == "next":
+        return [min(unwatched, key=_story_order)] if unwatched else []
+    unfinished = sorted(_paused(unwatched), key=_story_order)
+    return sorted(unfinished, key=lambda row: row["last_played"], reverse=True)
 
 
 def _regular_progress(rows):
@@ -257,18 +264,24 @@ def _regular_progress(rows):
     return regular
 
 
-def _select_progress(regular, selection):
-    narrative = lambda row: (row["season"], row["episode"])
-    if selection == "upcoming":
-        return sorted((row for row in regular if row["release_status"] == "upcoming"
-                       and row["watched"] is not True),
-                      key=lambda row: (row["release_at"], *narrative(row)))
-    aired = [row for row in regular if row["release_status"] == "aired" and row["watched"] is False]
-    if selection == "next":
-        return [min(aired, key=narrative)] if aired else []
-    unfinished = sorted((row for row in aired if 0 < row["progress"] < 100
-                         and row["last_played"] is not None), key=narrative)
-    return sorted(unfinished, key=lambda row: row["last_played"], reverse=True)
+def _story_order(row):
+    return row["season"], row["episode"]
+
+
+def _air_order(row):
+    return row["release_at"], row["season"], row["episode"]
+
+
+def _upcoming(regular):
+    return [row for row in regular if row["release_status"] == "upcoming" and row["watched"] is not True]
+
+
+def _aired_unwatched(regular):
+    return [row for row in regular if row["release_status"] == "aired" and row["watched"] is False]
+
+
+def _paused(unwatched):
+    return [row for row in unwatched if 0 < row["progress"] < 100 and row["last_played"] is not None]
 
 
 def episode_window(rows, feed, now):
@@ -317,13 +330,18 @@ def selected_pauses(pauses, now):
 def show_dashboard(rows, partial_ids=()):
     """Summarize regular episodes without inferring missing watch evidence."""
     regular = _regular_progress(rows)
-    paused = _select_progress(regular, 'continue')
-    upcoming = _select_progress(regular, 'upcoming')
-    candidate = _select_progress(regular, 'next')
-    next_code = f"S{candidate[0]['season']:02d}E{candidate[0]['episode']:02d}" if candidate else ''
+    unwatched = _aired_unwatched(regular)
+    paused = _paused(unwatched)
+    upcoming = _upcoming(regular)
+    # The tile needs only the first item in each view. For equally recent
+    # pauses, prefer the earliest season and episode in story order.
+    latest = max(paused, key=lambda row: (row['last_played'], -row['season'], -row['episode']), default=None)
+    first = min(upcoming, key=_air_order, default=None)
+    candidate = min(unwatched, key=_story_order, default=None)
+    next_code = f"S{candidate['season']:02d}E{candidate['episode']:02d}" if candidate else ''
     aired = [row for row in regular if row['release_status'] == 'aired']
     watched = sum(row['watched'] is True for row in aired)
-    remaining = sum(row['watched'] is False for row in aired)
+    remaining = len(unwatched)
     partial = any(0 < row['progress'] < 100 or (row['show_id'], row['trakt_id']) in partial_ids
                   for row in aired)
     if remaining and (watched or partial):
@@ -334,13 +352,13 @@ def show_dashboard(rows, partial_ids=()):
         state = 'current'
     else:
         state = 'unknown'
-    def highlight(episodes, *fields):
-        if episodes:
-            return {key: episodes[0][key] for key in ('season', 'episode', *fields)}
+    def highlight(episode, *fields):
+        if episode:
+            return {key: episode[key] for key in ('season', 'episode', *fields)}
         return None
     return dict(aired_count=len(aired), watched_count=watched, remaining_count=remaining,
                 paused_count=len(paused), upcoming_count=len(upcoming), next_code=next_code, progress_state=state,
-                first_upcoming=highlight(upcoming, 'release_at'), latest_pause=highlight(paused, 'last_played', 'progress'))
+                first_upcoming=highlight(first, 'release_at'), latest_pause=highlight(latest, 'last_played', 'progress'))
 
 
 def dashboard_matches(summary, feed):

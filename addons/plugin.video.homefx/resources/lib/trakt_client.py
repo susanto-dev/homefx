@@ -141,6 +141,19 @@ def _metadata_stamp(value, date_only=False):
         raise ApiError("invalid_metadata") from None
 
 
+def _grouped_episode(episode):
+    return (episode.get("episodes") is not None
+            or episode.get("episode_type") in ("full_season", "multiple_episodes"))
+
+
+def _calendar_dates(outer, nested):
+    """Reuse a validated occurrence only for an identical timestamp string."""
+    stamp = _metadata_stamp(outer)
+    if nested is None:
+        return stamp, None
+    return stamp, stamp if type(nested) is str and nested == outer else _metadata_stamp(nested)
+
+
 def _title_details(item, episode=False):
     if not isinstance(item, dict) or not isinstance(item.get("ids"), dict):
         raise ApiError("invalid_metadata")
@@ -443,15 +456,14 @@ class Client:
                 raise ApiError("invalid_metadata")
             show = _title_details(item.get("show"))
             episode_source = item.get("episode")
-            if (not isinstance(episode_source, dict) or episode_source.get("episodes") is not None
-                    or episode_source.get("episode_type") in ("full_season", "multiple_episodes")):
+            if not isinstance(episode_source, dict) or _grouped_episode(episode_source):
                 raise ApiError("invalid_metadata")
-            episode = _dated_details(episode_source, episode=True)
-            stamp = _metadata_stamp(item.get("first_aired"))
+            episode = _title_details(episode_source, episode=True)
+            episode["first_aired"] = episode_source.get("first_aired")
+            stamp, episode_stamp = _calendar_dates(item.get("first_aired"), episode["first_aired"])
             if not start <= stamp < end:
                 raise ApiError("invalid_calendar_window")
-            if (episode["first_aired"] is not None
-                    and _metadata_stamp(episode["first_aired"]) != stamp):
+            if episode_stamp is not None and episode_stamp != stamp:
                 raise ApiError("conflicting_air_date")
             ident = episode["ids"]["trakt"]
             coordinate = (show["ids"]["trakt"], episode["season"], episode["number"])

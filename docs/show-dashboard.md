@@ -81,6 +81,12 @@ episodes** highlights the latest eligible episode and percentage. If times
 match within a show, the earlier season and episode win. Details in all
 eight views include both highlights when available.
 
+HomeFX validates each series once per dashboard summary, including
+specials, then uses regular episodes for the counts and highlights.
+It picks the next episode, earliest air time and latest pause without
+sorting three full lists. This saves local processing time and leaves
+the number of Trakt requests unchanged.
+
 The dashboard checks dated episode pauses before choosing a highlight.
 A later 0% or 100% event replaces an earlier partial pause. A missing
 timestamp can signal progress but cannot establish a latest pause.

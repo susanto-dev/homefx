@@ -70,6 +70,11 @@ rows; the separately injected normalized-view seam may collapse identical duplic
 while rejecting conflicting identity or timing. No persistent cache, account activation,
 playback or service mutation is introduced.
 
+Both layers reject grouped season or multi-episode cards before filtering by show.
+A malformed card invalidates the read. An explicit refresh starts with fresh rows.
+Each layer parses an identical outer and nested timestamp once per row. Different
+strings still require two valid dates representing the same UTC instant.
+
 ## Evidence limits
 
 Client/session/HTTP-framing fixtures exercise identity mismatch, malformed or nullable

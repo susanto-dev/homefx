@@ -248,3 +248,12 @@ after reading the account and clock. If the viewer cancels during those
 checks, HomeFX blocks a pending handoff or discards progress from the
 cancelled attempt. Preview stays synthetic, Development stays read-only
 and real playback remains disabled.
+
+## Show progress, selected lists and calendar (0.17.49 candidate)
+
+The [show dashboard](show-dashboard.md) validates each series once and
+chooses highlights without sorting whole episode lists. The combined
+[catalogue](selected-catalogue.md) skips list reads when the selection is
+empty or exceeds five lists. The [calendar](calendar-contract.md) checks
+matching timestamps once per validation step and rejects grouped episodes.
+Development remains read-only and Preview stays synthetic.

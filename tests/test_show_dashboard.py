@@ -29,6 +29,17 @@ class DashboardSummaryTests(unittest.TestCase):
         self.assertEqual(summary['first_upcoming'],
                          dict(season=2, episode=2, release_at=episodes[3]['release_at']))
 
+    def test_highlights_match_full_views_for_ties_within_a_season_in_any_order(self):
+        episodes = [row(1, 2, progress=30, pause=NOW), row(1, 1, progress=60, pause=NOW),
+                    row(1, 4, status='upcoming'), row(1, 3, watched=None, status='upcoming')]
+        for order in permutations(episodes):
+            rows = list(order)
+            summary = trakt_views.show_dashboard(rows)
+            for choice, highlight in [('continue', 'latest_pause'), ('upcoming', 'first_upcoming')]:
+                first = trakt_views.show_progress(rows, choice)[0]
+                self.assertEqual(summary[highlight]['episode'], first['episode'])
+            self.assertEqual(summary['next_code'], 'S01E01')
+
     def test_invalid_special_fails_even_when_a_regular_episode_is_available(self):
         with self.assertRaisesRegex(ApiError, 'invalid_progress'):
             trakt_views.show_dashboard([row(1, 1), row(0, 1, progress=101)])
