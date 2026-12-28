@@ -501,3 +501,11 @@ when only one number is available. The offline recorder blocks stale
 subtitle and resume actions if the account changes while another player
 event is still being handled. Preview stays synthetic and Development
 stays read-only.
+
+## Catalogue membership and sign-in recovery (0.17.80 candidate)
+
+Development uses the same ordered list memberships to count titles and
+identify their first source. In the offline Real-Debrid tests, delayed
+cleanup from an earlier sign-in leaves a newer attempt intact. Cancelling
+before the final device code request stops it. Preview stays synthetic
+and Development stays read-only.

@@ -32,16 +32,25 @@ class Session:
         self._margin, self._pending_response = refresh_margin, pending_response
         self._login = self._login_generation = None
         self._login_lock, self._operation_lock = Lock(), Lock()
+        self._attempt_lock = Lock()
         self.data_revision = 0
 
     def __repr__(self):
         return "Session(<private provider account>)"
 
+    def _attempt(self):
+        # Pair the attempt with its generation without holding this lock
+        # across a store transaction, clock or provider callback.
+        with self._attempt_lock:
+            return self._login, self._login_generation
+
     def status(self):
         """Local state only, with no credentials, codes, refresh or network."""
+        login, generation = self._attempt()
         snapshot = self._store.snapshot()
-        if self._login is not None and snapshot.generation != self._login_generation:
-            self.cancel_login()
+        if login is not None and snapshot.generation != generation:
+            self._drop_login(login)
+            login = None
         state = snapshot.state
         if state == "ready":
             now = _wall(self._clock)
@@ -49,19 +58,24 @@ class Session:
             snapshot = self._ready_generation(snapshot.generation)
             if snapshot.tokens.expires_at <= now + self._margin:
                 state = "refresh_required"
+        if self._attempt()[0] is not login:
+            raise AuthError("session_changed")
         return {"state": state, "generation": snapshot.generation,
-                "login": self._login.state if self._login is not None else "idle"}
+                "login": login.state if login is not None else "idle"}
 
     def _owns_login(self, login, generation):
-        return (self._login is login and self._login_generation == generation
-                and self._store.snapshot().generation == generation)
+        # The store read may finish after local cancellation has committed.
+        return (self._store.snapshot().generation == generation
+                and self._attempt() == (login, generation))
 
     def _assert_login(self, expected_generation):
+        login, generation = self._attempt()
         if expected_generation is not None and (
                 type(expected_generation) is not int or expected_generation < 0
-                or self._login_generation != expected_generation
-                or self._store.snapshot().generation != expected_generation):
+                or generation != expected_generation
+                or not self._owns_login(login, generation)):
             raise AuthError("session_changed")
+        return login, generation
 
     def begin_login(self, expected_generation=None):
         """Explicit replacement; stale confirmation cannot clear a newer account."""
@@ -75,7 +89,7 @@ class Session:
                 raise AuthError("session_changed")
             if not self._store.disconnect(expected_generation=previous.generation):
                 raise AuthError("session_changed")
-            self.cancel_login()
+            self._drop_login(self._attempt()[0])
             generation = previous.generation + 1
 
             def guarded_oauth(method, path, body):
@@ -85,17 +99,19 @@ class Session:
 
             login = DeviceLogin(guarded_oauth, self._client_id, self._monotonic,
                                 self._clock, self._pending_response)
-            self._login, self._login_generation = login, generation
+            with self._attempt_lock:
+                self._login, self._login_generation = login, generation
             try:
                 prompt = login.begin(cancelled=lambda: not self._owns_login(login, generation))
                 if not self._owns_login(login, generation):
                     login.cancel()
                     return None
                 return prompt
-            except Exception:
-                login.cancel()
-                if self._login is login:
-                    self._login = self._login_generation = None
+            except Exception as error:
+                if isinstance(error, AuthError) and self._attempt()[0] is not login:
+                    login.cancel()
+                    return None
+                self._drop_login(login)
                 raise
         finally:
             self._login_lock.release()
@@ -105,8 +121,7 @@ class Session:
             raise AuthError("login_in_progress")
         login = generation = None
         try:
-            self._assert_login(expected_generation)
-            login, generation = self._login, self._login_generation
+            login, generation = self._assert_login(expected_generation)
             if login is None:
                 raise AuthError("login_not_started")
 
@@ -143,7 +158,7 @@ class Session:
                 self.cancel_login(expected_generation=generation)
             return state
         except AuthError:
-            if login is not None and self._login is login:
+            if login is not None and self._attempt()[0] is login:
                 if not self.cancel_login(expected_generation=generation):
                     # Ownership was already lost. Match the normal poll cancellation path.
                     return "cancelled"
@@ -154,17 +169,20 @@ class Session:
     def login_timing(self, expected_generation=None):
         self._assert_login(expected_generation)
         self.status()
-        self._assert_login(expected_generation)
-        login = self._login
+        login, _ = self._assert_login(expected_generation)
         if login is None:
             return {"state": "idle", "next_poll": None, "expires_at": None}
+        prompt = login.prompt
         return {"state": login.state, "next_poll": login.next_poll,
-                "expires_at": login.prompt.expires_at if login.prompt else None}
+                "expires_at": prompt.expires_at if prompt else None}
 
     def _drop_login(self, login):
+        if login is None:
+            return
+        with self._attempt_lock:
+            if self._login is login:
+                self._login = self._login_generation = None
         login.cancel()
-        if self._login is login:
-            self._login = self._login_generation = None
 
     def cancel_login(self, expected_generation=None):
         """Invalidate pending durable ownership before accepting cancellation.
@@ -173,7 +191,7 @@ class Session:
         no longer commit. False means no matching pending ownership remained;
         an installation that already committed is not undone by this method.
         """
-        login, generation = self._login, self._login_generation
+        login, generation = self._attempt()
         if (login is None or (expected_generation is not None and (
                 type(expected_generation) is not int or expected_generation < 0
                 or generation != expected_generation))):
@@ -185,9 +203,10 @@ class Session:
             self._drop_login(login)
 
     def disconnect(self, expected_generation=None):
+        login, _ = self._attempt()
         if not self._store.disconnect(expected_generation=expected_generation):
             return False
-        self.cancel_login(expected_generation=expected_generation)
+        self._drop_login(login)
         self.data_revision += 1
         return True
 
