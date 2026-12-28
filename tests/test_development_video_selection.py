@@ -233,6 +233,41 @@ class ListSelectionTests(DevelopmentVideoTests):
         self.assertEqual(report(), all_found)
         self.assertEqual([url for url, _, _ in self.invoke('?route=trakt_sources')[1].rows], saved)
 
+    def test_check_lists_revalidates_locally_even_if_the_index_was_not_cached(self):
+        self.connect_and_choose_lists()
+        start = len(self.service.requests)
+        with patch('resources.lib.trakt_library.MemoryCache.put', return_value=None):
+            ok, screen = self.invoke('?action=check_lists')
+        self.assertTrue(ok)
+        self.assertIn('All saved lists found', screen.details[0][1])
+        self.assert_search_list_reads(start)
+
+    def test_check_lists_suppresses_positions_if_final_monitor_probe_changes_selection(self):
+        self.connect_and_choose_lists()
+
+        def setup(screen):
+            initial_probe = screen.abortRequested
+
+            def reorder():
+                screen.abortRequested = initial_probe
+                self.choose_with_warning([1])
+                return False
+
+            def after_close():
+                # First poll checks shutdown after cleanup, second precedes display.
+                def first_probe():
+                    screen.abortRequested = reorder
+                    return False
+                screen.abortRequested = first_probe
+
+            screen.on_close = after_close
+
+        ok, screen = self.invoke('?action=check_lists', setup_screen=setup)
+        self.assertFalse(ok)
+        [(_, message)] = screen.details
+        self.assertIn('changed', message)
+        self.assertNotIn('Saved lists:', message)
+
     def test_check_lists_suppresses_counts_after_selection_change_or_disconnect(self):
         self.catalogue_fixture()
         for change in ('?action=choose', '?action=disconnect'):
@@ -319,6 +354,37 @@ class ListSelectionTests(DevelopmentVideoTests):
         self.assertEqual(screen.details, [])
         _, sources = self.invoke('?route=trakt_sources')
         self.assertEqual(len(sources.rows), 2)
+
+    def test_reorder_during_picker_skips_stale_choices_and_clear_prompt(self):
+        self.connect_and_choose_lists()
+        for callback, order in [('on_close', [1, 0]), ('on_select', [0, 1])]:
+            with self.subTest(callback=callback):
+                def setup(screen):
+                    screen.answer = []
+                    setattr(screen, callback, lambda: self.choose_with_warning(order))
+
+                _, screen = self.invoke('?action=choose', setup_screen=setup)
+                events = [event[0] for event in screen.events]
+                self.assertEqual(events.count('select'), int(callback == 'on_select'))
+                self.assertEqual(events.count('confirm'), 1)  # Read consent only.
+                self.assertIn('changed', screen.details[0][1])
+
+    def test_disconnect_in_final_confirmation_probe_skips_clear_prompt(self):
+        self.connect_and_choose_lists()
+        original = video._ListChoices.__init__
+
+        def setup(adapter, library, dialog, cancelled):
+            def disconnect():
+                adapter._cancelled = cancelled
+                self.invoke('?action=disconnect')
+                return cancelled()
+
+            original(adapter, library, dialog, disconnect)
+
+        with patch.object(video._ListChoices, '__init__', setup):
+            _, screen = self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', []))
+        self.assertEqual([e[0] for e in screen.events].count('confirm'), 1)
+        self.assertIn('changed', screen.details[0][1])
 
     def test_clear_cannot_overwrite_a_newer_choice_or_cross_account_replacement(self):
         self.assertTrue(self.invoke('?action=connect')[0])

@@ -1,36 +1,45 @@
 # Complete project backlog
 
-## Source checkpoint after PR #191
+## Source checkpoint after PR #202
 
-[PR #191](https://github.com/susanto-dev/homefx/pull/191) merged on
-28 December 2026 at [`69d0454`](https://github.com/susanto-dev/homefx/commit/69d045427f282bc9002765b992be421b3fc5978a).
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/52280807005)
-matched all 286 public files (33,699,982 bytes).
-The [inventory at that commit](https://github.com/susanto-dev/homefx/blob/69d045427f282bc9002765b992be421b3fc5978a/releases/inventory.json)
-contains synthetic Preview **0.17.53** and repository **0.2.0**. It uses
-**67 of 128** package records, leaving **61** for future releases and rollbacks.
+[PR #202](https://github.com/susanto-dev/homefx/pull/202) merged on
+28 December 2026 at [`eedde68`](https://github.com/susanto-dev/homefx/commit/eedde68774aef1c7cd47a273badda4a74e44f5c5).
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/52312552281)
+matched all **314 public files** (38,254,087 bytes).
+The [inventory at that commit](https://github.com/susanto-dev/homefx/blob/eedde68774aef1c7cd47a273badda4a74e44f5c5/releases/inventory.json)
+contains synthetic Preview **0.17.60** and repository **0.2.0**.
+It uses **74 of 128** package records, leaving **54** for releases and rollbacks.
 Development Video remains a separate, read-only Trakt build.
 
 Jump to the [next TV checks](#next-checks-in-order),
-[recent Development Video changes](#recent-development-video-changes),
-[41 active items](#how-to-read-the-backlog) or [milestone archive](milestone-archive.md).
+[changes since PR #191](#changes-since-pr-191), [detailed backlog](#how-to-read-the-backlog),
+[recent Development Video changes](#recent-development-video-changes)
+or [milestone archive](milestone-archive.md).
 
-## Readiness after PR #191
+## Readiness after PR #202
 
-**TV checks are deferred.** The next device milestone is one saved Trakt
-row returning after a full Kodi restart.
-The owner selected and saved a real list and browsed more than 100 movies in
-Development Video. The remaining question is whether the installed skin
-restores the row and its focus with the same account. Keep the working login,
-selections and Arctic Zephyr Reloaded 3.0.3 layout.
+**TV checks are deferred.** The owner saved a real list and browsed more than
+100 movies in Development Video. The next device milestone is restoring one
+[saved row](testing-on-tv.md#what-the-offline-restart-tests-cover) and its focus
+after a full Kodi restart. Preserve the working login, list selections and
+Arctic Zephyr Reloaded 3.0.3 layout. The separate Development program passed
+its own account lifecycle.
 
-| Milestone | Evidence so far | What would close the next check |
+### What remains across the 41 active items
+
+Each item appears once below under its main remaining check or decision.
+The item counts include ongoing safeguards and do not measure completion.
+
+| Next step | Items | Evidence or decision needed |
 |---|---|---|
-| One list on TV | Owner confirmed list selection, saving and browsing. The separate Development program passed its own account lifecycle. | A saved row loads in Development Video after restart without setup. Record focus, Back and both load times. |
-| Shared titles and search | [Saved rows](testing-on-tv.md#what-the-offline-restart-tests-cover) and [filtered search](../tests/test_catalogue_search_journey.py) recheck changed list membership offline. | Compare two known lists, open a containing list and return from details without losing position. |
-| Watch progress | Offline checks cover [eight movie filters](progress-workloads.md#combined-movie-filters) and [four saved episode rows across UTC midnight](progress-workloads.md#saved-episode-rows-across-midnight). | With permission, compare one movie and one show with known progress. Distinguish unavailable history from an empty result. |
-| Preview distribution | Synthetic private storage passed on TV in 0.17.4. The [offline rehearsal](../tests/test_preview_restart.py) reopens old demo URLs with the current ZIP. | [Check update origin and saved rows](testing-on-tv.md#repository-update-checkpoint) on a disposable installation. Observe automatic updates separately. |
-| Sources and playback | The [recording player](playback-plan.md#offline-local-playback) checks the chosen file, callbacks, subtitles, resume and next episode offers offline. [Simulated direct links](playback-plan.md#offline-evidence-for-the-direct-path) require a fresh check after account replacement. | Review a gated native Kodi adapter before testing one authorized local movie and one aired episode. Live playback and Real-Debrid access remain disabled. |
+| Restore one row on TV | B02, B10, T01, T03, R01, Q04 | Confirm the installed build, restart without setup and record focus, Back and both load times. |
+| Check browsing and performance | B03, B04, B07, B08, B09, B11, T02, T04, T05, T07 | Compare two lists and [filtered search](../tests/test_catalogue_search_journey.py). Check [movie filters](progress-workloads.md#combined-movie-filters) and [episode rows](progress-workloads.md#saved-episode-rows-across-midnight) against known history. Test account switching separately with consent. |
+| Verify Preview upgrades | B01, R03 | Preview 0.17.4 passed private storage on TV. [Old demo URLs reopen offline](../tests/test_preview_restart.py). [Check origin and updates](testing-on-tv.md#repository-update-checkpoint) on a disposable profile. |
+| Verify native playback | P01, P03, P04, P06 | Review a gated Kodi adapter before any device trial. The [recording player](playback-plan.md#offline-local-playback) cannot establish actual callback identity, subtitle visibility or return focus. |
+| Prepare a Real-Debrid trial | D01–D06 | Confirm registration, entitlement, storage, quota and recovery before approval. [Simulated direct links](playback-plan.md#offline-evidence-for-the-direct-path) do not establish live access. |
+| Decide how changes to history and lists work | B05, B06, T06, P05 | Agree on user consent, correction, recovery after a lost response and who owns resume and reporting. Remote writes stay disabled. |
+| Review public access and third-party use | T08, P02, G01, G02 | Confirm licensing and service terms before widening access. Umbrella remains optional. |
+| Maintain releases and security | R02, Q01, Q02, Q03, G03 | Preserve rollback capacity, compare dependency inventories, investigate advisories and complete the Kodi checker review. Private alert counts remain unverified. |
 
 ### Next checks in order
 
@@ -57,7 +66,39 @@ resume and history reporting before enabling writes. Public Trakt access
 and a [Real-Debrid device trial](playback-plan.md#next-bounded-real-debrid-milestone)
 each need separate approval. [TMDB artwork](tmdb-artwork.md) remains deferred.
 
+### Changes since PR #191
+
+- **Trakt sign-in and navigation** ([#192](https://github.com/susanto-dev/homefx/pull/192),
+  [#195](https://github.com/susanto-dev/homefx/pull/195),
+  [#196](https://github.com/susanto-dev/homefx/pull/196)). Duplicate sign-in
+  polls and late saves after cancellation are blocked. Search uses less
+  memory and the Development menu stops on shutdown without closing a
+  directory twice.
+- **Lists, episodes and Continue** ([#198](https://github.com/susanto-dev/homefx/pull/198),
+  [#199](https://github.com/susanto-dev/homefx/pull/199),
+  [#202](https://github.com/susanto-dev/homefx/pull/202)). Reads recheck
+  the opening account and selection. Incomplete progress or contradictory
+  pause pages stop the view. [Reopening after an interruption](../tests/test_trakt_show_progress.py)
+  reads fresh history instead of showing an empty result.
+- **Offline playback and provider recovery** ([#193](https://github.com/susanto-dev/homefx/pull/193),
+  [#194](https://github.com/susanto-dev/homefx/pull/194),
+  [#197](https://github.com/susanto-dev/homefx/pull/197),
+  [#200](https://github.com/susanto-dev/homefx/pull/200),
+  [#201](https://github.com/susanto-dev/homefx/pull/201)). Recording tests
+  check callback ownership, subtitle changes, resume targets and startup
+  deadlines. Device-code expiry blocks late authorization. An unusable
+  success response after link submission leaves the outcome uncertain
+  and never triggers an automatic retry.
+
 ### Build and publication evidence
+
+#### Source checkpoint after PR #191
+
+[PR #191](https://github.com/susanto-dev/homefx/pull/191) merged at
+[`69d0454`](https://github.com/susanto-dev/homefx/commit/69d045427f282bc9002765b992be421b3fc5978a).
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/52280807005)
+matched 286 public files (33,699,982 bytes). The [inventory](https://github.com/susanto-dev/homefx/blob/69d045427f282bc9002765b992be421b3fc5978a/releases/inventory.json)
+used 67 records for Preview 0.17.53 and repository 0.2.0.
 
 #### Source checkpoint after PR #141
 
@@ -121,11 +162,10 @@ against both record and byte limits before release.
 
 ## How to read the backlog
 
-The five tables below track **41 distinct items**. Browsing has 11, Trakt 8,
-Real-Debrid 6, sources and playback 6, and distribution, quality and governance
-10 (3, 4 and 3 respectively). Each row gives the next evidence or decision.
-These are unequal scopes, including ongoing safeguards. Counting merged changes
-would overstate product completion.
+Find the acceptance criteria by area in [Browsing](#browsing-and-personal-library),
+[Trakt](#trakt-and-account-data), [Real-Debrid](#real-debrid),
+[Sources and playback](#sources-and-playback) and
+[Distribution, quality and governance](#distribution-quality-and-governance).
 
 Implemented means code exists. Published means release bytes are hosted.
 TV results apply only to the reported journey. Mocked or inactive integrations
@@ -135,7 +175,9 @@ TMDB, provider adoption and live playback activation remain separate decisions.
 
 ## Recent Development Video changes
 
-### Read-only browsing and recovery through PR #191
+### Readiness after PR #191
+
+#### Read-only browsing and recovery through PR #191
 
 - **Fewer reads.** [Continue watching](../tests/test_continue_library.py)
   skips detail requests for watched movies. A fixture with 50 watched

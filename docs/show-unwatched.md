@@ -9,9 +9,15 @@ This is a read-only view of one selected show, not a global Next aired feed,
 automatic continuation or playback. It uses the existing Trakt account and complete
 bounded series metadata/progress join. Future episodes, unknown air dates and
 unknown watched states are excluded. Watched entries are excluded even if an older
-pause exists. Specials (season zero) are excluded. Unfinished episodes come first,
-then the existing newest-aired-first order applies; this is not narrative episode
-order. Each row includes season/episode numbers and opens its own episode details.
+pause exists. Specials (season zero) are excluded.
+
+For one show, unfinished episodes appear first, most recently paused first.
+The remaining episodes follow, newest air time first. Each row includes
+season and episode numbers and opens its own episode details.
+
+The [combined Aired unwatched episodes folder](selected-series.md) across
+saved lists also puts unfinished episodes first. It sorts both groups by
+air time, newest first.
 
 ## Completeness, privacy and loading
 

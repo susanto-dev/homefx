@@ -315,6 +315,28 @@ class SearchUITests(unittest.TestCase):
                 self.assertEqual(self.answers, [-1])
                 self.assertFalse(any(event[0] == 'detail' for event in self.events))
 
+    def test_account_switch_in_post_guard_monitor_poll_blocks_page_two_details(self):
+        for kind in ('movie', 'catalogue'):
+            with self.subTest(kind=kind):
+                self.setUp()
+                self.rows = [dict(row, list_count=1) for row in self.rows]
+                self.answers = [20, 0, -1]
+
+                def on_select():
+                    if len(self.focus) == 2:
+                        checked = self.guard_calls
+
+                        def poll():
+                            if self.guard_calls > checked:
+                                self.changed = True
+                            return False
+                        self.abortRequested = poll
+
+                self.on_select = on_select
+                self.assertEqual(self.run_search(kind).state, 'changed')
+                self.assertFalse(any(event[0] == 'detail' for event in self.events))
+                self.assertEqual(len(self.requests), 1)
+
     def test_shutdown_during_final_guard_prevents_folder_handoff(self):
         self.rows = [dict(self.row(1), list_count=1)]
         self.answers = [0, 1]

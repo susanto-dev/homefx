@@ -123,6 +123,15 @@ class TraktListUI:
         if progress is not None:
             progress.close()
 
+    def _view_cancelled(self, guard):
+        # A view check can process shutdown. The monitor poll can in turn
+        # switch accounts, so revalidate the pinned view once before display.
+        guard()
+        if self.cancelled():
+            return True
+        guard()
+        return False
+
     def _run(self, library, operation, widget=False, choosing=False):
         result = ListResult("failed")
         guard = None
@@ -157,11 +166,9 @@ class TraktListUI:
                 result = ListResult("failed")
         if result.state in {"ready", "empty", "partial", "saved"}:
             try:
-                if not choosing and self.cancelled():
-                    return ListResult("cancelled")
-                guard()
-                # Account checks can pump shutdown. A completed save still stands.
-                if not choosing and self.cancelled():
+                if choosing:
+                    guard()  # A completed save still stands during shutdown.
+                elif self.cancelled() or self._view_cancelled(guard):
                     return ListResult("cancelled")
             except (AuthError, ApiError) as error:
                 return ListResult(_error_state(error))
@@ -174,15 +181,14 @@ class TraktListUI:
         def chooser(refs, selected):
             # Closing progress can re-enter HomeFX and switch the account.
             # Keep the original view through both the picker and its answer.
-            guard = library.capture_view_guard()
+            guard = library.capture_view_guard(selected=selected)
             cancelled = self.cancelled()
             self._close()
             if cancelled or self.cancelled():
                 return None
             # Names are display-only. Commands/URLs never contain service text.
             labels = [ref.name.replace("[", "(").replace("]", ")") for ref in refs]
-            guard()
-            if self.cancelled():
+            if self._view_cancelled(guard):
                 return None
             answer = self._dialog.multiselect("Select Trakt lists for HomeFX", labels,
                        preselect=[i for i, ref in enumerate(refs) if ref.key in selected])

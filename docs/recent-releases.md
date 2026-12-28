@@ -351,3 +351,11 @@ lower limit cannot pass as a complete list without a page count.
 Follow-up reads stay with the original account. Widgets stop preparing
 items if Kodi shuts down during creation and skip checks on unopened
 dialogs. Preview stays synthetic and Development stays read-only.
+
+## Saved list changes and watched movie order (0.17.61 candidate)
+
+Development rechecks the account and saved list order before showing
+choices, counts or removal prompts. Checking saved lists no longer
+fetches the list index twice when the cache is empty. Watched movies
+released on the same day now sort by their full UTC release time,
+newest first. Preview stays synthetic and Development stays read-only.

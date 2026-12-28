@@ -75,7 +75,11 @@ catalogue completeness. Metadata can change between requests, so a valid live se
 may require a later explicit refresh when counts disagree.
 
 The `all` filter preserves season/episode order. `aired_unwatched` requires explicit
-unwatched evidence and a known past air date, then applies unfinished-first/date order.
+unwatched evidence and a known air time at or before now. For one show,
+[unfinished episodes sort by most recent pause](../tests/test_browsing_invariants.py),
+followed by remaining episodes in descending air time. The [combined
+`selected_unwatched` feed](selected-series.md) keeps unfinished episodes first
+and sorts both groups by descending air time.
 Unknown watched status, future releases and undated episodes never enter that filter.
 Duplicate episode identities, mismatched seasons, failures and account changes reject
 the compound view and clear its invocation cache.
@@ -92,7 +96,8 @@ these candidates do not decide automatic playback or scrobbling ownership.
 `Library.widget_episodes(ref, item_ref, season, episode_filter="all")` adds a local
 filter to the existing account-bound read. It validates the filter before account
 work, requests the complete season, rejects wrong-season rows, then applies the
-existing `trakt_views.episode_filter`. All preserves narrative order; aired-unwatched
-uses unfinished-first ordering and excludes unknown watched/date and future rows.
+existing `trakt_views.episode_filter`. All preserves narrative order.
+Aired unwatched uses the single-show ordering above and excludes episodes
+with missing watch status, missing air times or future air times.
 The captured account/selection guard remains attached to the result. Episode detail
 resolution continues to use the full unfiltered season. No new endpoint is called.
