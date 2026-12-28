@@ -95,15 +95,63 @@ class ContinueWidgetLibraryTests(unittest.TestCase):
         self.assertEqual(self.library.widget_continue(ref)['items'], rows)
         self.assertFalse(any('list' in call[0] for call in self.session.calls))
 
-    def test_continue_details_prepare_one_account_for_all_pause_and_history_reads(self):
+    def test_continue_details_prepare_one_account_and_enrich_only_the_requested_episode(self):
         ref = self.source()
         item = self.library.widget_continue(ref)['items'][0]
         self.session.calls.clear()
         with patch.object(self.session, 'cache_key', wraps=self.session.cache_key) as prepare:
             result = self.reopen().widget_continue_details(ref, item['item_ref'])
         self.assertEqual(result['items'], [item])
-        self.assertEqual(len(self.session.calls), 6)
+        self.assertEqual(self.session.calls, [('settings',), ('paused',), ('show_progress', 20, False),
+                                              ('episode_details', 20, 1, 1)])
         prepare.assert_called_once_with()
+
+    def test_movie_detail_skips_unrelated_outage_but_requires_current_watched_state(self):
+        # The episode and movie share a numeric ID, but use distinct references.
+        self.session.responses[('paused',)][0]['movie']['ids']['trakt'] = 11
+        movie = self.session.responses.pop(('movie_details', 1))
+        movie['ids']['trakt'] = 11
+        self.session.responses[('movie_details', 11)] = movie
+        ref = self.source()
+        item = self.library.widget_continue(ref)['items'][1]
+
+        def offline(key):
+            if key[0] == 'show_progress':
+                raise ApiError('transport')
+
+        self.session.hook = offline
+        self.session.calls.clear()
+        detail = self.reopen().widget_continue_details(ref, item['item_ref'])
+        self.assertEqual(detail['items'], [item])
+        self.assertEqual(self.session.calls, [('settings',), ('paused',), ('watched_movies',), ('movie_details', 11)])
+        self.session.responses[('watched_movies',)] = (11,)
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.reopen().widget_continue_details(ref, item['item_ref'])
+        with self.assertRaisesRegex(ApiError, 'transport'):
+            self.reopen().widget_continue(ref)
+
+    def test_stale_detail_skips_history_but_never_skips_pause_validation(self):
+        ref = self.source()
+        item = self.library.widget_continue(ref)['items'][0]['item_ref']
+        movie, episode = self.session.responses[('paused',)]
+        self.session.responses[('paused',)] = [movie, dict(episode, progress=100)]
+        self.session.calls.clear()
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.reopen().widget_continue_details(ref, item)
+        self.assertEqual(self.session.calls, [('settings',), ('paused',)])
+        self.session.responses[('paused',)] = [episode, dict(movie, progress=True)]
+        with self.assertRaisesRegex(ApiError, 'invalid_progress'):
+            self.reopen().widget_continue_details(ref, item)
+
+    def test_cleared_profile_after_detail_lookup_stops_before_history(self):
+        ref = self.source()
+        item = self.library.widget_continue(ref)['items'][0]['item_ref']
+        reopened = self.reopen()
+        self.session.calls.clear()
+        with clear_preferences_after_ref_issue(reopened, self.preferences):
+            with self.assertRaises(PreferencesError):
+                reopened.widget_continue_details(ref, item)
+        self.assertEqual(self.session.calls, [('settings',), ('paused',)])
 
     def test_unknown_episode_progress_is_preserved_and_watched_movie_excluded(self):
         self.session.responses[('watched_movies',)] = (1,)

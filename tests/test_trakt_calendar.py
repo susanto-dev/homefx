@@ -61,6 +61,26 @@ class CalendarTests(unittest.TestCase):
                             and row["aired_unwatched"] is False for row in rows))
         self.assertEqual(len(source.calls), 2)
 
+    def test_exhausted_utc_window_skips_activation_and_calendar_read(self):
+        for stamp in ("2026-11-19T18:59:59.999999-05:00", "2026-11-20T05:45:00+05:45",
+                      "2026-11-21T00:00:00+00:00"):
+            with self.subTest(stamp=stamp):
+                source = Session()
+                now = datetime.fromisoformat(stamp)
+                self.assertEqual(calendar.upcoming(source, "2026-11-13", now=now), [])
+                with self.assertRaises(ApiError):
+                    calendar.upcoming(source, "2026-11-13", now=now, allowed_show_ids=[True])
+                with self.assertRaises(AuthError):
+                    calendar.upcoming(source, "2026-11-13", now=now, expected_view=(2, 0))
+                self.assertEqual(source.calls, [])
+
+    def test_last_representable_future_instant_still_reads_calendar(self):
+        source = Session([entry(stamp="2026-11-19T23:59:59.999999Z")])
+        now = datetime.fromisoformat("2026-11-20T05:44:59.999998+05:45")
+        rows = calendar.upcoming(source, "2026-11-13", now=now)
+        self.assertEqual([row["trakt_id"] for row in rows], [101])
+        self.assertEqual(source.calls, ["activate", ("calendar_shows", "2026-11-13", 7)])
+
     def test_filter_is_only_personal_calendar_intersection_and_detached(self):
         source = Session([entry(), entry(201, show=20)])
         rows = calendar.upcoming(source, "2026-11-13", now=NOW, allowed_show_ids={20, 30})
