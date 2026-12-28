@@ -256,20 +256,23 @@ TV focus, subtitle behavior and playback remain unverified.
 ### Return to Continue
 
 The [offline return journey](../tests/test_native_return_journey.py) starts
-with a read-only Continue row. The harness supplies a separate authorized
-fixture and explicitly chooses it. After player setup, the recorder checks
-the original view again without fetching the feed. A revoked view cancels
-the choice. The recorder then checks cancellation and account ownership
-before dispatch. After a tagged stop, the harness reopens
-Continue and supplies the fresh rows to the recording session. The session
-can suggest the original item's new index even if a more recent pause moved
-it. A missing episode or the same movie in another profile yields no target.
-After the player ownership check, both views must still be valid. Clearing
-the profile's widget preferences during that check cancels the return
-even if the displayed rows have not changed.
+with a read-only Continue row and a separate authorized fixture. Shutdown
+or an account switch during the initial view check prevents the source
+picker from opening. After an explicit choice, the recorder checks the
+view twice during setup and verifies the startup deadline after each
+pass. A revoked view, expired deadline or lost account blocks dispatch.
 
-Finding the index makes no additional feed request and starts no playback.
-The widget rows remain nonplayable. Actual focus restoration in the installed
+After a tagged stop, the harness supplies fresh Continue rows. The session
+can suggest the original item's new index if a more recent pause moved it.
+A missing episode or the same movie in another profile yields no target.
+The [return checks](../tests/test_native_return.py) revalidate both views,
+account ownership and row order without extra feed requests. Clearing
+widget preferences during the first ownership check cancels the return
+even if the rows look unchanged. Account state and widget preferences
+live in separate stores, so a concurrent change during or after the
+last check can still invalidate the position.
+
+Widget rows remain nonplayable. Actual focus restoration in the installed
 Kodi skin still needs a TV check.
 
 ### Resume and next episode offers

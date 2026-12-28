@@ -48,7 +48,7 @@ class RecordingReturnTests(unittest.TestCase):
         picker.assert_not_called()
         self.assertEqual(self.player.items, [])
 
-    def test_revocation_on_the_last_startup_clock_read_retires_the_selection(self):
+    def test_revocation_during_startup_clock_read_retires_the_selection(self):
         ticks = []
 
         def clock():
@@ -72,7 +72,7 @@ class RecordingReturnTests(unittest.TestCase):
         self.assertEqual(starts, [EventResult.ACCEPTED])
 
     def test_continue_guard_cannot_mask_cancellation_or_an_account_switch(self):
-        for stage in ('before_picker', 'before_dispatch'):
+        for stage in ('before_picker', 'before_dispatch', 'second_view_check'):
             for expected in (PlaybackResult.CANCELLED, PlaybackResult.SESSION_CHANGED):
                 with self.subTest(stage=stage, expected=expected):
                     cancelled = Mock(return_value=False)
@@ -85,8 +85,12 @@ class RecordingReturnTests(unittest.TestCase):
                         else:
                             owner.return_value = 5
 
-                    def clock():
+                    def arm_final_check():
                         self.guard.side_effect = change_owner
+
+                    def clock():
+                        if self.guard.side_effect is None:
+                            self.guard.side_effect = arm_final_check if stage == 'second_view_check' else change_owner
                         return 0
 
                     self.guard.side_effect = change_owner if stage == 'before_picker' else None
