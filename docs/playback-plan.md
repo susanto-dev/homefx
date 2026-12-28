@@ -236,7 +236,10 @@ TV focus, subtitle behavior and playback remain unverified.
 
 The [offline return journey](../tests/test_native_return_journey.py) starts
 with a read-only Continue row. The harness supplies a separate authorized
-fixture and explicitly chooses it. After a tagged stop, the harness reopens
+fixture and explicitly chooses it. After player setup, the recorder checks
+the original view again without fetching the feed. A revoked view cancels
+the choice. The recorder then checks cancellation and account ownership
+before dispatch. After a tagged stop, the harness reopens
 Continue and supplies the fresh rows to the recording session. The session
 can suggest the original item's new index even if a more recent pause moved
 it. A missing episode or the same movie in another profile yields no target.

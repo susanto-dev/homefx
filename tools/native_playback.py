@@ -64,20 +64,23 @@ class NativePlayback:
         self._lock = Lock()
         self._used = self._issued = False
 
-    def _blocked(self):
+    def _blocked(self, final_check=None):
         try:
             state = self.snapshot().state
             if state in {'cancelled', 'expired', 'session_changed'}:
                 return PlaybackResult(state)
             if state == 'unavailable':
                 return PlaybackResult.STATE_UNAVAILABLE
+            # Startup clock reads can invalidate the view after the picker.
+            if final_check is not None and final_check() is not True:
+                return PlaybackResult.CANCELLED
         except Exception:
             return PlaybackResult.STATE_UNAVAILABLE
-        # The observer's last clock call may pump a cancellation or account
-        # change. Read ownership last on both sides of the player call.
+        # The clock or view guard can pump a cancellation or account change.
+        # Read ownership last on both sides of the player call.
         return _blocked_owner(self._cancelled, self._current, self._generation)
 
-    def dispatch(self, metadata):
+    def dispatch(self, metadata, *, final_check=None):
         """Consume this attempt, even on mismatch, cancellation or lost acknowledgement."""
         with self._lock:
             if self._used:
@@ -89,7 +92,7 @@ class NativePlayback:
         except ValueError:
             return PlaybackResult.INVALID_INPUT
 
-        blocked = self._blocked()
+        blocked = self._blocked(final_check)
         if blocked is not None:
             return blocked
 
@@ -162,7 +165,7 @@ class LocalSelection:
         self._terminal_captured = False
         self._finished = False
 
-    def choose(self, picker):
+    def choose(self, picker, *, final_check=None):
         with self._lock:
             if self._used:
                 return PlaybackResult.ALREADY_ATTEMPTED
@@ -191,7 +194,7 @@ class LocalSelection:
                                             fixture=self._files[choice], clock=self._clock)
         except Exception:
             return PlaybackResult.STATE_UNAVAILABLE
-        result = self._selected.dispatch(self._identity)
+        result = self._selected.dispatch(self._identity, final_check=final_check)
         self._dispatched = result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN)
         return result
 

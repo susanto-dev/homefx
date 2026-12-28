@@ -48,6 +48,51 @@ class RecordingReturnTests(unittest.TestCase):
         picker.assert_not_called()
         self.assertEqual(self.player.items, [])
 
+    def test_revocation_on_the_last_startup_clock_read_retires_the_selection(self):
+        ticks = []
+
+        def clock():
+            ticks.append(0)
+            if len(ticks) == 3:
+                self.guard.side_effect = RuntimeError('private view')
+            return 0
+
+        self.session = RecordingSession(self.player, 4, lambda: False, lambda: self.generation, clock=clock)
+        result = self.session.choose(EPISODE, [source(identity=EPISODE)], lambda _: 0, origin=self.origin)
+        self.assertEqual(result, PlaybackResult.CANCELLED)
+        self.assertEqual(self.player.items, [])
+        self.assertIsNone(self.session.current)
+        self.assertIsNone(self.session.callbacks)
+        self.assertIsNone(self.session.controls)
+
+        # A fresh explicit choice still receives its own synchronous AV start.
+        starts = []
+        self.player.on_play = lambda: starts.append(self.session.callbacks.callback('onAVStarted')())
+        self.assertEqual(self.session.choose(MOVIE, [source()], lambda _: 0), PlaybackResult.ACCEPTED)
+        self.assertEqual(starts, [EventResult.ACCEPTED])
+
+    def test_final_view_guard_cannot_mask_cancellation_or_an_account_switch(self):
+        for expected in (PlaybackResult.CANCELLED, PlaybackResult.SESSION_CHANGED):
+            with self.subTest(expected=expected):
+                cancelled = Mock(return_value=False)
+                owner = Mock(return_value=4)
+
+                def change_owner():
+                    if expected == PlaybackResult.CANCELLED:
+                        cancelled.return_value = True
+                    else:
+                        owner.return_value = 5
+
+                def clock():
+                    self.guard.side_effect = change_owner
+                    return 0
+
+                self.guard.side_effect = None
+                session = RecordingSession(self.player, 4, cancelled, owner, clock=clock)
+                result = session.choose(EPISODE, [source(identity=EPISODE)], lambda _: 0, origin=self.origin)
+                self.assertEqual(result, expected)
+                self.assertEqual(self.player.items, [])
+
     def test_return_cannot_overlap_search_or_be_replayed(self):
         previous = self.start()
         nested = []
