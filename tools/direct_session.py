@@ -195,6 +195,19 @@ class DirectRecordingSession:
             clock=tick, _owner=self._selection_owner)
         if blocked is not None:
             return blocked, None
+        if result == PlaybackResult.ACCEPTED:
+            # PlaybackAttempt sampled the shared clock after dispatch. A slow
+            # final owner check or recorder can exhaust the shorter AV window.
+            # Keep the reservation, but respect an already observed start.
+            observer = self._observer
+            if not observer._lock.acquire(blocking=False):
+                return PlaybackResult.START_UNCERTAIN, None
+            try:
+                if (observer._state in ('waiting', 'expired')
+                        and tick._last - observer._created >= observer._timeout):
+                    return PlaybackResult.START_UNCERTAIN, None
+            finally:
+                observer._lock.release()
         if result == PlaybackResult.START_REJECTED:
             # Capture may precede delivery. Seal the handle before releasing an
             # explicit rejection, so even a racing start cannot be orphaned.

@@ -1,7 +1,7 @@
 """Only an explicit, current stream choice can reach the recorder."""
 
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, PropertyMock
 
 from tools.native_tracks import pick_track
 
@@ -41,6 +41,33 @@ class ManualTrackTests(unittest.TestCase):
                 self.read.return_value = values
                 self.assertEqual(self.pick(picker), 'unavailable')
         picker.assert_not_called()
+        self.select.assert_not_called()
+
+    def test_missing_control_skips_picker_and_does_not_claim_an_uncertain_change(self):
+        picker = Mock(return_value=0)
+        self.player.setSubtitleStream = None
+        self.assertEqual(self.pick(picker), 'unavailable')
+        picker.assert_not_called()
+        self.select.assert_not_called()
+
+    def test_setter_lookup_failure_after_choice_does_not_dispatch(self):
+        def choose(_):
+            del self.player.setSubtitleStream
+            return 0
+
+        self.assertEqual(self.pick(choose), 'unavailable')
+        self.select.assert_not_called()
+
+    def test_stream_change_during_control_lookup_blocks_dispatch(self):
+        def replace_stream():
+            self.read.return_value = ['fra']
+            return self.select
+
+        def choose(_):
+            type(self.player).setSubtitleStream = PropertyMock(side_effect=replace_stream)
+            return 0
+
+        self.assertEqual(self.pick(choose), 'stale')
         self.select.assert_not_called()
 
     def test_in_place_change_to_hidden_name_rejects_same_visible_labels(self):

@@ -94,6 +94,16 @@ class SeriesOfferTests(unittest.TestCase):
         read.assert_not_called()
         prompt.assert_not_called()
 
+    def test_successor_with_conflicting_display_identity_after_picker_blocks_dispatch(self):
+        self.finish()
+        changed = rows()
+        changed[1]['id'] = 'trakt:episode:31'
+        read = Mock(side_effect=[rows(), rows(), changed])
+        self.assertTrue(self.session.offer_from_series(self.previous, NEXT, read, lambda _: True))
+        self.assertEqual(self.session.choose_next(self.previous, self.candidates, lambda _: 0),
+                         PlaybackResult.CANCELLED)
+        self.assertEqual(self.player.items, [FIXTURE])
+
     def test_completed_episode_remapped_during_prompt_discards_approval(self):
         self.finish()
         changed = [row(EPISODE, True, 91), row(NEXT, False, 32)]

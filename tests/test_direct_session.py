@@ -1,6 +1,7 @@
 """A second explicit link must not overlap an issued or ambiguous recording."""
 from concurrent.futures import ThreadPoolExecutor
 import gc
+from threading import Event, get_ident
 import unittest
 from unittest.mock import Mock
 
@@ -189,6 +190,60 @@ class DirectRecordingTests(unittest.TestCase):
                 self.assertIsNone(self.session.tracks)
         self.assertEqual(self.provider.unrestrict.call_count, 2)
         self.player.assert_not_called()
+
+    def test_slow_owner_checks_cannot_acknowledge_an_expired_av_window(self):
+        def owner():
+            if self.session._last_id:
+                self.now += 16
+            return self.generation
+
+        self.provider.current_generation.side_effect = owner
+        self.assertEqual(self.play(), PlaybackResult.START_UNCERTAIN)
+        self.assertEqual(self.session.snapshot().state, 'expired')
+        self.assertEqual(self.play(), PlaybackResult.ALREADY_ATTEMPTED)
+        self.provider.unrestrict.assert_called_once()
+        self.player.assert_called_once()
+
+    def test_av_start_in_flight_at_acknowledgement_keeps_the_reservation(self):
+        dispatch_thread = get_ident()
+        entered, release = Event(), Event()
+        deliveries = []
+
+        def owner():
+            if get_ident() != dispatch_thread:
+                entered.set()
+                if not release.wait(5):
+                    raise TimeoutError()
+            return self.generation
+
+        def record(*args):
+            deliveries.append(worker.submit(self.session.callbacks.callback('onAVStarted')))
+            return entered.wait(5)
+
+        self.provider.current_generation.side_effect = owner
+        self.player.side_effect = record
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            try:
+                self.assertEqual(self.play(), PlaybackResult.START_UNCERTAIN)
+                self.assertTrue(entered.is_set())
+                self.assertFalse(deliveries[0].done())
+            finally:
+                release.set()
+            self.assertEqual(deliveries[0].result(), EventResult.ACCEPTED)
+        self.assertEqual(self.session.snapshot().state, 'playing')
+        self.assertEqual(self.play(), PlaybackResult.ALREADY_ATTEMPTED)
+        self.provider.unrestrict.assert_called_once()
+        self.player.assert_called_once()
+
+    def test_timely_av_start_remains_valid_after_slow_recorder_acknowledgement(self):
+        def record(*args):
+            self.assertEqual(self.session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+            self.now = 30
+            return True
+
+        self.player.side_effect = record
+        self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.session.snapshot().state, 'playing')
 
     def test_cancellation_inside_final_owner_probe_blocks_recorder_after_resolution(self):
         def owner():
