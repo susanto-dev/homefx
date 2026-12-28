@@ -38,9 +38,17 @@ as a complete series. Counts may be missing or stale and are not watch-history e
 
 `Client.show_progress(show_id, include_specials=False)` keeps regular-season scope
 by default. An explicit boolean `True` requests `specials=true`; false requests
-`specials=false`. Both keep `hidden=false`. Missing hidden-season or episode progress
-must remain unknown rather than being invented as unwatched. The special flag is not
-an automatic next-episode policy or a choice of playback/scrobbling owner.
+`specials=false`. Both keep `hidden=false`. The watched snapshot must arrive
+in one response. Any pagination header rejects it before caching, so reopening
+the view reads progress again. Missing hidden-season or episode progress in
+a complete response remains unknown. The specials flag does not trigger a
+next-episode choice or assign playback or scrobbling ownership.
+
+Paused playback can span multiple pages. Every page in a declared multipage
+response must contain rows, including the last one. The optional
+`X-Pagination-Item-Count` must agree wherever supplied and match the total
+rows received before filtering. Individual pages may be shorter than the
+requested limit. A conflicting or incomplete snapshot stops the view.
 
 `Session.read` exposes these bounded operations and validates IDs, season numbers
 and the specials flag before it may refresh credentials. Account-generation checks

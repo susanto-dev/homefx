@@ -123,6 +123,18 @@ class TraktListUITests(unittest.TestCase):
             return 1000
         self.library._session._clock = clock
 
+    def test_shutdown_while_opening_progress_skips_update_and_picker(self):
+        def create(title, message):
+            self.abort = True
+
+        def update(percent):
+            raise RuntimeError('dialog unavailable during shutdown')
+
+        self.create, self.update = create, update
+        result = self.ui.choose(self.library)
+        self.assertEqual((result.state, result.rows), ('cancelled', ()))
+        self.assertEqual((self.calls, self.prompts, self.events), ([], [], [('close',)]))
+
     def test_abort_during_picker_guard_never_shows_list_names(self):
         self.on_close = self.abort_during_next_account_check
         result = self.ui.choose(self.library)
@@ -144,6 +156,21 @@ class TraktListUITests(unittest.TestCase):
         result = self.ui.list(self.library, 'trakt-list:1')
         self.assertEqual((result.state, result.rows), ('cancelled', ()))
         self.assertEqual(self.events.count(('close',)), 1)
+
+    def test_shutdown_during_final_preference_check_preserves_saved_selection(self):
+        self.library.select_lists(['trakt-list:2'])
+        self.answer = []
+        preferences = self.library._preferences
+        snapshot = preferences.snapshot
+
+        def shutdown_on_snapshot(account):
+            self.abort = True
+            return snapshot(account)
+
+        self.on_dialog = lambda: setattr(preferences, 'snapshot', shutdown_on_snapshot)
+        result = self.ui.choose(self.library)
+        self.assertEqual((result.state, result.rows), ('cancelled', ()))
+        self.assertEqual([ref.key for ref in self.reopen().selected_lists()], ['trakt-list:2'])
 
     def test_abort_after_save_still_reports_committed_selection(self):
         save = self.library._preferences.save

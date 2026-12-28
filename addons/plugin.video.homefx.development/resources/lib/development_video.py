@@ -510,7 +510,7 @@ class _ListChoices:
     def capture_view_guard(self):
         return self._library.capture_view_guard()
 
-    def choose_lists(self, chooser):
+    def choose_lists(self, chooser, *, cancelled=None):
         def confirm(refs, selected):
             # Keep the index order and IDs. Only the picker sees these names,
             # which pass through its normal Kodi markup escaping.
@@ -532,7 +532,7 @@ class _ListChoices:
                 if self._dialog.yesno(TITLE, prompt) is not True or self._cancelled():
                     return None
             return chosen
-        return self._library.choose_lists(confirm)
+        return self._library.choose_lists(confirm, cancelled=cancelled)
 
 
 class _SnapshotBrowser(TraktListUI):

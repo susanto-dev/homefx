@@ -423,7 +423,7 @@ def continuation(rows, current_id, include_specials=False):
 def _movie_pauses(rows, now):
     if not isinstance(rows, list):
         raise ApiError("invalid_progress")
-    latest = {}
+    latest, events = {}, {}
     for row in rows:
         if not isinstance(row, dict) or row.get("type") not in ("movie", "episode"):
             raise ApiError("invalid_progress")
@@ -435,9 +435,11 @@ def _movie_pauses(rows, now):
                 or not 0 <= progress <= 100 or not math.isfinite(progress)
                 or when is None or when > now):
             raise ApiError("invalid_progress")
-        previous = latest.get(ident)
-        if previous is not None and previous[1] == when and previous[0] != progress:
+        # Overlapping pages can disagree on an older event even when the
+        # latest pause arrived first. Validate each UTC instant independently.
+        if events.setdefault((ident, when), progress) != progress:
             raise ApiError("conflicting_progress")
+        previous = latest.get(ident)
         if previous is None or when > previous[1]:
             latest[ident] = progress, when
     # A newer zero/complete event supersedes an older unfinished pause.

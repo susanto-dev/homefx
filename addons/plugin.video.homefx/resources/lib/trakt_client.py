@@ -317,7 +317,7 @@ class Client:
 
     def _pages(self, path):
         rows = []
-        expected_count = None
+        expected_count = expected_items = None
         for page in range(1, self.max_pages + 1):
             separator = "&" if "?" in path else "?"
             response = self._get(path + separator + urlencode({"page": page, "limit": self.page_size}))
@@ -333,6 +333,14 @@ class Client:
             try:
                 if "x-pagination-page" in headers and int(headers["x-pagination-page"]) != page:
                     raise ValueError()
+                if "x-pagination-item-count" in headers:
+                    total = str(headers["x-pagination-item-count"])
+                    if not re.fullmatch("[0-9]+", total):
+                        raise ValueError()
+                    items = int(total)
+                    if expected_items is not None and items != expected_items:
+                        raise ValueError()
+                    expected_items = items
                 if count is not None:
                     count = int(count)
                     if count < 0 or (count == 0 and body) or (count and count < page):
@@ -343,17 +351,20 @@ class Client:
                 # Missing or changing totals cannot establish a complete snapshot.
                 raise ApiError("invalid_pagination")
             expected_count = count
-            if count is not None:
-                if count > self.max_pages:
-                    raise ApiError("result_limit")
-                if page >= count:
-                    return rows
-                if not body:
+            if count is not None and count > self.max_pages:
+                raise ApiError("result_limit")
+            if count is None and len(body) == self.page_size:
+                # A full page without a page count cannot prove completion.
+                raise ApiError("invalid_pagination")
+            if count is not None and count > 1 and not body:
+                raise ApiError("invalid_pagination")
+            # Optional totals describe the entire snapshot, even if only one
+            # page carries the header. Do not infer a fixed provider page size.
+            if count is None or page >= count:
+                if expected_items is not None and len(rows) != expected_items:
                     raise ApiError("invalid_pagination")
-            elif len(body) < self.page_size:
                 return rows
-            else:
-                # A full page without a total cannot be called a complete result.
+            if expected_items is not None and len(rows) >= expected_items:
                 raise ApiError("invalid_pagination")
         raise ApiError("result_limit")
 
@@ -491,7 +502,7 @@ class Client:
     def show_progress(self, show_id, include_specials=False):
         ident, include_specials = progress_arguments(show_id, include_specials)
         specials = "true" if include_specials else "false"
-        body = self._get("/shows/" + str(ident) + "/progress/watched?hidden=false&specials=" + specials).body
+        body = self._complete("/shows/" + str(ident) + "/progress/watched?hidden=false&specials=" + specials)
         if not isinstance(body, dict) or not isinstance(body.get("seasons"), list):
             raise ApiError("invalid_response")
         return {"show_id": ident, "progress": body}

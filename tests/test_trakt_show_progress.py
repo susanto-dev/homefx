@@ -147,6 +147,24 @@ class SelectedShowProgressTests(WidgetDirectoryFixture, unittest.TestCase):
         with self.assertRaisesRegex(ApiError, 'incomplete_series'):
             self.view('next')
 
+    def test_partial_progress_fails_instead_of_hiding_next_episode_and_recovers_on_reopen(self):
+        progress = '/shows/20/progress/watched?hidden=false&specials=false'
+
+        def incomplete(path):
+            if path == progress:
+                # The first fragment lacks the unwatched episode on the next page.
+                body = {'seasons': [{'number': 1, 'episodes': [{'number': 1, 'completed': True}]}]}
+                return Response(200, {'x-Pagination-Page-Count': '2'}, body)
+            return self.series(path)
+
+        self.intercept = incomplete
+        with self.assertRaisesRegex(ApiError, 'invalid_pagination'):
+            self.view('next')
+        self.assertEqual(self.calls.count(progress), 1)
+        self.intercept = self.series
+        self.assertEqual(positions(self.view('next')['items']), [(1, 2)])
+        self.assertEqual(self.calls.count(progress), 2)
+
     def test_account_change_during_reads_rejects_new_view(self):
         def switch(path):
             if '/seasons/1?' in path:

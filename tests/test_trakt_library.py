@@ -648,6 +648,19 @@ class SavedSelectionTests(SavedSelectionFixture):
         self.assertIsNone(self.library._account)
         self.assertEqual(self.library._selected, ())
 
+    def test_account_switch_during_shutdown_probe_cannot_clear_the_original_selection(self):
+        self.library.select_lists(['trakt-list:1'])
+
+        def probe():
+            self.switch_account()
+            return False
+
+        with self.assertRaisesRegex(AuthError, 'session_changed'):
+            self.library.choose_lists(lambda refs, selected: [], cancelled=probe)
+        self.assertEqual(self.preferences.load('synthetic-uuid-a'), ['trakt-list:1'])
+        self.assertEqual(self.preferences.load('synthetic-uuid-b'), [])
+        self.assertIsNone(self.library._account)
+
     def test_switch_during_save_never_writes_new_accounts_selection(self):
         original = self.preferences.save
         def save(uuid, keys, **kwargs):

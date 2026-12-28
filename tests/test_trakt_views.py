@@ -178,8 +178,18 @@ class ViewTests(unittest.TestCase):
         for bad in (dict(older, progress=float('nan')), dict(older, progress=True),
                     dict(older, paused_at='2099-01-01T00:00:00Z')):
             with self.assertRaises(ApiError): views.movies([movie], set(), [bad], NOW, strict_pauses=True)
-        with self.assertRaisesRegex(ApiError, 'conflicting_progress'):
-            views.movies([movie], set(), [older, dict(older, progress=50)], NOW, strict_pauses=True)
+
+    def test_strict_movie_pause_conflicts_are_independent_of_page_order(self):
+        movie = {'ids': {'trakt': 1}, 'title': 'Synthetic', 'released': '2026-01-01'}
+        old = pause(1, kind='movie', progress=40, when='2026-11-10T12:00:00Z')
+        overlap = dict(old, paused_at='2026-11-10T13:00:00+01:00')
+        conflict = dict(overlap, progress=50)
+        latest = dict(old, progress=100, paused_at='2026-11-11T12:00:00Z')
+        for events in ([old, conflict], [latest, old, conflict], [old, latest, conflict]):
+            with self.subTest(events=events), self.assertRaisesRegex(ApiError, 'conflicting_progress'):
+                views.movies([movie], set(), events, NOW, strict_pauses=True)
+        rows = views.movies([movie], set(), [latest, old, overlap], NOW, strict_pauses=True)
+        self.assertEqual(views.movie_filter(rows, 'released_no_pause'), rows)
 
     def test_continued_uses_latest_valid_pause_and_keeps_watch_unknown(self):
         older = pause(101, when="2026-11-11T21:00:00Z")

@@ -267,11 +267,12 @@ class Library:
         """Recheck the currently loaded view, not a previously returned payload."""
         self.capture_view_guard()()
 
-    def choose_lists(self, chooser):
+    def choose_lists(self, chooser, *, cancelled=None):
         """Confirm local choices against the account shown when the dialog opened.
 
         The callback receives immutable list references and selected keys. None
-        cancels without writing. No remote list/history mutation is performed.
+        cancels without writing. Recheck shutdown just before committing the
+        local choice. A successful save cannot be cancelled retroactively.
         """
         if not callable(chooser):
             raise ApiError("invalid_selection")
@@ -302,6 +303,12 @@ class Library:
                 current_epoch, current_keys = self._preferences.snapshot(account)
                 if current_epoch != epoch or tuple(current_keys) != selected:
                     raise PreferencesError("preferences_changed")
+            if cancelled is not None:
+                if cancelled() is not False:
+                    return None
+                # A shutdown probe can also process an account switch.
+                self._assert_view(generation, revision)
+            if self._preferences is not None:
                 if not self._preferences.save(account, chosen, expected_epoch=epoch, expected_keys=selected):
                     raise PreferencesError("preferences_changed")
                 self._assert_view(generation, revision)
@@ -1027,13 +1034,20 @@ class Library:
         if movie_filter is not None and (type(movie_filter) is not str or movie_filter not in trakt_views.MOVIE_FILTERS):
             raise ApiError("invalid_filter")
         try:
-            account, epoch, selected, refs, _, guard = self._widget_context()
+            account, epoch, selected, refs, available, guard = self._widget_context()
             key = next((key for key, candidate in zip(selected, refs)
                         if hmac.compare_digest(ref, candidate)), None)
             if key is None:
                 raise ApiError('unavailable_selection')
-            result = (self.browse_list(key) if movie_filter is None else
-                      {'items': self.movie_view(key, movie_filter=movie_filter, _guard=guard), 'unsupported_count': 0})
+            # Use the resolved folder directly. Rediscovery could activate a
+            # replacement account and read its same-numbered list.
+            read = self._guarded_reader(guard)
+            source = available[key]
+            now = trakt_views._now(None)
+            result = trakt_views.browse_list(read('list_items', source.owner, source.trakt_id), now)
+            if movie_filter is not None:
+                rows = self._list_movies(result, read, now, movie_filter)
+                result = {'items': rows, 'unsupported_count': 0}
             # Validate the complete view, but issue locators only for visible titles.
             result = self._page_result(dict(result, guard=guard), page)
             rows = result['items']
@@ -1491,7 +1505,15 @@ class Library:
         rows = trakt_views._list_movie_progress(movies, watched, pauses, now)
         return trakt_views.movie_filter(rows, movie_filter)
 
-    def movie_view(self, key, now=None, movie_filter="all", *, _guard=None):
+    def _list_movies(self, view, read, now, movie_filter):
+        metadata = [row for row in view['items'] if row['kind'] == 'movie']
+        if not metadata:
+            return []
+        pauses = read("paused")
+        watched = read("watched_movies")
+        return self._movie_rows(metadata, watched, pauses, now, movie_filter)
+
+    def movie_view(self, key, now=None, movie_filter="all"):
         """Join list metadata, complete watched IDs and pauses for one account.
 
         Snapshot failures propagate; absence means unwatched only after a complete
@@ -1505,21 +1527,11 @@ class Library:
             source = self.list_items(key)
             self._assert_view(generation, revision)
             view = trakt_views.browse_list(source, now)
-            metadata = [row for row in view['items'] if row['kind'] == 'movie']
-            if not metadata:
-                self._assert_view(generation, revision)
-                return []
-            if _guard is not None:
-                _guard()
-            pauses = self._read("paused", expected_generation=generation,
-                                expected_revision=revision)
-            if _guard is not None:
-                _guard()
-            watched = self._read("watched_movies", expected_generation=generation,
-                                 expected_revision=revision)
-            if _guard is not None:
-                _guard()
-            rows = self._movie_rows(metadata, watched, pauses, now, movie_filter)
+
+            def read(operation):
+                return self._read(operation, expected_generation=generation, expected_revision=revision)
+
+            rows = self._list_movies(view, read, now, movie_filter)
             self._assert_view(generation, revision)
             return rows
         except (AuthError, ApiError):
