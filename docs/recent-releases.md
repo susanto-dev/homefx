@@ -517,3 +517,11 @@ rows only after filtering and paging. The offline Real-Debrid sign-in
 flow discards a code that expires before it arrives. A new attempt requires
 an explicit sign-in request. Preview stays synthetic and Development stays
 read-only.
+
+## Single-list movie pages and Trakt sign-in (0.17.82 candidate)
+
+Development uses less memory when browsing movies from one saved list.
+It filters progress before building rows for the requested page. Trakt
+sign-in now counts the request time against the device code lifetime.
+HomeFX skips display and polling if the code has already expired.
+Preview stays synthetic and Development stays read-only.

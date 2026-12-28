@@ -115,10 +115,15 @@ class Session:
             prompt = login.begin()
         except Exception:
             self._drop_login(login)
+            if self._store.snapshot().generation != expected:
+                raise AuthError("session_changed") from None
             raise
         if self._login is not login or self._store.snapshot().generation != expected:
             self._drop_login(login)
             return None
+        if login.state == "expired":
+            self._drop_login(login)
+            raise AuthError("device_code_expired")
         return prompt
 
     def _assert_login_generation(self, expected_generation):

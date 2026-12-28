@@ -566,6 +566,12 @@
       "version": "0.17.81"
     },
     {
+      "id": "plugin.video.homefx",
+      "path": "archives/plugin.video.homefx-0.17.82.zip",
+      "sha256": "56cbd797ca12634c8ff5a958922f4d8f22be6f70aa5382d90497db83ccd2f850",
+      "version": "0.17.82"
+    },
+    {
       "id": "repository.homefx",
       "version": "0.2.0",
       "path": "archives/repository.homefx-0.2.0.zip",

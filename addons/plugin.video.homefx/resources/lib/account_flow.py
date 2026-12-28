@@ -111,7 +111,7 @@ class AccountFlow:
             checkpoint()
             try:
                 prompt = self.session.begin_login(expected_generation=generation)
-            except DebridAuthError as error:
+            except (AuthError, DebridAuthError) as error:
                 if error.args != ("device_code_expired",):
                     raise
                 checkpoint()

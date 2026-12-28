@@ -149,6 +149,45 @@ class AccountFlowTests(unittest.TestCase):
         self.assertEqual(self.calls, [('/oauth/device/code', 594), ('/oauth/device/token', 599)])
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access')
 
+    def delay_issuance(self, seconds):
+        oauth = self.session._oauth
+        def delayed(*args):
+            response = oauth(*args)
+            if args[1].endswith('/code'):
+                self.tick += seconds
+            return response
+        self.session._oauth = delayed
+
+    def test_code_expired_on_arrival_is_not_shown_or_polled(self):
+        self.expires = 10
+        self.delay_issuance(10)
+        self.assertEqual(self.flow.connect(), FlowResult.EXPIRED)
+        self.assertEqual(self.calls, [('/oauth/device/code', 0)])
+        self.assertEqual((self.ui.codes, self.waits), ([], []))
+        self.assertEqual(self.session.status()['login'], 'idle')
+        self.assertIsNone(self.store.snapshot().tokens)
+
+    def test_partial_issuance_delay_does_not_extend_expiry_or_shorten_poll_interval(self):
+        self.expires = 10
+        self.delay_issuance(6)
+        self.assertEqual(self.flow.connect(), FlowResult.EXPIRED)
+        self.assertEqual(self.tick, 10)
+        self.assertEqual(self.calls, [('/oauth/device/code', 0)])
+        self.assertEqual(self.ui.closed, 1)
+        self.assertIsNone(self.store.snapshot().tokens)
+        self.expires = 60
+        self.assertEqual(self.flow.connect(), FlowResult.AUTHORIZED)
+        self.assertEqual(self.calls[1:], [('/oauth/device/code', 10), ('/oauth/device/token', 21)])
+
+    def test_replacement_during_failed_issuance_preserves_new_grant(self):
+        def fail(*args):
+            self.install()
+            raise RuntimeError('synthetic failure')
+        self.session._oauth = fail
+        self.assertEqual(self.flow.connect(), FlowResult.SESSION_CHANGED)
+        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-new-access')
+        self.assertEqual(self.ui.codes, [])
+
     def test_timing_read_cannot_display_a_late_or_expired_code(self):
         timing = self.session.login_timing
         for expiry, outcome in ((1000, FlowResult.TIMEOUT), (60, FlowResult.EXPIRED)):

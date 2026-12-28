@@ -145,6 +145,25 @@ disabled. These included the list index, five lists, pauses and watched movies.
 The sample measures peak Python allocations with `tracemalloc` in decimal MB.
 It excludes response preparation, transport, Kodi rendering and TV memory use.
 
+### Memory for movies in one saved list
+
+Single-list movie views now use the same compact records and progress rules.
+The [paging tests](../tests/test_paged_titles.py) check that a title which
+leaves a filtered list cannot open from an old detail link. Each link still
+belongs to its original list.
+
+A separate run placed the same 10,000 movies above in one prepared list.
+Each view required four simulated reads after setup for the list index,
+list contents, pauses and watched movies. The same Python allocation
+measurement and exclusions apply.
+
+| Single-list widget | Display rows | Peak MB before | Peak MB after |
+|---|---:|---:|---:|
+| Unfinished | 1 | 5.86 | 1.98 |
+| All, page 1 | 20 | 7.32 | 3.48 |
+| Saved detail from page 1 | 1 | 7.57 | 3.24 |
+| All, unpaged | 10,000 | 7.76 | 7.76 |
+
 ## Saved episode rows across midnight
 
 The workload opens the four [date folders](selected-series.md#which-row-to-use)

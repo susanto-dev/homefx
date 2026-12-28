@@ -142,6 +142,20 @@ class CombinedMoviesTests(unittest.TestCase):
         self.assertEqual([r['trakt_id'] for r in self.library.widget_list(
             list_ref, movie_filter='released_no_pause')['items']], [2])
 
+    def test_direct_list_uses_the_same_join_time_for_movie_filter_and_display(self):
+        self.session.sources[1] = [movie(2, '2026-01-01')]
+        before = datetime(2025, 12, 31, 23, 59, tzinfo=timezone.utc)
+        after = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+        def clock(value):
+            if value is not None:
+                return value
+            return after if 'watched_movies' in self.session.calls else before
+
+        with patch.object(trakt_views, '_now', clock):
+            row, = self.library.movie_view('trakt-list:1', movie_filter='unfinished')
+        self.assertEqual((row['trakt_id'], row['release_status'], row['progress']), (2, 'aired', 42))
+
     def test_stale_single_list_stops_before_further_history_reads(self):
         ref = self.library.widget_sources()['items'][0]['ref']
         for stage in ('list_items', 'paused'):
