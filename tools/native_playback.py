@@ -416,6 +416,12 @@ class LocalSelection:
                 'fixture': self._selected._fixture, 'position': stopped.position, 'duration': stopped.duration}
 
     def offer_resume(self, bookmark, prompt, seek):
+        """Standalone fixtures only. Session bookmarks require a live ResumeTransfer."""
+        if self._session is not None:
+            return False
+        return self._offer_resume(bookmark, prompt, seek)
+
+    def _offer_resume(self, bookmark, prompt, seek):
         """Offer a matching partial bookmark at AV start. Never infer a sample from a seek."""
         if (self._selected is None or type(bookmark) is not dict or
                 set(bookmark) != {'identity', 'generation', 'fixture', 'position', 'duration'}):

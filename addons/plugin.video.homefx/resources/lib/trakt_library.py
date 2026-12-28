@@ -247,8 +247,9 @@ class Library:
             self.clear()
             raise
 
-    def lists(self):
-        return self._read("lists")
+    def lists(self, *, _expected_view=None):
+        generation, revision = (None, None) if _expected_view is None else _expected_view
+        return self._read("lists", expected_generation=generation, expected_revision=revision)
 
     def select_lists(self, keys):
         if not isinstance(keys, (list, tuple)) or len(keys) > 100 or any(
@@ -361,8 +362,7 @@ class Library:
         """
         now = trakt_views._now(now)
         try:
-            source = self.list_items(key)
-            generation, revision = self._generation, self._revision
+            source, generation, revision = self._list_snapshot(key)
             result = trakt_views.browse_list(source, now)
             self._assert_view(generation, revision)
             return result
@@ -1500,15 +1500,34 @@ class Library:
             raise
         return [available[key] for key in self._selected]
 
-    def list_items(self, key):
+    def _list_view(self, key, expected=None):
         if not isinstance(key, str) or len(key) > 128:
             raise ApiError("invalid_selection")
-        available = {ref.key: ref for ref in self.lists()}
+        if expected is not None:
+            return expected
+        try:
+            return self._session.cache_key(), self._data_revision()
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
+    def _list_snapshot(self, key):
+        # Keep the original view even if a reentrant read replaces the
+        # library's current account while returning the list contents.
+        generation, revision = self._list_view(key)
+        source = self.list_items(key, _expected_view=(generation, revision))
+        self._assert_view(generation, revision)
+        return source, generation, revision
+
+    def list_items(self, key, *, _expected_view=None):
+        generation, revision = self._list_view(key, _expected_view)
+        refs = self.lists(_expected_view=(generation, revision))
+        available = {ref.key: ref for ref in refs}
         if key not in available:
             raise ApiError("unavailable_selection")
         ref = available[key]
         return self._read("list_items", ref.owner, ref.trakt_id,
-                          expected_generation=self._generation, expected_revision=self._revision)
+                          expected_generation=generation, expected_revision=revision)
 
     def _series_reader(self, guard):
         """A nested show read belongs to the existing widget, even during refresh."""
@@ -1701,10 +1720,11 @@ class Library:
         if type(movie_filter) is not str or movie_filter not in trakt_views.MOVIE_FILTERS:
             raise ApiError("invalid_filter")
         try:
-            generation = self._session.cache_key()
-            revision = self._data_revision()
-            source = self.list_items(key)
-            self._assert_view(generation, revision)
+            # Validate an explicit clock before account work. When omitted,
+            # filtering and display use the instant of the completed history join.
+            if now is not None:
+                now = trakt_views._now(now)
+            source, generation, revision = self._list_snapshot(key)
             view = trakt_views.browse_list(source, now, only_kind='movie', compact=True)
             del source
 

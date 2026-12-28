@@ -116,10 +116,11 @@ class PendingControlTests(unittest.TestCase):
                     armed = True
                     self.assertIsNone(session.current.stopped_bookmark())
                 else:
-                    bookmark = session.current.stopped_bookmark()
+                    previous = session.current
+                    self.assertIsNotNone(previous.stopped_bookmark())
                     self.start(session)
                     seek = Mock(return_value=None)
-                    self.assertFalse(session.current.offer_resume(bookmark, approve, seek))
+                    self.assertFalse(session.controls.resume(previous, approve, seek))
                     seek.assert_not_called()
                 self.assertEqual(events, [EventResult.TERMINAL])
                 self.assertEqual(session.current.snapshot().state, 'session_changed')
