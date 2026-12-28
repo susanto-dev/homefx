@@ -1,16 +1,19 @@
 # Security design
 
-Current preview: no outbound requests or accounts. Only synthetic watched overrides
-and demo list selection are saved in the Kodi profile. Reset clears these overrides.
-The package includes only an explicit file list. Do not package any user profile.
+HomeFX Preview uses synthetic data without account login or service requests.
+Watched overrides and demo list selections stay local. The separate
+[Development Video](development-video.md) supports explicit Trakt authorization
+and read-only access to personal lists and progress. The
+[Development Test program](development-device-test.md) uses another profile for
+account diagnostics. Neither enables remote list or history edits, Real-Debrid
+access or playback. Never package a user profile.
 
-Inactive authentication/session foundations use injected responses, never a bundled client
-secret or a live account configuration. Their dedicated profile token database uses
+Development builds include public client settings without a shared client
+secret or user token. The profile token database uses
 owner-only directory/file permissions on POSIX systems and fails closed on other
 platforms. Android/Kodi SQLite and permission support still need device testing. Tokens and device prompts
 have redacted object representations; public failures omit raw transport/response
 details. This does not sanitize an arbitrary caller that logs request arguments.
-The implemented transport preserves this boundary; future UI wiring must do so too.
 
 Trakt and the inactive Real-Debrid integration use durable refresh claims.
 One invocation claims the token pair and clears it from the active row before
@@ -28,9 +31,9 @@ restore an expired claim.
 
 The store is not encrypted and is not a vault against other code running as Kodi.
 Local disconnect clears active rows; secure-delete is best effort, not guaranteed
-forensic erasure from filesystem snapshots/backups. Service-side revocation, cache
-retention and account-switch UX remain gates before connecting real accounts. Do
-not export profile files. No token database is created by the current Kodi adapter.
+forensic erasure from filesystem snapshots/backups. Local disconnect does not
+revoke authorization at the service. Do not export profile files. Preview
+does not create a token database.
 
 Validate remote responses, bound requests and caches, retain TLS verification, handle
 rate limits and cancellations, and avoid duplicate watch-history writes. Read-only
@@ -118,7 +121,7 @@ Never log that value. The checker covers nested uses, not bundled libraries,
 runtime downloads or the runner image. SHA pinning protects against moved tags;
 it does not prove an Action is trustworthy or free of vulnerabilities.
 
-## Inactive transport and session boundary
+## Transport and session boundary
 
 The standard-library transport uses fixed HTTPS hosts, default certificate/hostname
 verification, strict route/header/body allowlists and no environment proxies or
@@ -140,8 +143,8 @@ login installation prevents stale login completion from restoring a disconnected
 replaced session. No data call is retried automatically. Library cache entries are
 copied and bounded to invocation memory; local library disconnect clears them, while
 external account changes are noticed on the next access. No background worker or
-private persistent metadata cache is introduced. Live Kodi account actions remain
-disabled, including with manually installed profile files.
+private persistent metadata cache is introduced. Preview keeps live account
+actions disabled even with manually installed profile files.
 
 The candidate channel remains a CI review artifact. The separate experimental preview
 channel is included in the Pages deployment on merge. SHA-256 checks verify index/package
@@ -186,7 +189,7 @@ and capability fields. It runs before profile loading and does not read secrets,
 account configuration or private lists/history. It neither logs nor writes a report,
 contacts a service, nor tests playback. Prefer these safe fields over a full backup.
 
-The inactive account-flow controller sends a user code only to its explicit display
+The account-flow controller sends a user code only to its explicit display
 callback, never diagnostics. Device codes/tokens are not returned in flow outcomes.
 Replacement/disconnect confirmation is tied to observed credential generation; a
 changed session cannot be overwritten by a stale confirmation. Local disconnect does
@@ -220,7 +223,7 @@ remains a live-integration gate.
 
 ## Shared request budgets
 
-The optional inactive request limiter stores only provider names, attempt timestamps
+The request limiter stores only provider names, attempt timestamps
 and cooldowns in a separate private SQLite file. It stores no account IDs, credentials,
 queries or history. Real-Debrid reservations cap attempts at 250 per rolling 60 seconds
 within one local profile; Trakt shares server-provided 429 cooldowns without guessing
@@ -255,8 +258,8 @@ before authenticated operations. Compound results must keep one account generati
 and mutation revision. Request/row bounds limit enrichment; errors are not disguised
 as a successful partial history. No source URLs, credentials or persistent watch data
 are added to these metadata views. Transport rate-limit injection remains optional for direct development use. The
-explicit account factories always attach shared provider limits; these assemblies
-remain unused by Kodi routes until device activation gates are satisfied.
+explicit account factories always attach shared provider limits. Preview
+does not construct these assemblies.
 
 
 ## Account construction and dialog boundaries
@@ -296,6 +299,34 @@ packages are safe. Existing pip hash enforcement, advisory scans and manual upda
 triage remain necessary. GitHub's dependency graph already detects the declarations;
 see [inventory scope and settings](dependencies.md). No automatic update PRs are
 enabled by this batch.
+
+### Compare the GitHub dependency graph with main
+
+Use a clean checkout of the default branch and the pinned security tools.
+Save a fresh software bill of materials (SBOM) outside the checkout. Only
+the export requires network access.
+
+```sh
+snapshot=$(mktemp)
+gh api repos/susanto-dev/homefx/dependency-graph/sbom > "$snapshot" &&
+  python tools/check_sbom.py "$snapshot"
+```
+
+The offline comparison checks Python package versions by normalized name
+and workflow Action pins. Exit 0 means the inventories match, 1 indicates
+differences and 2 indicates an input or check failure. For graph-only entries,
+inspect the reported zero-based index in the SPDX `packages` array inside
+`sbom`. Compare differences with the actual
+manifests at the reviewed commit and repeat the export after a merge.
+A match establishes neither graph freshness nor advisory coverage.
+
+On 28 December 2026 the export for HomeFX included both filelock 4.2.10
+and 4.3.0. At `0ce5a5e`, the security inventory pinned only 4.3.0.
+The older entry appeared only in the graph. The [security run](https://github.com/susanto-dev/homefx/actions/runs/52211196150)
+reported no advisories across 32 tooling dependencies. The review could
+not read Dependabot, code scanning or secret scanning alerts (HTTP 403).
+Those alert counts remain unknown. Review them separately with authorized
+access before concluding that there are no outstanding alerts.
 
 ## December 2026 tooling maintenance
 
