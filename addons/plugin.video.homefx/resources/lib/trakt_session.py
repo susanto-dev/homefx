@@ -40,6 +40,8 @@ class Session:
         self._redirect_uri = redirect_uri
         self._clock, self._monotonic = clock, monotonic
         self._margin = refresh_margin
+        self._poll_lock = Lock()
+        self._attempt_lock = Lock()
         self._login = None
         self._login_generation = None
 
@@ -55,11 +57,28 @@ class Session:
         except Exception:
             raise AuthError("invalid_session_clock") from None
 
+    def _attempt(self):
+        # Keep the login and its generation paired. Never hold this lock over
+        # a store transaction, clock sample or provider callback.
+        with self._attempt_lock:
+            return self._login, self._login_generation
+
+    def _drop_login(self, login):
+        """Discard only this local attempt when durable ownership has ended."""
+        if login is None:
+            return
+        with self._attempt_lock:
+            if self._login is login:
+                self._login, self._login_generation = None, None
+        login.cancel()
+
     def status(self):
         """Read local status only; never refresh or expose tokens/device codes."""
+        login, generation = self._attempt()
         snapshot = self._store.snapshot()
-        if self._login is not None and snapshot.generation != self._login_generation:
-            self.cancel_login()
+        if login is not None and snapshot.generation != generation:
+            self._drop_login(login)
+            login = None
         state = snapshot.state
         if state == "ready":
             now = self._now()
@@ -67,14 +86,14 @@ class Session:
             if snapshot.tokens.expires_at <= now + self._margin:
                 state = "refresh_required"
         return {"state": state, "generation": snapshot.generation,
-                "login": self._login.state if self._login is not None else "idle"}
+                "login": login.state if login is not None else "idle"}
 
     def begin_login(self, expected_generation=None):
         """Start an explicit account replacement and return a redacted prompt."""
         prior = self._store.snapshot()
-        if expected_generation is not None and prior.generation != expected_generation:
+        if expected_generation is not None and (
+                type(expected_generation) is not int or prior.generation != expected_generation):
             raise AuthError("session_changed")
-        self.cancel_login()
         if not self._store.disconnect(expected_generation=prior.generation):
             raise AuthError("session_changed")
         expected = prior.generation + 1
@@ -85,33 +104,46 @@ class Session:
             return self._oauth(method, path, body)
 
         login = DeviceLogin(guarded_oauth, self._client_id, self._monotonic)
-        self._login, self._login_generation = login, expected
+        with self._attempt_lock:
+            if self._login_generation is not None and self._login_generation > expected:
+                raise AuthError("session_changed")
+            previous = self._login
+            self._login, self._login_generation = login, expected
+        if previous is not None:
+            previous.cancel()
         try:
             prompt = login.begin()
         except Exception:
-            login.cancel()
-            if self._login is login:
-                self._login, self._login_generation = None, None
+            self._drop_login(login)
             raise
         if self._login is not login or self._store.snapshot().generation != expected:
-            login.cancel()
+            self._drop_login(login)
             return None
         return prompt
 
     def _assert_login_generation(self, expected_generation):
+        login, generation = self._attempt()
         if expected_generation is not None and (
-                self._login_generation != expected_generation
+                type(expected_generation) is not int or generation != expected_generation
                 or self._store.snapshot().generation != expected_generation):
             raise AuthError("session_changed")
+        return login, generation
 
     def poll_login(self, cancelled=None, expected_generation=None):
-        self._assert_login_generation(expected_generation)
-        login = self._login
+        """Allow one poll per session, without blocking cancellation or replacement."""
+        if not self._poll_lock.acquire(blocking=False):
+            raise AuthError("login_in_progress")
+        try:
+            return self._poll_login(cancelled, expected_generation)
+        finally:
+            self._poll_lock.release()
+
+    def _poll_login(self, cancelled, expected_generation):
+        login, expected = self._assert_login_generation(expected_generation)
         if login is None:
             raise AuthError("login_not_started")
-        expected = self._login_generation
         if self._store.snapshot().generation != expected:
-            self.cancel_login()
+            self._drop_login(login)
             return "cancelled"
         def aborted():
             try:
@@ -132,7 +164,7 @@ class Session:
             self.cancel_login(expected_generation=expected)
             return "cancelled"
         if self._login is not login or self._store.snapshot().generation != expected:
-            login.cancel()
+            self._drop_login(login)
             return "cancelled"
         if state == "authorized":
             try:
@@ -149,32 +181,39 @@ class Session:
                 if not self._store.install(login.tokens, expected_generation=expected):
                     return "cancelled"
             finally:
-                self.cancel_login(expected_generation=expected)
+                # No store write after a successful install. A failed one has
+                # already returned and the poll lock excludes another installer.
+                self._drop_login(login)
         return state
 
     def login_timing(self, expected_generation=None):
         """Public monotonic scheduling data; contains no codes or credentials."""
         self._assert_login_generation(expected_generation)
         self.status()
-        self._assert_login_generation(expected_generation)
-        login = self._login
+        login, _ = self._assert_login_generation(expected_generation)
         if login is None:
             return {"state": "idle", "next_poll": None, "expires_at": None}
+        prompt = login.prompt
         return {"state": login.state, "next_poll": login.next_poll,
-                "expires_at": login.prompt.expires_at if login.prompt else None}
+                "expires_at": prompt.expires_at if prompt else None}
 
     def cancel_login(self, expected_generation=None):
-        """Stop local polling. This cannot revoke a concurrent store installation."""
-        if expected_generation is not None and self._login_generation != expected_generation:
-            return
-        if self._login is not None:
-            self._login.cancel()
-        self._login, self._login_generation = None, None
+        """Return True only if cancellation wins the race with token install."""
+        login, generation = self._attempt()
+        if login is None or (expected_generation is not None and (
+                type(expected_generation) is not int or generation != expected_generation)):
+            return False
+        # Both install and disconnect advance the same durable generation.
+        try:
+            return self._store.disconnect(expected_generation=generation)
+        finally:
+            self._drop_login(login)
 
     def disconnect(self, expected_generation=None):
+        login, _ = self._attempt()
         if not self._store.disconnect(expected_generation=expected_generation):
             return False
-        self.cancel_login(expected_generation=expected_generation)
+        self._drop_login(login)
         return True
 
     def _current(self, generation):
