@@ -34,11 +34,4 @@ class PlaybackControls:
 
     def resume(self, previous, prompt, seek):
         """Spend one resume decision before any ownership probe or prompt."""
-        current = self._selection
-        with current._lock:
-            source, current._resume_source = current._resume_source, None
-        if (source is None or source() is not previous
-                or type(previous) is not LocalSelection or previous._player is not current._player
-                or previous._attempt_id >= current._attempt_id):
-            return False
-        return ResumeTransfer(previous).offer(current, prompt, seek)
+        return ResumeTransfer(previous).offer(self._selection, prompt, seek)

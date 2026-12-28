@@ -316,11 +316,56 @@ class MovieProgressTests(ProgressFixture):
         self.assertEqual(refreshes, ["/oauth/token"])
         self.assertEqual(reads.count("/users/me/watched/movies"), 2)
 
+    def test_movie_list_lookup_cannot_read_or_refresh_a_replacement_account(self):
+        self.reply = self._view_reply
+        prepare = self.session.cache_key
+
+        def switch():
+            generation = prepare()
+            if prepare_view.call_count == 1:
+                self.store.install(TokenSet('synthetic-account-b', 'synthetic-refresh-b', expires))
+            return generation
+
+        for expires in (10000, 1001):
+            with self.subTest(expires=expires), patch.object(self.session, '_oauth') as refresh:
+                with patch.object(self.session, 'cache_key', side_effect=switch) as prepare_view:
+                    with self.assertRaisesRegex(AuthError, 'session_changed'):
+                        self.library.movie_view('trakt-list:1', self.viewing_time)
+                prepare_view.assert_called_once_with()
+                refresh.assert_not_called()
+                self.assertEqual(self.calls, [])
+                self.assertEqual(self.cache._entries, {})
+
+    def test_reentrant_list_read_cannot_relabel_old_items_or_mix_in_new_history(self):
+        self.reply = self._view_reply
+        read_items = self.library.list_items
+
+        def replace_after_items(key, **kwargs):
+            rows = read_items(key, **kwargs)
+            self.switch_account()
+            self.library.lists()
+            return rows
+
+        for read in (self.library.browse_list, self.library.movie_view):
+            with self.subTest(read=read.__name__):
+                with patch.object(self.library, 'list_items', side_effect=replace_after_items):
+                    with self.assertRaisesRegex(AuthError, 'session_changed'):
+                        read('trakt-list:1', self.viewing_time)
+                self.assertFalse(any(path.startswith(('/sync/playback', '/users/me/watched')) for path in self.calls))
+                self.assertEqual(self.cache._entries, {})
+
+    def test_movie_invalid_clock_stops_before_account_preparation(self):
+        with patch.object(self.session, 'cache_key', wraps=self.session.cache_key) as prepare:
+            with self.assertRaisesRegex(ApiError, 'invalid_clock'):
+                self.library.movie_view('trakt-list:1', now='bad clock')
+        prepare.assert_not_called()
+        self.assertEqual(self.calls, [])
+
     def test_movie_join_rejects_account_and_data_changes_after_list_read(self):
         self.reply = self._view_reply
         original = self.library.list_items
-        def switch(key):
-            result = original(key)
+        def switch(key, **kwargs):
+            result = original(key, **kwargs)
             self.switch_account()
             return result
         self.library.list_items = switch
@@ -328,8 +373,8 @@ class MovieProgressTests(ProgressFixture):
             self.library.movie_view("trakt-list:1", self.viewing_time)
         self.assertFalse(any(path.startswith("/sync/playback") for path in self.calls))
         self.assertEqual(self.cache._entries, {})
-        def revise(key):
-            result = original(key)
+        def revise(key, **kwargs):
+            result = original(key, **kwargs)
             self.session.data_revision += 1
             return result
         self.library.list_items = revise
@@ -497,8 +542,8 @@ class ListSelectionTests(LibraryFixture):
     def test_switch_between_list_lookup_and_item_request_cannot_use_old_ref(self):
         lists = self.library.lists
 
-        def switch():
-            refs = lists()
+        def switch(**kwargs):
+            refs = lists(**kwargs)
             self.switch_account()
             return refs
 

@@ -4,6 +4,9 @@ from threading import Lock
 from tools.native_playback import LocalSelection
 
 
+_SPENT = object()
+
+
 class ResumeTransfer:
     """Use once after AV start on a fresh selection in the same profile.
 
@@ -22,9 +25,23 @@ class ResumeTransfer:
     def offer(self, current, prompt, seek):
         """Consume before probing ownership or opening a potentially nested dialog."""
         with self._lock:
-            previous, self._previous = self._previous, None
-        if (type(previous) is not LocalSelection or type(current) is not LocalSelection
-                or previous is current or previous._attempt_id == current._attempt_id):
+            previous, self._previous = self._previous, _SPENT
+        if previous is _SPENT or type(current) is not LocalSelection:
+            return False
+        # Both the controls and direct transfers spend the destination's
+        # single predecessor before any callback can open another offer.
+        with current._lock:
+            bound = hasattr(current, '_resume_source')
+            if bound:
+                source, current._resume_source = current._resume_source, None
+        if type(previous) is not LocalSelection or previous._attempt_id == current._attempt_id:
+            return False
+        if bound:
+            if (source is None or source() is not previous or previous._player is not current._player
+                    or previous._attempt_id >= current._attempt_id):
+                return False
+        elif current._session is not None or previous._session is not None:
+            # Unbound transfers belong only to standalone fixtures.
             return False
         # Source ownership checks may pump another resume action. Reserve
         # the destination during this read, before offer_resume takes over.
@@ -47,4 +64,4 @@ class ResumeTransfer:
             return (prompt(position) is True and current._eligible('playing')
                     and previous.stopped_bookmark() == bookmark)
 
-        return current.offer_resume(bookmark, confirm, seek)
+        return current._offer_resume(bookmark, confirm, seek)

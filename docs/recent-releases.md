@@ -558,3 +558,11 @@ the same time it uses for season counts, even if a show airs while the
 folder loads. Controls from an abandoned offline recording session can
 no longer seek or change subtitles on a replay. Preview stays synthetic
 and Development stays read-only.
+
+## Switching accounts during a list read (0.17.87 candidate)
+
+Development stops a list read if the Trakt account changes, keeping
+titles and watch history from different accounts separate. The offline
+recorder rejects resume positions from another session or an earlier
+stop that a newer recording has superseded. Preview stays synthetic
+and Development stays read-only.
