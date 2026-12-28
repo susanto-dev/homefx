@@ -91,6 +91,21 @@ class ViewTests(unittest.TestCase):
         with self.assertRaisesRegex(ApiError, "mismatched_show"):
             views.episodes(source, {"show_id": 20, "progress": {"seasons": []}}, now=NOW)
 
+    def test_a_single_supplied_pause_coordinate_must_match_the_episode(self):
+        source = {"show_id": 10, "episodes": [episode(1)]}
+        watched = snapshot([(1, False)])
+        for fields in ({"season": 0}, {"number": 2}, {"season": 2, "number": None}):
+            event = pause(101)
+            event["episode"].update(fields)
+            with self.subTest(fields=fields), self.assertRaisesRegex(ApiError, "mismatched_show"):
+                views.episodes(source, watched, [event], NOW)
+
+        for fields in ({}, {"season": 1}, {"number": 1}):
+            event = pause(101)
+            event["episode"].update(fields)
+            row, = views.episodes(source, watched, [event], NOW)
+            self.assertEqual(row["progress"], 35)
+
     def test_latest_valid_pause_and_timezone_offsets(self):
         source = {"show_id": 10, "episodes": [episode(1, "2026-11-12T14:00:00+03:00")]}
         pauses = [pause(101, progress=20, when="2026-11-11T21:00:00Z"),

@@ -281,6 +281,17 @@ class LocalSelection:
     def snapshot(self):
         return self._selected.snapshot() if self._selected is not None else None
 
+    def _still_observed(self, *states):
+        # An ownership check can pump a callback that invalidates the earlier
+        # snapshot. Never wait on an in-flight observer or run another probe.
+        events = self._selected._events
+        if not events._lock.acquire(blocking=False):
+            return False
+        try:
+            return events._state in states
+        finally:
+            events._lock.release()
+
     def _recording_active(self):
         if not self._dispatched or self.snapshot().state not in {'playing', 'paused'}:
             return False
@@ -291,7 +302,8 @@ class LocalSelection:
             return False
         # Ownership probes can pump a terminal callback after the snapshot.
         return (_blocked_owner(self._cancelled, self._current, self._generation) is None
-                and not self._finished and not self._terminal_captured and not self._file_lost)
+                and not self._finished and not self._terminal_captured and not self._file_lost
+                and self._still_observed('playing', 'paused'))
 
     def _subtitle_active(self):
         # An ownership check can switch the file without a tagged stop.
@@ -312,8 +324,9 @@ class LocalSelection:
                 return 'stale'
             self._resume_closed = True
             result = action()
-            # An issued setter cannot be recalled even if the player stopped.
-            if result == 'uncertain':
+            # Neither a veto nor an uncertain setter can become successful
+            # on another probe. The observer may still be handling a callback.
+            if result in ('stale', 'uncertain'):
                 return result
             # A search result alone does not prove a setter was issued.
             dispatched = track and result == 'selected'
@@ -354,7 +367,8 @@ class LocalSelection:
             return False
         if _blocked_owner(self._cancelled, self._current, self._generation) is not None:
             return False
-        return not self._file_lost and (state == 'ended' or not self._resume_closed)
+        return (not self._file_lost and (state == 'ended' or not self._resume_closed)
+                and self._still_observed(state))
 
     def _offer(self, state, ask, accept):
         # Never wait on or nest dialogs. The prompt may pump player events.
@@ -382,7 +396,8 @@ class LocalSelection:
         except EventError:
             return None
         if (stopped.state != 'stopped' or not _partial_sample(stopped.position, stopped.duration)
-                or _blocked_owner(self._cancelled, self._current, self._generation) is not None):
+                or _blocked_owner(self._cancelled, self._current, self._generation) is not None
+                or not self._still_observed('stopped')):
             return None
         return {'identity': dict(self._identity), 'generation': self._generation,
                 'fixture': self._selected._fixture, 'position': stopped.position, 'duration': stopped.duration}

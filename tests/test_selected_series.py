@@ -185,6 +185,26 @@ class SelectedSeriesTests(unittest.TestCase):
         self.session.pauses = [sparse]
         self.assertEqual([r['trakt_id'] for r in self.rows('selected_continue')], [10001])
 
+    def test_sparse_pause_coordinates_survive_overlapping_snapshots(self):
+        self.session.pause(1, 1, '2024-01-01')
+        pause, = self.session.pauses
+        season = dict(pause, episode=dict(pause['episode'], season=1))
+        number = dict(pause, episode=dict(pause['episode'], number=1))
+        reset = dict(pause, paused_at='2025-01-01T00:00:00Z', progress=0)
+        for conflicting in (dict(reset, episode=dict(pause['episode'], season=2)),
+                            dict(reset, episode=dict(pause['episode'], number=2)),
+                            dict(reset, episode={'ids': {'trakt': 999}, 'season': 1, 'number': 1})):
+            for events in ([season, number, conflicting], [conflicting, number, season]):
+                self.session.pauses = events
+                self.session.calls.clear()
+                with self.assertRaisesRegex(ApiError, 'mismatched_show'):
+                    self.rows('selected_continue')
+                self.assertFalse(any(call[0] == 'show_seasons' for call in self.session.calls))
+        self.session.pauses = [season, number]
+        self.assertEqual([row['trakt_id'] for row in self.rows('selected_continue')], [10001])
+        self.session.pauses.append(reset)
+        self.assertEqual(self.rows('selected_continue'), [])
+
     def test_upcoming_keeps_unknown_status_skips_watched_and_requires_future_date(self):
         self.session.air = {(1, 1): '2031-01-01T00:00:00Z', (1, 2): '2032-01-01T00:00:00Z',
                             (2, 1): '2030-01-01T00:00:00Z', (2, 2): None}

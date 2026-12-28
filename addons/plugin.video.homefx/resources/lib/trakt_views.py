@@ -56,21 +56,34 @@ class _EpisodePauses:
         self.parents, self.positions, self.episode_at = {}, {}, {}
         self.latest = {}
 
+    @staticmethod
+    def _coordinate(previous, supplied):
+        if type(supplied) is not int:
+            return previous
+        if previous is not None and previous != supplied:
+            raise ApiError("mismatched_show")
+        return supplied
+
     def identify(self, show_id, ident, item):
         if self.parents.setdefault(ident, show_id) != show_id:
             raise ApiError("mismatched_show")
-        season, number = item.get("season"), item.get("number")
-        if type(season) is int and type(number) is int:
-            position = (show_id, season, number)
-            if (self.positions.setdefault(ident, position) != position
-                    or self.episode_at.setdefault(position, ident) != ident):
+        # An ID-only event must not erase an earlier coordinate. Check each
+        # supplied number separately, even when the other one is absent.
+        season, number = self.positions.get(ident, (None, None))
+        season = self._coordinate(season, item.get("season"))
+        number = self._coordinate(number, item.get("number"))
+        if season is not None or number is not None:
+            self.positions[ident] = season, number
+        if season is not None and number is not None:
+            if self.episode_at.setdefault((show_id, season, number), ident) != ident:
                 raise ApiError("mismatched_show")
 
     def match(self, show_id, ident, key):
-        position = (show_id, *key)
+        season, number = self.positions.get(ident, (None, None))
         if (self.parents.get(ident, show_id) != show_id
-                or self.positions.get(ident, position) != position
-                or self.episode_at.get(position, ident) != ident):
+                or (season is not None and season != key[0])
+                or (number is not None and number != key[1])
+                or self.episode_at.get((show_id, *key), ident) != ident):
             raise ApiError("mismatched_show")
         return self.latest.get(ident)
 
