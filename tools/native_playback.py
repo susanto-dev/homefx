@@ -179,12 +179,13 @@ class LocalSelection:
     """
 
     def __init__(self, player, attempt_id, generation, cancelled, current_generation,
-                 *, confirmed, candidates, clock=time.monotonic, playing_file=None):
+                 *, confirmed, candidates, clock=time.monotonic, playing_file=None, _session=None):
         if (not _integer(attempt_id, 1) or not _integer(generation)
                 or (playing_file is not None and not callable(playing_file))
                 or not all(callable(f) for f in (cancelled, current_generation, clock))):
             raise ValueError('invalid_selection_configuration')
         self._identity = _metadata(confirmed)
+        self._session = _session
         self._playing_file = playing_file
         self._file_lock = Lock()
         self._file_lost = False
@@ -296,16 +297,25 @@ class LocalSelection:
     def snapshot(self):
         return self._selected.snapshot() if self._selected is not None else None
 
+    def _attached(self):
+        # Standalone selections have no session. Retained UI and callback
+        # handles must not keep an abandoned recorder's controls alive.
+        return self._session is None or self._session() is not None
+
+    def _control_owner(self):
+        return (_blocked_owner(self._cancelled, self._current, self._generation) is None
+                and self._attached())
+
     def _recording_active(self):
-        if not self._dispatched or self.snapshot().state not in {'playing', 'paused'}:
+        if not self._dispatched or not self._attached() or self.snapshot().state not in {'playing', 'paused'}:
             return False
         return self._file_and_owner_active()
 
     def _file_and_owner_active(self):
-        if self._terminal_captured or self._check_file() is not None:
+        if not self._attached() or self._terminal_captured or self._check_file() is not None:
             return False
         # Ownership probes can pump a terminal callback after the snapshot.
-        return (_blocked_owner(self._cancelled, self._current, self._generation) is None
+        return (self._control_owner()
                 and not self._finished and not self._terminal_captured and not self._file_lost
                 and self._selected._still_observed('playing', 'paused'))
 
@@ -365,11 +375,11 @@ class LocalSelection:
         return self._manual_subtitles(requested, attempt_id, generation, search)
 
     def _eligible(self, state):
-        if not self._dispatched or self.snapshot().state != state:
+        if not self._dispatched or not self._attached() or self.snapshot().state != state:
             return False
         if state == 'playing' and (self._resume_closed or self._check_file() is not None):
             return False
-        if _blocked_owner(self._cancelled, self._current, self._generation) is not None:
+        if not self._control_owner():
             return False
         return (not self._file_lost and (state == 'ended' or not self._resume_closed)
                 and self._selected._still_observed(state))
@@ -393,15 +403,14 @@ class LocalSelection:
 
     def stopped_bookmark(self):
         """Copy the last measured partial sample after a correlated stop, for this profile only."""
-        if not self._dispatched or self._file_lost or self._file_lock.locked():
+        if not self._dispatched or not self._attached() or self._file_lost or self._file_lock.locked():
             return None
         try:
             stopped = self.snapshot()
         except EventError:
             return None
         if (stopped.state != 'stopped' or not _partial_sample(stopped.position, stopped.duration)
-                or _blocked_owner(self._cancelled, self._current, self._generation) is not None
-                or not self._selected._still_observed('stopped')):
+                or not self._control_owner() or not self._selected._still_observed('stopped')):
             return None
         return {'identity': dict(self._identity), 'generation': self._generation,
                 'fixture': self._selected._fixture, 'position': stopped.position, 'duration': stopped.duration}
@@ -430,7 +439,7 @@ class LocalSelection:
             # Serialize the last resume veto with callback capture. Allow stop
             # and error delivery even when the seek loses its acknowledgement.
             with self._lock:
-                if self._resume_closed:
+                if self._resume_closed or not self._attached():
                     return False
                 self._seeking = True
             try:

@@ -550,3 +550,11 @@ when a future episode has yet to appear in the season. The offline
 recorders keep the player reserved if an account change or lost callback
 leaves startup uncertain. Preview stays synthetic and Development stays
 read-only.
+
+## Opening seasons across midnight (0.17.86 candidate)
+
+Development checks Continue watching and calendar episodes against
+the same time it uses for season counts, even if a show airs while the
+folder loads. Controls from an abandoned offline recording session can
+no longer seek or change subtitles on a replay. Preview stays synthetic
+and Development stays read-only.

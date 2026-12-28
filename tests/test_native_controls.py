@@ -1,5 +1,6 @@
 """Viewer actions remain bound to one recording even during same-file replay."""
 from copy import copy
+import gc
 import unittest
 import weakref
 from unittest.mock import Mock
@@ -42,6 +43,59 @@ class RecordingControlTests(unittest.TestCase):
         self.assertEqual(current.select_subtitle(picker, requested=True, preferred='fra'), 'selected')
         picker.assert_called_once_with(('1. eng', '2. fra (preferred)'))
         self.player.setSubtitleStream.assert_called_once_with(1)
+
+    def test_abandoned_controls_cannot_seek_or_change_subtitles_on_same_file_replay(self):
+        self.start()
+        previous = self.stop_partial()
+        old = self.start()
+        callbacks, owner = self.session.callbacks, weakref.ref(self.session)
+        self.session = RecordingSession(self.player, 4, lambda: False, lambda: 4)
+        gc.collect()
+        self.assertIsNone(owner())
+        current = self.start()
+        prompt, seek = Mock(return_value=True), Mock(return_value=None)
+        dialog, picker = Mock(return_value='selected'), Mock(return_value=1)
+        self.assertFalse(old.resume(previous, prompt, seek))
+        self.assertEqual(old.search_subtitles(dialog, requested=True), 'stale')
+        self.assertEqual(old.select_subtitle(picker, requested=True), 'stale')
+        for action in (prompt, seek, dialog, picker, self.player.getAvailableSubtitleStreams,
+                       self.player.setSubtitleStream):
+            action.assert_not_called()
+        self.assertEqual(callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.assertEqual(self.session.current.snapshot().state, 'playing')
+        self.assertEqual(current.select_subtitle(picker, requested=True), 'selected')
+        self.player.setSubtitleStream.assert_called_once_with(1)
+
+    def test_abandoning_session_inside_resume_prompt_blocks_seek(self):
+        self.start()
+        previous = self.stop_partial()
+        current = self.start()
+
+        def approve(_):
+            self.session = None
+            gc.collect()
+            return True
+
+        seek = Mock(return_value=None)
+        self.assertFalse(current.resume(previous, approve, seek))
+        seek.assert_not_called()
+
+    def test_abandoning_session_during_track_check_preserves_dispatch_uncertainty(self):
+        for read, expected, issued in ((4, 'stale', 0), (6, 'uncertain', 1)):
+            with self.subTest(read=read):
+                self.player.getAvailableSubtitleStreams.reset_mock()
+                self.player.setSubtitleStream.reset_mock()
+
+                def owner():
+                    if self.player.getAvailableSubtitleStreams.call_count == read:
+                        self.session = None
+                        gc.collect()
+                    return 4
+
+                self.session = RecordingSession(self.player, 4, lambda: False, owner)
+                controls = self.start()
+                self.assertEqual(controls.select_subtitle(lambda _: 1, requested=True), expected)
+                self.assertEqual(self.player.setSubtitleStream.call_count, issued)
 
     def test_file_switch_after_track_verification_keeps_dispatched_choice_uncertain(self):
         def playing_file():

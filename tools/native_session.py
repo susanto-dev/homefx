@@ -178,7 +178,8 @@ class RecordingSession:
             try:
                 selection = LocalSelection(self._player, self._last_id, self._generation,
                                            self._cancelled, self._owner, confirmed=confirmed,
-                                           candidates=candidates, clock=self._clock, playing_file=self._playing_file)
+                                           candidates=candidates, clock=self._clock, playing_file=self._playing_file,
+                                           _session=weakref.ref(self))
             except ValueError:
                 return PlaybackResult.INVALID_INPUT
 

@@ -193,6 +193,41 @@ class FeedSeriesTests(unittest.TestCase):
                     self.reopen().widget_feed_episodes(feed, ref, item, 1)
                 self.assertFalse(any(key[0] == 'season_episodes' for key in self.session.calls))
 
+    def cross_midnight_during(self, operation):
+        before = datetime(2026, 11, 30, 23, 59, 59, tzinfo=timezone.utc)
+        midnight = datetime(2026, 12, 1, tzinfo=timezone.utc)
+
+        def now(value):
+            if value is not None:
+                return value
+            return midnight if any(key[0] == operation for key in self.session.calls) else before
+
+        return patch.object(trakt_views, '_now', side_effect=now)
+
+    def test_calendar_open_crossing_midnight_keeps_source_eligibility_and_season_counts_together(self):
+        ref, item = self.source('calendar')
+        calendar = self.session.responses[('calendar_shows', '2026-11-30', 7)]
+        self.session.responses[('calendar_shows', '2026-12-01', 7)] = dict(calendar, start_date='2026-12-01')
+        with self.cross_midnight_during('calendar_shows'):
+            season, = self.reopen().widget_feed_seasons('calendar', ref, item)['items']
+            self.assertEqual((season['upcoming'], season['aired_unwatched']), (1, 1))
+            with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                self.reopen().widget_feed_seasons('calendar', ref, item)
+        self.assertEqual([key[1] for key in self.session.calls if key[0] == 'calendar_shows'],
+                         ['2026-11-30', '2026-12-01'])
+
+    def test_continue_open_cannot_admit_a_pause_then_label_its_episode_upcoming(self):
+        ref, item = self.source('continue')
+        # The saved link predates a schedule correction. The air time arrives
+        # during the account check, after this detail open started.
+        self.episodes[0]['first_aired'] = '2026-12-01T00:00:00Z'
+        with self.cross_midnight_during('settings'):
+            with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                self.reopen().widget_feed_episode_details('continue', ref, item, 1, 1)
+            self.assertNotIn(('show_seasons', 20), self.session.calls)
+            row, = self.reopen().widget_feed_episode_details('continue', ref, item, 1, 1)['items']
+            self.assertEqual(row['release_status'], 'aired')
+
     def test_calendar_reopen_rejects_replaced_or_moved_episode_before_history(self):
         ref, item = self.source('calendar')
         future = self.episodes[2]

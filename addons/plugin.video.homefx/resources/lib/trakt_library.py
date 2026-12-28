@@ -515,7 +515,7 @@ class Library:
         self._widget_reference(item_ref)
         return self._continue_feed(ref, feed, item_ref)
 
-    def _continue_feed(self, ref, feed, item_ref=None, source_episodes=None):
+    def _continue_feed(self, ref, feed, item_ref=None, source_episodes=None, *, now=None):
         self._widget_reference(ref)
         if type(feed) is not str or feed not in CONTINUE_KINDS:
             raise ApiError('invalid_feed')
@@ -534,7 +534,7 @@ class Library:
                     raise ApiError('unavailable_selection')
                 return matches[0]
 
-            rows = self.enriched_continue_view(feed=feed, _guard=guard,
+            rows = self.enriched_continue_view(now=now, feed=feed, _guard=guard,
                                                _locate=locate if item_ref is not None else None,
                                                _source_episodes=source_episodes)
             guard()
@@ -1054,7 +1054,7 @@ class Library:
             self.clear()
             raise
 
-    def _widget_feed_show(self, feed, ref, item_ref):
+    def _widget_feed_show(self, feed, ref, item_ref, now):
         """Resolve a current episode feed member, never a caller-supplied show ID."""
         self._widget_reference(ref)
         self._widget_reference(item_ref)
@@ -1062,9 +1062,9 @@ class Library:
             raise ApiError('invalid_feed')
         source_episodes = trakt_views._EpisodeIdentities()
         if feed in ('continue', 'continue_episodes'):
-            result = self._continue_feed(ref, feed, item_ref, source_episodes)
+            result = self._continue_feed(ref, feed, item_ref, source_episodes, now=now)
         elif feed in CALENDAR_KINDS:
-            result = self._calendar_details(ref, item_ref, None, feed, source_episodes)
+            result = self._calendar_details(ref, item_ref, now, feed, source_episodes)
         else:
             raise ApiError('invalid_feed')
         row = result['items'][0]
@@ -1102,8 +1102,11 @@ class Library:
         try:
             if type(feed) is str and feed in DASHBOARD_FEEDS + SELECTED_FEEDS:
                 return self._selected_directory(feed, ref, item_ref)
-            show, guard, source_episodes = self._widget_feed_show(feed, ref, item_ref)
-            return self._scoped_seasons(show, guard, source_episodes)
+            # An episode can air while we load the feed. Evaluate its membership
+            # and the resulting season counts at the same instant.
+            now = trakt_views._now(None)
+            show, guard, source_episodes = self._widget_feed_show(feed, ref, item_ref, now)
+            return self._scoped_seasons(show, guard, source_episodes, now=now)
         except (AuthError, ApiError):
             self.clear()
             raise
@@ -1114,7 +1117,7 @@ class Library:
             if type(feed) is str and feed in DASHBOARD_FEEDS + SELECTED_FEEDS:
                 return self._selected_directory(feed, ref, item_ref, season, episode_filter)
             now = trakt_views._now(None)
-            show, guard, source_episodes = self._widget_feed_show(feed, ref, item_ref)
+            show, guard, source_episodes = self._widget_feed_show(feed, ref, item_ref, now)
             return self._scoped_episodes(show, guard, season, episode_filter, now, source_episodes)
         except (AuthError, ApiError):
             self.clear()
@@ -1331,8 +1334,8 @@ class Library:
                     raise ApiError('invalid_metadata')
                 source.check(show_id, ident, (entry['season'], number))
 
-    def _scoped_seasons(self, show, guard, source_episodes=None):
-        episodes = self._series_view(show['trakt_id'], _guard=guard, _source_episodes=source_episodes)
+    def _scoped_seasons(self, show, guard, source_episodes=None, *, now=None):
+        episodes = self._series_view(show['trakt_id'], now=now, _guard=guard, _source_episodes=source_episodes)
         rows = self._with_show_identity(trakt_views.season_summaries(episodes), show)
         guard()
         return {'items': rows, 'unsupported_count': 0, 'guard': guard}
