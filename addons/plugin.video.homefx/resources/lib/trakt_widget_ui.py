@@ -143,6 +143,12 @@ def _calendar_title(row):
             str(row['episode']) + ' — ' + _text(row['title']))
 
 
+def _continue_episode_title(row):
+    if 'show_title' in row:
+        return _calendar_title(row)
+    return f"S{row['season']}E{row['episode']} — {_text(row['title'])}"
+
+
 def _personal_calendar_title(row):
     # The calendar projection has already normalized the occurrence to UTC.
     return row['release_at'].strftime('%Y-%m-%d %H:%M UTC') + ' — ' + _calendar_title(row)
@@ -438,7 +444,7 @@ class WidgetDirectoryUI:
                 elif route == 'trakt_continue':
                     target = self._url('trakt_continue_details', **params, item=row['item_ref'])
                     if row['kind'] == 'episode':
-                        label = 'S' + str(row['season']) + 'E' + str(row['episode']) + ' — ' + label
+                        label = _continue_episode_title(row)
                 elif route == 'trakt_shows':
                     target, folder = self._url('trakt_show_views', ref=params['ref'], item=row['item_ref']), True
                 elif route == 'trakt_combined_movies':
@@ -726,7 +732,7 @@ class WidgetDirectoryUI:
                     elif route in {'trakt_next_details', 'trakt_selected_details', 'trakt_discovery_episode_details'}:
                         title = _calendar_title(row)
                     elif route == 'trakt_continue_details' and row['kind'] == 'episode':
-                        title = 'S' + str(row['season']) + 'E' + str(row['episode']) + ' — ' + title
+                        title = _continue_episode_title(row)
                     if route == 'trakt_dashboard_details':
                         _, body = _dashboard(row, params['feed'])
                     else:

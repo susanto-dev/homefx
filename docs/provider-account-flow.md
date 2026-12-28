@@ -81,10 +81,13 @@ A supplied cancellation probe must explicitly return `False` to continue.
 The session checks device code expiry after reading the polling schedule.
 Refresh checks claim ownership again after the issue clock runs. Link resolution
 checks durable account ownership after the final expiry margin check, before
-calling the injected provider adapter. A replacement account survives an old
-attempt's failure. These local checks cannot make network dispatch atomic with
-account changes. A lost resolution response still leaves the result uncertain,
-and HomeFX never retries automatically.
+calling the injected provider adapter. If the grant enters the refresh window
+at that check, HomeFX reports `refresh_required` and spends the choice without
+sending the link. The viewer must check the account and confirm a new choice.
+An account change takes precedence and leaves the replacement signed in.
+These local checks cannot make network dispatch atomic with account changes.
+A lost resolution response still leaves the result uncertain, and HomeFX never
+retries automatically.
 
 The inactive transport checks cancellation and elapsed time after reserving
 quota, before connecting and after recording response headers. This covers

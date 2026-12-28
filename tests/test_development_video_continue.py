@@ -95,6 +95,44 @@ class ContinueTests(DevelopmentVideoTests):
                 self.assertIn('Metadata only', detail)
                 self.assertNotRegex(repr((screen.events, screen.details)), r'sYnThEtIC|plugin://|synthetic-access')
 
+    def test_series_name_matches_locally_and_disambiguates_same_named_episodes(self):
+        paused = self.continue_fixture()
+        paused[0]['show']['title'] = '[B]Orchard Harbour'
+        paused[0]['episode']['title'] = 'Pilot'
+        other = dict(paused[0], show={'ids': {'trakt': 21}, 'title': 'River City'},
+                     episode=dict(paused[0]['episode'], ids={'trakt': 202}))
+        paused.append(other)
+        original = self.service.respond
+
+        def respond(host, method, path, body, headers):
+            if path.startswith('/shows/21/progress/watched?'):
+                return 200, {'seasons': []}
+            if path == '/shows/21/seasons/1/episodes/1?extended=full':
+                return 200, other['episode']
+            return original(host, method, path, body, headers)
+
+        self.service.respond = respond
+        start = len(self.service.requests)
+        ok, search = self.invoke('?action=find_continue', search_answers=[2, 0, -1], search_text='oRCHarD')
+        self.assertTrue(ok)
+        first = '(B)Orchard Harbour — S1E1 — Pilot'
+        self.assertEqual([e[2] for e in search.events if e[0] == 'search_select'][1:], [('Episode — ' + first,)] * 2)
+        self.assertIn(first, search.details[0][1])
+        self.assertEqual(len(self.service.requests) - start, 6)
+        self.assertNotIn('orchard', repr(self.service.requests[start:]).casefold())
+
+        _, sources = self.invoke('?route=trakt_continue_sources')
+        _, listing = self.invoke('?' + urlsplit(sources.rows[-1][0]).query)
+        self.assertEqual([item.label for _, item, _ in listing.rows], [first, 'River City — S1E1 — Pilot'])
+        for (target, item, _), name in zip(listing.rows, ('(B)Orchard Harbour', 'River City'), strict=True):
+            self.assertEqual(item.tag.values['show_title'], name)
+            self.assertNotIn('Pilot', target)
+            start = len(self.service.requests)
+            ok, info = self.invoke('?' + urlsplit(target).query)
+            self.assertTrue(ok)
+            self.assertEqual(info.details[0][0], item.label)
+            self.assertEqual(len(self.service.requests) - start, 4)
+
     def test_find_continue_excludes_watched_movie_without_hiding_same_id_episode(self):
         self.continue_fixture()
         self.service.hook = lambda host, method, path: (

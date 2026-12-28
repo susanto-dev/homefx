@@ -272,6 +272,7 @@ class Session:
         if not self._operation_lock.acquire(blocking=False):
             raise AuthError("action_in_progress")
         attempted = False
+        local_refusal = None
         generation = None
         try:
             snapshot = (self._resolution_snapshot(expected_generation)
@@ -279,12 +280,18 @@ class Session:
             generation = snapshot.generation
 
             def guarded_request(method, path, headers, body=None):
-                nonlocal attempted
+                nonlocal attempted, local_refusal
                 if method == "POST":
-                    self._resolution_snapshot(generation)
-                    # The margin clock can pump a disconnect, replacement or
-                    # refresh. Read durable ownership last before dispatch.
-                    self._ready_generation(generation)
+                    try:
+                        self._resolution_snapshot(generation)
+                        # The margin clock can pump a disconnect, replacement or
+                        # refresh. Read durable ownership last before dispatch.
+                        self._ready_generation(generation)
+                    except AuthError as error:
+                        # Client treats callback failures as uncertain POSTs.
+                        # Only these local checks prove dispatch never started.
+                        local_refusal = error.args
+                        raise
                     attempted = True
                     self.data_revision += 1
                 else:
@@ -306,6 +313,8 @@ class Session:
             except DebridError as error:
                 try:
                     self._current(generation)
+                    if local_refusal is not None:
+                        raise AuthError(*local_refusal) from None
                     if (error.kind == "reauthenticate"
                             and not self._store.disconnect(expected_generation=generation)):
                         raise AuthError("session_changed")

@@ -543,6 +543,23 @@ class ResolutionTests(SessionFixture):
         self.assertEqual(self.session.data_revision, 0)
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
 
+    def test_replacement_takes_precedence_over_a_local_refresh_refusal(self):
+        self.install(expires=1061)
+        readings = iter((1000, 1000, 1000, 1001))
+
+        def clock():
+            now = next(readings, 1002)
+            if now == 1001:
+                self.install(suffix='replacement')
+            return now
+
+        self.session._clock = clock
+        with self.assertRaisesRegex(AuthError, '^session_changed$'):
+            self.session.unrestrict('https://host.example/source', expected_generation=1)
+        self.assertEqual(self.oauth_calls + self.api_calls, [])
+        self.assertEqual(self.session.data_revision, 0)
+        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
+
     def test_resolution_reentry_blocked_and_uncertain_result_not_retried(self):
         self.install()
         def hook(*args):

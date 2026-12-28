@@ -98,14 +98,22 @@ class FeedSeriesTests(unittest.TestCase):
                 self.assertEqual([row['episode'] for row in rows], [1, 2, 3])
                 self.assertEqual([row['watched'] for row in rows], [False, True, False])
                 self.assertTrue(all(row['show_trakt_id'] == 20 and row['playable'] is False for row in rows))
-                if feed == 'continue':
-                    self.assertNotIn('show_title', rows[0])
-                else:
-                    self.assertEqual(rows[0]['show_title'], 'Synthetic show')
+                self.assertEqual(rows[0]['show_title'], 'Synthetic show')
                 filtered = self.library.widget_feed_episodes(feed, ref, item, 1, 'aired_unwatched')['items']
                 self.assertEqual([row['episode'] for row in filtered], [1])
                 self.assertEqual(self.library.widget_feed_episode_details(feed, ref, item, 1, 2)['items'], [rows[1]])
                 self.assertFalse(any(key[0] == 'season_episodes' and key[1] != 20 for key in self.session.calls))
+
+    def test_continue_season_link_survives_missing_or_renamed_series_title(self):
+        ref, item = self.source('continue')
+        show = {'ids': {'trakt': 20}}
+        self.session.responses[('paused',)][0]['show'] = show
+        rows = self.library.widget_feed_episodes('continue', ref, item, 1)['items']
+        self.assertNotIn('show_title', rows[0])
+        show['title'] = 'Renamed'
+        renamed = self.library.widget_feed_episodes('continue', ref, item, 1)['items']
+        self.assertEqual(renamed, [dict(row, show_title='Renamed') for row in rows])
+        self.assertFalse(any(key[0] in {'lists', 'list_items'} for key in self.session.calls))
 
     def test_account_feeds_need_no_list_selection_and_leave_choices_unchanged(self):
         self.preferences.save('synthetic-a', [])

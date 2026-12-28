@@ -17,14 +17,20 @@ On newer Development Video builds, choose **Find in Continue watching
 (reads Trakt history)** on the main menu. This works without a widget.
 
 1. Choose **Movies and episodes**, **Movies only** or **Episodes only**.
-2. Enter part of the movie or episode title, up to 128 characters including
-   spaces. Series names may be unavailable. Matching ignores case and trims
-   outer spaces. Cancel either step or leave the keyboard blank to exit
-   before HomeFX makes any requests.
+2. Enter part of a movie, episode or series title, up to 128 characters
+   including spaces. Matching ignores case and trims outer spaces. Cancel
+   either step or leave the keyboard blank to exit before HomeFX makes any
+   requests.
 3. Matches appear newest pause first. Open a title for the UTC pause time,
    watched status and unfinished percentage. Unknown watch status can occur
    for episodes. Press **Back** to return to the selection. Reopen the
    finder to refresh.
+
+When the latest pause includes a valid series name, the finder can match it
+and the widget and details show it before the episode number. For example,
+two episodes called “Pilot” can appear as **Orchard Harbour — S1E1 — Pilot**
+and **River City — S1E1 — Pilot**. If the name is missing or unusable, look
+for the episode title. HomeFX makes no extra request for the series name.
 
 HomeFX keeps the query on the device and saves no search history.
 Each search still reads account-wide pauses and loads history and metadata

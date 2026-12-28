@@ -17,7 +17,7 @@ from .trakt_client import ApiError, metadata_id, search_arguments
 from .trakt_list_ui import ListResult, TraktListUI, _error_state
 from .trakt_preferences import CONTINUE_KINDS
 from .trakt_search_ui import TraktSearchUI
-from .trakt_widget_ui import WidgetDirectoryUI, _calendar_title, _dashboard, _progress_text, _text
+from .trakt_widget_ui import WidgetDirectoryUI, _calendar_title, _continue_episode_title, _dashboard, _progress_text, _text
 from .account_flow import FlowResult
 
 ADDON_ID = 'plugin.video.homefx.development'
@@ -318,8 +318,7 @@ class _ContinueFinder(TraktSearchUI):
             if kind == 'movie':
                 label = 'Movie — ' + _text(title)
             else:
-                episode = _calendar_title(row) if show else f"S{row['season']}E{row['episode']} — {_text(title)}"
-                label = 'Episode — ' + episode
+                label = 'Episode — ' + _continue_episode_title(row)
             status = 'unknown' if watched is None else 'unwatched'
             paused = row['last_played'].astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
             detail = (f'{label}\nLast paused: {paused}\nWatch status: {status}\n{progress}\n'
