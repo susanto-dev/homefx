@@ -70,7 +70,9 @@ and HomeFX never retries automatically.
 
 The inactive transport checks cancellation and elapsed time after reserving
 quota, before connecting and after recording response headers. This covers
-errors without a JSON body. Only a boolean cancellation signal is accepted.
+errors without a JSON body. Cancellation during a deadline reading blocks
+the next connection, send or response handoff. A cancelled resolution
+after dispatch stays uncertain. Only a boolean cancellation signal is accepted.
 A local token cooldown still proves that no refresh was sent, even if the
 reservation consumed the time budget. That distinction lets the session keep
 the existing grant. A timeout after dispatch cannot provide the same assurance.

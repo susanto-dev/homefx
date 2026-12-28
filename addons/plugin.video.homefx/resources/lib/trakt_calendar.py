@@ -76,7 +76,7 @@ def _project(payload, start, end):
     return rows
 
 
-def upcoming(session, start_date, days=7, *, now=None, allowed_show_ids=None):
+def upcoming(session, start_date, days=7, *, now=None, allowed_show_ids=None, expected_view=None):
     """Return future episodes within a bounded UTC personal-calendar window.
 
     All inputs are validated before credential refresh. Session reads and projection
@@ -86,6 +86,9 @@ def upcoming(session, start_date, days=7, *, now=None, allowed_show_ids=None):
     Watched is always unknown. A date does not establish a playable source.
     """
     start_date, days = calendar_arguments(start_date, days)
+    if expected_view is not None and (type(expected_view) is not tuple or len(expected_view) != 2
+                                     or any(type(part) is not int or part < 0 for part in expected_view)):
+        raise ApiError("invalid_calendar_view")
     current = datetime.now(UTC) if now is None else now
     if not isinstance(current, datetime) or current.tzinfo is None:
         raise ApiError("invalid_clock")
@@ -102,10 +105,18 @@ def upcoming(session, start_date, days=7, *, now=None, allowed_show_ids=None):
         selected = frozenset(metadata_id(value) for value in allowed_show_ids)
         if not selected:
             return []
-    generation = session.cache_key()
-    revision = _revision(session)
+    if expected_view is None:
+        generation = session.cache_key()
+        revision = _revision(session)
+    else:
+        # Keep the widget's prepared ownership, including any selected-show filter.
+        generation, revision = expected_view
     _guard(session, generation, revision)
-    payload = session.read("calendar_shows", start_date, days)
+    pinned = getattr(session, "read_for_view", None)
+    if pinned is None:
+        payload = session.read("calendar_shows", start_date, days)
+    else:
+        payload = pinned(generation, revision, "calendar_shows", start_date, days)
     _guard(session, generation, revision)
     if (type(payload) is not dict or payload.get("start_date") != start_date
             or type(payload.get("days")) is not int or payload["days"] != days):

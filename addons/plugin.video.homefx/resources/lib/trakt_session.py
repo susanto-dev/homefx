@@ -220,7 +220,14 @@ class Session:
         if snapshot.tokens.expires_at <= now:
             raise AuthError("session_changed")
 
+    def read_for_view(self, generation, revision, operation, *args):
+        """Read only under the prepared view, without refreshing or replacing its grant."""
+        return self._read(operation, args, (generation, revision))
+
     def read(self, operation, *args):
+        return self._read(operation, args, None)
+
+    def _read(self, operation, args, expected_view):
         if not isinstance(operation, str) or operation not in self.READS:
             raise ApiError("unsupported_operation")
         if operation == "search_titles":
@@ -235,19 +242,34 @@ class Session:
             episode_arguments(*args)
         elif operation == "calendar_shows":
             calendar_arguments(*args)
-        snapshot = self._ready()
+
+        def check_revision():
+            if expected_view is not None:
+                revision = expected_view[1]
+                if type(revision) is not int or revision != self.data_revision:
+                    raise ApiError("data_changed") from None
+
+        if expected_view is None:
+            snapshot = self._ready()
+        else:
+            snapshot = self._pinned_snapshot(expected_view[0])
+            check_revision()
         generation = snapshot.generation
 
+        def check():
+            self.assert_current(generation)
+            check_revision()
+
         def guarded_request(method, path, headers, body=None):
-            self.assert_current(generation)
+            check()
             response = self._api(method, path, headers, body)
-            self.assert_current(generation)
+            check()
             return response
 
         client = Client(guarded_request, self._client_id, snapshot.tokens.access_token)
         try:
             result = getattr(client, operation)(*args)
-            self.assert_current(generation)
+            check()
             return result
         except ApiError as error:
             # A late 401 must not disconnect an account installed in the meantime.
@@ -255,9 +277,11 @@ class Session:
                 self._clear_failed_grant(generation)
             else:
                 self._current(generation)
+                # Client wraps exceptions raised inside its transport callback.
+                check_revision()
             raise
 
-    def _write_snapshot(self, generation):
+    def _pinned_snapshot(self, generation):
         if self._mutation_pending:
             raise AuthError("action_in_progress")
         if type(generation) is not int or not 0 <= generation < 2 ** 63:
@@ -281,7 +305,7 @@ class Session:
         request = prepare(operation, *args)
         if self._mutation is None:
             return ActionResult('failed', 'writes_disabled')
-        snapshot = self._write_snapshot(expected_generation)
+        snapshot = self._pinned_snapshot(expected_generation)
         generation = snapshot.generation
         attempted = [False]
         blocked = [False]
@@ -291,7 +315,7 @@ class Session:
                 blocked[0] = True
                 raise AuthError('action_in_progress')
             try:
-                self._write_snapshot(generation)
+                self._pinned_snapshot(generation)
                 attempted[0] = True
                 self._mutation_pending = True
                 self.data_revision += 1

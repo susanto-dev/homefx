@@ -3,8 +3,10 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from widget_fixtures import clear_preferences_after_ref_issue
+from resources.lib import trakt_calendar
 from resources.lib.trakt_auth import AuthError
 from resources.lib.trakt_client import ApiError, ListRef
 from resources.lib.trakt_library import Library
@@ -143,6 +145,21 @@ class CalendarWidgetLibraryTests(unittest.TestCase):
                     result['guard']()
                 if stage == 'list_items':
                     self.assertEqual(self.session.calls[-1], ('list_items', 'me', 1))
+
+    def test_account_switch_after_show_selection_does_not_request_a_different_calendar(self):
+        self.session.members = {1: self.shows(20)}
+        scope = self.selected(1)
+        upcoming = trakt_calendar.upcoming
+
+        def switch(*args, **kwargs):
+            self.session.generation += 1
+            self.session.account = 'synthetic-b'
+            return upcoming(*args, **kwargs)
+
+        with patch.object(trakt_calendar, 'upcoming', side_effect=switch):
+            with self.assertRaisesRegex(AuthError, 'session_changed'):
+                self.library.widget_calendar(**scope, now=NOW)
+        self.assertEqual([call[0] for call in self.session.calls], ['settings', 'lists', 'list_items'])
 
     def test_hidden_malformed_calendar_row_and_denied_lists_are_failures(self):
         self.session.members = {1: self.shows(20)}

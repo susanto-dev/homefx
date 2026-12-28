@@ -54,13 +54,25 @@ still requires device tests. No network test uses a real account.
 Session checks token expiry before reads, permits one durable refresh claimant and
 never automatically repeats a failed data request. Conditional generation updates
 prevent stale login or 401 responses from overwriting a replacement account. Library
-checks shared state before returning cache hits and validates the whole metadata/
-progress join. Without a preference store, refresh conservatively resets invocation selection.
+checks the account generation and data revision before returning cache hits and
+validates the whole metadata/progress join. On a miss, it checks both before
+sending a request so an account switch during lookup cannot send an old list
+reference under the new account. The Trakt session uses the prepared generation
+for settings and cache misses without refreshing it. It checks generation and
+revision around each page. If the grant now needs refresh, reopen the view
+to prepare credentials again. The session's final generation and revision
+check also protects cache insertion. For older positional read adapters, Library
+performs that check itself. Both paths recheck after copying the payload.
+A change during insertion clears the in-memory cache and selection and rejects
+the read without retrying. These checks require no additional Trakt requests.
+Without a preference store, refresh conservatively resets invocation selection.
 With an injected preference store, a new generation re-verifies user.ids.uuid and
 restores only that account's saved list IDs. Durable live widget wiring remains future
 work; private selection records are never embedded into public plugin URLs.
 Cache TTL is 30 seconds by default, bounded to 32 entries/1 MiB serialized data,
-with copy isolation. There is no private persistent metadata cache or background
+with copy isolation. A failed, invalid or regressing cache clock clears the
+entries and stops the read. A fresh read can rebuild them with a working clock.
+There is no private persistent metadata cache or background
 observer. External account changes invalidate data when the next read observes them;
 Library.disconnect clears its cache before clearing local credential state.
 Cache keys also include an opaque library-instance identity, so shared cache injection

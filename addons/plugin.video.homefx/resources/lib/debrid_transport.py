@@ -44,12 +44,15 @@ class _Deadline:
             raise TransportError("transport_failed")
         self.expires = self.last + total
 
-    def remaining(self):
+    def _check_cancelled(self):
         stopped = self.cancelled()
         if type(stopped) is not bool:
             raise TransportError("transport_failed")
         if stopped:
             raise TransportError("cancelled")
+
+    def remaining(self):
+        self._check_cancelled()
         now = self.clock()
         if type(now) not in (int, float) or not self.last <= now <= 10 ** 12:
             raise TransportError("transport_failed")
@@ -57,6 +60,8 @@ class _Deadline:
         remaining = self.expires - now
         if remaining <= 0:
             raise TransportError("timeout")
+        # Shutdown during the clock read must veto the next I/O or result.
+        self._check_cancelled()
         return min(self.timeout, remaining)
 
 
