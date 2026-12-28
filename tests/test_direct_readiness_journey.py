@@ -65,6 +65,71 @@ class DirectReadinessJourneyTests(DebridFixture, unittest.TestCase):
         self.confirm.assert_called_once_with(EPISODE)
         self.player.assert_not_called()
 
+    def test_grant_entering_refresh_margin_during_approval_check_discards_choice(self):
+        session = self.open().session
+        owner = session.current_generation
+
+        def slow_owner():
+            self.fixture.tick[0] = 3550
+            return owner()  # Still valid, but resolution would need a refresh.
+
+        def approve(_):
+            session.current_generation = slow_owner
+            return YES
+
+        recording = DirectRecordingSession(session, self.player, lambda: False)
+        self.network.responses.append(ACCOUNT)
+        before = len(self.network.calls)
+        self.assertEqual(recording.prepare(EPISODE, SOURCE, approve), ('changed', None, None))
+        self.assertEqual(session.status()['state'], 'refresh_required')
+        self.assertEqual(self.requests_since(before), [b'GET /rest/1.0/user'])
+        self.player.assert_not_called()
+
+    def test_disconnect_during_confirmation_still_reports_disconnected(self):
+        session = self.open().session
+
+        def approve(_):
+            session.disconnect()
+            return YES
+
+        recording = DirectRecordingSession(session, self.player, lambda: False)
+        self.network.responses.append(ACCOUNT)
+        before = len(self.network.calls)
+        self.assertEqual(recording.prepare(EPISODE, SOURCE, approve), ('disconnected', None, None))
+        self.assertEqual(self.requests_since(before), [b'GET /rest/1.0/user'])
+        self.player.assert_not_called()
+
+    def test_account_switch_in_shutdown_poll_after_approval_status_discards_choice(self):
+        session = self.open().session
+        status = session.status
+        switch = False
+
+        def arm_switch():
+            nonlocal switch
+            snapshot = status()
+            switch = True
+            session.status = status
+            return snapshot
+
+        def approve(_):
+            session.status = arm_switch
+            return YES
+
+        def cancelled():
+            nonlocal switch
+            if switch:
+                switch = False
+                self.login('second')
+            return False
+
+        recording = DirectRecordingSession(session, self.player, cancelled)
+        self.network.responses.append(ACCOUNT)
+        before = len(self.network.calls)
+        self.assertEqual(recording.prepare(EPISODE, SOURCE, approve), ('changed', None, None))
+        self.assertNotEqual(self.snapshot().generation, self.initial.generation)
+        self.assertEqual(len(self.network.calls), before + 4)  # One read and three login calls.
+        self.player.assert_not_called()
+
     def test_replacement_in_confirmation_cannot_bind_the_link_to_the_new_account(self):
         def replace(_):
             self.login('second')

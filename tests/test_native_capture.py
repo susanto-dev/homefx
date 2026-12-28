@@ -1,4 +1,6 @@
 """Recording notifications keep their dispatch and ordering through delayed delivery."""
+import copy
+import pickle
 import unittest
 from unittest.mock import patch
 
@@ -13,6 +15,8 @@ class DispatchCaptureTests(unittest.TestCase):
         observer = PlaybackEvents(2, 4, lambda: False, lambda: 4)
         capture = CapturedCallbacks.for_dispatch(observer, 2, 4)
         self.assertEqual(capture.callback('unknown')(), EventResult.INVALID)
+        with self.assertRaisesRegex(TypeError, '^noncopyable_capture$'):
+            copy.copy(capture)
         self.assertTrue(capture.close_if_unused())
         self.assertEqual(capture.callback('onAVStarted')(), EventResult.STALE)
         self.assertEqual(capture.sample(5, 10)(), EventResult.STALE)
@@ -92,6 +96,17 @@ class CaptureTests(unittest.TestCase):
             CapturedCallbacks(self.selection)
         self.assertEqual(self.capture.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
         self.assertEqual(self.selection.snapshot().state, 'stopped')
+
+    def test_copy_cannot_fork_sample_and_stop_sequences(self):
+        self.dispatch()
+        self.assertEqual(self.capture.callback('onAVStarted')(), EventResult.ACCEPTED)
+        for duplicate in (copy.copy, copy.deepcopy, pickle.dumps):
+            with self.subTest(operation=duplicate.__name__):
+                with self.assertRaisesRegex(TypeError, '^noncopyable_capture$'):
+                    duplicate(self.capture)
+        self.assertEqual(self.capture.sample(23, 90)(), EventResult.ACCEPTED)
+        self.assertEqual(self.capture.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.assertEqual(self.selection.stopped_bookmark()['position'], 23)
 
     def test_pre_dispatch_start_cannot_be_delivered_after_play(self):
         early = self.capture.callback('onAVStarted')

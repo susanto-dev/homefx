@@ -1,6 +1,4 @@
 """Bind simulated viewer actions to their originating recording selection."""
-from threading import Lock
-
 from tools.native_playback import LocalSelection
 from tools.native_resume import ResumeTransfer
 
@@ -15,10 +13,13 @@ class PlaybackControls:
     def __init__(self, selection, *, previous_dispatch=None):
         if type(selection) is not LocalSelection:
             raise ValueError('invalid_controls_target')
+        # The selection owns the one-use link, even if UI code copies the
+        # handle. Rebinding it could restore an older stop after a replay.
+        with selection._lock:
+            if hasattr(selection, '_resume_source'):
+                raise ValueError('invalid_controls_target')
+            selection._resume_source = previous_dispatch
         self._selection = selection
-        self._previous_dispatch = previous_dispatch
-        self._resume_lock = Lock()
-        self._used = False
 
     def select_subtitle(self, picker, *, requested, preferred=None):
         selection = self._selection
@@ -33,12 +34,10 @@ class PlaybackControls:
 
     def resume(self, previous, prompt, seek):
         """Spend one resume decision before any ownership probe or prompt."""
-        with self._resume_lock:
-            if self._used:
-                return False
-            self._used = True
         current = self._selection
-        if (self._previous_dispatch is None or self._previous_dispatch() is not previous
+        with current._lock:
+            source, current._resume_source = current._resume_source, None
+        if (source is None or source() is not previous
                 or type(previous) is not LocalSelection or previous._player is not current._player
                 or previous._attempt_id >= current._attempt_id):
             return False
