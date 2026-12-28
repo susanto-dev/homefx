@@ -155,6 +155,7 @@ class LocalSelection:
         self._offer_lock = Lock()
         self._offered = set()
         self._resume_closed = False
+        self._terminal_captured = False
         self._finished = False
 
     def choose(self, picker):
@@ -210,7 +211,7 @@ class LocalSelection:
             return False
         # Ownership probes can pump a terminal callback after the snapshot.
         return (_blocked_owner(self._cancelled, self._current, self._generation) is None
-                and not self._finished)
+                and not self._finished and not self._terminal_captured)
 
     def _manual_subtitles(self, requested, attempt_id, generation, action):
         if requested is not True:

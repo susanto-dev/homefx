@@ -37,6 +37,12 @@ class CapturedCallbacks:
         self._lock = Lock()
         self._sequence = 0
         self._closed = False
+        self._terminal_captured = False
+
+    @property
+    def terminal_captured(self):
+        with self._lock:
+            return self._terminal_captured
 
     def close_if_unused(self):
         """Retire a rejected dispatch only if no notification is in flight or delivered."""
@@ -49,14 +55,14 @@ class CapturedCallbacks:
     def callback(self, name):
         if type(name) is not str or name not in _EVENTS:
             return lambda: EventResult.INVALID
-        return self._capture(self._bridge.callback, name)
+        return self._capture(_EVENTS[name], self._bridge.callback, name)
 
     def sample(self, position, duration=None):
         if not PlaybackEvents._sample(position, duration):
             return lambda: EventResult.INVALID
-        return self._capture(self._bridge.sample, position, duration)
+        return self._capture('sample', self._bridge.sample, position, duration)
 
-    def _capture(self, forward, *args):
+    def _capture(self, event, forward, *args):
         selection = self._selection
         with self._lock:
             if self._closed:
@@ -67,6 +73,14 @@ class CapturedCallbacks:
                 return lambda: EventResult.INVALID
             self._sequence += 1
             sequence = self._sequence
+            # A queued notification can veto a control even if delivery
+            # later returns BUSY or STALE. Only delivery can finish a play.
+            if event in {'stopped', 'ended', 'error'}:
+                self._terminal_captured = True
+            if selection is not None and event != 'av_started':
+                selection._resume_closed = True
+                if self._terminal_captured:
+                    selection._terminal_captured = True
         attempt, generation = self._attempt, self._generation
 
         def deliver():
