@@ -79,6 +79,47 @@ class DirectDispatchTests(unittest.TestCase):
         self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7)
         self.player.assert_not_called()
 
+    def test_slow_standalone_account_check_cannot_outlive_resolution_deadline(self):
+        now = 0
+
+        def slow_check():
+            nonlocal now
+            now = 60
+            return 7
+
+        def clock():
+            if self.session.unrestrict.called:
+                self.session.current_generation.side_effect = slow_check
+            return now
+
+        selection = self.selected()
+        self.assertEqual(play_selected(selection, MOVIE, 7, self.session, self.player,
+                                       lambda: False, clock=clock), PlaybackResult.EXPIRED)
+        self.assertEqual(self.play(selection), PlaybackResult.SOURCE_MISSING)
+        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.player.assert_not_called()
+
+    def test_final_standalone_clock_probe_cannot_mask_shutdown_or_rollback(self):
+        for expected in (PlaybackResult.STATE_UNAVAILABLE, PlaybackResult.CANCELLED):
+            with self.subTest(expected=expected):
+                readings = iter((0, 1, 2))
+                cancelled = Mock(return_value=False)
+
+                def clock():
+                    tick = next(readings, None)
+                    if tick is not None:
+                        return tick
+                    if expected == PlaybackResult.CANCELLED:
+                        cancelled.return_value = True
+                        return 3
+                    return 1
+
+                result = play_selected(self.selected(), MOVIE, 7, self.session, self.player,
+                                       cancelled, clock=clock)
+                self.assertEqual(result, expected)
+        self.assertEqual(self.session.unrestrict.call_count, 2)
+        self.player.assert_not_called()
+
     def test_noncallable_recorder_blocks_resolution(self):
         result = play_selected(self.selected(), MOVIE, 7, self.session, None, lambda: False)
         self.assertEqual(result, PlaybackResult.STATE_UNAVAILABLE)

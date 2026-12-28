@@ -11,13 +11,22 @@ def _snapshot(values):
     return tuple(values)
 
 
-def _streams(player, active):
+def _read_streams(player, active):
     values = player.getAvailableSubtitleStreams()
     snapshot = _snapshot(values)
     # The ownership probe can pump a callback that edits a shared stream list.
     if active() is not True or _snapshot(values) != snapshot:
         return None
     return snapshot
+
+
+def _streams(player, active):
+    # A detached list cannot reveal changes to the player during the first
+    # ownership check. Take one more guarded sample, never poll or retry.
+    streams = _read_streams(player, active)
+    if streams and _read_streams(player, active) != streams:
+        return None
+    return streams
 
 
 def _label(number, value, preferred):

@@ -42,7 +42,7 @@ class RecordingControlTests(unittest.TestCase):
 
     def test_file_switch_after_track_verification_keeps_dispatched_choice_uncertain(self):
         def playing_file():
-            if self.player.getAvailableSubtitleStreams.call_count == 3:
+            if self.player.getAvailableSubtitleStreams.call_count == 6:
                 # The picker verifies the stream list, then the outer controls
                 # check the playing file once more before returning.
                 return next(after_reread, SECOND)
@@ -64,7 +64,7 @@ class RecordingControlTests(unittest.TestCase):
 
         def observe():
             state = snapshot()
-            if self.player.getAvailableSubtitleStreams.call_count == 3:
+            if self.player.getAvailableSubtitleStreams.call_count == 6:
                 # The next observation, after track verification, is unavailable.
                 selection.snapshot = Mock(side_effect=RuntimeError('private failure'))
             return state
