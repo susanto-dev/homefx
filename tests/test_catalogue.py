@@ -7,6 +7,7 @@ from unittest.mock import patch
 from weakref import ref
 
 from test_combined_movies import Session
+from resources.lib import trakt_views
 from resources.lib.trakt_auth import AuthError
 from resources.lib.trakt_client import ApiError
 from resources.lib.trakt_library import Library, MemoryCache
@@ -281,6 +282,44 @@ class CatalogueTests(unittest.TestCase):
             page = self.library.widget_catalogue_page('catalogue_all', self.refs['catalogue_all'], 1)
         self.assertEqual(len(payloads), 2)
         self.assertEqual([row['list_count'] for row in page['items']], [1, 2, 1, 1, 1])
+
+    def test_display_only_the_requested_page_search_match_or_details(self):
+        self.session.sources = {1: [title(i) for i in range(1, 101)], 2: [title(101, 'Unique')]}
+        feed = 'catalogue_all'
+        displayed = []
+        display = trakt_views._ListTitle.display
+
+        def project(record):
+            displayed.append(record.trakt_id)
+            return display(record)
+
+        with patch.object(trakt_views._ListTitle, 'display', project):
+            page = self.library.widget_catalogue_page(feed, self.refs[feed], 6)
+            self.assertEqual(displayed, [101])
+            row, = page['items']
+            scope = feed, self.refs[feed], row['item_ref']
+            self.assertEqual(self.library.widget_catalogue_details(*scope)['items'], [row])
+            self.assertEqual(displayed, [101, 101])
+            self.assertEqual(self.library.widget_catalogue_lists(*scope)['items'][0]['position'], 2)
+            self.assertEqual(displayed, [101, 101])
+            self.assertEqual(self.library.search_catalogue('Unique')['items'][0]['trakt_id'], 101)
+            self.assertEqual(displayed, [101, 101, 101])
+
+    def test_hidden_enrichment_conflicts_still_reject_the_whole_catalogue(self):
+        duplicate = self.session.sources[2][0]['movie']
+        for movie in (self.session.sources[1][0]['movie'], duplicate):
+            movie.update(overview='Overview', rating=8, votes=25, released='2022-02-01')
+            movie['ids']['tmdb'] = 10
+        shared, = self.view('catalogue_shared')['items']
+        self.assertEqual((shared['tmdb_id'], shared['trakt_rating'], shared['trakt_votes'],
+                          shared['overview'], shared['list_count']), (10, 8.0, 25, 'Overview', 2))
+        for change in [{'ids': {'trakt': 1, 'tmdb': 11}}, {'overview': 'Different'}, {'rating': 9},
+                       {'votes': 26}, {'released': '2022-02-02'}]:
+            with self.subTest(change=change), patch.dict(duplicate, change):
+                with self.assertRaisesRegex(ApiError, 'conflicting_metadata'):
+                    self.view('catalogue_shows')
+                with self.assertRaisesRegex(ApiError, 'conflicting_metadata'):
+                    self.library.search_catalogue('Straße')
 
     def test_visible_page_only_issues_title_and_source_locators(self):
         self.session.sources = {1: [title(i) for i in range(1, 22)], 2: [title(22)]}

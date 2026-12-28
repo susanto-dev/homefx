@@ -485,3 +485,11 @@ folders from Next aired. It avoids a second copy of each episode row.
 The offline recorder verifies the file and account again before seeking
 to a resume position. Preview stays synthetic and Development stays
 read-only.
+
+## Large catalogue views (0.17.78 candidate)
+
+Development uses less memory for large catalogues by building display
+rows only for the requested results. It still checks all titles for
+conflicts. The offline recorder checks for account changes during
+subtitle controls. Preview stays synthetic and Development stays
+read-only.

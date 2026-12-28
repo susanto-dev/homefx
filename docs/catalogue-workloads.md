@@ -112,6 +112,34 @@ Widgets in the same profile [share the cooldown](widget-load.md). The
 60 seconds come from the simulated `Retry-After` header. HomeFX assumes
 no fixed Trakt quota. These counts cannot predict TV load times.
 
+## Memory while filtering saved titles
+
+HomeFX compares normalized metadata for **every** title, including titles
+outside the requested page or filter. Conflicting dates, artwork IDs, overviews
+or ratings still stop the catalogue. Only visible titles need display rows.
+Looking up a title's containing lists checks membership without building any
+title display rows. The [catalogue tests](../tests/test_catalogue.py) cover
+these cases and verify that duplicate titles retain their list counts.
+
+A Python 3.12.14 sample used the five distinct 2,000-entry lists from the
+[limits benchmark](../tools/benchmark_catalogue_limits.py), with the clock
+fixed at midnight UTC on January 1, 2026. The table compares peak Python
+allocations in decimal MB measured with `tracemalloc` before and after
+delaying display rows until after filtering and paging.
+
+| Library call | Returned titles | Before | After |
+|---|---:|---:|---:|
+| All titles, page 500 | 20 | 6.34 | 3.93 |
+| Local search for `title 9999` | 1 | 5.14 | 2.71 |
+| Upcoming shows | 500 | 5.17 | 2.75 |
+| All titles, unpaged | 10,000 | 9.37 | 9.35 |
+| Local search for `title` | 10,000 | 6.34 | 5.77 |
+
+The [synthetic session](../tests/test_catalogue.py) had already prepared the
+responses and loaded the account. Each call read the list index and all five
+lists with caching disabled. This measures library work only. Transport, Kodi
+rendering and TV memory use are outside the sample.
+
 ## Trakt title search and related movies
 
 The [client boundary test](../tests/test_trakt_client.py) uses 100 fabricated

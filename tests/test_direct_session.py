@@ -380,6 +380,50 @@ class DirectRecordingTests(unittest.TestCase):
         self.provider.unrestrict.assert_called_once()
         self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
 
+    def test_inflight_account_loss_vetoes_track_change_or_invalidates_acknowledgement(self):
+        main = get_ident()
+        for read, expected, issued in ((4, 'stale', 0), (6, 'uncertain', 1)):
+            with self.subTest(read=read):
+                self.generation = 7
+                tracks = self.with_tracks()
+                self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
+                self.assertEqual(self.session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+                entered, release = Event(), Event()
+                deliveries = []
+                probes = 0
+
+                def owner():
+                    nonlocal probes
+                    if get_ident() != main:
+                        self.generation = 8
+                        entered.set()
+                        if not release.wait(5):
+                            raise TimeoutError()
+                        return self.generation
+                    observed = self.generation
+                    if tracks.getAvailableSubtitleStreams.call_count == read:
+                        probes += 1
+                        # The final probe is returning the old account while
+                        # the pause callback is observing its replacement.
+                        if probes == 2:
+                            deliveries.append(worker.submit(self.session.callbacks.callback('onPlayBackPaused')))
+                            entered.wait(5)
+                    return observed
+
+                with ThreadPoolExecutor(max_workers=1) as worker:
+                    try:
+                        self.provider.current_generation.side_effect = owner
+                        result = self.session.tracks.select_subtitle(lambda _: 0, requested=True)
+                        self.assertTrue(entered.is_set())
+                        self.assertFalse(deliveries[0].done())
+                    finally:
+                        release.set()
+                        self.provider.current_generation.side_effect = lambda: self.generation
+                    self.assertEqual(deliveries[0].result(), EventResult.TERMINAL)
+                self.assertEqual(self.session.snapshot().state, 'session_changed')
+                self.assertEqual(result, expected)
+                self.assertEqual(tracks.setSubtitleStream.call_count, issued)
+
     def test_stop_during_final_owner_probe_suppresses_setter(self):
         tracks = self.with_tracks()
         events = []

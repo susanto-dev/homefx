@@ -75,10 +75,15 @@ class DirectRecordingSession:
             return False
         if _blocked_owner(self._cancelled, self._session.current_generation, generation) is not None:
             return False
-        # The final ownership check can itself pump a stop notification.
+        # A callback may be invalidating playback during the final ownership
+        # check. Never act on its previous state or wait for delivery.
         with self._lock:
-            return (not self._busy and self._observer is observer and not self._callbacks.terminal_captured
-                    and observer._state in ('playing', 'paused'))
+            if self._busy or self._observer is not observer or not observer._lock.acquire(blocking=False):
+                return False
+            try:
+                return not self._callbacks.terminal_captured and observer._state in ('playing', 'paused')
+            finally:
+                observer._lock.release()
 
     def snapshot(self):
         with self._lock:
