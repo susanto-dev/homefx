@@ -198,7 +198,7 @@ class RecordingSession:
                         self._current, self._callbacks, self._controls = selection, callbacks, controls
                 return choice
 
-            result = selection.choose(pick)
+            result = selection.choose(pick, final_check=origin.valid if origin is not None else None)
             with self._lock:
                 if result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN):
                     # A cancelled picker spends an attempt ID but never replaces
