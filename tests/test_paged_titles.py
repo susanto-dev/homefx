@@ -61,6 +61,38 @@ class PagedTitleTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.library.widget_details(self.ref, row['item_ref'])['items'], [row])
         self.assertEqual(len(self.library.widget_list(self.ref)['items']), 101)
 
+    def test_detail_matches_all_identities_but_projects_only_the_saved_title_and_result(self):
+        self.items[:0] = [{'type': 'person', 'person': {'ids': {'trakt': 101}}},
+                          {'type': 'show', 'show': {'ids': {'trakt': 101}, 'title': 'Shared'}}]
+        saved = self.library.widget_list(self.ref)['items'][-1]
+        source = saved['item_ref']
+        result = self.library.widget_discovery_page(self.ref, source, 'search', 6)['items'][-1]
+        self.calls.clear()
+        prefs = self.library._preferences
+        with (patch.object(trakt_views, '_list_description', wraps=trakt_views._list_description) as project,
+              patch.object(trakt_client, '_validate_title', wraps=trakt_client._validate_title) as validate,
+              patch.object(prefs, 'widget_item_refs', wraps=prefs.widget_item_refs) as issue,
+              patch.object(prefs, 'widget_discovery_refs', wraps=prefs.widget_discovery_refs) as discover):
+            self.assertEqual(self.library.widget_details(self.ref, source)['items'], [saved])
+            detail = self.library.widget_discovery_details(self.ref, source, 'search', result['result_ref'])
+            self.assertEqual(detail['items'], [result])
+        self.assertEqual(project.call_count, 2)
+        self.assertEqual([call.args[0]['ids']['trakt'] for call in validate.call_args_list
+                          if call.kwargs['project']], [300])
+        members = [('show', 101)] + [('movie', i) for i in range(1, 102)]
+        self.assertEqual([call.args[2] for call in issue.call_args_list], [members, members])
+        self.assertEqual(discover.call_args.args[4], [('movie', i) for i in range(400, 299, -1)])
+        self.assertEqual(self.calls, [])
+
+    def test_ambiguous_source_or_result_never_opens_the_first_match(self):
+        source = self.library.widget_list_page(self.ref, 1)['items'][0]['item_ref']
+        result = self.library.widget_discovery_page(self.ref, source, 'related', 1)['items'][0]['result_ref']
+        for name, target in [('widget_item_refs', source), ('widget_discovery_refs', result)]:
+            with self.subTest(name=name), patch.object(self.library._preferences, name,
+                                                       return_value=[target] * 101):
+                with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                    self.library.widget_discovery_details(self.ref, source, 'related', result)
+
     def test_exact_boundary_empty_first_and_unavailable_later_page(self):
         for size, count in [(0, 1), (20, 1), (21, 2), (40, 2)]:
             with self.subTest(size=size):

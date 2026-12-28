@@ -469,3 +469,11 @@ rows for unfiltered list pages, title searches and related movies. The
 offline recorder reports an uncertain start if it loses track of the
 attempt during startup. Preview stays synthetic and Development stays
 read-only.
+
+## Saved titles and Discovery details (0.17.76 candidate)
+
+Development checks every current reference but builds a display row only
+for the matching saved title or Discovery result. Missing or ambiguous
+matches stop the lookup. The offline recorder treats startup as uncertain
+while file verification is pending or if it fails. Preview stays synthetic
+and Development stays read-only.

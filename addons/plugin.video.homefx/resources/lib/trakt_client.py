@@ -210,6 +210,12 @@ def _season_rows(items, maximum):
     return rows
 
 
+def metadata_identities(items, kind, wrapped=False):
+    """Validate discovery membership without materializing all display rows."""
+    _validate_titles(items, kind, wrapped)
+    return [(kind, (item[kind] if wrapped else item)["ids"]["trakt"]) for item in items]
+
+
 def metadata_rows(items, kind, wrapped=False, *, window=None):
     """Validate every title and project all or a zero-based range in source order."""
     rows = []

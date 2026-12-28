@@ -35,8 +35,10 @@ toward the skipped total without taking a title slot. A duplicate or malformed
 title anywhere in the result still stops the page.
 
 Discovery resolves the original title against its full selected list before
-fetching results. Movie progress views still need the full movie set and
-history to filter and sort before paging. Each page is a fresh Kodi invocation,
+fetching results. For a saved title, a Discovery source or a Discovery result,
+HomeFX checks every current reference and builds a display row only for the
+unique match. A missing or ambiguous match stops the lookup. Movie progress
+views still need the full movie set and history to filter and sort before paging. Each page is a fresh Kodi invocation,
 so returning to a page can repeat that work.
 There is no persistent page snapshot or history cache. Changes at the service can
 move titles between pages or change the number of pages between opens.
@@ -65,7 +67,13 @@ to 0.16 MB for search or related results. These measurements exclude reading
 and copying the responses. Including the library's source check and simulated
 search reads, a cached 2,000-movie list and 2,000 fresh search results took
 3.32 MB before and 2.33 MB after. Both searches made 20 simulated GETs.
-These figures do not measure network latency or TV performance.
+
+A separate Python 3.12.14 sample used a cached list of 2,000 fabricated movies
+and 2,000 cached search results, opening the last title in each. Including
+response copies and all reference checks, peak Python allocations fell from
+2.03 MB to 1.65 MB for saved details and from 2.03 MB to 1.76 MB for search
+details. Neither lookup issued extra simulated GETs. These figures do not
+measure network latency or TV performance.
 
 ## Short TV check
 
