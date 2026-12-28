@@ -4,9 +4,10 @@ import unittest
 from unittest.mock import Mock
 
 from test_direct_playback import LINK, MEDIA, MOVIE
+from test_direct_prepare import YES
 from tools.direct_selection import DirectSelection
 from tools.direct_session import DirectRecordingSession
-from resources.lib.debrid_client import Download
+from resources.lib.debrid_client import Account, Download
 from resources.lib.playback import PlaybackResult
 from resources.lib.playback_events import MAX_ID, EventResult
 
@@ -89,6 +90,60 @@ class DirectRecordingTests(unittest.TestCase):
         self.assertEqual(self.play(), PlaybackResult.ALREADY_ATTEMPTED)
         self.assertEqual(self.session.snapshot().state, 'expired')
         self.assertEqual(self.provider.unrestrict.call_count, 2)
+
+    def test_rejection_without_events_releases_even_if_the_dialog_was_cancelled(self):
+        retired = []
+
+        def reject(*args):
+            retired.append(self.session.callbacks)
+            self.cancelled = True
+            return False
+
+        self.player.side_effect = reject
+        self.assertEqual(self.play(), PlaybackResult.START_REJECTED)
+        self.assertIsNone(self.session.callbacks)
+        self.assertEqual(retired[0].callback('onAVStarted')(), EventResult.STALE)
+        self.provider.unrestrict.assert_called_once()
+        self.cancelled = False
+        self.player.side_effect = None
+        self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
+
+    def test_account_change_after_accepted_stop_allows_fresh_confirmation(self):
+        self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
+        old = self.session.callbacks
+        self.assertEqual(old.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertEqual(old.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.generation = 8
+        self.assertEqual(self.session.snapshot().state, 'session_changed')
+        self.provider.status.return_value = dict(state='ready', generation=8, login='idle')
+        self.provider.account.return_value = Account('free', 0, '2030-01-01T00:00:00Z')
+        confirm = Mock(return_value=YES)
+        status, choice, generation = self.session.prepare(MOVIE, LINK, confirm)
+        self.assertEqual((status, generation), ('ready', 8))
+        confirm.assert_called_once_with(MOVIE)
+        self.provider.unrestrict.assert_called_once()
+        self.assertEqual(self.session.play(choice, MOVIE, generation), PlaybackResult.ACCEPTED)
+        self.provider.unrestrict.assert_called_with(LINK, expected_generation=8)
+        self.assertEqual(old.callback('onPlayBackError')(), EventResult.TERMINAL)
+        self.assertEqual(self.play(), PlaybackResult.ALREADY_ATTEMPTED)
+
+    def test_stop_captured_but_not_accepted_before_account_change_keeps_reservation(self):
+        self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
+        stop = self.session.callbacks.callback('onPlayBackStopped')
+        self.generation = 8
+        self.assertEqual(stop(), EventResult.TERMINAL)
+        self.assertEqual(self.session.prepare(MOVIE, LINK, lambda _: YES), ('busy', None, None))
+        self.provider.account.assert_not_called()
+        self.provider.unrestrict.assert_called_once()
+
+    def test_busy_submission_still_observes_cancellation_without_freeing_recorder(self):
+        self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
+        self.cancelled = True
+        self.assertEqual(self.play(), PlaybackResult.ALREADY_ATTEMPTED)
+        self.cancelled = False
+        self.assertEqual(self.session.callbacks.callback('onAVStarted')(), EventResult.TERMINAL)
+        self.assertEqual(self.session.snapshot().state, 'cancelled')
+        self.provider.unrestrict.assert_called_once()
 
     def test_observer_setup_rechecks_deadline_clock_and_ownership_before_recorder(self):
         for now, generation, expected in ((60, 7, PlaybackResult.EXPIRED),

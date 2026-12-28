@@ -62,6 +62,22 @@ class ManualTrackTests(unittest.TestCase):
         self.assertEqual(self.pick(lambda _: 0), 'stale')
         self.select.assert_not_called()
 
+    def test_hidden_track_replacement_during_setter_leaves_choice_uncertain(self):
+        streams = ['first.srt', 'eng']
+        self.read.return_value = streams
+
+        def replace(index):
+            streams[index] = 'second.srt'
+
+        self.select.side_effect = replace
+        self.assertEqual(self.pick(lambda _: 0), 'uncertain')
+        self.select.assert_called_once_with(0)
+
+    def test_failed_stream_read_after_setter_is_not_a_reason_to_retry(self):
+        self.read.side_effect = [['eng'], ['eng'], TimeoutError('private')]
+        self.assertEqual(self.pick(lambda _: 0), 'uncertain')
+        self.select.assert_called_once_with(0)
+
     def test_lost_setter_result_is_uncertain_and_never_retried(self):
         self.select.side_effect = TimeoutError('private')
         self.assertEqual(self.pick(lambda _: 0), 'uncertain')

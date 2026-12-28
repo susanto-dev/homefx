@@ -16,6 +16,8 @@ class DispatchCaptureTests(unittest.TestCase):
         self.assertTrue(capture.close_if_unused())
         self.assertEqual(capture.callback('onAVStarted')(), EventResult.STALE)
         self.assertEqual(capture.sample(5, 10)(), EventResult.STALE)
+        with self.assertRaisesRegex(ValueError, '^invalid_capture_target$'):
+            CapturedCallbacks.for_dispatch(observer, 2, 4)
         self.assertEqual(observer.snapshot().state, 'waiting')
 
     def test_pending_start_blocks_retirement_before_delivery(self):
@@ -23,9 +25,26 @@ class DispatchCaptureTests(unittest.TestCase):
         capture = CapturedCallbacks.for_dispatch(observer, 2, 4)
         start = capture.callback('onAVStarted')
         self.assertFalse(capture.close_if_unused())
+        with self.assertRaisesRegex(ValueError, '^invalid_capture_target$'):
+            CapturedCallbacks.for_dispatch(observer, 2, 4)
         self.assertEqual(start(), EventResult.ACCEPTED)
         self.assertFalse(capture.close_if_unused())
-        self.assertEqual(capture.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        stop = capture.callback('onPlayBackStopped')
+        self.assertTrue(capture.terminal_captured)
+        self.assertFalse(capture.terminal_accepted)
+        self.assertEqual(stop(), EventResult.ACCEPTED)
+        self.assertTrue(capture.terminal_accepted)
+
+    def test_binding_during_an_observer_probe_fails_without_spending_the_claim(self):
+        def cancelled():
+            with self.assertRaisesRegex(ValueError, '^invalid_capture_target$'):
+                CapturedCallbacks.for_dispatch(observer, 2, 4)
+            return False
+
+        observer = PlaybackEvents(2, 4, cancelled, lambda: 4)
+        self.assertEqual(observer.snapshot().state, 'waiting')
+        capture = CapturedCallbacks.for_dispatch(observer, 2, 4)
+        self.assertEqual(capture.callback('onAVStarted')(), EventResult.ACCEPTED)
 
     def test_direct_capture_requires_matching_tags_and_a_fresh_observer(self):
         observer = PlaybackEvents(1, 0, lambda: False, lambda: 0)
@@ -35,6 +54,10 @@ class DispatchCaptureTests(unittest.TestCase):
                 CapturedCallbacks.for_dispatch(target, attempt, generation)
         capture = CapturedCallbacks.for_dispatch(observer, 1, 0)
         self.assertEqual(capture.callback('onAVStarted')(), EventResult.ACCEPTED)
+
+    def test_already_started_observer_cannot_switch_to_a_new_capture_counter(self):
+        observer = PlaybackEvents(1, 0, lambda: False, lambda: 0)
+        self.assertEqual(observer.observe(1, 0, 1, 'av_started'), EventResult.ACCEPTED)
         with self.assertRaisesRegex(ValueError, '^invalid_capture_target$'):
             CapturedCallbacks.for_dispatch(observer, 1, 0)
 
@@ -47,6 +70,7 @@ class DispatchCaptureTests(unittest.TestCase):
         self.assertEqual(sample(), EventResult.ACCEPTED)
         self.assertEqual(sample(), EventResult.STALE)
         self.assertEqual(delayed(), EventResult.STALE)
+        self.assertFalse(capture.terminal_accepted)
         snapshot = observer.snapshot()
         self.assertEqual((snapshot.state, snapshot.position), ('playing', 35))
 
@@ -60,6 +84,14 @@ class CaptureTests(unittest.TestCase):
 
     def dispatch(self):
         self.assertEqual(self.selection.choose(lambda _: 0), PlaybackResult.ACCEPTED)
+
+    def test_another_handle_cannot_restart_the_sequence_before_a_stop(self):
+        self.dispatch()
+        self.assertEqual(self.capture.callback('onAVStarted')(), EventResult.ACCEPTED)
+        with self.assertRaisesRegex(ValueError, '^invalid_capture_target$'):
+            CapturedCallbacks(self.selection)
+        self.assertEqual(self.capture.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.assertEqual(self.selection.snapshot().state, 'stopped')
 
     def test_pre_dispatch_start_cannot_be_delivered_after_play(self):
         early = self.capture.callback('onAVStarted')
@@ -93,6 +125,7 @@ class CaptureTests(unittest.TestCase):
         self.probe = lambda: False
         self.assertEqual(delivered, [EventResult.BUSY])
         self.assertEqual(stop(), EventResult.STALE)
+        self.assertFalse(self.capture.terminal_accepted)
         self.assertEqual(self.selection.snapshot().state, 'playing')
 
     def test_old_handle_stays_bound_after_another_selection_starts(self):

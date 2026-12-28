@@ -89,11 +89,12 @@ class DirectRecordingSession:
             yield PlaybackResult.ALREADY_ATTEMPTED
             return
         try:
-            if self._observer is not None:
-                current = self.snapshot()
-                if current is None or current.state not in ('ended', 'stopped', 'error'):
-                    yield PlaybackResult.ALREADY_ATTEMPTED
-                    return
+            # A later account change can erase the old observation. Preserve
+            # only proof of an accepted terminal event across that change.
+            if self._callbacks is not None and not self._callbacks.terminal_accepted:
+                self.snapshot()  # Still apply cancellation, generation and timeout guards.
+                yield PlaybackResult.ALREADY_ATTEMPTED
+                return
             if self._last_id >= MAX_ID or not callable(self._player):
                 yield PlaybackResult.STATE_UNAVAILABLE
                 return
@@ -186,8 +187,7 @@ class DirectRecordingSession:
         if result == PlaybackResult.START_REJECTED:
             # Capture may precede delivery. Seal the handle before releasing an
             # explicit rejection, so even a racing start cannot be orphaned.
-            current = self.snapshot()
-            if current is None or current.state != 'waiting' or not self.callbacks.close_if_unused():
+            if not self.callbacks.close_if_unused():
                 return PlaybackResult.START_UNCERTAIN, None
             with self._lock:
                 self._observer = self._callbacks = self._tracks = None

@@ -47,6 +47,22 @@ class EmbeddedTracksTests(unittest.TestCase):
         nested.assert_not_called()
         self.assertFalse(self.tracks.busy)
 
+    def test_owner_loss_during_post_selection_read_keeps_reservation_until_return(self):
+        nested = []
+        self.player.setSubtitleStream.return_value = None
+
+        def streams():
+            if self.player.setSubtitleStream.called:
+                nested.append(self.tracks.select_subtitle(Mock(), requested=True))
+                self.active.return_value = False
+            return ['eng']
+
+        self.player.getAvailableSubtitleStreams.side_effect = streams
+        self.assertEqual(self.tracks.select_subtitle(lambda _: 0, requested=True), 'uncertain')
+        self.assertEqual(nested, ['busy'])
+        self.player.setSubtitleStream.assert_called_once_with(0)
+        self.assertFalse(self.tracks.busy)
+
     def test_guard_owns_reservation_until_stale_result(self):
         states = []
 

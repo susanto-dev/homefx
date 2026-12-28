@@ -62,12 +62,18 @@ neutral label for other names. The viewer still chooses the track.
 
 [Kodi 21.2](https://github.com/xbmc/xbmc/blob/d1a1d48c3cb3722d39264ffdd8132f755ffecd27/xbmc/interfaces/legacy/Player.cpp#L515-L547)
 returns each stream's language or a fallback name. These labels cannot
-prove whether a stream is embedded or external. Rechecking the list before
-selection catches changed labels but cannot detect a swap of identically
-labelled tracks. For a valid index, `setSubtitleStream` also enables
-visibility. Its void return gives no confirmation of the result. In the
-rehearsal, `selected` for a track means the setter returned normally.
-Verify the actual language and visible text separately on TV.
+prove whether a stream is embedded or external. For a valid index,
+`setSubtitleStream` also enables visibility. Its void return gives no
+confirmation of the result.
+
+The recorder compares the original list before and after the setter,
+including names hidden in the picker. A change before dispatch blocks
+the command. A change, failed read or loss of playback ownership after
+dispatch leaves the result `uncertain` without a retry. The recorder skips
+the final read if the viewer cancelled during the setter. A `selected`
+result means the setter returned normally and the list still matched.
+Identically labelled tracks could still swap places. Verify the actual
+language and visible text separately on TV.
 
 The [search tests](../tests/test_native_subtitles.py) inject a dialog
 that takes no arguments. Results and service errors are fabricated.
