@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons/plugin.video.homefx"))
 from resources.lib import trakt_calendar as calendar
 from resources.lib.trakt_auth import AuthError
-from resources.lib.trakt_client import ApiError
+from resources.lib.trakt_client import ApiError, Client, Response
 
 NOW = datetime(2026, 11, 13, 12, tzinfo=timezone.utc)
 
@@ -122,6 +122,32 @@ class CalendarTests(unittest.TestCase):
             invalid = entry(stamp=stamp)
             with self.subTest(stamp=stamp), self.assertRaises(ApiError):
                 calendar.upcoming(Session([invalid]), "2026-11-13", now=NOW)
+
+    def test_calendar_client_rejects_offset_minute_overflow_before_projection(self):
+        row = entry(stamp="2026-11-14T00:00:00+00:99")
+        client = Client(lambda *args: Response(200, {}, [row]), "id", "token")
+        with self.assertRaisesRegex(ApiError, "invalid_metadata"):
+            client.calendar_shows("2026-11-13")
+        row["first_aired"] = "2026-11-14T05:45:00.123456+05:45"
+        row["episode"]["first_aired"] = "2026-11-13T20:30:00.123456-03:30"
+        result = client.calendar_shows("2026-11-13")
+        self.assertEqual(result["entries"][0]["first_aired"], row["first_aired"])
+
+    def test_invalid_offsets_cannot_move_an_episode_to_another_utc_date(self):
+        for stamp in ("2026-11-14T00:00:00+00:99", "2026-11-13T23:30:00-00:60"):
+            with self.subTest(stamp=stamp), self.assertRaisesRegex(ApiError, "invalid_calendar_date"):
+                calendar.upcoming(Session([entry(), entry(102, number=2, stamp=stamp)]), "2026-11-13", now=NOW)
+
+        # A malformed nested time must fail even when a permissive parser
+        # would normalize it to exactly the outer instant.
+        row = entry()
+        row["episode"]["first_aired"] = "2026-11-14T01:00:00+00:60"
+        with self.assertRaisesRegex(ApiError, "invalid_calendar_date"):
+            calendar.upcoming(Session([row]), "2026-11-13", now=NOW)
+
+        row["episode"]["first_aired"] = "2026-11-14T05:45:00+05:45"
+        result = calendar.upcoming(Session([row]), "2026-11-13", now=NOW)
+        self.assertEqual(result[0]["release_at"], datetime(2026, 11, 14, tzinfo=timezone.utc))
 
     def test_window_and_nested_date_mismatches_fail(self):
         for stamp in ("2026-11-12T23:59:59Z", "2026-11-20T00:00:00Z"):

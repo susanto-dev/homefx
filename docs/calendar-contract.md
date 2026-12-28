@@ -42,6 +42,10 @@ The result is `{"start_date": START, "days": DAYS, "entries": [...]}`. Each entr
 projects outer `first_aired`, show identity/title/year and episode identity/title/
 season/number/first-air metadata. Unknown episode titles or nested timestamps remain
 null. A non-null nested first-air timestamp must agree with the outer instant.
+The client and Upcoming view both accept UTC timestamps with `Z` or a signed
+`HH:MM` offset and up to six fractional digits. Invalid offset minutes such
+as `+00:60` reject the response before conversion can shift an episode
+to another UTC date.
 
 The calendar is ungrouped. Grouped season cards, pagination headers, duplicate episode
 IDs or coordinates, malformed dates and rows outside the UTC half-open window fail

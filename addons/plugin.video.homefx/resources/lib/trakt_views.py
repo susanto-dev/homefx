@@ -4,10 +4,10 @@ All inputs are fabricated in tests. Metadata wrappers bind an episode collection
 and watched-progress snapshot to the requested show ID. Missing watched evidence
 stays unknown; it is never silently treated as unwatched.
 """
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 import math
 
-from .trakt_client import ApiError, metadata_rows
+from .trakt_client import ApiError, _metadata_stamp, metadata_rows
 
 UTC = timezone.utc
 MIN_TIME = datetime.min.replace(tzinfo=UTC)
@@ -24,10 +24,9 @@ def _stamp(value, date_only=False):
         return None
     try:
         if date_only and len(value) == 10:
-            return datetime.combine(date.fromisoformat(value), time(), UTC)
-        result = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        return result.astimezone(UTC) if result.tzinfo is not None else None
-    except (ValueError, OverflowError):
+            return datetime.combine(_metadata_stamp(value, date_only=True), time(), UTC)
+        return _metadata_stamp(value)
+    except ApiError:
         return None
 
 
@@ -139,11 +138,19 @@ numbers alone. Watched progress takes precedence over stale pause records.
     if not isinstance(metadata, dict) or not isinstance(watched_snapshot, dict):
         raise ApiError("invalid_metadata")
     show_id = metadata.get("show_id")
-    if type(show_id) is not int or show_id <= 0 or watched_snapshot.get("show_id") != show_id:
+    watched = _episode_progress(show_id, watched_snapshot)
+    return _episode_rows(show_id, metadata.get("episodes"), watched, paused, now)
+
+
+def _episode_progress(show_id, watched_snapshot):
+    """Validate and index one show's progress once across all its pause candidates."""
+    if not isinstance(watched_snapshot, dict):
+        raise ApiError("invalid_metadata")
+    if (type(show_id) is not int or show_id <= 0 or type(watched_snapshot.get("show_id")) is not int
+            or watched_snapshot["show_id"] != show_id):
         raise ApiError("mismatched_show")
-    source = metadata.get("episodes")
     snapshot = watched_snapshot.get("progress")
-    if not isinstance(source, list) or not isinstance(snapshot, dict):
+    if not isinstance(snapshot, dict):
         raise ApiError("invalid_metadata")
     seasons = snapshot.get("seasons")
     if not isinstance(seasons, list):
@@ -163,6 +170,12 @@ numbers alone. Watched progress takes precedence over stale pause records.
             if key in watched:
                 raise ApiError("invalid_progress")
             watched[key] = entry["completed"]
+    return watched
+
+
+def _episode_rows(show_id, source, watched, paused, now):
+    if not isinstance(source, list):
+        raise ApiError("invalid_metadata")
     pauses = _pause_map(paused, "episode", show_id)
     result, identifiers, numbers = [], set(), set()
     for item in source:

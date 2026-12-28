@@ -154,6 +154,46 @@ class EnrichedContinueTests(unittest.TestCase):
             self.library.enriched_continue_view(NOW)
         self.assertEqual(self.session.calls, [("paused",)])
 
+    def test_conflicting_ids_for_one_episode_fail_before_completion_or_feed_filtering(self):
+        newer = episode_pause(12, progress=100, when="2030-06-09T14:00:00Z")
+        self.session.responses[("paused",)].append(newer)
+        for feed in ("continue", "continue_episodes", "continue_movies"):
+            with self.subTest(feed=feed):
+                self.session.calls.clear()
+                with self.assertRaisesRegex(ApiError, "mismatched_show"):
+                    self.library.enriched_continue_view(NOW, feed=feed)
+                self.assertEqual(self.session.calls, [("paused",)])
+
+    def test_malformed_offset_cannot_replace_a_valid_pause_or_establish_airing(self):
+        invalid = "2030-06-09T16:00:00+00:99"
+        self.session.responses[("paused",)].append(movie_pause(progress=100, when=invalid))
+        with self.assertRaisesRegex(ApiError, "invalid_progress"):
+            self.library.enriched_continue_view(NOW)
+        self.assertEqual(self.session.calls, [("paused",)])
+        self.session.responses[("paused",)] = [episode_pause()]
+        self.session.responses[("episode_details", 20, 1, 1)]["episode"]["first_aired"] = invalid
+        self.assertEqual(self.library.enriched_continue_view(NOW), [])
+
+    def test_one_show_snapshot_preserves_watched_unwatched_and_unknown_episodes(self):
+        self.session.responses[("paused",)] = [episode_pause(10 + n, number=n) for n in (1, 2, 3)]
+        for n in (2, 3):
+            self.session.responses[("episode_details", 20, 1, n)] = {"show_id": 20, "episode": {
+                "ids": {"trakt": 10 + n}, "season": 1, "number": n, "title": None,
+                "first_aired": "2029-01-01T12:00:00Z"}}
+        watched = self.session.responses[("show_progress", 20, False)]["progress"]["seasons"][0]["episodes"]
+        watched.append({"number": 2, "completed": True})
+        rows = self.library.enriched_continue_view(NOW)
+        self.assertEqual([(row["episode"], row["watched"]) for row in rows], [(1, False), (3, None)])
+        self.assertEqual(self.session.calls.count(("show_progress", 20, False)), 1)
+        self.assertEqual(len(self.session.calls), 5)
+
+    def test_malformed_show_progress_fails_before_reading_any_title_details(self):
+        self.session.responses[("show_progress", 20, False)]["progress"]["seasons"].append(
+            {"number": 1, "episodes": [{"number": 1, "completed": True}]})
+        with self.assertRaisesRegex(ApiError, "invalid_progress"):
+            self.library.enriched_continue_view(NOW)
+        self.assertEqual(self.session.calls, [("paused",), ("watched_movies",), ("show_progress", 20, False)])
+
     def test_invalid_rows_and_bounds_fail_before_enrichment(self):
         cases = [None, [movie_pause()] * 101,
                  [movie_pause(ident=i) for i in range(1, 52)],

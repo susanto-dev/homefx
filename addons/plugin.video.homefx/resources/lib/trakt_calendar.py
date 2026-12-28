@@ -6,21 +6,16 @@ in selected or liked lists. Optional show filtering only intersects that respons
 from datetime import datetime, time, timedelta, timezone
 import unicodedata
 
-from .trakt_client import ApiError, calendar_arguments, metadata_id
+from .trakt_client import ApiError, _metadata_stamp, calendar_arguments, metadata_id
 
 UTC = timezone.utc
 MAX_ROWS = 1000
 
 
 def _stamp(value):
-    if type(value) is not str or not 20 <= len(value) <= 64 or value[10] != "T":
-        raise ApiError("invalid_calendar_date")
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if parsed.tzinfo is None:
-            raise ValueError()
-        return parsed.astimezone(UTC)
-    except (ValueError, OverflowError):
+        return _metadata_stamp(value)
+    except ApiError:
         raise ApiError("invalid_calendar_date") from None
 
 

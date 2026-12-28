@@ -203,3 +203,13 @@ the cached data intact. [Text validation](../tests/test_trakt_client.py)
 checks printable titles in one pass and keeps the existing Unicode rules
 for other text. Saved widget URLs and request limits stay unchanged.
 Preview remains synthetic. TV performance still needs device testing.
+
+## Calendar, Continue watching and widget cancellation (0.17.44 candidate)
+
+Development Video rejects malformed time offsets that could move an
+[episode](calendar-contract.md) to the wrong UTC date or reorder pauses.
+[Continue watching](continue-contract.md) checks episode IDs against
+show and episode numbers in both directions and indexes progress once
+per show. Cancelling [widget](widgets.md) preparation discards the
+unfinished row. The skin may still display an earlier row. Preview
+remains synthetic and saved widget URLs stay unchanged.

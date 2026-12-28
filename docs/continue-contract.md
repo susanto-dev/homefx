@@ -17,7 +17,8 @@ namespaces and title strings are never interchangeable identity evidence.
 The complete movie watched snapshot is fetched once when movies are present.
 A matching movie ID in that snapshot excludes the pause before the movie
 detail request. An episode with the same numeric ID still needs its own
-identity check. Show progress is fetched once for each distinct show.
+identity check. HomeFX validates the movie history once and indexes
+each distinct show's progress once before reading title details.
 Specials are explicitly included
 for that show only when a candidate pause is season zero. Known watched results
 override stale pauses and are excluded. Missing episode progress remains
@@ -29,6 +30,11 @@ regional or streaming availability. Results sort by latest paused UTC instant, t
 stable identity. Duplicate pause IDs select the newest timestamp; a newer zero or
 complete progress value supersedes an older unfinished one. Conflicting progress at
 the same timestamp or conflicting episode coordinates fail the whole read.
+Each episode ID must map to one show, season and episode number, and that
+combination must map back to one ID. This check includes completed pauses
+and rows outside the selected feed. Pause timestamps use the same format
+as episode air times. Invalid offset minutes cannot shift a pause into a
+different position or establish that an episode has aired.
 
 An officially nullable episode title gets the display fallback `Episode SxxExx` with
 `title_unknown=True`; it is not presented as a known provider title. Unknown duration

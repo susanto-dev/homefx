@@ -151,7 +151,10 @@ and [save it in your skin](#add-one-row).
 
 Once your first row works, try another free slot. Start in **Widget folders**
 and enter the final view before choosing **Use as widget**. Each refresh
-can contact Trakt.
+can contact Trakt. If you cancel while HomeFX prepares the list, it
+discards the unfinished row. If Kodi starts shutting down before the
+row is submitted, HomeFX skips submission when it detects the shutdown.
+The skin may still show a previously loaded row.
 
 **Without reading watch history**
 
