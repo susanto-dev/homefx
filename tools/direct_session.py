@@ -4,7 +4,7 @@ from threading import Lock
 import time
 from weakref import ref
 
-from tools.direct_playback import PlaybackResult, play_selected
+from tools.direct_playback import PlaybackResult, play_selected_with_recovery
 from tools.direct_readiness import check_account, recheck
 from tools.direct_selection import DirectSelection, selection_title
 from tools.direct_tracks import EmbeddedTracks
@@ -135,9 +135,14 @@ class DirectRecordingSession:
             return 'ready', selection, generation
 
     def play(self, selection, identity, generation):
+        result, _ = self.play_with_recovery(selection, identity, generation)
+        return result
+
+    def play_with_recovery(self, selection, identity, generation):
+        """Return the playback result and a private-data-free reason only for resolution failures."""
         with self._reserve() as blocked:
             if blocked is not None:
-                return blocked
+                return blocked, None
             return self._submit(selection, identity, generation)
 
     def _submit(self, selection, identity, generation):
@@ -173,16 +178,17 @@ class DirectRecordingSession:
                 self._observer, self._callbacks, self._tracks = observer, handle, tracks
             return self._player(url, title, resume)
 
-        result = play_selected(selection, identity, generation, self._session, dispatch,
-                               self._cancelled, clock=tick, _owner=self._selection_owner)
+        result, reason = play_selected_with_recovery(
+            selection, identity, generation, self._session, dispatch, self._cancelled,
+            clock=tick, _owner=self._selection_owner)
         if blocked is not None:
-            return blocked
+            return blocked, None
         if result == PlaybackResult.START_REJECTED:
             # Capture may precede delivery. Seal the handle before releasing an
             # explicit rejection, so even a racing start cannot be orphaned.
             current = self.snapshot()
             if current is None or current.state != 'waiting' or not self.callbacks.close_if_unused():
-                return PlaybackResult.START_UNCERTAIN
+                return PlaybackResult.START_UNCERTAIN, None
             with self._lock:
                 self._observer = self._callbacks = self._tracks = None
-        return result
+        return result, reason

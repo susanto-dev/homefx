@@ -375,6 +375,20 @@ observed progress but cannot establish that playback stopped. The
 reservation covers one in-memory session. Only the harness knows which
 attempt produced each callback.
 
+The [offline recovery checks](../tests/test_direct_recovery.py) distinguish
+two cases where an acknowledgement can be lost. With `play_with_recovery`,
+a truncated resolution response returns `RESOLVE_FAILED` and `uncertain`.
+The provider may have processed the request, but the recorder received no
+media. A lost player acknowledgement returns `START_UNCERTAIN` and no
+provider reason. The recorder stays reserved until a tagged terminal event.
+Neither outcome triggers a retry.
+
+Only resolution failures include a fixed reason. Other reasons distinguish
+throttling, denied access, reauthorization, a required refresh and an account
+change. Unknown failures return `failed` without exception text or links.
+These labels describe a single simulated submission. They neither reconcile
+provider history nor establish whether a real request was charged.
+
 After AV start, the viewer can manually choose a simulated embedded track
 on the same recording. The [subtitle checks](subtitle-feasibility.md#offline-manual-controls)
 cover cancellation, private labels and account replacement. External search
