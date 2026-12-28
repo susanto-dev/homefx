@@ -102,13 +102,11 @@ class TraktSearchUI(TraktListUI):
         if type(query) is not str:
             raise ValueError('invalid_search_input')
         query = search_arguments(query)[0]
-        self._progress = self._factory()
         if local:
-            self._progress.create('HomeFX — Local search', 'Loading selected lists from Trakt…')
+            title, message = 'HomeFX — Local search', 'Loading selected lists from Trakt…'
         else:
-            self._progress.create('HomeFX — Trakt search', 'Loading title metadata…')
-        self._progress.update(0)
-        if self.cancelled():
+            title, message = 'HomeFX — Trakt search', 'Loading title metadata…'
+        if not self._start_progress(title, message):
             return ListResult('cancelled')
         runtime = factory(cancelled=self.cancelled)
         if self.cancelled():

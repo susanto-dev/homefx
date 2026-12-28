@@ -584,6 +584,21 @@ class EntryTests(DevelopmentVideoTests):
                 self.assertEqual(screen.ends, [(False, False)])
         self.assert_no_account_access()
 
+    def test_shutdown_while_opening_progress_skips_updates_and_account_access(self):
+        def shutdown(screen):
+            screen.create = lambda *args: setattr(screen, 'abort', True)
+
+        for action in ('check_lists', 'compare_movies', 'find_list', 'find_continue', 'search_list', 'time_list'):
+            with self.subTest(action=action):
+                ok, screen = self.invoke('?action=' + action, search_text='demo', search_answers=[0],
+                                         setup_screen=shutdown)
+                self.assertTrue(screen.abort)
+                self.assertFalse(ok)
+                self.assertEqual(screen.events.count(('close',)), 1)
+                self.assertNotIn(('update', 0), screen.events)
+                self.assertEqual(screen.details, [])
+        self.assert_no_account_access()
+
     def test_shutdown_when_failed_search_closes_progress_does_not_open_error_dialog(self):
         def setup(screen):
             screen.on_close = lambda: setattr(screen, 'abort', True)

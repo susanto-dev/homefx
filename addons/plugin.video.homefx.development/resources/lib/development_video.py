@@ -245,10 +245,7 @@ class _SavedListFinder(TraktSearchUI):
         if type(query) is not str:
             raise ValueError('invalid_search_input')
         needle = search_arguments(query)[0].casefold()
-        self._progress = self._factory()
-        self._progress.create('HomeFX — Find saved list', 'Loading list names from Trakt…')
-        self._progress.update(0)
-        if self.cancelled():
+        if not self._start_progress('HomeFX — Find saved list', 'Loading list names from Trakt…'):
             return ListResult('cancelled')
         runtime = factory(cancelled=self.cancelled)
         if self.cancelled():
@@ -349,10 +346,7 @@ class _ContinueFinder(TraktSearchUI):
         if self.cancelled() or (type(query) is str and not query.strip()):
             return ListResult('cancelled')
         needle = search_arguments(query)[0].casefold()
-        self._progress = self._factory()
-        self._progress.create(TITLE, 'Loading Continue watching from Trakt…')
-        self._progress.update(0)
-        if self.cancelled():
+        if not self._start_progress(TITLE, 'Loading Continue watching from Trakt…'):
             return ListResult('cancelled')
         library = factory(cancelled=self.cancelled).library
         if self.cancelled():
@@ -421,9 +415,8 @@ class _SingleListSearch(_CatalogueSearch):
             self._back = True
         if self.cancelled():
             return None
-        self._progress = self._factory()
-        self._progress.create('HomeFX — Local search', 'Loading the chosen list from Trakt…')
-        self._progress.update(0)
+        if not self._start_progress('HomeFX — Local search', 'Loading the chosen list from Trakt…'):
+            return None
         sources['guard']()
         if self.cancelled():
             return None
@@ -552,11 +545,8 @@ class _SnapshotBrowser(TraktListUI):
 
     def _load(self, factory, feed, message):
         try:
-            self._progress = self._factory()
             try:
-                self._progress.create(TITLE, message)
-                self._progress.update(0)
-                if self.cancelled():
+                if not self._start_progress(TITLE, message):
                     return False
                 library = factory(cancelled=self.cancelled).library
                 if self.cancelled():
@@ -739,8 +729,10 @@ class _CalendarDays(_SnapshotBrowser):
             guard()
             day = self._pick(heading, labels, day)
             guard()
-            if day is None or day == -1:
-                return day == -1
+            if day is None or self.cancelled():
+                return False
+            if day == -1:
+                return True
             if day == len(dates):
                 if not self._find(result['items'], guard):
                     return False
@@ -797,8 +789,10 @@ class _ProgressComparison(_SnapshotBrowser):
             guard()
             group = self._pick(heading, labels, group)
             guard()
-            if group is None or group == -1:
-                return group == -1
+            if group is None or self.cancelled():
+                return False
+            if group == -1:
+                return True
             key, name, entries = groups[group]
             if not entries:
                 self._dialog.textviewer(name, self._empty)
@@ -1048,11 +1042,8 @@ class _SavedListCheck(TraktListUI):
         if self.cancelled() or self._dialog.yesno(heading, prompt) is not True or self.cancelled():
             return False
         try:
-            self._progress = self._factory()
             try:
-                self._progress.create(heading, 'Checking saved lists…')
-                self._progress.update(0)
-                if self.cancelled():
+                if not self._start_progress(heading, 'Checking saved lists…'):
                     return False
                 library = factory(cancelled=self.cancelled).library
                 if self.cancelled():
@@ -1202,7 +1193,11 @@ def _time_load(factory, dialog, progress_factory, monitor, clock, *, single):
         nonlocal progress
         progress = progress_factory()
         try:
+            if monitor.abortRequested() is not False:
+                return None
             progress.create(heading, label)
+            if cancelled():
+                return None
             progress.update(0)
             if cancelled():
                 return None

@@ -326,3 +326,11 @@ folder tied to the account that opened it. HomeFX rejects inconsistent
 page totals and conflicting progress values for the same pause, even
 when a newer pause arrived first. Preview stays synthetic and Development
 stays read-only.
+
+## Keeping discovery and episodes tied to the original widget (0.17.58 candidate)
+
+Development keeps title searches, similar movies and episode browsing tied
+to the account and list that opened the widget. HomeFX rejects conflicting
+episode identities in pause history and skips loading or empty-result
+dialogs when Kodi signals shutdown. Preview stays synthetic and Development
+stays read-only.

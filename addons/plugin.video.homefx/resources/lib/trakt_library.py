@@ -1027,9 +1027,10 @@ class Library:
 
     def widget_list(self, ref, movie_filter=None):
         """Resolve selected membership before reading; never accept a caller list ID."""
-        return self._widget_list(ref, movie_filter, page=None)
+        return self._widget_list(ref, movie_filter, page=None)[0]
 
     def _widget_list(self, ref, movie_filter, page):
+        """Keep account, epoch and selected key private for nested discovery reads."""
         self._widget_reference(ref)
         if movie_filter is not None and (type(movie_filter) is not str or movie_filter not in trakt_views.MOVIE_FILTERS):
             raise ApiError("invalid_filter")
@@ -1056,7 +1057,7 @@ class Library:
             for row, item_ref in zip(rows, item_refs):
                 row['item_ref'] = item_ref
             guard()
-            return result
+            return result, account, epoch, key
         except (AuthError, ApiError):
             self.clear()
             raise
@@ -1085,7 +1086,7 @@ class Library:
 
     def widget_list_page(self, ref, page, movie_filter=None):
         """Browse twenty titles at a time without changing existing widget rows."""
-        return self._widget_list(ref, movie_filter, self._page_number(page))
+        return self._widget_list(ref, movie_filter, self._page_number(page))[0]
 
     def widget_discovery_page(self, ref, item_ref, mode, page):
         """Keep discovery relevance and opaque detail references across pages."""
@@ -1098,16 +1099,21 @@ class Library:
         result['guard']()
         return dict(result, items=rows, unsupported_count=0)
 
+    @staticmethod
+    def _widget_member(result, item_ref):
+        matches = [row for row in result['items'] if hmac.compare_digest(row['item_ref'], item_ref)]
+        if len(matches) != 1:
+            raise ApiError('unavailable_selection')
+        result['guard']()
+        return matches[0]
+
     def widget_details(self, ref, item_ref, movie_filter=None):
         """Return one list member's metadata; no source lookup or remote mutation."""
         self._widget_reference(item_ref)
         try:
             result = self.widget_list(ref, movie_filter=movie_filter)
-            matches = [row for row in result['items'] if hmac.compare_digest(row['item_ref'], item_ref)]
-            if len(matches) != 1:
-                raise ApiError('unavailable_selection')
-            result['guard']()
-            return {'items': matches, 'unsupported_count': 0, 'guard': result['guard']}
+            row = self._widget_member(result, item_ref)
+            return {'items': [row], 'unsupported_count': 0, 'guard': result['guard']}
         except (AuthError, ApiError):
             self.clear()
             raise
@@ -1122,21 +1128,17 @@ class Library:
         if type(mode) is not str or mode not in {'search', 'related'}:
             raise ApiError('invalid_discovery')
         try:
-            source = self.widget_details(ref, item_ref)
-            title = source['items'][0]
-            if mode == 'related' and title['kind'] != 'movie':
-                raise ApiError('invalid_discovery')
-            account, epoch, selected, refs, _, context_guard = self._widget_context()
-            key = next((key for key, candidate in zip(selected, refs)
-                        if hmac.compare_digest(ref, candidate)), None)
-            if key is None:
-                raise ApiError('unavailable_selection')
-            def guard():
-                source['guard']()
-                context_guard()
-            guard()
-            rows = (self.search_titles(title['title'], title['kind']) if mode == 'search'
-                    else self.related_movies(title['trakt_id']))
+            source, account, epoch, key = self._widget_list(ref, movie_filter=None, page=None)
+            title = self._widget_member(source, item_ref)
+            guard = source['guard']
+            read = self._guarded_reader(guard)
+            if mode == 'search':
+                query, kind = search_arguments(title['title'], title['kind'])
+                rows = metadata_rows(read('search_titles', query, kind), kind, wrapped=True)
+            else:
+                if title['kind'] != 'movie':
+                    raise ApiError('invalid_discovery')
+                rows = metadata_rows(read('related_movies', metadata_id(title['trakt_id'])), 'movie')
             result = self._page_result({'items': rows, 'unsupported_count': 0, 'guard': guard}, page)
             rows = result['items']
             result_refs = self._preferences.widget_discovery_refs(account, key,
@@ -1257,10 +1259,7 @@ class Library:
     def widget_seasons(self, ref, item_ref):
         try:
             show, guard = self._widget_show(ref, item_ref)
-            rows = self.series_seasons(show['trakt_id'])
-            rows = self._with_show_identity(rows, show)
-            guard()
-            return {'items': rows, 'unsupported_count': 0, 'guard': guard}
+            return self._scoped_seasons(show, guard)
         except (AuthError, ApiError):
             self.clear()
             raise
@@ -1269,7 +1268,7 @@ class Library:
         """Complete regular-season view for one selected show, never playback."""
         try:
             show, guard = self._widget_show(ref, item_ref)
-            rows = self.series_view(show['trakt_id'], episode_filter='aired_unwatched')
+            rows = self._series_view(show['trakt_id'], episode_filter='aired_unwatched', _guard=guard)
             rows = self._with_show_identity(rows, show)
             guard()
             return {'items': rows, 'unsupported_count': 0, 'guard': guard}
@@ -1283,7 +1282,7 @@ class Library:
             raise ApiError("invalid_filter")
         try:
             show, guard = self._widget_show(ref, item_ref)
-            rows = self.series_view(show['trakt_id'])
+            rows = self._series_view(show['trakt_id'], _guard=guard)
             rows = trakt_views.show_progress(rows, view)
             rows = self._with_show_identity(rows, show)
             guard()
@@ -1299,7 +1298,7 @@ class Library:
         season_arguments(1, season)
         try:
             show, guard = self._widget_show(ref, item_ref)
-            rows = self.episode_view(show['trakt_id'], season)
+            rows = self._episode_view(show['trakt_id'], season, _guard=guard)
             rows = self._with_show_identity(rows, show)
             if any(row['season'] != season for row in rows):
                 raise ApiError('mismatched_season')
@@ -1346,6 +1345,18 @@ class Library:
         return self._read("list_items", ref.owner, ref.trakt_id,
                           expected_generation=self._generation, expected_revision=self._revision)
 
+    def _series_reader(self, guard):
+        """A nested show read belongs to the existing widget, even during refresh."""
+        if guard is not None:
+            return self._generation, self._revision, self._guarded_reader(guard)
+        generation, revision = self._session.cache_key(), self._data_revision()
+
+        def read(operation, *args):
+            return self._read(operation, *args, expected_generation=generation,
+                              expected_revision=revision)
+
+        return generation, revision, read
+
     def episode_view(self, show_id, season, now=None, episode_filter="all"):
         return self._episode_view(show_id, season, now, episode_filter)
 
@@ -1356,16 +1367,7 @@ class Library:
         # Guard the whole join as well as each component: mixing account snapshots
         # could otherwise attribute one account's history to another's metadata.
         try:
-            generation = self._session.cache_key()
-            revision = self._data_revision()
-            def read(operation, *args):
-                if _guard is not None:
-                    _guard()
-                value = self._read(operation, *args, expected_generation=generation,
-                                   expected_revision=revision)
-                if _guard is not None:
-                    _guard()
-                return value
+            generation, revision, read = self._series_reader(_guard)
             metadata = read("season_episodes", show_id, season)
             if _guard is not None:
                 if (not isinstance(metadata, dict) or metadata.get('show_id') != show_id
@@ -1434,18 +1436,7 @@ class Library:
         # Validate time before an account refresh or any authenticated read.
         now = trakt_views._now(now)
         try:
-            generation = self._session.cache_key()
-            revision = self._data_revision()
-
-            def read(operation, *args):
-                if _guard is not None:
-                    _guard()
-                value = self._read(operation, *args, expected_generation=generation,
-                                   expected_revision=revision)
-                if _guard is not None:
-                    _guard()
-                return value
-
+            generation, revision, read = self._series_reader(_guard)
             snapshot = read("show_seasons", show_id)
             counts = self._series_season_counts(snapshot, show_id, include_specials)
             seasons = list(counts)

@@ -5,6 +5,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from widget_fixtures import WidgetDirectoryFixture
+from resources.lib import trakt_library
 from resources.lib.trakt_auth import AuthError, TokenSet
 from resources.lib.trakt_client import ApiError, Response
 from resources.lib.trakt_preferences import PreferencesError
@@ -41,6 +42,42 @@ class TitleDiscoveryTests(WidgetDirectoryFixture, unittest.TestCase):
                                     and 'release_at' not in row for row in rows))
                 self.assertTrue(all(len(row['result_ref']) == 64 and 'item_ref' not in row for row in rows))
         self.assertFalse(any('/sync/' in path or '/history' in path for path in self.calls))
+
+    def test_uncached_discovery_details_resolve_the_source_folder_once(self):
+        ref, item = self.source_refs()
+        for mode in ('search', 'related'):
+            with self.subTest(mode=mode):
+                row = self.library.widget_discovery(ref, item, mode)['items'][0]
+                self.library = self.reopen()
+                self.library._cache = trakt_library.MemoryCache(ttl=0)
+                self.calls.clear()
+                detail = self.library.widget_discovery_details(ref, item, mode, row['result_ref'])
+                self.assertEqual(detail['items'], [row])
+                self.assertEqual(self.calls.count("/users/settings"), 1)
+                self.assertEqual(sum(path.startswith('/users/me/lists?') for path in self.calls), 1)
+                self.assertEqual(sum(path.startswith('/users/likes/lists?') for path in self.calls), 1)
+                self.assertEqual(sum('/items?' in path for path in self.calls), 1)
+
+    def test_switch_before_discovery_never_sends_previous_title_to_replacement_account(self):
+        ref, item = self.source_refs()
+        for mode, name in (('search', 'search_arguments'), ('related', 'metadata_id')):
+            with self.subTest(mode=mode):
+                self.store.install(TokenSet('synthetic-a', 'synthetic-refresh', 10000))
+                self.library = self.reopen()
+                self.library.widget_list(ref)
+                self.calls.clear()
+                validate = getattr(trakt_library, name)
+
+                def switch(*args, original=validate):
+                    result = original(*args)
+                    self.store.install(TokenSet('synthetic-b', 'synthetic-refresh', 10000))
+                    return result
+
+                with patch.object(trakt_library, name, side_effect=switch):
+                    with self.assertRaisesRegex(AuthError, 'session_changed'):
+                        self.library.widget_discovery(ref, item, mode)
+                self.assertEqual(self.calls, [])
+                self.assertIsNone(self.library._generation)
 
     def test_search_uses_current_title_as_literal_and_does_not_persist_query(self):
         title = 'café + [synthetic]:?'
