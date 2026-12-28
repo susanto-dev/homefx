@@ -74,6 +74,12 @@ returning partial output or retrying. Missing counts supply no independent proof
 catalogue completeness. Metadata can change between requests, so a valid live series
 may require a later explicit refresh when counts disagree.
 
+An explicit null episode title in a season response leaves the episode in the
+series with `title_unknown=True`. The folder and details show its coordinates
+once, for example **S2E2 — Title unavailable**. A missing title field or a
+non-null value of the wrong type still fails the read. The fallback changes
+no episode IDs, air dates or watch history.
+
 The `all` filter preserves season/episode order. `aired_unwatched` requires explicit
 unwatched evidence and a known air time at or before now. For one show,
 [unfinished episodes sort by most recent pause](../tests/test_browsing_invariants.py),

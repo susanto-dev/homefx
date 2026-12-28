@@ -194,7 +194,14 @@ def _episode_rows(show_id, source, watched, paused, now):
         if ident in identifiers or key in by_number:
             raise ApiError("duplicate_metadata")
         identifiers[ident] = None
+        # Season responses may explicitly lack a name. The UI supplies the
+        # episode coordinates. Keep missing fields invalid and cached rows intact.
+        untitled = "title" in item and item["title"] is None
+        if untitled:
+            item = dict(item, title="Title unavailable")
         row = _row(item, "episode", watched.get(key), pauses.get(ident), now)
+        if untitled:
+            row["title_unknown"] = True
         row.update(show_id=show_id, season=key[0], episode=key[1])
         by_number[key] = row
     return [by_number[key] for key in sorted(by_number)]

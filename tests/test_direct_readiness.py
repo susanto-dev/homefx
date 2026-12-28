@@ -112,6 +112,22 @@ class DirectReadinessTests(unittest.TestCase):
         self.session.account.return_value = Mock(spec=Account)
         self.assertEqual(self.check(), ('unavailable', None))
 
+    def test_failed_refresh_rechecks_ownership_and_shutdown_before_reporting_reauth(self):
+        for generation, stop, expected in ((4, False, 'changed'), (3, True, 'cancelled')):
+            with self.subTest(generation=generation, stop=stop):
+                self.status.update(state='refresh_required', generation=3)
+                self.session.account.reset_mock()
+                self.cancelled = False
+
+                def fail(*, expected_generation, owner=generation, shutdown=stop):
+                    self.status.update(state='reauth', generation=owner)
+                    self.cancelled = shutdown
+                    raise AuthError('transport_error')
+
+                self.session.account.side_effect = fail
+                self.assertEqual(self.check(), (expected, None))
+                self.session.account.assert_called_once_with(expected_generation=3)
+
     def test_fixed_failures_do_not_retry_or_return_error_text(self):
         for failure, result in ((DebridError('rate_limit', 429), 'throttled'),
                                 (DebridError('reauthenticate', 401), 'reauth'),
