@@ -165,6 +165,20 @@ class AccountUITests(unittest.TestCase):
         ui.close()
         self.assertEqual(progress.closed, 1)
 
+    def test_cancel_while_opening_code_skips_update_and_closes_once(self):
+        for provider, url in [('trakt', 'https://trakt.tv/activate'),
+                              ('realdebrid', 'https://real-debrid.com/device')]:
+            with self.subTest(provider=provider):
+                ui = self.make(provider)
+                def cancel(title, message):
+                    self.progress.cancel = True
+                self.progress.create = cancel
+                self.assertIs(ui.show_code('DEMO', url), False)
+                self.assertEqual(self.progress.updates, [])
+                self.assertEqual(self.progress.closed, 1)
+                ui.close()
+                self.assertEqual(self.progress.closed, 1)
+
     def test_partial_create_and_update_failures_close_once_and_fail_closed(self):
         for failure in ('create', 'update'):
             ui = self.make()

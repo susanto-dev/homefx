@@ -166,7 +166,10 @@ class Client:
         if status in (401, 403):
             raise DebridError("reauthenticate" if status == 401 else "permission", status)
         if status != 200:
-            kind = "uncertain" if method == "POST" and status >= 500 else "service"
+            # Only a definitive client error rejects the submitted link.
+            # An interim or unexpected success status can follow a POST
+            # already processed without a usable resolution acknowledgement.
+            kind = "uncertain" if method == "POST" and not 400 <= status < 500 else "service"
             raise DebridError(kind, status)
         return response.body, normalized
 
