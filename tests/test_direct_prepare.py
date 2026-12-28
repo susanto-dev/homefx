@@ -44,7 +44,7 @@ class PreparationTests(unittest.TestCase):
 
         state, selection, generation = self.recording.prepare(original, LINK, decide)
         self.assertEqual((state, generation, observed), ('ready', 7, [MOVIE]))
-        self.provider.account.assert_called_once_with()
+        self.provider.account.assert_called_once_with(expected_generation=7)
         self.provider.unrestrict.assert_not_called()
         self.player.assert_not_called()
         self.assertEqual(self.recording.play(selection, MOVIE, generation), PlaybackResult.ACCEPTED)
@@ -115,7 +115,7 @@ class PreparationTests(unittest.TestCase):
                 self.provider.current_generation.side_effect = owner
                 self.assertEqual(self.prepare(confirm), ('cancelled', None, None))
                 self.assertEqual(confirm.call_count, int(after_approval))
-                self.provider.account.assert_called_once_with()
+                self.provider.account.assert_called_once_with(expected_generation=7)
                 self.provider.unrestrict.assert_not_called()
                 self.player.assert_not_called()
 
@@ -144,7 +144,7 @@ class PreparationTests(unittest.TestCase):
         self.recording.callbacks.callback('onPlayBackStopped')()
         self.provider.status.return_value['state'] = 'refresh_required'
 
-        def refresh():
+        def refresh(*, expected_generation):
             self.provider.status.return_value.update(state='ready', generation=8)
             self.provider.current_generation.return_value = 8
             return self.provider.account.return_value

@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import Mock
 
-from test_debrid_readiness import DebridFixture
+from test_debrid_readiness import ACCOUNT, DebridFixture
 from tools.direct_readiness import check_account, recheck
 from resources.lib.debrid_auth import AuthError, RefreshDeferred
 from resources.lib.debrid_client import Account, DebridError
@@ -25,7 +25,7 @@ class DirectReadinessTests(unittest.TestCase):
         self.assertEqual(recheck(self.session, lambda: False, 3), 'ready')
         self.status['state'] = 'refresh_required'
         self.assertEqual(recheck(self.session, lambda: False, 3), 'changed')
-        self.session.account.assert_called_once_with()
+        self.session.account.assert_called_once_with(expected_generation=3)
 
     def test_unready_or_malformed_login_cannot_start_a_read(self):
         for change, result in (({'state': 'disconnected'}, 'disconnected'),
@@ -45,13 +45,13 @@ class DirectReadinessTests(unittest.TestCase):
         self.session.account.assert_not_called()
         self.cancelled = False
 
-        def stop():
+        def stop(*, expected_generation):
             self.cancelled = True
             return self.session.account.return_value
 
         self.session.account.side_effect = stop
         self.assertEqual(self.check(), ('cancelled', None))
-        self.session.account.assert_called_once_with()
+        self.session.account.assert_called_once_with(expected_generation=3)
 
     def test_cancellation_during_refresh_status_prevents_account_and_refresh(self):
         def needs_refresh():
@@ -78,7 +78,7 @@ class DirectReadinessTests(unittest.TestCase):
                 self.session.account.assert_not_called()
 
     def test_refresh_or_replacement_needs_another_explicit_check(self):
-        def switch():
+        def switch(*, expected_generation):
             self.status.update(state='ready', generation=4)
             self.session.current_generation.return_value = 4
             return self.session.account.return_value
@@ -91,7 +91,7 @@ class DirectReadinessTests(unittest.TestCase):
                 self.status['state'] = state
                 self.session.account.side_effect = switch
                 self.assertEqual(self.check(), ('changed', None))
-                self.session.account.assert_called_once_with()
+                self.session.account.assert_called_once_with(expected_generation=3)
                 self.session.account.side_effect = None
                 self.assertEqual(self.check(), ('ready', 4))
 
@@ -112,10 +112,29 @@ class DirectReadinessTests(unittest.TestCase):
                 self.session.account.reset_mock()
                 self.session.account.side_effect = failure
                 self.assertEqual(self.check(), (result, None))
-                self.session.account.assert_called_once_with()
+                self.session.account.assert_called_once_with(expected_generation=3)
 
 
 class RefreshOwnershipTests(DebridFixture, unittest.TestCase):
+    def test_replacement_after_final_probe_waits_for_an_explicit_account_read(self):
+        session = self.open().session
+        current_generation = session.current_generation
+
+        def replace_after_probe():
+            generation = current_generation()
+            session.current_generation = current_generation
+            self.login('replacement')
+            self.network.responses.append(ACCOUNT)
+            return generation
+
+        session.current_generation = replace_after_probe
+        before = len(self.network.calls)
+        self.assertEqual(check_account(session, lambda: False), ('changed', None))
+        self.assertEqual(len(self.network.calls), before + 3)  # Only the replacement login.
+        self.assertEqual(check_account(session, lambda: False), ('ready', self.snapshot().generation))
+        self.assertEqual(len(self.network.calls), before + 4)
+        self.assertIn(b'Bearer synthetic-access-replacement', b''.join(self.network.sockets[-1].sent))
+
     def test_replacement_during_refresh_probe_never_reads_the_new_account(self):
         self.fixture.tick[0] = 3550
         session = self.open().session

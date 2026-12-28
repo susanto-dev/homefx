@@ -364,6 +364,17 @@ class UnauthorizedCleanupTests(SessionFixture):
 
 
 class AccountReadTests(SessionFixture):
+    def test_stale_or_invalid_account_guard_cannot_refresh_the_replacement(self):
+        self.install()
+        self.install(expires=1050, suffix='replacement')
+        previous = self.store.snapshot()
+        for generation in (1, 2.0, True, '2'):
+            with self.subTest(generation=generation):
+                with self.assertRaisesRegex(AuthError, '^session_changed$'):
+                    self.session.account(expected_generation=generation)
+        self.assertEqual(self.oauth_calls + self.api_calls, [])
+        self.assertEqual(self.store.snapshot(), previous)
+
     def test_status_and_player_generation_never_refresh(self):
         self.install(expires=1050)
         self.assertEqual(self.session.status()['state'], 'refresh_required')
