@@ -163,16 +163,29 @@ class SeriesWorkflowTests(unittest.TestCase):
         self.assertEqual(self.refreshes, ['/oauth/token'])
         self.assertEqual(len(self.reads), 5)
 
-    def test_refresh_between_seasons_aborts_instead_of_mixing_generations(self):
+    def test_refresh_margin_between_seasons_requires_an_explicit_reopen(self):
         self.store.install(TokenSet('synthetic-short-access', 'synthetic-short-refresh', 1100))
+        generation = self.store.snapshot().generation
+        first, second = '/shows/10/seasons/1?extended=full', '/shows/10/seasons/2?extended=full'
+
         def advance(path):
-            if path == '/shows/10/seasons/1?extended=full':
+            if path == first:
                 self.hook = None
                 self.now[0] = 1050
+
         self.hook = advance
-        with self.assertRaises(AuthError):
+        with self.assertRaisesRegex(AuthError, '^refresh_required$'):
             self.library.series_view(10, NOW)
+        self.assertEqual(self.refreshes, [])
+        self.assertEqual(self.reads, [SEASONS, first])
+        self.assertEqual(self.store.snapshot().generation, generation)
+        self.assertIsNone(self.library._generation)
+        self.assertEqual(self.library._cache._entries, {})
+
+        self.reads.clear()
+        rows = self.library.series_view(10, NOW)
         self.assertEqual(self.refreshes, ['/oauth/token'])
-        self.assertNotIn('/shows/10/seasons/2?extended=full', self.reads)
-        self.assertEqual(len(self.library.series_view(10, NOW)), 7)
-        self.assertEqual(self.reads.count(SEASONS), 2)
+        self.assertEqual(self.store.snapshot().generation, generation + 1)
+        self.assertEqual(self.library._generation, generation + 1)
+        self.assertEqual(self.reads, [SEASONS, first, second, PROGRESS, PAUSES])
+        self.assertEqual([row['trakt_id'] for row in rows], [101, 102, 103, 104, 201, 202, 203])
