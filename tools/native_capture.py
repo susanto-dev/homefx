@@ -24,13 +24,25 @@ class CapturedCallbacks:
         """Bind once at direct recorder dispatch, before any events arrive."""
         if (type(observer) is not PlaybackEvents or not _integer(attempt_id, 1)
                 or not _integer(generation) or observer._attempt != attempt_id
-                or observer._generation != generation or observer._state != 'waiting'):
+                or observer._generation != generation):
             raise ValueError('invalid_capture_target')
         capture = cls.__new__(cls)
         capture._bind(observer, attempt_id, generation)
         return capture
 
     def _bind(self, target, attempt_id, generation):
+        # A second sequence counter could discard a real stop or revive a
+        # retired dispatch. Keep the claim on the target even after close.
+        # A probe can reenter during observation, so never wait for its lock.
+        if not target._lock.acquire(blocking=False):
+            raise ValueError('invalid_capture_target')
+        try:
+            if (getattr(target, '_capture_bound', False)
+                    or type(target) is PlaybackEvents and target._state != 'waiting'):
+                raise ValueError('invalid_capture_target')
+            target._capture_bound = True
+        finally:
+            target._lock.release()
         self._selection = target if type(target) is LocalSelection else None
         self._bridge = NativeCallbacks(target)
         self._attempt, self._generation = attempt_id, generation
@@ -38,6 +50,7 @@ class CapturedCallbacks:
         self._sequence = 0
         self._closed = False
         self._terminal_captured = False
+        self._terminal_accepted = False
 
     @property
     def sequence(self):
@@ -48,6 +61,12 @@ class CapturedCallbacks:
     def terminal_captured(self):
         with self._lock:
             return self._terminal_captured
+
+    @property
+    def terminal_accepted(self):
+        """Remember a proven finish even if a later account change hides the snapshot."""
+        with self._lock:
+            return self._terminal_accepted
 
     def close_if_unused(self):
         """Retire a rejected dispatch only if no notification is in flight or delivered."""
@@ -86,7 +105,8 @@ class CapturedCallbacks:
             sequence = self._sequence
             # A queued notification can veto a control even if delivery
             # later returns BUSY or STALE. Only delivery can finish a play.
-            if event in {'stopped', 'ended', 'error'}:
+            terminal = event in {'stopped', 'ended', 'error'}
+            if terminal:
                 self._terminal_captured = True
             if selection is not None and event != 'av_started':
                 selection._resume_closed = True
@@ -101,6 +121,10 @@ class CapturedCallbacks:
             if send is None:
                 return EventResult.STALE
             # Consume before calling the observer, even when it reports BUSY.
-            return send(*args, attempt_id=attempt, generation=generation, sequence=sequence)
+            result = send(*args, attempt_id=attempt, generation=generation, sequence=sequence)
+            if terminal and result == EventResult.ACCEPTED:
+                with self._lock:
+                    self._terminal_accepted = True
+            return result
 
         return deliver

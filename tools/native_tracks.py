@@ -52,7 +52,10 @@ def pick_track(player, picker, active, preferred=None):
         return 'unavailable'
 
     try:
-        if player.setSubtitleStream(choice) is None and active() is True:
+        if player.setSubtitleStream(choice) is not None or active() is not True:
+            return 'uncertain'
+        # The stream at this index can change during the void setter.
+        if _streams(player) == streams and active() is True:
             return 'selected'
     except Exception:  # noqa: BLE001 - the setter may already have applied the change
         return 'uncertain'

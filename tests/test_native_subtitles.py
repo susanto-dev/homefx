@@ -82,6 +82,24 @@ class ManualSubtitleTests(unittest.TestCase):
         self.player.setSubtitleStream.assert_called_once_with(0)
         self.assertEqual(selection.snapshot().state, 'stopped')
 
+    def test_cancellation_inside_setter_prevents_further_stream_reads(self):
+        selection = self.start()
+
+        def streams():
+            if self.cancelled:
+                reads_after_cancel.append(True)
+            return ['eng']
+
+        def cancel(_):
+            self.cancelled = True
+
+        reads_after_cancel = []
+        self.player.getAvailableSubtitleStreams = streams
+        self.player.setSubtitleStream = Mock(side_effect=cancel)
+        self.assertEqual(selection.select_subtitle(lambda _: 0, **REQUEST), 'uncertain')
+        self.player.setSubtitleStream.assert_called_once_with(0)
+        self.assertEqual(reads_after_cancel, [])
+
     def test_subtitle_dialog_blocks_nested_picker_and_closes_resume_window(self):
         selection = self.start()
         nested, picker, prompt, seek = [], Mock(), Mock(return_value=True), Mock()

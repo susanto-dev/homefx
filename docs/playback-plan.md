@@ -207,7 +207,10 @@ setter call. No Kodi dialog, service call or download runs in these tests.
 
 The [recording session](../tools/native_session.py) assigns a fresh attempt
 ID for each choice. The recorder binds an event to its originating selection
-and assigns its sequence when captured, before delivery. The
+and assigns its sequence when captured, before delivery. Each local
+selection or direct observer accepts [one capture handle](../tools/native_capture.py).
+A second handle could restart the sequence and make a valid stop look
+stale. Retiring an unused handle after a rejection also prevents rebinding. The
 [same-file replay tests](../tests/test_native_session_journey.py) exercise
 an AV start inside a player call that loses its acknowledgement. A tagged
 stop allows another explicit choice of the same movie. A delayed end still
@@ -374,6 +377,14 @@ cannot finish the second. Replacing the account inside dispatch clears
 observed progress but cannot establish that playback stopped. The
 reservation covers one in-memory session. Only the harness knows which
 attempt produced each callback.
+
+The [recorder recovery checks](../tests/test_direct_session.py) distinguish
+an accepted stop, end or error from a queued callback. Once accepted, that
+event frees the recorder for a new explicit choice even if the account
+changes and the old progress is cleared. An event delivered too late to be
+accepted cannot free it. An explicit recorder rejection also releases the
+reservation after cancellation if no notification was captured. The
+rejected choice remains spent and its callback handle closes.
 
 The [offline recovery checks](../tests/test_direct_recovery.py) distinguish
 two cases where an acknowledgement can be lost. With `play_with_recovery`,
