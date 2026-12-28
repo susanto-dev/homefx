@@ -342,6 +342,37 @@ class DebridTransportTests(unittest.TestCase):
                     self.assertEqual(transport.api_request('GET', '/rest/1.0/user', HEADERS).status, 200)
                     self.assertEqual(connected, [2])
 
+    def test_abort_during_deadline_read_prevents_connect_or_first_send(self):
+        for stage in ('connect', 'send'):
+            with self.subTest(stage=stage):
+                events = []
+                stopped = False
+                factory = Connections([wire()], connect_hook=lambda: events.append('connected'))
+
+                def prepare(*args, **kwargs):
+                    connection = factory(*args, **kwargs)
+                    request = connection.request
+
+                    def start(*args, **kwargs):
+                        events.append('send')
+                        request(*args, **kwargs)
+
+                    connection.request = start
+                    events.append('connect')
+                    return connection
+
+                def clock():
+                    nonlocal stopped
+                    if events and events[-1] == stage:
+                        stopped = True
+                    return 0
+
+                transport = Transport(connection_factory=prepare, clock=clock, cancelled=lambda: stopped)
+                with self.assertRaisesRegex(TransportError, '^cancelled$'):
+                    transport.api_request('GET', '/rest/1.0/user', HEADERS)
+                self.assertEqual(events[-1], stage)
+                self.assertFalse(factory.sockets[0].sent)
+
     def test_slow_reservation_preserves_explicit_local_refresh_deferral_only(self):
         now = [0]
 
@@ -379,16 +410,30 @@ class DebridTransportTests(unittest.TestCase):
                 self.assertTrue(factory.sockets[0].closed)
                 self.assertEqual(len(factory.calls), 1)
 
-    def test_timeout_after_resolution_dispatch_preserves_uncertainty(self):
-        now = [0]
-        factory = Connections([wire(status=403, headers=[('Content-Type', 'text/html')])])
-        limits = SimpleNamespace(reserve=lambda: 0, observe=lambda *_: now.__setitem__(0, 30))
-        transport = Transport(connection_factory=factory, clock=lambda: now[0], rate_limits=limits)
-        with self.assertRaisesRegex(DebridError, 'uncertain'):
-            Client(transport.api_request, 'synthetic-token').unrestrict('https://host.example/file')
-        self.assertEqual(len(factory.calls), 1)
-        self.assertIn(b'POST /rest/1.0/unrestrict/link ', factory.sockets[0].sent[0])
-        self.assertTrue(factory.sockets[0].closed)
+    def test_interrupted_deadline_after_resolution_dispatch_preserves_uncertainty(self):
+        for reason in ('timeout', 'cancelled'):
+            with self.subTest(reason=reason):
+                observed = []
+                stopped = False
+
+                def clock():
+                    nonlocal stopped
+                    if observed:
+                        if reason == 'timeout':
+                            return 30
+                        stopped = True
+                    return 0
+
+                factory = Connections([wire(status=403, headers=[('Content-Type', 'text/html')])])
+                limits = SimpleNamespace(reserve=lambda: 0, observe=lambda status, _: observed.append(status))
+                transport = Transport(connection_factory=factory, clock=clock, rate_limits=limits,
+                                      cancelled=lambda: stopped)
+                with self.assertRaisesRegex(DebridError, 'uncertain'):
+                    Client(transport.api_request, 'synthetic-token').unrestrict('https://host.example/file')
+                self.assertEqual(observed, [403])
+                self.assertEqual(len(factory.calls), 1)
+                self.assertIn(b'POST /rest/1.0/unrestrict/link ', factory.sockets[0].sent[0])
+                self.assertTrue(factory.sockets[0].closed)
 
     def test_native_socket_reader_survives_connection_close_until_consumed(self):
         for protocol in (b'HTTP/1.0', b'HTTP/1.1'):

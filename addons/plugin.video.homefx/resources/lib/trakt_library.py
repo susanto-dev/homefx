@@ -50,7 +50,7 @@ class MemoryCache:
         self._clock, self._ttl = clock, ttl
         self._max_entries, self._max_bytes, self._max_rows = max_entries, max_bytes, max_rows
         self._entries = OrderedDict()
-        self._bytes = 0
+        self.clear()
 
     def __repr__(self):
         return "MemoryCache(<private invocation data>)"
@@ -58,13 +58,25 @@ class MemoryCache:
     def clear(self):
         self._entries.clear()
         self._bytes = 0
+        self._last_time = 0
 
     def _remove(self, key):
         _, size, _ = self._entries.pop(key)
         self._bytes -= size
 
+    def _now(self):
+        try:
+            now = self._clock()
+            if not _number(now, self._last_time, 10 ** 12):
+                raise ValueError()
+        except Exception:
+            self.clear()
+            raise ApiError("invalid_clock") from None
+        self._last_time = now
+        return now
+
     def _prune(self):
-        now = self._clock()
+        now = self._now()
         for key in list(self._entries):
             if self._entries[key][0] <= now:
                 self._remove(key)
@@ -98,7 +110,7 @@ class MemoryCache:
         while self._entries and (len(self._entries) >= self._max_entries or
                                  self._bytes + size > self._max_bytes):
             self._remove(next(iter(self._entries)))
-        self._entries[key] = (self._clock() + self._ttl, size, copied)
+        self._entries[key] = (self._now() + self._ttl, size, copied)
         self._bytes += size
 
 
@@ -107,7 +119,7 @@ class Library:
 
     Selected keys optionally persist through a private AccountPreferences store.
     Only verified user.ids.uuid binds that store; no slug fallback is permitted.
-    Every cache hit checks current shared account state before returning data.
+    Every read checks current shared account state after cache lookup or insertion.
     External account changes clear memory on the next access, not in a background
     observer. Local disconnect clears memory and all locally saved profile choices.
     Token rotation restores choices only after rechecking the stable account identity.
@@ -160,10 +172,18 @@ class Library:
         if self._data_revision() != revision:
             raise ApiError('data_changed')
 
+    def _read_for_view(self, generation, revision, operation, *args):
+        pinned = getattr(self._session, "read_for_view", None)
+        if pinned is not None:
+            return pinned(generation, revision, operation, *args)
+        # Older read adapters accept only the operation and positional arguments.
+        self._assert_view(generation, revision)
+        return self._session.read(operation, *args)
+
     def _activate(self, generation, revision):
         self.clear()
         if self._preferences is not None:
-            settings = self._session.read('settings')
+            settings = self._read_for_view(generation, revision, 'settings')
             self._assert_view(generation, revision)
             account = account_uuid(settings)
             epoch, selected = self._preferences.snapshot(account)
@@ -185,11 +205,12 @@ class Library:
             key = (self._cache_namespace, generation, revision, operation) + args
             found, value = self._cache.get(key)
             if not found:
-                value = self._session.read(operation, *args)
+                value = self._read_for_view(generation, revision, operation, *args)
+                self._assert_view(generation, revision)
+                self._cache.put(key, value)
+            # Copying or sizing the payload can outlast the original view.
             self._assert_view(generation, revision)
             self._revision = revision
-            if not found:
-                self._cache.put(key, value)
             return value
         except (AuthError, ApiError):
             self.clear()
@@ -886,7 +907,8 @@ class Library:
                 account, epoch, current_ref, guard = self._account_widget_context(feed)
                 if not hmac.compare_digest(ref, current_ref):
                     raise ApiError('unavailable_selection')
-            rows = trakt_calendar.upcoming(self._session, start, days, now=current, allowed_show_ids=allowed)
+            rows = trakt_calendar.upcoming(self._session, start, days, now=current, allowed_show_ids=allowed,
+                                           expected_view=(self._generation, self._revision))
             guard()
             refs = self._preferences.widget_feed_item_refs(account, feed,
                 [('episode', row['trakt_id']) for row in rows], expected_epoch=epoch)

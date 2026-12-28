@@ -74,6 +74,7 @@ class CalendarTests(unittest.TestCase):
     def test_bad_inputs_do_not_activate_or_read(self):
         cases = [dict(start_date="2026-2-01"), dict(start_date="9999-12-31", days=31),
                  dict(days=True), dict(days=0), dict(days=32), dict(now=0), dict(now=False),
+                 dict(expected_view=(1,)), dict(expected_view=(True, 0)), dict(expected_view=(1, -1)),
                  dict(now=datetime(2026, 11, 13)), dict(allowed_show_ids=[True]),
                  dict(allowed_show_ids="10"), dict(allowed_show_ids=list(range(1, 102)))]
         for changes in cases:

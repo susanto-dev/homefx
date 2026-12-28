@@ -57,9 +57,15 @@ these fixed-host paths with the exact extended query and no global-calendar fall
 
 ## Upcoming view
 
-`trakt_calendar.upcoming(session, start_date, days=7, *, now=None, allowed_show_ids=None)`
+`trakt_calendar.upcoming(session, start_date, days=7, *, now=None, allowed_show_ids=None, expected_view=None)`
 normalizes the personal feed under one account generation and local data revision.
-It accepts at most 1,000 rows and the same local 31-day window. Only valid instants
+Widgets pass their prepared `(generation, revision)` in `expected_view`, so the
+calendar request uses the same account as the folder and selected shows.
+A standalone call prepares its own view. The Trakt session checks the prepared
+generation and revision at dispatch without refreshing or switching credentials.
+Older read adapters retain checks before and after their positional read.
+
+The view accepts at most 1,000 rows and the same local 31-day window. Only valid instants
 strictly later than `now` and inside the requested UTC window are returned. Watched
 status stays `None`, and `playable` stays false. Unknown episode names use an explicit
 `Episode SxxExx` label rather than inventing a programme title.

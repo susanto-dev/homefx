@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons/plugin.video.homefx"))
+from resources.lib import trakt_calendar
 from resources.lib.trakt_auth import AuthError, TokenSet
 from resources.lib.trakt_client import ApiError, ListRef, Response
 from resources.lib.trakt_library import Library, MemoryCache
@@ -74,6 +75,27 @@ class MemoryCacheTests(unittest.TestCase):
         zero.put("key", [1])
         self.assertFalse(zero.get("key")[0])
 
+    def test_clock_rollback_or_invalid_read_discards_cached_rows(self):
+        for invalid in (11, float("nan"), float("inf"), True, "private", OSError("private")):
+            with self.subTest(invalid=invalid):
+                cache = MemoryCache(clock=lambda: 10)
+                cache.put("key", [1])
+                with patch.object(cache, "_clock", side_effect=[12, invalid]):
+                    self.assertEqual(cache.get("key"), (True, [1]))
+                    with self.assertRaisesRegex(ApiError, "invalid_clock") as caught:
+                        cache.get("key")
+                    self.assertNotIn("private", str(caught.exception))
+                self.assertEqual(cache.get("key"), (False, None))
+
+    def test_invalid_expiry_clock_cannot_leave_an_unexpiring_entry(self):
+        cache = MemoryCache(clock=lambda: 10)
+        with patch.object(cache, "_clock", side_effect=[10, float("nan")]):
+            with self.assertRaisesRegex(ApiError, "invalid_clock"):
+                cache.put("key", [1])
+        self.assertEqual(cache.get("key"), (False, None))
+        cache.put("key", [2])
+        self.assertEqual(cache.get("key"), (True, [2]))
+
 
 class AccountFixture(unittest.TestCase):
     def setUp(self):
@@ -113,6 +135,19 @@ class LibraryFixture(AccountFixture):
 
 
 class MetadataTests(LibraryFixture):
+    def test_calendar_does_not_adopt_a_replacement_account_after_preflight(self):
+        check = self.session.assert_current
+
+        def switch(generation):
+            check(generation)
+            self.switch_account()
+
+        self.reply = lambda *args: Response(200, body=[])
+        with patch.object(self.session, "assert_current", side_effect=switch):
+            with self.assertRaisesRegex(AuthError, "session_changed"):
+                trakt_calendar.upcoming(self.session, "2026-11-13", now=datetime(2026, 11, 13, tzinfo=timezone.utc))
+        self.assertEqual(self.calls, [])
+
     def test_metadata_order_unknown_state_and_cache_copy(self):
         media = [{"ids": {"trakt": 20}, "title": "Z"}, {"ids": {"trakt": 10}, "title": "A", "year": 2030}]
         self.reply = lambda path, headers: Response(200, body=(
@@ -341,6 +376,81 @@ class ListSelectionTests(LibraryFixture):
                 self.library.list_items("trakt-list:1")
         self.assertEqual(len(self.calls), 6)
         self.assertEqual(self.cache._entries, {})
+
+    def test_account_switch_during_lookup_never_requests_the_old_liked_list(self):
+        self.library.lists()
+        self.calls.clear()
+
+        def clock():
+            if self.cache._clock.call_count == 2:  # list index hit, then list items miss
+                self.switch_account()
+            return 0
+
+        with patch.object(self.cache, "_clock", side_effect=clock):
+            with self.assertRaisesRegex(AuthError, "session_changed"):
+                self.library.list_items("trakt-list:2")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.cache._entries, {})
+
+    def test_revision_change_during_lookup_stops_before_a_list_request(self):
+        def clock():
+            self.session.data_revision += 1
+            return 0
+
+        with patch.object(self.cache, "_clock", side_effect=clock):
+            with self.assertRaisesRegex(ApiError, "data_changed"):
+                self.library.lists()
+        self.assertEqual(self.calls, [])
+
+    def test_account_switch_at_session_entry_never_sends_or_caches_the_old_list_request(self):
+        self.library.lists()
+        self.calls.clear()
+        read = self.session.read_for_view
+
+        def switch(*args, **kwargs):
+            self.switch_account()
+            return read(*args, **kwargs)
+
+        with patch.object(self.session, "read_for_view", side_effect=switch), \
+                patch.object(self.cache, "put", wraps=self.cache.put) as put:
+            with self.assertRaisesRegex(AuthError, "session_changed"):
+                self.library.list_items("trakt-list:2")
+            put.assert_not_called()
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.cache._entries, {})
+
+    def test_account_switch_during_cache_insert_discards_rows_until_explicit_reopen(self):
+        generation = self.store.snapshot().generation
+
+        def clock():
+            if self.calls and self.store.snapshot().generation == generation:
+                self.switch_account()
+            return 0
+
+        with patch.object(self.cache, "_clock", side_effect=clock):
+            with self.assertRaisesRegex(AuthError, "session_changed"):
+                self.library.lists()
+        self.assertEqual(self.cache._entries, {})
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(self.library.lists()[0].name, "Account B")
+        self.assertEqual(len(self.calls), 4)
+
+    def test_revision_change_during_cache_insert_invalidates_existing_selection(self):
+        self.library.select_lists(["trakt-list:1"])
+        self.now[0] = 5
+        revision = self.session.data_revision
+
+        def clock():
+            if len(self.calls) > 2 and self.session.data_revision == revision:
+                self.session.data_revision += 1
+            return self.now[0]
+
+        with patch.object(self.cache, "_clock", side_effect=clock):
+            with self.assertRaisesRegex(ApiError, "data_changed"):
+                self.library.lists()
+        self.assertEqual(self.cache._entries, {})
+        self.assertEqual(self.library._selected, ())
+        self.assertEqual(len(self.calls), 4)
 
     def test_disconnect_clears_memory_immediately(self):
         self.library.select_lists(["trakt-list:1"])

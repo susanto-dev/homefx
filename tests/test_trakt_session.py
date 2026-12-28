@@ -253,6 +253,32 @@ class SessionClockTests(SessionFixture):
 
 
 class GuardedReadTests(SessionFixture):
+    def test_pinned_read_neither_refreshes_nor_adopts_a_new_grant(self):
+        self.install()
+        generation = self.session.cache_key()
+        self.now[0] = 4990
+        with self.assertRaisesRegex(AuthError, "refresh_required"):
+            self.session.read_for_view(generation, 0, "settings")
+        self.install(expires=9000)
+        with self.assertRaisesRegex(AuthError, "session_changed"):
+            self.session.read_for_view(generation, 0, "list_items", "synthetic-owner", 7)
+        self.assertEqual(self.oauth_calls, [])
+        self.assertEqual(self.api_calls, [])
+
+    def test_revision_change_during_first_page_blocks_remaining_pages(self):
+        self.install()
+        generation = self.session.cache_key()
+
+        def first_page():
+            self.session.data_revision += 1
+            return Response(200, {"X-Pagination-Page-Count": "2"}, [{"rank": 1}])
+
+        self.api_reply = first_page
+        with self.assertRaisesRegex(ApiError, "data_changed"):
+            self.session.read_for_view(generation, 0, "list_items", "me", 7)
+        self.assertEqual(len(self.api_calls), 1)
+        self.assertEqual(self.oauth_calls, [])
+
     def assert_invalid_reads_before_refresh(self, *requests):
         self.install(expires=1001)
         for operation, args in requests:

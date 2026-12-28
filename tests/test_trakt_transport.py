@@ -501,6 +501,22 @@ class DeadlineTests(unittest.TestCase):
                     self.assertEqual(transport.api_request("GET", "/users/settings", HEADERS).status, 200)
                     self.assertEqual(connects, [2])
 
+    def test_shutdown_during_preconnect_clock_blocks_connection(self):
+        connected = []
+        factory = Connections([wire()], connect_hook=lambda: connected.append(True))
+        stopped = False
+
+        def clock():
+            nonlocal stopped
+            stopped = bool(factory.calls)
+            return 1
+
+        transport = Transport(connection_factory=factory, clock=clock, cancelled=lambda: stopped)
+        with self.assertRaisesRegex(TransportError, "^cancelled$"):
+            transport.api_request("GET", "/users/settings", HEADERS)
+        self.assertEqual(len(factory.calls), 1)
+        self.assertEqual(connected, [])
+
     def test_limiter_callbacks_count_toward_deadline_including_error_responses(self):
         now = [0]
 
@@ -546,12 +562,26 @@ class DeadlineTests(unittest.TestCase):
             def observe(self, status, headers):
                 observed.append((status, headers))
 
-        factory = Connections([wire(status=429, headers=[("Retry-After", "7"), ("Content-Length", "0")])])
-        transport = Transport(connection_factory=factory, rate_limits=Limits(), cancelled=lambda: bool(observed))
-        with self.assertRaisesRegex(TransportError, "^cancelled$"):
-            transport.api_request("GET", "/users/settings", HEADERS)
-        self.assertEqual(observed, [(429, {"retry-after": "7"})])
-        self.assertTrue(factory.sockets[0].closed)
+        for stage in ("observe", "final_clock"):
+            with self.subTest(stage=stage):
+                observed.clear()
+                stopped = False
+
+                def clock():
+                    nonlocal stopped
+                    stopped = bool(observed)
+                    return 1
+
+                def cancelled():
+                    return bool(observed) if stage == "observe" else stopped
+
+                factory = Connections([wire(status=429, headers=[("Retry-After", "7"), ("Content-Length", "0")])])
+                transport = Transport(connection_factory=factory, rate_limits=Limits(),
+                                      cancelled=cancelled, clock=clock)
+                with self.assertRaisesRegex(TransportError, "^cancelled$"):
+                    transport.api_request("GET", "/users/settings", HEADERS)
+                self.assertEqual(observed, [(429, {"retry-after": "7"})])
+                self.assertTrue(factory.sockets[0].closed)
 
     def test_elapsed_deadline_applies_during_slow_header_receives(self):
         now = [0.0]
