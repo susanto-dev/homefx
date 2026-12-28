@@ -274,3 +274,13 @@ and episode air times within the same second. The [catalogue](selected-catalogue
 sorts only matching titles in date folders and skips sorting for membership
 checks. [Title search and related movies](catalogue-workloads.md) use less
 memory during validation. Preview stays synthetic and Trakt remains read-only.
+
+## Trakt account changes and request cancellation (0.17.52 candidate)
+
+Development Video keeps [Trakt reads](architecture.md) tied to the account
+that opened the view, including [calendar](calendar-contract.md) requests
+and later pages. If that account changes or its grant needs refreshing,
+reopen the view. HomeFX clears cached data if its clock fails or moves
+backwards. Trakt and the inactive [Real-Debrid adapter](provider-account-flow.md)
+check for cancellation again after reading the clock. Preview stays synthetic
+and Development stays read-only.
