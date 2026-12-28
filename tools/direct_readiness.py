@@ -43,21 +43,31 @@ def _status(session, cancelled):
 def recheck(session, cancelled, generation):
     """Local guard only. Never refresh or resolve from a confirmation dialog."""
     try:
+        blocked = _interruption(cancelled)
+        if blocked:
+            return blocked
+        try:
+            owner = session.current_generation()
+        except AuthError as error:
+            if error.args != ('session_changed',):
+                raise
+            owner = None  # Let status distinguish disconnect from replacement.
+
+        # A slow ownership check may cross the refresh margin before expiry.
         state, current = _status(session, cancelled)
         if current is None:
             return state
-        if state != 'ready' or not _integer(generation, 1) or current != generation:
+        if (state != 'ready' or not _integer(generation, 1) or current != generation
+                or not _integer(owner, 1) or owner != generation):
             return 'changed'
-        # A shutdown probe may process an account switch while returning
-        # False. Check ownership once more, retaining the shutdown veto.
-        for _ in range(2):
-            owner = session.current_generation()
-            blocked = _interruption(cancelled)
-            if blocked:
-                return blocked
-            if not _integer(owner, 1) or owner != generation:
-                return 'changed'
-        return 'ready'
+
+        # The post-status shutdown poll may have switched accounts. This
+        # snapshot cannot reserve the grant. Resolution checks it again.
+        latest = session.current_generation()
+        blocked = _interruption(cancelled)
+        if blocked:
+            return blocked
+        return 'ready' if _integer(latest, 1) and latest == generation else 'changed'
     except AuthError as error:
         return 'changed' if error.args == ('session_changed',) else 'unavailable'
     except Exception:  # noqa: BLE001 - keep local state failures private

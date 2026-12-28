@@ -19,6 +19,11 @@ class CapturedCallbacks:
             raise ValueError('invalid_capture_target')
         self._bind(selection, selection._attempt_id, selection._generation)
 
+    def __reduce__(self):
+        # A shallow copy would share the lock but fork the sequence counter
+        # and retirement flags, losing real stops or reviving a closed handle.
+        raise TypeError('noncopyable_capture')
+
     @classmethod
     def for_dispatch(cls, observer, attempt_id, generation):
         """Bind once at direct recorder dispatch, before any events arrive."""

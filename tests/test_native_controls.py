@@ -1,9 +1,12 @@
 """Viewer actions remain bound to one recording even during same-file replay."""
+from copy import copy
 import unittest
+import weakref
 from unittest.mock import Mock
 
 from test_native_playback import FIXTURE, MOVIE, RecordingPlayer
 from test_native_selection import SECOND, source
+from tools.native_controls import PlaybackControls
 from tools.native_playback import EventResult, PlaybackResult
 from tools.native_session import RecordingSession
 
@@ -101,6 +104,33 @@ class RecordingControlTests(unittest.TestCase):
         self.assertFalse(self.session.controls.resume(recent, prompt, seeks.append))
         prompt.assert_called_once_with(12)
         self.assertEqual(seeks, [12])
+
+    def test_rebinding_controls_cannot_restore_an_older_stop_after_replay(self):
+        self.start()
+        original = self.stop_partial()
+        seeks = []
+        self.assertTrue(self.start().resume(original, lambda _: True, seeks.append))
+        self.assertEqual(self.session.callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        recent = self.session.current
+        current = self.start()
+        with self.assertRaisesRegex(ValueError, '^invalid_controls_target$'):
+            PlaybackControls(self.session.current, previous_dispatch=weakref.ref(original))
+        prompt = Mock(return_value=True)
+        self.assertFalse(current.resume(recent, prompt, seeks.append))
+        prompt.assert_not_called()
+        self.assertEqual(seeks, [12])
+
+    def test_copied_controls_share_a_decision_spent_before_av_start(self):
+        self.start()
+        previous = self.stop_partial()
+        self.assertEqual(self.session.choose(MOVIE, [source()], lambda _: 0), PlaybackResult.ACCEPTED)
+        duplicate = copy(self.session.controls)
+        prompt, seek = Mock(return_value=True), Mock(return_value=None)
+        self.assertFalse(self.session.controls.resume(previous, prompt, seek))
+        self.assertEqual(self.session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertFalse(duplicate.resume(previous, prompt, seek))
+        prompt.assert_not_called()
+        seek.assert_not_called()
 
     def test_sample_captured_inside_uncertain_seek_cannot_supply_a_later_bookmark(self):
         self.start()
