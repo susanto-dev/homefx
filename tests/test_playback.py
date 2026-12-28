@@ -142,12 +142,45 @@ class PlaybackTests(unittest.TestCase):
             self.assertEqual(self.attempt().run(MOVIE, SOURCE), Result.STATE_UNAVAILABLE)
         self.assertEqual(self.started, [])
 
+    def _cancel_during_probe(self, probe, stage):
+        guard = 0
+
+        def generation():
+            nonlocal guard
+            guard += 1
+            if probe == 'generation' and guard == stage:
+                self.cancel = True
+            return self.generation
+
+        def clock():
+            if probe == 'clock' and guard == stage:
+                self.cancel = True
+            return self.now
+
+        attempt = PlaybackAttempt(self.resolver, self.player, lambda: self.cancel,
+                                  generation, 3, clock=clock)
+        outcome = attempt.run(MOVIE, SOURCE)
+        self.assertEqual(attempt.run(MOVIE, SOURCE), Result.ALREADY_ATTEMPTED)
+        return outcome, len(self.resolved), len(self.started)
+
+    def test_cancellation_during_account_or_clock_check_stops_next_step(self):
+        for probe in ('generation', 'clock'):
+            for stage, expected in ((1, (Result.CANCELLED, 0, 0)),
+                                    (2, (Result.CANCELLED, 1, 0)),
+                                    (3, (Result.START_UNCERTAIN, 1, 1))):
+                with self.subTest(probe=probe, stage=stage):
+                    self.setUp()
+                    self.assertEqual(self._cancel_during_probe(probe, stage), expected)
+
     def test_invalid_cancellation_report_never_authorizes_the_next_step(self):
         for values, outcome, resolves, starts in [
                 ([None], Result.STATE_UNAVAILABLE, 0, 0),
                 ([1], Result.STATE_UNAVAILABLE, 0, 0),
-                ([False, 0], Result.STATE_UNAVAILABLE, 1, 0),
-                ([False, False, ''], Result.START_UNCERTAIN, 1, 1)]:
+                ([False, 0], Result.STATE_UNAVAILABLE, 0, 0),
+                ([False, False, 0], Result.STATE_UNAVAILABLE, 1, 0),
+                ([False] * 3 + [0], Result.STATE_UNAVAILABLE, 1, 0),
+                ([False] * 4 + [''], Result.START_UNCERTAIN, 1, 1),
+                ([False] * 5 + [''], Result.START_UNCERTAIN, 1, 1)]:
             with self.subTest(values=values):
                 self.resolved.clear()
                 self.started.clear()

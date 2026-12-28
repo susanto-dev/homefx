@@ -88,12 +88,15 @@ class PlaybackAttempt:
     def __repr__(self):
         return "PlaybackAttempt(<private interaction>)"
 
+    def _check_cancelled(self):
+        signal = self._cancelled()
+        if type(signal) is not bool:
+            raise ValueError()
+        return signal
+
     def _guard(self, started):
         try:
-            cancelled = self._cancelled()
-            if type(cancelled) is not bool:
-                return PlaybackResult.STATE_UNAVAILABLE
-            if cancelled:
+            if self._check_cancelled():
                 return PlaybackResult.CANCELLED
             generation = self._generation()
             if type(generation) is not int or generation != self._expected:
@@ -104,6 +107,8 @@ class PlaybackAttempt:
             self._last_time = now
             if now - started >= self._max_seconds:
                 return PlaybackResult.EXPIRED
+            if self._check_cancelled():
+                return PlaybackResult.CANCELLED
         except Exception:
             return PlaybackResult.STATE_UNAVAILABLE
         return None

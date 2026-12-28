@@ -240,3 +240,11 @@ soon, HomeFX checks which account still owns the failed request. If
 the account changed before cleanup, HomeFX keeps the new connection
 and reports the change instead of asking the new account to sign in
 again. Development remains read-only and Preview stays synthetic.
+
+## Cancellation during offline playback checks (0.17.48 candidate)
+
+The [offline rehearsal](playback-plan.md) checks for cancellation again
+after reading the account and clock. If the viewer cancels during those
+checks, HomeFX blocks a pending handoff or discards progress from the
+cancelled attempt. Preview stays synthetic, Development stays read-only
+and real playback remains disabled.

@@ -113,6 +113,8 @@ class CaptureTests(unittest.TestCase):
     def test_busy_delivery_cannot_be_retried(self):
         self.dispatch()
         self.assertEqual(self.capture.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertEqual(self.capture.sample(4, 80)(), EventResult.ACCEPTED)
+        before = self.selection.snapshot()
         delivered = []
         stop = self.capture.callback('onPlayBackStopped')
 
@@ -121,12 +123,13 @@ class CaptureTests(unittest.TestCase):
             return False
 
         self.probe = during_snapshot
-        self.selection.snapshot()
+        self.assertEqual(self.selection.snapshot(), before)
         self.probe = lambda: False
-        self.assertEqual(delivered, [EventResult.BUSY])
+        # Both cancellation probes see the same one-shot stop.
+        self.assertEqual(delivered, [EventResult.BUSY, EventResult.STALE])
         self.assertEqual(stop(), EventResult.STALE)
         self.assertFalse(self.capture.terminal_accepted)
-        self.assertEqual(self.selection.snapshot().state, 'playing')
+        self.assertEqual(self.selection.snapshot(), before)
 
     def test_old_handle_stays_bound_after_another_selection_starts(self):
         self.dispatch()
