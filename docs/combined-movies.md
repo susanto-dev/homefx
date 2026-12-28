@@ -26,6 +26,10 @@ Each row reads the lists and history independently. A newer 0% or 100%
 record replaces an older partial pause, so a missing pause cannot tell you
 whether someone started a movie.
 
+Unfinished movies appear most recently paused first. HomeFX compares the
+full pause time, including fractions of a second, and uses the movie
+identity to break exact ties.
+
 A movie on two lists appears once, identified by its Trakt movie ID. Shows
 stay out of these rows. A watched movie drops out of Unfinished even if an old
 pause remains. The explicit [Continue Watching](continue-widget.md) feed covers

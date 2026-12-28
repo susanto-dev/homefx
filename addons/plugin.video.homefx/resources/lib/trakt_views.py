@@ -498,10 +498,10 @@ def widget_order(rows):
             return (3, MIN_TIME, row["id"])
         if row["watched"] is None:
             return (4, MIN_TIME, row["id"])
-        if row["progress"] > 0:
-            played = row["last_played"] or MIN_TIME
-            return (0, -played.toordinal(), -played.hour, -played.minute, -played.second, row["id"])
-        return (1, -release.toordinal(), -release.hour, -release.minute, -release.second, row["id"])
+        unfinished = row["progress"] > 0
+        instant = (row["last_played"] or MIN_TIME) if unfinished else release
+        return (0 if unfinished else 1, -instant.toordinal(), -instant.hour, -instant.minute,
+                -instant.second, -instant.microsecond, row["id"])
     return sorted(rows, key=key)
 
 

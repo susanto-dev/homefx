@@ -537,23 +537,28 @@ class Library:
             date_view, kind = CATALOGUE_TYPED_DATES.get(feed, (feed, None))
             if kind is None:
                 kind = {'catalogue_movies': 'movie', 'catalogue_shows': 'show'}.get(feed)
-            visible = [dict(row, list_count=counts[identity]) for identity, row in titles.items()
+            # browse_list projected fresh rows. Reuse them after all duplicate checks.
+            visible = [row for identity, row in titles.items()
                        if (kind is None or row['kind'] == kind)
                        and (feed != 'catalogue_shared' or counts[identity] >= 2)
                        and (feed != 'catalogue_single' or counts[identity] == 1)
                        and (query is None or query in row['title'].casefold())]
-            visible.sort(key=lambda row: (row['title'].casefold(), row['year'] or 10000,
-                                          row['kind'], row['trakt_id']))
-            # Stable sorting preserves the catalogue order for equal instants.
             if date_view == 'catalogue_released':
                 visible = [row for row in visible if row['release_status'] == 'aired']
-                visible.sort(key=lambda row: row['release_at'], reverse=True)
             elif date_view in {'catalogue_upcoming', 'catalogue_next_30'}:
+                window = timedelta(days=30)
                 visible = [row for row in visible if row['release_status'] == 'upcoming'
-                           and (date_view == 'catalogue_upcoming' or row['release_at'] - now <= timedelta(days=30))]
-                visible.sort(key=lambda row: row['release_at'])
+                           and (date_view == 'catalogue_upcoming' or row['release_at'] - now <= window)]
             elif date_view == 'catalogue_undated':
                 visible = [row for row in visible if row['release_at'] is None]
+
+            # A detail or membership lookup checks every eligible identity regardless
+            # of order. For display, stable date sorting keeps title order for ties.
+            if item_ref is None:
+                visible.sort(key=lambda row: (row['title'].casefold(), row['year'] or 10000,
+                                              row['kind'], row['trakt_id']))
+                if date_view in {'catalogue_released', 'catalogue_upcoming', 'catalogue_next_30'}:
+                    visible.sort(key=lambda row: row['release_at'], reverse=date_view == 'catalogue_released')
             result = self._page_result({'items': visible, 'guard': guard,
                                         'unsupported_count': unsupported}, page)
             sources = dict(zip(selected, refs, strict=True))
@@ -579,8 +584,8 @@ class Library:
                     guard()
                     return target
 
-                return dict(result, folder=folder)
-            if containing_lists:
+                result['folder'] = folder
+            elif containing_lists:
                 match, = self._catalogue_matches(account, epoch, feed, result['items'], item_ref)
                 keys = members[(match['kind'], match['trakt_id'])]
                 result['items'] = [{'name': available[key].name, 'personal': available[key].writable,
@@ -589,6 +594,9 @@ class Library:
             else:
                 result['items'] = self._catalogue_links(account, epoch, feed, result['items'],
                                                         item_ref, first, sources, guard)
+            if not containing_lists:
+                for row in result['items']:
+                    row['list_count'] = counts[(row['kind'], row['trakt_id'])]
             guard()
             return result
         except (AuthError, ApiError):

@@ -265,3 +265,12 @@ skips pending list saves, search dialogs and [widget](widgets.md)
 submissions. Previously saved choices remain in place. If Kodi already
 received a row, the skin may still show it after an unsuccessful refresh.
 Preview stays synthetic and Trakt access remains read-only.
+
+## Movie progress and catalogue browsing (0.17.51 candidate)
+
+Development Video reuses checked [movie metadata](combined-movies.md)
+when adding watched and paused progress. Widgets now distinguish pauses
+and episode air times within the same second. The [catalogue](selected-catalogue.md)
+sorts only matching titles in date folders and skips sorting for membership
+checks. [Title search and related movies](catalogue-workloads.md) use less
+memory during validation. Preview stays synthetic and Trakt remains read-only.

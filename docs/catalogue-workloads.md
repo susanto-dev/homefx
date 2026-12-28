@@ -112,6 +112,22 @@ Widgets in the same profile [share the cooldown](widget-load.md). The
 60 seconds come from the simulated `Retry-After` header. HomeFX assumes
 no fixed Trakt quota. These counts cannot predict TV load times.
 
+## Trakt title search and related movies
+
+The [client boundary test](../tests/test_trakt_client.py) uses 100 fabricated
+pages of 100 movies each, with the client limits explicitly raised for this
+test. Both reads preserve the original order and response fields. A duplicate
+of the first ID, a zero-width joiner in a title or a Boolean year in the final
+entry rejects the whole result.
+
+The client validates every title without building a second set of display
+rows. In a Python 3.12 offline sample with responses prepared before starting
+`tracemalloc`, peak allocations during one client call fell from about
+3.41 MB to 0.74 MB for each path. This measures Python allocations during
+validation and page collection only. The library still projects display rows
+when requested. The sample excludes transport, Kodi rendering and the local
+saved-list search below.
+
 ## Local search by date
 
 Run `python3 tools/benchmark_catalogue_limits.py --date-search` to search

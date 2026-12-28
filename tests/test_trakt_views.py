@@ -108,6 +108,20 @@ class ViewTests(unittest.TestCase):
         unknown_watch = views.movies(source, None, now=NOW)
         self.assertFalse(any(r["aired_unwatched"] for r in unknown_watch))
 
+    def test_unfinished_movies_rank_by_full_pause_time_then_identity(self):
+        source = [{"ids": {"trakt": i}, "title": "Synthetic", "released": "2026-01-01"} for i in (3, 1, 2)]
+        pauses = [pause(1, kind="movie", when="2026-11-11T20:00:00.123455Z"),
+                  pause(2, kind="movie", when="2026-11-11T21:00:00.123456+01:00"),
+                  pause(3, kind="movie", when="2026-11-11T20:00:00.123456Z")]
+        rows = views.movies(source, set(), pauses, NOW, strict_pauses=True)
+        self.assertEqual([r["trakt_id"] for r in views.movie_filter(rows, "unfinished")], [2, 3, 1])
+
+    def test_unpaused_episode_widget_keeps_subsecond_air_order(self):
+        source = {"show_id": 10, "episodes": [episode(1, "2026-11-01T00:00:00.1Z"),
+                                               episode(2, "2026-11-01T00:00:00.2Z")]}
+        rows = views.episodes(source, snapshot([(1, False), (2, False)]), now=NOW)
+        self.assertEqual([r["episode"] for r in views.episode_filter(rows, "aired_unwatched")], [2, 1])
+
     def test_duplicate_or_malformed_snapshots_rejected(self):
         with self.assertRaisesRegex(ApiError, "duplicate_metadata"):
             views.episodes({"show_id": 10, "episodes": [episode(1), episode(1)]}, snapshot([]), now=NOW)

@@ -135,6 +135,34 @@ class CatalogueTests(unittest.TestCase):
         with self.assertRaisesRegex(ApiError, 'conflicting_metadata'):
             self.library.widget_catalogue_page(feed, self.refs[feed], 1)
 
+    @patch('resources.lib.trakt_views._now', return_value=datetime(2026, 1, 1, tzinfo=timezone.utc))
+    def test_only_visible_date_rows_need_title_order_and_lookup_needs_none(self, clock):
+        ordered = []
+
+        class TrackedTitle(str):
+            def casefold(self):
+                ordered.append(str(self))
+                return super().casefold()
+
+        def movie(ident, name, date):
+            entry = title(ident, TrackedTitle(name))
+            entry['movie']['released'] = date
+            return entry
+
+        shared = movie(2, 'Alpha', '2026-01-02')
+        self.session.sources = {1: [movie(1, 'Zulu', '2026-01-02'), shared],
+                                2: [shared, movie(3, 'Hidden', '2026-02-01')]}
+        feed = 'catalogue_next_30'
+        rows = self.view(feed)['items']
+        self.assertEqual([row['trakt_id'] for row in rows], [2, 1])
+        self.assertNotIn('Hidden', ordered)
+        ordered.clear()
+        scope = feed, self.refs[feed], rows[0]['item_ref']
+        self.assertEqual(self.library.widget_catalogue_details(*scope)['items'], rows[:1])
+        lists = self.library.widget_catalogue_lists(*scope)['items']
+        self.assertEqual([row['position'] for row in lists], [1, 2])
+        self.assertEqual(ordered, [])
+
     def test_local_query_is_trimmed_casefolded_literal_and_not_retained_in_results(self):
         for invalid in ('', '   ', 'bad\ninput', 'x' * 129, None, True):
             with self.assertRaisesRegex(ApiError, 'invalid_search'):
@@ -249,6 +277,20 @@ class CatalogueTests(unittest.TestCase):
         self.session.hook = fail
         with self.assertRaisesRegex(ApiError, 'invalid_pagination'):
             self.view()
+
+    def test_empty_search_rechecks_selection_after_building_the_result(self):
+        self.choose()
+        page_result = self.library._page_result
+
+        def change_selection(*args):
+            result = page_result(*args)
+            self.choose(1)
+            return result
+
+        with patch.object(self.library, '_page_result', change_selection):
+            with self.assertRaisesRegex(PreferencesError, 'preferences_changed'):
+                self.library.search_catalogue('Series')
+        self.assertEqual(self.session.calls, ['settings'])
 
     def test_selection_and_account_changes_during_and_after_reads(self):
         for stage in ('lists', 'list_items'):
