@@ -67,6 +67,19 @@ class DirectRecoveryTests(unittest.TestCase):
         self.assertEqual(self.submit(competing), (PlaybackResult.ACCEPTED, None))
         self.player.assert_called_once_with(MEDIA, MOVIE, 0)
 
+    def test_replacement_during_acknowledgement_clock_keeps_recorder_reserved(self):
+        def clock():
+            if self.player.called:
+                self.provider.current_generation.return_value = 8
+            return 0
+
+        self.session = DirectRecordingSession(self.provider, self.player, lambda: False, clock=clock)
+        self.assertEqual(self.submit(self.choice()), (PlaybackResult.START_UNCERTAIN, None))
+        self.assertEqual(self.session.snapshot().state, 'session_changed')
+        self.assertEqual(self.submit(self.choice()), (PlaybackResult.ALREADY_ATTEMPTED, None))
+        self.provider.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.player.assert_called_once_with(MEDIA, MOVIE, 0)
+
     def test_lost_player_acknowledgement_keeps_reservation_without_a_provider_reason(self):
         self.player.side_effect = TimeoutError('private ' + MEDIA)
         self.assertEqual(self.submit(self.choice()), (PlaybackResult.START_UNCERTAIN, None))
