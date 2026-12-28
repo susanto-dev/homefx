@@ -74,7 +74,7 @@ class ContinueOrigin:
             return False
 
     def locate(self, source_ref, result, *, final_check=None):
-        """Return a current index only when both views remain valid and unambiguous."""
+        """Require two valid views. The optional read-only ownership check may run twice."""
         if not _reference(source_ref) or source_ref != self._source:
             return None
         try:
@@ -85,8 +85,14 @@ class ContinueOrigin:
                 return None
             # An ownership probe can invalidate either view without changing
             # its rows or guard object. Recheck locally before returning focus.
-            if final_check is not None and (final_check() is not True or not self.valid() or guard() is not None):
-                return None
+            if final_check is not None:
+                if final_check() is not True or not self.valid() or guard() is not None:
+                    return None
+                # The view checks can also pump shutdown or a profile switch.
+                # Reject changed rows before a second ownership probe could
+                # undo a reorder. This bounded check cannot lock both stores.
+                if result['guard'] is not guard or rows != _rows(result) or final_check() is not True:
+                    return None
             if result['guard'] is guard and rows == _rows(result):
                 return index
         except Exception:  # noqa: BLE001 - missing item, invalid view or failed guard

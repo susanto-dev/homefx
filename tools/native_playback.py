@@ -75,14 +75,17 @@ class NativePlayback:
 
     def _blocked(self, final_check=None):
         try:
-            state = self.snapshot().state
-            if state in {'cancelled', 'expired', 'session_changed'}:
-                return PlaybackResult(state)
-            if state == 'unavailable':
-                return PlaybackResult.STATE_UNAVAILABLE
-            # Startup clock reads can invalidate the view after the picker.
-            if final_check is not None and final_check() is not True:
-                return PlaybackResult.CANCELLED
+            # A local view check can consume the startup budget or pump an
+            # account change. Check both once more, including the view itself
+            # because the ownership probe may have cleared widget preferences.
+            for _ in range(2 if final_check is not None else 1):
+                state = self.snapshot().state
+                if state in {'cancelled', 'expired', 'session_changed'}:
+                    return PlaybackResult(state)
+                if state == 'unavailable':
+                    return PlaybackResult.STATE_UNAVAILABLE
+                if final_check is not None and final_check() is not True:
+                    return PlaybackResult.CANCELLED
         except Exception:
             return PlaybackResult.STATE_UNAVAILABLE
         # The clock or view guard can pump a cancellation or account change.

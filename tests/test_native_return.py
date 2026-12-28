@@ -71,27 +71,33 @@ class RecordingReturnTests(unittest.TestCase):
         self.assertEqual(self.session.choose(MOVIE, [source()], lambda _: 0), PlaybackResult.ACCEPTED)
         self.assertEqual(starts, [EventResult.ACCEPTED])
 
-    def test_final_view_guard_cannot_mask_cancellation_or_an_account_switch(self):
-        for expected in (PlaybackResult.CANCELLED, PlaybackResult.SESSION_CHANGED):
-            with self.subTest(expected=expected):
-                cancelled = Mock(return_value=False)
-                owner = Mock(return_value=4)
+    def test_continue_guard_cannot_mask_cancellation_or_an_account_switch(self):
+        for stage in ('before_picker', 'before_dispatch'):
+            for expected in (PlaybackResult.CANCELLED, PlaybackResult.SESSION_CHANGED):
+                with self.subTest(stage=stage, expected=expected):
+                    cancelled = Mock(return_value=False)
+                    owner = Mock(return_value=4)
+                    picker = Mock(return_value=0)
 
-                def change_owner():
-                    if expected == PlaybackResult.CANCELLED:
-                        cancelled.return_value = True
-                    else:
-                        owner.return_value = 5
+                    def change_owner():
+                        if expected == PlaybackResult.CANCELLED:
+                            cancelled.return_value = True
+                        else:
+                            owner.return_value = 5
 
-                def clock():
-                    self.guard.side_effect = change_owner
-                    return 0
+                    def clock():
+                        self.guard.side_effect = change_owner
+                        return 0
 
-                self.guard.side_effect = None
-                session = RecordingSession(self.player, 4, cancelled, owner, clock=clock)
-                result = session.choose(EPISODE, [source(identity=EPISODE)], lambda _: 0, origin=self.origin)
-                self.assertEqual(result, expected)
-                self.assertEqual(self.player.items, [])
+                    self.guard.side_effect = change_owner if stage == 'before_picker' else None
+                    session = RecordingSession(self.player, 4, cancelled, owner, clock=clock)
+                    result = session.choose(EPISODE, [source(identity=EPISODE)], picker, origin=self.origin)
+                    self.assertEqual(result, expected)
+                    self.assertEqual(picker.call_count, 0 if stage == 'before_picker' else 1)
+                    self.assertEqual(self.player.items, [])
+                    self.assertIsNone(session.current)
+                    self.assertIsNone(session.controls)
+                    self.assertIsNone(session.callbacks)
 
     def test_return_cannot_overlap_search_or_be_replayed(self):
         previous = self.start()
@@ -121,6 +127,21 @@ class RecordingReturnTests(unittest.TestCase):
         self.assertIsNone(self.session.return_index(previous, REF, view(guard)))
         self.assertEqual(attempts, [None, PlaybackResult.ALREADY_ATTEMPTED])
         self.assertEqual(len(self.player.items), 1)
+
+    def test_last_refreshed_view_check_cannot_return_focus_to_another_account(self):
+        previous = self.start()
+        self.session.callbacks.callback('onPlayBackStopped')()
+        checks = 0
+
+        def guard():
+            nonlocal checks
+            checks += 1
+            if checks == 2:
+                self.generation += 1
+
+        self.assertIsNone(self.session.return_index(previous, REF, view(guard)))
+        self.assertEqual(checks, 2)
+        self.assertIsNone(self.session.return_index(previous, REF, view()))
 
     def test_final_owner_probe_cannot_return_a_superseded_position(self):
         owner = Mock(return_value=4)

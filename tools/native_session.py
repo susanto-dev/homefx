@@ -184,7 +184,10 @@ class RecordingSession:
                 return PlaybackResult.INVALID_INPUT
 
             def pick(labels):
-                if origin is not None and not origin.valid():
+                # The Continue view guard can pump shutdown or an account
+                # change before the viewer gets control of the source picker.
+                if origin is not None and (not origin.valid() or
+                        _blocked_owner(self._cancelled, self._owner, self._generation) is not None):
                     return -1
                 choice = picker(labels) if offer is None else offer.pick(picker, labels)
                 if type(choice) is int and 0 <= choice < len(labels):
