@@ -1545,7 +1545,8 @@ class Library:
                 raise ApiError("invalid_progress")
             if len(paused) > 100:
                 raise ApiError("continue_limit_exceeded")
-            candidates, episode_identity, events = {}, {}, {}
+            candidates, events = {}, {}
+            episode_identity, episode_at = {}, {}
             for row in paused:
                 if (not isinstance(row, dict) or type(row.get("type")) is not str
                         or row["type"] not in {"movie", "episode"}):
@@ -1568,9 +1569,9 @@ class Library:
                             or type(episode) is not int or not 1 <= episode <= 10000):
                         raise ApiError("invalid_progress")
                     coordinates = (show_id, season, episode)
-                    if ident in episode_identity and episode_identity[ident] != coordinates:
+                    if (episode_identity.setdefault(ident, coordinates) != coordinates
+                            or episode_at.setdefault(coordinates, ident) != ident):
                         raise ApiError("mismatched_show")
-                    episode_identity[ident] = coordinates
                 key = (kind, ident)
                 previous = candidates.get(key)
                 if events.setdefault((key, when), progress) != progress:
@@ -1597,8 +1598,10 @@ class Library:
                 if coordinates is not None:
                     show_id, season, _ = coordinates
                     scopes[show_id] = scopes.get(show_id, False) or season == 0
-            watched_shows = {show_id: read("show_progress", show_id, specials)
-                             for show_id, specials in scopes.items()}
+            watched_shows = {
+                show_id: trakt_views._episode_progress(show_id, read("show_progress", show_id, specials))
+                for show_id, specials in scopes.items()
+            }
             result = []
             for (kind, ident), (pause, _, coordinates) in candidates.items():
                 if kind == "movie":
@@ -1607,12 +1610,14 @@ class Library:
                     item = read("movie_details", ident)
                     if trakt_views._id(item) != ident:
                         raise ApiError("mismatched_metadata")
-                    rows = trakt_views.movies([item], watched_movies, [pause], now)
+                    # The full snapshot was validated above and this movie is absent.
+                    rows = trakt_views.movies([item], frozenset(), [pause], now)
                 else:
                     show_id, season, episode = coordinates
                     detail = read("episode_details", show_id, season, episode)
                     item = detail.get("episode") if isinstance(detail, dict) else None
-                    if (not isinstance(detail, dict) or detail.get("show_id") != show_id
+                    if (not isinstance(detail, dict) or type(detail.get("show_id")) is not int
+                            or detail["show_id"] != show_id
                             or not isinstance(item, dict) or trakt_views._id(item) != ident
                             or type(item.get("season")) is not int or item["season"] != season
                             or type(item.get("number")) is not int or item["number"] != episode):
@@ -1620,8 +1625,7 @@ class Library:
                     untitled = item.get("title") is None
                     if untitled:
                         item = dict(item, title="Episode S%02dE%02d" % (season, episode))
-                    rows = trakt_views.episodes({"show_id": show_id, "episodes": [item]},
-                                               watched_shows[show_id], [pause], now)
+                    rows = trakt_views._episode_rows(show_id, [item], watched_shows[show_id], [pause], now)
                     rows[0]["title_unknown"] = untitled
                 row = rows[0]
                 if row["watched"] is not True and row["release_status"] == "aired" and row["progress"] > 0:

@@ -20,6 +20,10 @@ _PAGED_VIEWS = {
 }
 
 
+class _StagingCancelled(Exception):
+    """Discard the whole batch if cancellation arrives between items."""
+
+
 def _catalogue_date(row):
     event = 'Movie release' if row['kind'] == 'movie' else 'Show premiere'
     instant = row['release_at']
@@ -337,6 +341,8 @@ class WidgetDirectoryUI:
         route = _PAGED_VIEWS.get(route, route)
         staged = []
         for row in rows:
+            if self.cancelled():
+                raise _StagingCancelled()
             target, folder = '', False
             if route == 'trakt_widget_menu':
                 label = _text(row['name'])
@@ -605,6 +611,8 @@ class WidgetDirectoryUI:
             return self._url(route, **dict(params, page=number))
 
         def link(label, step, end, end_label, jump_label):
+            if self.cancelled():
+                raise _StagingCancelled()
             item = self._item(label=label)
             if self._art:
                 item.setArt(dict(self._art))
@@ -658,6 +666,8 @@ class WidgetDirectoryUI:
                             staged = self._page_navigation(route, params, payload, staged)
                     result = ListResult('partial' if unsupported else 'ready' if rows else 'empty',
                                         unsupported_count=unsupported)
+        except _StagingCancelled:
+            result = ListResult('cancelled')
         except (AuthError, ApiError) as error:
             result = ListResult(_error_state(error))
         except Exception:
@@ -769,6 +779,11 @@ class WidgetDirectoryUI:
                             ' — ' + str(payload['total_items']) + ' supported titles. ' + category)
             self._plugin.setPluginCategory(handle, category)
             self._plugin.setContent(handle, 'videos')
+            # Kodi setup can pump shutdown. Keep the account guard after
+            # the monitor probe so a switch there also blocks submission.
+            if successful and self.cancelled():
+                result, successful = ListResult('cancelled'), False
+                self._plugin.setPluginCategory(handle, result.message)
             if successful:
                 guard()
                 if staged and self._plugin.addDirectoryItems(handle, staged, totalItems=len(staged)) is not True:
