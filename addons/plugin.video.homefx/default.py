@@ -30,6 +30,15 @@ def main():
     def message(text):
         dialog.ok("HomeFX Preview — demo only", text)
 
+    def finish_directory(succeeded):
+        if handle < 0:
+            return
+        try:
+            xbmcplugin.endOfDirectory(handle, succeeded=succeeded, cacheToDisc=False)
+        except Exception:
+            # Kodi may already have consumed the handle. Never retry completion.
+            return
+
     def add(label, route, folder=True, key="", item=None, **route_params):
         li = xbmcgui.ListItem(label=label)
         li.setArt({"thumb": art_root + "poster.png", "poster": art_root + "poster.png",
@@ -248,7 +257,7 @@ def main():
             if route == "search":
                 query = dialog.input("Search synthetic titles", defaultt=query).strip()
                 if not query:
-                    xbmcplugin.endOfDirectory(handle, succeeded=True, cacheToDisc=False)
+                    finish_directory(True)
                     return
             result = model.view(route, items, prefs, key, query,
                                 episode_filter=params.get("filter", "all") if route == "show" else "all",
@@ -271,14 +280,12 @@ def main():
                     "show" if item["kind"] == "tvshow" else "play",
                     item["kind"] == "tvshow", item["id"], item)
         xbmcplugin.addSortMethod(handle, xbmcplugin.SORT_METHOD_NONE)
-        xbmcplugin.endOfDirectory(handle, succeeded=True, cacheToDisc=False)
+        finish_directory(True)
     except _DirectoryCancelled:
-        if handle >= 0:
-            xbmcplugin.endOfDirectory(handle, succeeded=False, cacheToDisc=False)
+        finish_directory(False)
     except (ValueError, OSError):
         message("Unable to complete the demo action. Check the selected view or local profile access.")
-        if handle >= 0:
-            xbmcplugin.endOfDirectory(handle, succeeded=False)
+        finish_directory(False)
 
 
 if __name__ == "__main__":

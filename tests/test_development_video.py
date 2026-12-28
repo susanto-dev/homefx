@@ -492,6 +492,59 @@ class DevelopmentVideoTests(unittest.TestCase):
 class EntryTests(DevelopmentVideoTests):
     """Menu routes, local configuration and the isolated installable ZIP."""
 
+    def test_root_shutdown_before_loading_during_staging_or_after_last_row(self):
+        def setup(screen):
+            if stage == 'start':
+                screen.abort = True
+            elif stage == 'item':
+                screen.on_item = lambda: setattr(screen, 'abort', True)
+            else:
+                submit = screen.addDirectoryItem
+
+                def interrupt(handle, target, item, folder):
+                    screen.abort = target.endswith('?action=time_list')
+                    return submit(handle, target, item, folder)
+                screen.addDirectoryItem = interrupt
+
+        for stage, count in (('start', 0), ('item', 0), ('last', 25)):
+            with self.subTest(stage=stage):
+                ok, screen = self.invoke(setup_screen=setup)
+                self.assertFalse(ok)
+                self.assertEqual(len(screen.rows), count)
+                self.assertEqual(screen.ends, [(False, False)])
+        self.assert_no_account_access()
+
+    def test_root_rejected_search_row_still_closes_the_directory(self):
+        def setup(screen):
+            submit = screen.addDirectoryItem
+
+            def reject_search(handle, target, item, folder):
+                if target.endswith('?action=search_movies'):
+                    return False
+                return submit(handle, target, item, folder)
+            screen.addDirectoryItem = reject_search
+
+        ok, screen = self.invoke(setup_screen=setup)
+        self.assertFalse(ok)
+        self.assertEqual(screen.ends, [(False, False)])
+        self.assert_no_account_access()
+
+    def test_directory_completion_raising_after_delivery_is_never_retried(self):
+        def setup(screen):
+            finish = screen.endOfDirectory
+
+            def interrupted(*args, **kwargs):
+                finish(*args, **kwargs)
+                raise RuntimeError('synthetic')
+            screen.endOfDirectory = interrupted
+
+        for query, succeeded in (('', True), ('?action=device_info', False)):
+            with self.subTest(query=query):
+                ok, screen = self.invoke(query, setup_screen=setup)
+                self.assertFalse(ok)
+                self.assertEqual(screen.ends, [(succeeded, False)])
+        self.assert_no_account_access()
+
     def test_shutdown_before_detail_preserves_parent_but_directories_still_finish(self):
         detail = '?route=trakt_details&ref=' + 'a' * 64 + '&item=' + 'b' * 64
         for query, expected in ((detail, []), ('?route=trakt_sources', [(False, False)]),
@@ -502,6 +555,25 @@ class EntryTests(DevelopmentVideoTests):
                 self.assertEqual(screen.ends, expected)
                 self.assertFalse(screen.rows or screen.details)
         self.assert_no_account_access()
+
+    def test_shutdown_during_local_diagnostics_suppresses_the_report(self):
+        def remember(ui):
+            nonlocal screen
+            screen = ui
+
+        def interrupt(*args):
+            screen.abort = True
+            return 'Overall: failed'
+
+        for action in ('device_info', 'probe', 'connect'):
+            with self.subTest(action=action):
+                screen = None
+                ok, _ = self.invoke('?action=' + action, setup_screen=remember,
+                                    local_info=interrupt, probe=interrupt)
+                self.assertFalse(ok)
+                self.assertEqual(screen.details, [])
+                self.assertEqual(screen.ends, [(False, False)])
+        self.assertFalse(self.factories or self.service.requests)
 
     def test_shutdown_at_consent_skips_result_popup_and_closes_once(self):
         for action in ('connect', 'disconnect', 'choose'):
@@ -585,7 +657,7 @@ class Plugin:
         return True
     def endOfDirectory(self, handle, succeeded, cacheToDisc):
         ends.append((succeeded, cacheToDisc))
-sys.modules['xbmc'] = types.SimpleNamespace(Monitor=lambda: object())
+sys.modules['xbmc'] = types.SimpleNamespace(Monitor=lambda: types.SimpleNamespace(abortRequested=lambda: False))
 sys.modules['xbmcaddon'] = types.SimpleNamespace(Addon=Addon)
 sys.modules['xbmcgui'] = types.SimpleNamespace(Dialog=lambda: object(), DialogProgress=forbidden, ListItem=Item)
 sys.modules['xbmcplugin'] = Plugin()
@@ -617,7 +689,6 @@ class Installed(Addon):
     def getAddonInfo(self, key):
         return str(root) if key == 'path' else super().getAddonInfo(key)
 sys.modules['xbmcaddon'].Addon = Installed
-sys.modules['xbmc'].Monitor = lambda: types.SimpleNamespace(abortRequested=lambda: False)
 sys.modules['xbmcgui'].Dialog = lambda: types.SimpleNamespace(textviewer=lambda title, text: messages.append(text))
 (root / 'resources/development.json').write_text('DO-NOT-REPORT')
 (root / 'resources/private.txt').write_text('DO-NOT-REPORT')

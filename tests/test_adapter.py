@@ -126,6 +126,21 @@ class DirectoryTests(AdapterFixture):
         self.assertEqual((self.messages, self.commands, sorted_methods), ([], [], []))
         self.assertEqual(list(Path(self.temp.name).iterdir()), [])
 
+    def test_kodi_error_after_directory_completion_does_not_retry_or_prompt(self):
+        def finish(handle, **options):
+            self.ends.append(options)
+            if len(self.ends) == 1:
+                raise OSError('/private/cache')
+
+        self.modules['xbmcplugin'].endOfDirectory = finish
+        self.answer = ''
+        for route, accepted in [('home', True), ('search', True), ('widgets', False)]:
+            with self.subTest(route=route):
+                self.modules['xbmcplugin'].addDirectoryItem = lambda *args: accepted
+                self.run_route(route)
+                self.assertEqual(self.ends, [{'succeeded': accepted, 'cacheToDisc': False}])
+                self.assertEqual(self.messages, [])
+
     def test_accepted_directory_rows_finish_successfully(self):
         submitted = []
         def submit(handle, url, item, folder):
@@ -646,7 +661,7 @@ class ProfileTests(AdapterFixture):
                 self.assertEqual(len(self.messages), 1)
                 self.assertIn('Unable to complete', self.messages[0])
                 self.assertNotIn('busy/private/path', self.messages[0])
-                self.assertEqual(self.ends, [{'succeeded': False}])
+                self.assertEqual(self.ends, [{'succeeded': False, 'cacheToDisc': False}])
 
     def test_failed_profile_write_does_not_disclose_private_path(self):
         with patch.object(state, 'update', side_effect=OSError('/private/user/profile/token.sqlite')):

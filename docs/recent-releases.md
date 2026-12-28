@@ -310,3 +310,11 @@ until you choose to jump before building page ranges. Widgets stop if
 Kodi shuts down while the loading dialog opens and avoid closing the
 same directory twice. Preview stays synthetic and Development stays
 read-only.
+
+## Closing Preview folders once (0.17.56 candidate)
+
+If Kodi reports an error while closing a folder, Preview no longer tries
+to close it again or shows a misleading profile error. This also covers
+cancelled searches and interrupted widget listings. Preview stays synthetic.
+In the separate read-only Development build, menus stop adding rows when
+Kodi shuts down or declines a row.
