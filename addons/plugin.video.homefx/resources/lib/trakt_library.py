@@ -580,11 +580,11 @@ class Library:
                 entries = self._read('list_items', source.owner, source.trakt_id,
                                      expected_generation=generation, expected_revision=revision)
                 guard()
-                view = trakt_views.browse_list(entries, now)
+                view = trakt_views.browse_list(entries, now, compact=True)
                 unsupported += view['unsupported_count']
                 # browse_list rejects duplicates within a list before we count membership.
                 for row in view['items']:
-                    identity = (row['kind'], row['trakt_id'])
+                    identity = (row.kind, row.trakt_id)
                     if identity in titles:
                         if titles[identity] != row:
                             raise ApiError('conflicting_metadata')
@@ -602,38 +602,41 @@ class Library:
             date_view, kind = CATALOGUE_TYPED_DATES.get(feed, (feed, None))
             if kind is None:
                 kind = {'catalogue_movies': 'movie', 'catalogue_shows': 'show'}.get(feed)
-            # browse_list projected fresh rows. Reuse them after all duplicate checks.
+            # Work on complete normalized records until the view and page are known.
             visible = [row for identity, row in titles.items()
-                       if (kind is None or row['kind'] == kind)
+                       if (kind is None or row.kind == kind)
                        and (feed != 'catalogue_shared' or counts[identity] >= 2)
                        and (feed != 'catalogue_single' or counts[identity] == 1)
-                       and (query is None or query in row['title'].casefold())]
+                       and (query is None or query in row.title.casefold())]
             if date_view == 'catalogue_released':
-                visible = [row for row in visible if row['release_status'] == 'aired']
+                visible = [row for row in visible if row.release_status == 'aired']
             elif date_view in {'catalogue_upcoming', 'catalogue_next_30'}:
                 window = timedelta(days=30)
-                visible = [row for row in visible if row['release_status'] == 'upcoming'
-                           and (date_view == 'catalogue_upcoming' or row['release_at'] - now <= window)]
+                visible = [row for row in visible if row.release_status == 'upcoming'
+                           and (date_view == 'catalogue_upcoming' or row.release_at - now <= window)]
             elif date_view == 'catalogue_undated':
-                visible = [row for row in visible if row['release_at'] is None]
+                visible = [row for row in visible if row.release_at is None]
 
             # Release the full index before sorting or deriving up to 10,000 locators.
             del titles
             # A detail or membership lookup checks every eligible identity regardless
             # of order. For display, stable date sorting keeps title order for ties.
             if item_ref is None:
-                visible.sort(key=lambda row: (row['title'].casefold(), row['year'] or 10000,
-                                              row['kind'], row['trakt_id']))
+                visible.sort(key=lambda row: (row.title.casefold(), row.year or 10000,
+                                              row.kind, row.trakt_id))
                 if date_view in {'catalogue_released', 'catalogue_upcoming', 'catalogue_next_30'}:
-                    visible.sort(key=lambda row: row['release_at'], reverse=date_view == 'catalogue_released')
+                    visible.sort(key=lambda row: row.release_at, reverse=date_view == 'catalogue_released')
             result = self._page_result({'items': visible, 'guard': guard,
                                         'unsupported_count': unsupported}, page)
             sources = dict(zip(selected, refs, strict=True))
             if query is not None:
                 # Capture only matching identities and their first selected sources.
                 # A dialog action can resolve one existing folder without a query URL.
-                matches = tuple((row['kind'], row['trakt_id'], first[(row['kind'], row['trakt_id'])])
-                                for row in visible)
+                matches = tuple((row.kind, row.trakt_id, first[(row.kind, row.trakt_id)]) for row in visible)
+                # Replace private records as we go so a broad search never holds
+                # a second complete set of title rows.
+                for index, title in enumerate(visible):
+                    visible[index] = title.display()
 
                 def folder(index, seasons=False):
                     if type(index) is not int or not 0 <= index < len(matches) or type(seasons) is not bool:
@@ -654,8 +657,8 @@ class Library:
                 result['folder'] = folder
             elif containing_lists:
                 del first, counts  # Only the ordered membership lists are needed now.
-                match, = self._catalogue_matches(account, epoch, feed, result['items'], item_ref)
-                keys = members[(match['kind'], match['trakt_id'])]
+                (match,), _ = self._catalogue_matches(account, epoch, feed, result['items'], item_ref)
+                keys = members[(match.kind, match.trakt_id)]
                 result['items'] = [{'name': available[key].name, 'personal': available[key].writable,
                                     'ref': sources[key], 'position': selected.index(key) + 1}
                                    for key in keys]
@@ -673,23 +676,22 @@ class Library:
 
     def _catalogue_matches(self, account, epoch, feed, rows, item_ref):
         """Compare only against current members of the requested view."""
-        identities = [(row['kind'], row['trakt_id']) for row in rows]
+        identities = [(row.kind, row.trakt_id) for row in rows]
         locators = self._preferences.widget_feed_item_refs(account, feed, identities, epoch)
-        matched = []
-        for row, locator in zip(rows, locators, strict=True):
-            if item_ref is not None and not hmac.compare_digest(item_ref, locator):
-                continue
-            row['item_ref'] = locator
-            matched.append(row)
-        if item_ref is not None and len(matched) != 1:
-            raise ApiError('unavailable_selection')
-        return matched
+        if item_ref is not None:
+            return [self._matched_entry(rows, locators, item_ref)], [item_ref]
+        return rows, locators
 
     def _catalogue_links(self, account, epoch, feed, rows, item_ref, first, sources, guard):
         """Bind visible titles to the first selected list currently containing them."""
-        matched = self._catalogue_matches(account, epoch, feed, rows, item_ref)
+        matched, locators = self._catalogue_matches(account, epoch, feed, rows, item_ref)
         groups = {}
-        for row in matched:
+        # A full view owns its compact results. Replace each record as soon as
+        # its display row is ready. Detail links need only their unique match.
+        for index, (title, locator) in enumerate(zip(matched, locators, strict=True)):
+            row = title.display()
+            row['item_ref'] = locator
+            matched[index] = row
             identity = (row['kind'], row['trakt_id'])
             groups.setdefault(first[identity], []).append(row)
         for key, group in groups.items():

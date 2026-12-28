@@ -4,6 +4,7 @@ All inputs are fabricated in tests. Metadata wrappers bind an episode collection
 and watched-progress snapshot to the requested show ID. Missing watched evidence
 stays unknown; it is never silently treated as unwatched.
 """
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
 import math
 
@@ -165,12 +166,33 @@ def list_members(items):
     return members
 
 
-def browse_list(items, now=None, *, only_kind=None, window=None):
+@dataclass(slots=True, repr=False)
+class _ListTitle:
+    """All variable display fields participate in cross-list conflict checks."""
+    kind: str
+    trakt_id: int
+    title: str
+    year: int | None
+    release_at: datetime | None
+    release_status: str
+    description: dict | None
+
+    def display(self):
+        row = {"kind": self.kind, "trakt_id": self.trakt_id, "title": self.title, "year": self.year,
+               "watched": None, "release_status": self.release_status, "playable": False,
+               "id": "trakt:" + self.kind + ":" + str(self.trakt_id), "release_at": self.release_at}
+        if self.description:
+            row.update(self.description)
+        return row
+
+
+def browse_list(items, now=None, *, only_kind=None, window=None, compact=False):
     """Normalize movie/show entries in list order without inventing watch state.
 
     Season, episode and person entries are explicitly counted as unsupported in
     this browser. Unknown types and malformed supported rows fail the whole read.
     only_kind and window limit display work, never validation or duplicate detection.
+    A catalogue keeps compact records until it knows which rows to display.
     """
     now = _now(now)
     if only_kind not in (None, "movie", "show"):
@@ -185,16 +207,15 @@ def browse_list(items, now=None, *, only_kind=None, window=None):
             # Unsupported entries do not consume a position on a title page.
             project = total in window
             total += 1
-        row = _validate_title(media, kind, seen[kind], project=project)
-        if row is None:
+        _validate_title(media, kind, seen[kind], project=False)
+        if not project:
             continue
-        row.update(_list_description(media))
         release = _stamp(media.get("released" if kind == "movie" else "first_aired"),
                          date_only=kind == "movie")
-        row.update(id="trakt:" + kind + ":" + str(row["trakt_id"]),
-                   release_at=release,
-                   release_status="unknown" if release is None else "upcoming" if release > now else "aired")
-        rows.append(row)
+        status = "unknown" if release is None else "upcoming" if release > now else "aired"
+        title = _ListTitle(kind, media["ids"]["trakt"], media["title"], media.get("year"),
+                           release, status, _list_description(media) or None)
+        rows.append(title if compact else title.display())
     result = {"items": rows, "unsupported_count": len(items) - len(seen["movie"]) - len(seen["show"])}
     if window is not None:
         result["total_items"] = total
