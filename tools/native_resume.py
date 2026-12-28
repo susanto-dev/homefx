@@ -22,7 +22,14 @@ class ResumeTransfer:
         if (type(previous) is not LocalSelection or type(current) is not LocalSelection
                 or previous is current or previous._attempt_id == current._attempt_id):
             return False
-        bookmark = previous.stopped_bookmark()
+        # Source ownership checks may pump another resume action. Reserve
+        # the destination during this read, before offer_resume takes over.
+        if not current._offer_lock.acquire(blocking=False):
+            return False
+        try:
+            bookmark = previous.stopped_bookmark()
+        finally:
+            current._offer_lock.release()
         if bookmark is None:
             return False
 

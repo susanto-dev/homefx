@@ -114,6 +114,13 @@ request from AV start, pause/resume and terminal callbacks. It supplies observat
 only: completion thresholds, scrobbling ownership and the real Kodi adapter remain
 open. An ended event is not a successful watched-state update.
 
+The [offline attempt](../tests/test_playback.py) checks cancellation before and
+after reading account generation and time. Cancellation during these checks
+blocks the next resolver or recording player call. After the recorder accepts
+the request, cancellation during the final checks leaves the start uncertain.
+The attempt never retries. The [event observer](../tests/test_playback_events.py)
+also checks for cancellation during these reads before accepting a callback or
+returning a snapshot, clearing any previously sampled progress on cancellation.
 
 The explicit [service assembly](service-runtime.md) and
 [account interaction](provider-account-flow.md) now compose the Real-Debrid foundation
@@ -275,7 +282,9 @@ The harness chooses when to sample. No timer or Kodi player is installed.
 The [offline journey](../tests/test_native_journey.py) samples an episode at
 30 of 120 seconds, receives a tagged stop and explicitly selects the same
 fixture again. The [resume transfer](../tools/native_resume.py) reads the
-stopped selection's last partial sample with a known duration. It requires
+stopped selection's last partial sample with a known duration. While
+checking the stopped selection, the recorder blocks nested prompts on
+the new selection so an older position cannot take over. Transfer requires
 distinct attempt IDs and a matching title, file and account generation.
 Keep both selections in the same profile. Generation numbers alone cannot
 identify a profile.

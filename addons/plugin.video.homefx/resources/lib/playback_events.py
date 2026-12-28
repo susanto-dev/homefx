@@ -75,21 +75,26 @@ class PlaybackEvents:
     def _clear(self, state):
         self._state, self._position, self._duration = state, None, None
 
+    def _check_cancelled(self):
+        signal = self._cancelled()
+        if type(signal) is not bool:
+            raise ValueError()
+        return signal
+
     def _guard(self):
         try:
             before = self._clock()
             if not _seconds(before, 10 ** 12) or before < self._last_time:
                 raise ValueError()
-            cancelled = self._cancelled()
+            cancelled = self._check_cancelled()
             generation = self._current()
             now = self._clock()
-            if (not _seconds(now, 10 ** 12) or now < before
-                    or not _integer(generation) or type(cancelled) is not bool):
+            if not _seconds(now, 10 ** 12) or now < before or not _integer(generation):
                 raise ValueError()
             self._last_time = now
             if generation != self._generation:
                 self._clear("session_changed")
-            elif cancelled:
+            elif cancelled or self._check_cancelled():
                 self._clear("cancelled")
             elif self._state == "waiting" and now - self._created >= self._timeout:
                 self._clear("expired")

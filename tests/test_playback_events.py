@@ -145,6 +145,44 @@ class PlaybackEventTests(unittest.TestCase):
         self.assertEqual(observer.observe(42, 2, 1, "av_started"), Result.TERMINAL)
         self.assertEqual(observer.snapshot().state, "session_changed")
 
+    def _check_guard_cancellation(self, probe, operation):
+        active = after_generation = cancelled = False
+
+        def current():
+            nonlocal after_generation, cancelled
+            after_generation = active
+            if active and probe == "generation":
+                cancelled = True
+            return 2
+
+        def clock():
+            nonlocal cancelled
+            if after_generation and probe == "final_clock":
+                cancelled = True
+            return 10
+
+        self.observer = PlaybackEvents(42, 2, lambda: cancelled, current, clock)
+        self.assertEqual(self.event(1, "av_started"), Result.ACCEPTED)
+        self.assertEqual(self.event(2, "sample", position=10, duration=20), Result.ACCEPTED)
+        active = True
+        if operation == "callback":
+            self.assertEqual(self.event(3, "paused"), Result.TERMINAL)
+        result = self.observer.snapshot()
+        self.assertEqual((result.state, result.position, result.duration, result.progress),
+                         ("cancelled", None, None, None))
+
+    def test_cancellation_during_guard_blocks_callback_and_revokes_snapshot(self):
+        for probe in ("generation", "final_clock"):
+            for operation in ("callback", "snapshot"):
+                with self.subTest(probe=probe, operation=operation):
+                    self._check_guard_cancellation(probe, operation)
+
+    def test_invalid_cancellation_signal_before_or_after_probes_fails_closed(self):
+        for signals in ((0, False), (False, 0), (False, 1)):
+            with self.subTest(signals=signals):
+                observer = PlaybackEvents(42, 2, iter(signals).__next__, lambda: 2)
+                self.assertEqual(observer.snapshot().state, "unavailable")
+
     def test_reentrant_callback_cannot_mutate_observation(self):
         nested = []
         def cancelled():
@@ -154,7 +192,7 @@ class PlaybackEventTests(unittest.TestCase):
             return False
         self.observer = PlaybackEvents(42, 2, cancelled, lambda: 2)
         self.assertEqual(self.event(1, "av_started"), Result.ACCEPTED)
-        self.assertEqual(nested, [Result.BUSY])
+        self.assertEqual(nested, [Result.BUSY, Result.BUSY])
 
     def test_configuration_event_validation_and_frozen_snapshot(self):
         for ident, gen, timeout in ((True, 2, 30), (0, 2, 30), (1, -1, 30),

@@ -6,6 +6,7 @@ from test_native_playback import EPISODE, FIXTURE, MOVIE, RecordingPlayer
 from test_native_selection import SECOND, source
 
 from tools.native_playback import EventResult, LocalSelection, PlaybackResult
+from tools.native_resume import ResumeTransfer
 
 
 class ResumeTests(unittest.TestCase):
@@ -14,12 +15,12 @@ class ResumeTests(unittest.TestCase):
         self.bookmark = {'identity': EPISODE, 'generation': 4, 'fixture': FIXTURE, 'position': 42, 'duration': 120}
         self.seeks = []
 
-    def selection(self, start=True, owner=None):
-        selected = LocalSelection(RecordingPlayer(), 1, 4, lambda: self.cancelled, owner or (lambda: self.generation),
+    def selection(self, start=True, owner=None, attempt=1):
+        selected = LocalSelection(RecordingPlayer(), attempt, 4, lambda: self.cancelled, owner or (lambda: self.generation),
                                   confirmed=EPISODE, candidates=[source(FIXTURE, EPISODE), source(SECOND, EPISODE)])
         self.assertEqual(selected.choose(lambda _: 0), PlaybackResult.ACCEPTED)
         if start:
-            self.assertEqual(selected.observe(1, 4, 1, 'av_started'), EventResult.ACCEPTED)
+            self.assertEqual(selected.observe(attempt, 4, 1, 'av_started'), EventResult.ACCEPTED)
         return selected
 
     def test_wait_for_start_then_seek_once_without_inventing_progress(self):
@@ -92,6 +93,28 @@ class ResumeTests(unittest.TestCase):
         self.assertFalse(any(nested))
         other.assert_not_called()
         self.assertEqual(self.seeks, [42])
+
+    def test_source_probe_cannot_reenter_destination_with_older_progress(self):
+        current = self.selection(attempt=2)
+        nested, stale_prompt = [], Mock(return_value=True)
+        armed = False
+
+        def owner():
+            if armed and not nested:
+                nested.append(current.offer_resume(self.bookmark, stale_prompt, self.seeks.append))
+            return self.generation
+
+        previous = self.selection(owner=owner)
+        self.assertEqual(previous.observe(1, 4, 2, 'sample', 80, 120), EventResult.ACCEPTED)
+        self.assertEqual(previous.observe(1, 4, 3, 'stopped'), EventResult.ACCEPTED)
+        armed = True
+        prompt = Mock(return_value=True)
+        accepted = ResumeTransfer(previous).offer(current, prompt, self.seeks.append)
+        self.assertEqual(nested, [False])
+        self.assertTrue(accepted)
+        stale_prompt.assert_not_called()
+        prompt.assert_called_once_with(80)
+        self.assertEqual(self.seeks, [80])
 
     def test_end_during_dialog_cannot_nest_next_or_resume(self):
         selected = self.selection()

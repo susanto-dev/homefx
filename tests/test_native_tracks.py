@@ -53,6 +53,26 @@ class ManualTrackTests(unittest.TestCase):
         self.assertEqual(self.pick(choose), 'stale')
         self.select.assert_not_called()
 
+    def test_track_swap_inside_ownership_probe_invalidates_the_read(self):
+        for read_number, outcome in ((1, 'stale'), (2, 'stale'), (3, 'uncertain')):
+            with self.subTest(read_number=read_number):
+                self.player.reset_mock()
+                self.read.return_value = ['first.srt', 'second.srt']
+                picker = Mock(return_value=0)
+
+                def active(stage=read_number):
+                    if self.read.call_count == stage:
+                        self.read.return_value[:] = ['second.srt', 'first.srt']
+                    return True
+
+                self.assertEqual(pick_track(self.player, picker, active), outcome)
+                if read_number == 1:
+                    picker.assert_not_called()
+                if read_number == 3:
+                    self.select.assert_called_once_with(0)
+                else:
+                    self.select.assert_not_called()
+
     def test_stop_during_final_stream_read_blocks_dispatch(self):
         def reread():
             self.active = False

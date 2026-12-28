@@ -3,13 +3,21 @@
 import re
 
 
-def _streams(player):
-    values = player.getAvailableSubtitleStreams()
+def _snapshot(values):
     if type(values) not in (list, tuple) or len(values) > 64:
         raise ValueError('invalid_streams')
     if any(type(value) is not str or len(value) > 256 for value in values):
         raise ValueError('invalid_stream')
     return tuple(values)
+
+
+def _streams(player, active):
+    values = player.getAvailableSubtitleStreams()
+    snapshot = _snapshot(values)
+    # The ownership probe can pump a callback that edits a shared stream list.
+    if active() is not True or _snapshot(values) != snapshot:
+        return None
+    return snapshot
 
 
 def _label(number, value, preferred):
@@ -33,8 +41,8 @@ def pick_track(player, picker, active, preferred=None):
     try:
         if active() is not True:
             return 'stale'
-        streams = _streams(player)
-        if active() is not True:
+        streams = _streams(player, active)
+        if streams is None:
             return 'stale'
         if not streams:
             return 'unavailable'
@@ -46,7 +54,7 @@ def pick_track(player, picker, active, preferred=None):
             return 'invalid'
         if choice == -1:
             return 'cancelled'
-        if _streams(player) != streams or active() is not True:
+        if _streams(player, active) != streams:
             return 'stale'
     except Exception:  # noqa: BLE001 - never expose player or picker exception text
         return 'unavailable'
@@ -55,7 +63,7 @@ def pick_track(player, picker, active, preferred=None):
         if player.setSubtitleStream(choice) is not None or active() is not True:
             return 'uncertain'
         # The stream at this index can change during the void setter.
-        if _streams(player) == streams and active() is True:
+        if _streams(player, active) == streams:
             return 'selected'
     except Exception:  # noqa: BLE001 - the setter may already have applied the change
         return 'uncertain'

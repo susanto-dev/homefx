@@ -67,9 +67,11 @@ prove whether a stream is embedded or external. For a valid index,
 confirmation of the result.
 
 The recorder compares the original list before and after the setter,
-including names hidden in the picker. A change before dispatch blocks
-the command. A change, failed read or loss of playback ownership after
-dispatch leaves the result `uncertain` without a retry. The recorder skips
+including names hidden in the picker. It checks each returned list again
+after the ownership callback, which can reorder a shared list in place.
+A change before the picker opens suppresses the prompt. A change before
+dispatch blocks the command. A change, failed read or loss of ownership
+after dispatch leaves the result `uncertain` without a retry. The recorder skips
 the final read if the viewer cancelled during the setter. A `selected`
 result means the setter returned normally and the list still matched.
 Identically labelled tracks could still swap places. Verify the actual
