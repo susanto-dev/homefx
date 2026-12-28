@@ -138,15 +138,18 @@ def _dashboard(row, feed):
     return label, body
 
 
+def _numbered_episode_title(row):
+    return f"S{row['season']}E{row['episode']} — {_text(row['title'])}"
+
+
 def _calendar_title(row):
-    return (_text(row['show_title']) + ' — S' + str(row['season']) + 'E' +
-            str(row['episode']) + ' — ' + _text(row['title']))
+    return _text(row['show_title']) + ' — ' + _numbered_episode_title(row)
 
 
 def _continue_episode_title(row):
     if 'show_title' in row:
         return _calendar_title(row)
-    return f"S{row['season']}E{row['episode']} — {_text(row['title'])}"
+    return _numbered_episode_title(row)
 
 
 def _personal_calendar_title(row):
@@ -463,14 +466,14 @@ class WidgetDirectoryUI:
                     target = self._url('trakt_feed_episode_details', **scope,
                                        season=row['season'], episode=row['episode'])
                 elif route == 'trakt_discovery_episodes':
+                    label = _continue_episode_title(row)
                     scope = {key: params[key] for key in ('ref', 'item', 'mode', 'result')}
                     target = self._url('trakt_discovery_episode_details', **scope,
                                        season=row['season'], episode=row['episode'])
                 elif route in {'trakt_episodes', 'trakt_show_unwatched', 'trakt_show_progress'}:
                     target = self._url('trakt_episode_details', ref=params['ref'], item=params['item'],
                                         season=row['season'], episode=row['episode'])
-                    if route in {'trakt_show_unwatched', 'trakt_show_progress'}:
-                        label = 'S' + str(row['season']) + 'E' + str(row['episode']) + ' — ' + label
+                    label = _numbered_episode_title(row)
             item = self._new_item(label)
             if route in {'trakt_seasons', 'trakt_discovery_seasons', 'trakt_feed_seasons'}:
                 tag = item.getVideoInfoTag()
@@ -728,9 +731,13 @@ class WidgetDirectoryUI:
                     title = _text(row['title'])
                     if route == 'trakt_feed_episode_details':
                         title = _calendar_title(dict(row, show_title=row.get('show_title', 'Show title unavailable')))
+                    elif route == 'trakt_episode_details':
+                        title = _numbered_episode_title(row)
                     elif route == 'trakt_calendar_details':
                         title = _personal_calendar_title(row)
-                    elif route in {'trakt_next_details', 'trakt_selected_details', 'trakt_discovery_episode_details'}:
+                    elif route == 'trakt_discovery_episode_details':
+                        title = _continue_episode_title(row)
+                    elif route in {'trakt_next_details', 'trakt_selected_details'}:
                         title = _calendar_title(row)
                     elif route == 'trakt_continue_details' and row['kind'] == 'episode':
                         title = _continue_episode_title(row)

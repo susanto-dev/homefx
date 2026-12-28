@@ -256,7 +256,11 @@ class Session:
                 raise AuthError("session_changed") from None
             raise
         except Exception:
-            self._store.fail_refresh(claim)
+            # Claim expiry alone keeps its generation. A different generation
+            # supersedes the old response, even if the transport failed.
+            if (not self._store.fail_refresh(claim)
+                    and self._store.snapshot().generation != claim.generation):
+                raise AuthError("session_changed") from None
             raise
         return self._current(claim.generation + 1)
 

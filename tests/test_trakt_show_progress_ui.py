@@ -93,11 +93,26 @@ class ShowProgressUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.events, [])
         self.assertEqual(self.details, [])
 
+    def test_same_named_episodes_keep_their_coordinates_from_folder_to_details(self):
+        season = routes.url('trakt_episodes', ref=self.ref, item=self.item_ref, season=1)
+        self.assertEqual(self.render(season).state, 'ready')
+        self.assertEqual(len(self.rows), 2)
+        for number, (target, item, _) in enumerate(list(self.rows), start=1):
+            label = f'S1E{number} — Synthetic episode'
+            self.assertEqual(item.label, label)
+            self.assertEqual(item.tag.values['title'], label)
+            route, params = routes.parse(urlsplit(target).query)
+            self.assertEqual((route, params['season'], params['episode']),
+                             ('trakt_episode_details', 1, number))
+            self.assertEqual(self.render(target, widget=False).state, 'ready')
+            self.assertEqual(self.details[-1][0], label)
+
     def test_progress_episode_opens_metadata_not_playback(self):
         self.assertEqual(self.render(self.target('continue')).state, 'ready')
         target = self.rows[0][0]
         self.assertEqual(self.render(target, widget=False).state, 'ready')
         self.assertEqual(len(self.details), 1)
+        self.assertEqual(self.details[0][0], 'S2E1 — Synthetic episode')
         self.assertIn('Unfinished progress: 35%', self.details[0][1])
         self.assertIn('No playable source or playback action', self.details[0][1])
 
