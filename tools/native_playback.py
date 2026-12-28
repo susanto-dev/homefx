@@ -77,6 +77,10 @@ class NativePlayback:
         self._lock = Lock()
         self._used = self._issued = False
 
+    def __reduce__(self):
+        # A second dispatch would share the first dispatch's event observer.
+        raise TypeError('noncopyable_playback')
+
     def _blocked(self, final_check=None):
         try:
             # The ownership probe may clear widget preferences, so check the
@@ -181,6 +185,10 @@ class LocalSelection:
         self._seeking = False
         self._terminal_captured = False
         self._finished = False
+
+    def __reduce__(self):
+        # Only the original selection receives callbacks that close resume.
+        raise TypeError('noncopyable_selection')
 
     def choose(self, picker, *, recheck_series=None, final_check=None):
         with self._lock:

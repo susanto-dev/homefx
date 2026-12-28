@@ -1,4 +1,5 @@
 """Controlled local media rehearsal with a recorder instead of Kodi."""
+from copy import copy
 import unittest
 
 from tools.native_playback import EventResult, NativePlayback, PlaybackResult
@@ -41,6 +42,15 @@ class LocalDispatchTests(unittest.TestCase):
         self.assertEqual(selection.observe(8, 4, 2, 'stopped'), EventResult.ACCEPTED)
         self.assertEqual(selection.snapshot().state, 'stopped')
         self.assertIsNone(selection.snapshot().watched)
+
+    def test_copy_cannot_issue_another_play_against_the_same_observer(self):
+        playback = self.selection()
+        with self.assertRaisesRegex(TypeError, '^noncopyable_playback$'):
+            copy(playback)
+        self.assertEqual(playback.dispatch(MOVIE), PlaybackResult.ACCEPTED)
+        self.assertEqual(playback.observe(8, 4, 1, 'stopped'), EventResult.ACCEPTED)
+        self.assertEqual(playback.dispatch(MOVIE), PlaybackResult.ALREADY_ATTEMPTED)
+        self.assertEqual(self.player.items, [FIXTURE])
 
     def test_episode_can_start_before_lost_acknowledgement_without_replay(self):
         selection = self.selection(EPISODE, '/homefx-rehearsal/b.mp4')

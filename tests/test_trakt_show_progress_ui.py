@@ -131,6 +131,25 @@ class ShowProgressUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.details[-1][0], episode.label)
         self.assertIn('Watch status: unknown', self.details[-1][1])
 
+    def test_reset_or_completed_pause_clears_continue_and_season_details_without_marking_watched(self):
+        old, = self.series('/sync/playback?').body
+        for progress in (0, 100):
+            latest = dict(old, progress=progress, paused_at='2026-11-13T16:00:00Z')
+            for events in ([old, latest], [latest, old]):
+                with self.subTest(progress=progress, latest_first=events[0] is latest):
+                    self.library.clear()
+                    self.intercept = lambda path: (Response(200, body=events)
+                        if path.startswith('/sync/playback?') else self.series(path))
+                    self.assertEqual(self.render(self.target('continue')).state, 'empty')
+                    season = routes.url('trakt_episodes', ref=self.ref, item=self.item_ref, season=2)
+                    self.assertEqual(self.render(season).state, 'ready')
+                    target, item, _ = self.rows[0]
+                    self.assertEqual(item.tag.values['playcount'], 0)
+                    self.assertNotIn('Unfinished progress', item.tag.values['plot'])
+                    self.assertEqual(self.render(target, widget=False).state, 'ready')
+                    self.assertIn('Watch status: unwatched', self.details[-1][1])
+                    self.assertNotIn('Unfinished progress', self.details[-1][1])
+
     def test_progress_episode_opens_metadata_not_playback(self):
         self.assertEqual(self.render(self.target('continue')).state, 'ready')
         target = self.rows[0][0]

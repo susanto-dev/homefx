@@ -430,3 +430,11 @@ request a new sign-in code. Opening season zero in Development includes
 watch history for specials. If an episode belongs to the wrong season,
 HomeFX stops before requesting history. Preview stays synthetic and
 Development stays read-only.
+
+## Clearing outdated pauses (0.17.71 candidate)
+
+When the latest progress resets to 0% or reaches 100%, Development
+removes the earlier pause from Continue watching and progress views.
+Watch history still determines watched status. The offline recorder
+prevents copying a playback or resume decision for a second use.
+Preview stays synthetic and Development stays read-only.

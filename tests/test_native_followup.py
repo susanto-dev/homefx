@@ -1,4 +1,6 @@
 """An approved next episode still needs its own source and explicit picker."""
+import copy
+import pickle
 import unittest
 from unittest.mock import Mock
 
@@ -21,6 +23,20 @@ class NextSelectionTests(unittest.TestCase):
         self.assertEqual(session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
         self.assertEqual(session.callbacks.callback('onPlayBackEnded')(), EventResult.ACCEPTED)
         return session, session.current
+
+    def test_copy_cannot_dispatch_the_same_approved_successor_twice(self):
+        session, previous = self.ended()
+        self.assertTrue(session.offer_next(previous, evidence(), lambda _: True, evidence))
+        for duplicate in (copy.copy, copy.deepcopy, pickle.dumps):
+            with self.subTest(operation=duplicate.__name__):
+                with self.assertRaisesRegex(TypeError, '^noncopyable_recording_session$'):
+                    duplicate(session)
+        picker = Mock(return_value=0)
+        self.assertEqual(session.choose_next(previous, self.candidates, picker), PlaybackResult.ACCEPTED)
+        self.assertEqual(session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertEqual(session.choose_next(previous, self.candidates, picker), PlaybackResult.ALREADY_ATTEMPTED)
+        picker.assert_called_once()
+        self.assertEqual(self.player.items, [FIXTURE, SECOND])
 
     def test_missing_evidence_reader_or_decline_cannot_open_picker(self):
         picker = Mock(return_value=0)
