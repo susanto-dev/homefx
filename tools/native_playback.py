@@ -141,11 +141,15 @@ class LocalSelection:
     """
 
     def __init__(self, player, attempt_id, generation, cancelled, current_generation,
-                 *, confirmed, candidates, clock=time.monotonic):
+                 *, confirmed, candidates, clock=time.monotonic, playing_file=None):
         if (not _integer(attempt_id, 1) or not _integer(generation)
+                or (playing_file is not None and not callable(playing_file))
                 or not all(callable(f) for f in (cancelled, current_generation, clock))):
             raise ValueError('invalid_selection_configuration')
         self._identity = _metadata(confirmed)
+        self._playing_file = playing_file
+        self._file_lock = Lock()
+        self._file_lost = False
         self._files = _candidate_files(candidates, self._identity)
         self._player, self._attempt_id, self._clock = player, attempt_id, clock
         self._cancelled, self._current, self._generation = cancelled, current_generation, generation
@@ -191,9 +195,38 @@ class LocalSelection:
         self._dispatched = result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN)
         return result
 
+    def _check_file(self):
+        """Veto a mismatched file. Even an exact match cannot identify a replay."""
+        if self._playing_file is None:
+            return None
+        if not self._file_lock.acquire(blocking=False):
+            return EventResult.BUSY
+        try:
+            if not self._file_lost:
+                try:
+                    actual = self._playing_file()
+                    self._file_lost = type(actual) is not str or actual != self._selected._fixture
+                except Exception:  # noqa: BLE001 - never expose player errors or private paths
+                    self._file_lost = True
+            return EventResult.STALE if self._file_lost else None
+        finally:
+            self._file_lock.release()
+
     def observe(self, attempt_id, generation, sequence, event, position=None, duration=None):
-        if self._selected is None:
+        if self._selected is None or not self._selected._issued:
             return EventResult.STALE
+        # Never query the new file for an old callback. Stop and error remain
+        # deliverable even when the recorder can no longer report a file.
+        events = self._selected._events
+        if (self._playing_file is not None and type(event) is str
+                and event in {'av_started', 'sample', 'paused', 'resumed', 'ended'}
+                and _integer(attempt_id, 1) and attempt_id == self._attempt_id
+                and _integer(generation) and generation == self._generation
+                and _integer(sequence, 1) and sequence > events._sequence
+                and events._state not in events._TERMINAL):
+            blocked = self._check_file()
+            if blocked is not None:
+                return blocked
         result = self._selected.observe(attempt_id, generation, sequence, event, position, duration)
         # A pause/resume pair can restore "playing" while a prompt is open.
         # Once the viewer interacts or we sample progress, never rewind them.
@@ -209,9 +242,11 @@ class LocalSelection:
     def _subtitle_active(self):
         if not self._dispatched or self.snapshot().state not in {'playing', 'paused'}:
             return False
+        if self._terminal_captured or self._check_file() is not None:
+            return False
         # Ownership probes can pump a terminal callback after the snapshot.
         return (_blocked_owner(self._cancelled, self._current, self._generation) is None
-                and not self._finished and not self._terminal_captured)
+                and not self._finished and not self._terminal_captured and not self._file_lost)
 
     def _manual_subtitles(self, requested, attempt_id, generation, action):
         if requested is not True:
@@ -259,9 +294,11 @@ class LocalSelection:
     def _eligible(self, state):
         if not self._dispatched or self.snapshot().state != state:
             return False
+        if state == 'playing' and (self._resume_closed or self._check_file() is not None):
+            return False
         if _blocked_owner(self._cancelled, self._current, self._generation) is not None:
             return False
-        return state == 'ended' or not self._resume_closed
+        return not self._file_lost and (state == 'ended' or not self._resume_closed)
 
     def _offer(self, state, ask, accept):
         # Never wait on or nest dialogs. The prompt may pump player events.
@@ -282,7 +319,7 @@ class LocalSelection:
 
     def stopped_bookmark(self):
         """Copy the last measured partial sample after a correlated stop, for this profile only."""
-        if not self._dispatched:
+        if not self._dispatched or self._file_lost or self._file_lock.locked():
             return None
         try:
             stopped = self.snapshot()
