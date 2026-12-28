@@ -24,6 +24,18 @@ class EmbeddedTracksTests(unittest.TestCase):
         self.player.setSubtitleStream.assert_not_called()
         self.assertFalse(self.tracks.busy)
 
+    def test_unavailable_control_releases_reservation_for_a_fresh_request(self):
+        picker = Mock(return_value=1)
+        self.player.setSubtitleStream = None
+        self.assertEqual(self.tracks.select_subtitle(picker, requested=True), 'unavailable')
+        self.assertFalse(self.tracks.busy)
+        picker.assert_not_called()
+
+        self.player.setSubtitleStream = Mock(return_value=None)
+        self.assertEqual(self.tracks.select_subtitle(picker, requested=True), 'selected')
+        picker.assert_called_once()
+        self.player.setSubtitleStream.assert_called_once_with(1)
+
     def test_picker_and_uncertain_setter_exclude_nested_requests_without_leaking_path(self):
         nested, states = Mock(), []
 

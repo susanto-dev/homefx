@@ -50,6 +50,10 @@ def pick_track(player, picker, active, preferred=None):
     try:
         if active() is not True:
             return 'stale'
+        if not callable(player.setSubtitleStream):
+            return 'unavailable'
+        if active() is not True:
+            return 'stale'
         streams = _streams(player, active)
         if streams is None:
             return 'stale'
@@ -63,13 +67,18 @@ def pick_track(player, picker, active, preferred=None):
             return 'invalid'
         if choice == -1:
             return 'cancelled'
-        if _streams(player, active) != streams:
+        # Resolve the control again before the final stream check. The
+        # picker or lookup may change ownership or reorder tracks.
+        select = player.setSubtitleStream
+        if not callable(select):
+            return 'unavailable'
+        if active() is not True or _streams(player, active) != streams:
             return 'stale'
     except Exception:  # noqa: BLE001 - never expose player or picker exception text
         return 'unavailable'
 
     try:
-        if player.setSubtitleStream(choice) is not None or active() is not True:
+        if select(choice) is not None or active() is not True:
             return 'uncertain'
         # The stream at this index can change during the void setter.
         if _streams(player, active) == streams:
