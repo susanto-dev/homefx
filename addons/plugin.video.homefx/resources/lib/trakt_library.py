@@ -172,13 +172,20 @@ class Library:
         if self._data_revision() != revision:
             raise ApiError('data_changed')
 
-    def _read_for_view(self, generation, revision, operation, *args):
+    def _read_for_view(self, generation, revision, operation, *args, cache_key=None):
         pinned = getattr(self._session, "read_for_view", None)
         if pinned is not None:
-            return pinned(generation, revision, operation, *args)
-        # Older read adapters accept only the operation and positional arguments.
-        self._assert_view(generation, revision)
-        return self._session.read(operation, *args)
+            # The session checks the completed result immediately before returning.
+            value = pinned(generation, revision, operation, *args)
+        else:
+            # Positional adapters need both checks here before caching the result.
+            self._assert_view(generation, revision)
+            value = self._session.read(operation, *args)
+            if cache_key is not None:
+                self._assert_view(generation, revision)
+        if cache_key is not None:
+            self._cache.put(cache_key, value)
+        return value
 
     def _activate(self, generation, revision):
         self.clear()
@@ -205,9 +212,7 @@ class Library:
             key = (self._cache_namespace, generation, revision, operation) + args
             found, value = self._cache.get(key)
             if not found:
-                value = self._read_for_view(generation, revision, operation, *args)
-                self._assert_view(generation, revision)
-                self._cache.put(key, value)
+                value = self._read_for_view(generation, revision, operation, *args, cache_key=key)
             # Copying or sizing the payload can outlast the original view.
             self._assert_view(generation, revision)
             self._revision = revision

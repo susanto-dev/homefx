@@ -435,6 +435,22 @@ class ListSelectionTests(LibraryFixture):
         self.assertEqual(self.library.lists()[0].name, "Account B")
         self.assertEqual(len(self.calls), 4)
 
+    def test_legacy_adapter_change_after_read_blocks_cache_insertion(self):
+        read = self.session.read
+
+        def replace_after_read(operation, *args):
+            rows = read(operation, *args)
+            self.switch_account()
+            return rows
+
+        with patch.object(self.session, "read_for_view", None), \
+                patch.object(self.session, "read", side_effect=replace_after_read), \
+                patch.object(self.cache, "put", wraps=self.cache.put) as put:
+            with self.assertRaisesRegex(AuthError, "session_changed"):
+                self.library.lists()
+            put.assert_not_called()
+        self.assertEqual(len(self.calls), 2)
+
     def test_revision_change_during_cache_insert_invalidates_existing_selection(self):
         self.library.select_lists(["trakt-list:1"])
         self.now[0] = 5

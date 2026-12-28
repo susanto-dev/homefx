@@ -60,8 +60,9 @@ sending a request so an account switch during lookup cannot send an old list
 reference under the new account. The Trakt session uses the prepared generation
 for settings and cache misses without refreshing it. It checks generation and
 revision around each page. If the grant now needs refresh, reopen the view
-to prepare credentials again. Library checks again before storing the result
-under the original key and after copying the payload.
+to prepare credentials again. The session's final generation and revision
+check also protects cache insertion. For older positional read adapters, Library
+performs that check itself. Both paths recheck after copying the payload.
 A change during insertion clears the in-memory cache and selection and rejects
 the read without retrying. These checks require no additional Trakt requests.
 Without a preference store, refresh conservatively resets invocation selection.
