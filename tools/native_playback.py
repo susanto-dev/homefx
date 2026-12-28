@@ -67,6 +67,10 @@ class NativePlayback:
         self._identity = _metadata(confirmed)
         self._fixture = fixture
         self._play = player.play
+        # No call can be issued without a callable. Do not reserve the
+        # recorder waiting for callbacks from an impossible dispatch.
+        if not callable(self._play):
+            raise ValueError('invalid_recording_player')
         self._events = PlaybackEvents(attempt_id, generation, cancelled, current_generation, clock)
         self._cancelled = cancelled
         self._current, self._generation = current_generation, generation

@@ -2,6 +2,7 @@
 import unittest
 
 from tools.native_playback import EventResult, NativePlayback, PlaybackResult
+from tools.native_session import RecordingSession
 
 MOVIE = {'kind': 'movie', 'trakt_id': 42}
 EPISODE = {'kind': 'episode', 'show_trakt_id': 21, 'season': 2, 'episode': 3}
@@ -56,6 +57,18 @@ class LocalDispatchTests(unittest.TestCase):
         self.assertEqual(selection.snapshot().state, 'playing')
         self.assertEqual(selection.dispatch(EPISODE), PlaybackResult.ALREADY_ATTEMPTED)
         self.assertEqual(self.player.items, ['/homefx-rehearsal/b.mp4'])
+
+    def test_unavailable_play_cannot_accept_callbacks_or_reserve_the_recorder(self):
+        session = RecordingSession(self.player, 4, lambda: False, lambda: 4)
+        candidates = [dict(identity=MOVIE, fixture=FIXTURE, authorized=True)]
+        self.player.play = None
+        self.assertEqual(session.choose(MOVIE, candidates, lambda _: 0), PlaybackResult.STATE_UNAVAILABLE)
+        self.assertIsNone(session.callbacks)
+        self.assertEqual(self.player.items, [])
+        del self.player.play
+        self.assertEqual(session.choose(MOVIE, candidates, lambda _: 0), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.player.items, [FIXTURE])
+        self.assertEqual(session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
 
     def test_fixture_requires_one_synthetic_local_file(self):
         for path in (None, 'plugin://example', 'https://example.invalid/private', '/private/file.mkv',

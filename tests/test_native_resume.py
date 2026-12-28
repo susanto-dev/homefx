@@ -116,6 +116,51 @@ class ResumeTests(unittest.TestCase):
         prompt.assert_called_once_with(80)
         self.assertEqual(self.seeks, [80])
 
+    def test_transfer_never_prompts_if_ownership_changes_while_checking_replay(self):
+        previous = self.selection()
+        previous.observe(1, 4, 2, 'sample', 80, 120)
+        previous.observe(1, 4, 3, 'stopped')
+        armed = False
+
+        def owner():
+            # The replay still owns its file, but the stopped source was replaced.
+            if armed:
+                self.generation = 5
+            return 4
+
+        current = self.selection(attempt=2, owner=owner)
+        armed = True
+        prompt = Mock(return_value=True)
+        self.assertFalse(ResumeTransfer(previous).offer(current, prompt, self.seeks.append))
+        prompt.assert_not_called()
+        self.assertEqual(self.seeks, [])
+
+    def test_transfer_skips_prompt_if_source_recheck_observes_replay_progress(self):
+        checking_replay = False
+
+        def source_owner():
+            if checking_replay:
+                current.observe(2, 4, 2, 'sample', 7, 120)
+            return 4
+
+        previous = self.selection(owner=source_owner)
+        previous.observe(1, 4, 2, 'sample', 80, 120)
+        previous.observe(1, 4, 3, 'stopped')
+        armed = False
+
+        def replay_owner():
+            nonlocal checking_replay
+            checking_replay = armed
+            return 4
+
+        current = self.selection(attempt=2, owner=replay_owner)
+        armed = True
+        prompt = Mock(return_value=True)
+        self.assertFalse(ResumeTransfer(previous).offer(current, prompt, self.seeks.append))
+        self.assertEqual(current.snapshot().position, 7)
+        prompt.assert_not_called()
+        self.assertEqual(self.seeks, [])
+
     def test_end_during_dialog_cannot_nest_next_or_resume(self):
         selected = self.selection()
         candidate = {'generation': 4, 'completed': EPISODE, 'next': dict(EPISODE, episode=4),
