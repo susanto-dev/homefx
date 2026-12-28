@@ -1,0 +1,81 @@
+"""Resolution outcomes across synthetic HTTP and reopened account stores."""
+import unittest
+from unittest.mock import Mock
+
+from test_account_assembly_workflows import response
+from test_debrid_readiness import ACCOUNT, THROTTLED, DebridFixture
+from test_direct_journey import EPISODE, MEDIA, RESOLVED, SOURCE
+from test_direct_readiness_journey import YES
+from resources.lib.playback import PlaybackResult
+from tools.direct_session import DirectRecordingSession
+
+
+class ResolutionRecoveryTests(DebridFixture, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
+        self.player = Mock(return_value=True)
+        self.confirm = Mock(return_value=YES)
+        self.recording = self.reopen()
+
+    def reopen(self):
+        return DirectRecordingSession(self.open().session, self.player, lambda: False,
+                                      clock=lambda: self.fixture.tick[0])
+
+    def prepared(self):
+        self.network.responses.append(ACCOUNT)
+        status, selection, generation = self.recording.prepare(EPISODE, SOURCE, self.confirm)
+        self.assertEqual((status, generation), ('ready', self.initial.generation))
+        return selection, EPISODE, generation
+
+    def failed_resolution(self, reply, reason):
+        args = self.prepared()
+        before = len(self.network.calls)
+        self.network.responses.append(reply)
+        self.assertEqual(self.recording.play_with_recovery(*args), (PlaybackResult.RESOLVE_FAILED, reason))
+        self.assertIsNone(self.recording.callbacks)
+        self.assertEqual(self.recording.play_with_recovery(*args), (PlaybackResult.SOURCE_MISSING, None))
+        self.assertEqual(len(self.network.calls), before + 1)
+        self.assertTrue(b''.join(self.network.sockets[-1].sent).startswith(b'POST /rest/1.0/unrestrict/link '))
+        self.player.assert_not_called()
+
+    def test_incomplete_and_server_failures_leave_post_outcome_unknown(self):
+        for reply in (RESOLVED[:-5], response({'error': 'private'}, 503)):
+            self.failed_resolution(reply, 'uncertain')
+
+    def test_permission_denial_keeps_account_but_unauthorized_disconnects(self):
+        self.failed_resolution(response({}, 403), 'permission')
+        self.assertEqual(self.open().session.current_generation(), self.initial.generation)
+        self.failed_resolution(response({}, 401), 'reauth')
+        self.assertEqual(self.open().session.status()['state'], 'disconnected')
+
+    def test_throttled_resolution_blocks_new_confirmation_until_cooldown_expires(self):
+        self.failed_resolution(THROTTLED, 'throttled')
+        before = len(self.network.calls)
+        self.recording = self.reopen()
+        self.fixture.tick[0] += 119
+        self.assertEqual(self.recording.prepare(EPISODE, SOURCE, self.confirm), ('throttled', None, None))
+        self.assertEqual(len(self.network.calls), before)
+        self.confirm.assert_called_once_with(EPISODE)
+        self.fixture.tick[0] += 1
+        args = self.prepared()
+        self.assertEqual(self.confirm.call_count, 2)
+        self.network.responses.append(RESOLVED)
+        self.assertEqual(self.recording.play_with_recovery(*args), (PlaybackResult.ACCEPTED, None))
+        self.player.assert_called_once_with(MEDIA, EPISODE, 0)
+
+    def test_replaced_account_does_not_attempt_resolution(self):
+        args = self.prepared()
+        self.login('second')
+        before = len(self.network.calls)
+        self.assertEqual(self.recording.play_with_recovery(*args), (PlaybackResult.SESSION_CHANGED, None))
+        self.assertEqual(len(self.network.calls), before)
+        self.player.assert_not_called()
+
+    def test_near_expiry_requires_explicit_refresh_without_posting(self):
+        args = self.prepared()
+        self.fixture.tick[0] = 3550
+        before = len(self.network.calls)
+        self.assertEqual(self.recording.play_with_recovery(*args), (PlaybackResult.RESOLVE_FAILED, 'refresh_required'))
+        self.assertEqual(self.recording.play_with_recovery(*args), (PlaybackResult.SOURCE_MISSING, None))
+        self.assertEqual(len(self.network.calls), before)
+        self.player.assert_not_called()
