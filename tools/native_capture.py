@@ -37,8 +37,11 @@ class CapturedCallbacks:
         if not target._lock.acquire(blocking=False):
             raise ValueError('invalid_capture_target')
         try:
+            # Local callbacks can arrive synchronously inside play(). A handle
+            # bound after dispatch could reuse an already accepted sequence.
             if (getattr(target, '_capture_bound', False)
-                    or type(target) is PlaybackEvents and target._state != 'waiting'):
+                    or type(target) is PlaybackEvents and target._state != 'waiting'
+                    or type(target) is LocalSelection and target._selected is not None and target._selected._issued):
                 raise ValueError('invalid_capture_target')
             target._capture_bound = True
         finally:

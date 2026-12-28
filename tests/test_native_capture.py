@@ -99,6 +99,15 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(early(), EventResult.STALE)
         self.assertEqual(self.selection.snapshot().state, 'waiting')
 
+    def test_started_selection_cannot_restart_sequence_with_a_late_capture_handle(self):
+        selected = LocalSelection(RecordingPlayer(), 1, 4, lambda: False, lambda: 4,
+                                  confirmed=MOVIE, candidates=[source()])
+        self.assertEqual(selected.choose(lambda _: 0), PlaybackResult.ACCEPTED)
+        self.assertEqual(selected.observe(1, 4, 1, 'av_started'), EventResult.ACCEPTED)
+        with self.assertRaisesRegex(ValueError, '^invalid_capture_target$'):
+            CapturedCallbacks(selected)
+        self.assertEqual(selected.observe(1, 4, 2, 'stopped'), EventResult.ACCEPTED)
+
     def test_delayed_sample_and_end_cannot_overtake_newer_reading(self):
         self.dispatch()
         self.assertEqual(self.capture.callback('onAVStarted')(), EventResult.ACCEPTED)

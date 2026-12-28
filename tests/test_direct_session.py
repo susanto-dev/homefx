@@ -1,5 +1,6 @@
 """A second explicit link must not overlap an issued or ambiguous recording."""
 from concurrent.futures import ThreadPoolExecutor
+import gc
 import unittest
 from unittest.mock import Mock
 
@@ -188,6 +189,40 @@ class DirectRecordingTests(unittest.TestCase):
         self.session = DirectRecordingSession(self.provider, self.player, lambda: self.cancelled,
                                               track_player=tracks)
         return tracks
+
+    def test_retained_callbacks_do_not_keep_abandoned_track_controls_active(self):
+        tracks = self.with_tracks()
+        self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
+        callbacks, controls = self.session.callbacks, self.session.tracks
+        self.assertEqual(callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.session = None
+        gc.collect()
+        picker = Mock(return_value=0)
+        self.assertEqual(controls.select_subtitle(picker, requested=True), 'stale')
+        picker.assert_not_called()
+        tracks.getAvailableSubtitleStreams.assert_not_called()
+        tracks.setSubtitleStream.assert_not_called()
+        self.assertEqual(callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+
+    def test_abandoning_origin_during_track_check_distinguishes_issued_command(self):
+        for read, result, issued in ((2, 'stale', 0), (3, 'uncertain', 1)):
+            with self.subTest(read=read):
+                tracks = self.with_tracks()
+                self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
+                callbacks, controls = self.session.callbacks, self.session.tracks
+                self.assertEqual(callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+
+                def owner():
+                    # The player rechecks the account after reading streams
+                    # immediately before and after the recording setter.
+                    if tracks.getAvailableSubtitleStreams.call_count == read:
+                        self.session = None
+                    return self.generation
+
+                self.provider.current_generation.side_effect = owner
+                self.assertEqual(controls.select_subtitle(lambda _: 0, requested=True), result)
+                self.assertEqual(tracks.setSubtitleStream.call_count, issued)
+                self.assertEqual(callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
 
     def test_rejection_clears_handle_and_late_picker_cannot_target_new_play(self):
         self.assertIsNone(self.session.tracks)

@@ -27,7 +27,10 @@ class PositionSampler:
                 return (callbacks.sequence == sequence and selection._recording_active()
                         and callbacks.sequence == sequence)
 
-            if not active() or selection._selected._events._sequence != sequence:
+            # Do not probe the playing file while a captured notification
+            # still needs delivery. A failed probe permanently retires the file.
+            if (selection._selected is None or selection._selected._events._sequence != sequence
+                    or not active()):
                 return EventResult.STALE
             position = selection._player.getTime()
             if not PlaybackEvents._sample(position, None):

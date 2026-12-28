@@ -49,7 +49,12 @@ class DirectRecordingSession:
 
         def active():
             current = session()
-            return current is not None and current._track_active(attempt, generation)
+            if current is None or not current._track_active(attempt, generation):
+                return False
+            # An ownership probe may have released the last external handle.
+            # Our temporary reference must not authorize a stale control.
+            del current
+            return session() is not None
 
         return EmbeddedTracks(self._track_player, active)
 
@@ -148,12 +153,15 @@ class DirectRecordingSession:
 
     def _submit(self, selection, identity, generation):
         # Include observer setup in the attempt's existing 60-second budget.
+        # Retained callbacks need the clock, not the recording session.
+        # Capturing self here would keep abandoned subtitle controls alive.
+        clock = self._clock
         started = last = None
         blocked = None
 
         def tick():
             nonlocal started, last
-            now = self._clock()
+            now = clock()
             if not _seconds(now, 10 ** 12) or (last is not None and now < last):
                 raise ValueError('invalid_clock')
             if started is None:
