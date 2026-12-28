@@ -60,6 +60,35 @@ class ResolutionRecoveryTests(DebridFixture, unittest.TestCase):
         for reply in (RESOLVED[:-5], response({'error': 'private'}, 503)):
             self.failed_resolution(reply, 'uncertain')
 
+    def test_account_change_during_reconfirmation_after_uncertain_post_requires_new_choice(self):
+        self.failed_resolution(RESOLVED[:-5], 'uncertain')
+        session = self.open().session
+        recording = DirectRecordingSession(session, self.player, lambda: False,
+                                           clock=lambda: self.fixture.tick[0])
+        clock = session._clock
+
+        def replace_during_status():
+            session._clock = clock
+            self.login('replacement')
+            return clock()
+
+        def approve(_):
+            session._clock = replace_during_status
+            return YES
+
+        before = len(self.network.calls)
+        self.network.responses.append(ACCOUNT)
+        self.assertEqual(recording.prepare(EPISODE, SOURCE, approve), ('changed', None, None))
+        self.assertEqual(len(self.network.calls), before + 4)  # One read and three login calls.
+        self.network.responses.append(ACCOUNT)
+        status, choice, generation = recording.prepare(EPISODE, SOURCE, self.confirm)
+        self.assertEqual((status, generation), ('ready', self.snapshot().generation))
+        self.assertNotEqual(generation, self.initial.generation)
+        self.assertIsNotNone(choice)
+        self.assertEqual(self.confirm.call_count, 2)
+        self.assertEqual(len(self.network.calls), before + 5)
+        self.player.assert_not_called()
+
     def test_permission_denial_keeps_account_but_unauthorized_disconnects(self):
         self.failed_resolution(response({}, 403), 'permission')
         self.assertEqual(self.open().session.current_generation(), self.initial.generation)

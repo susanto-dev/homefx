@@ -53,6 +53,8 @@ def recheck(session, cancelled, generation):
         if blocked:
             return blocked
         return 'ready' if _integer(owner, 1) and owner == generation else 'changed'
+    except AuthError as error:
+        return 'changed' if error.args == ('session_changed',) else 'unavailable'
     except Exception:  # noqa: BLE001 - keep local state failures private
         return 'unavailable'
 

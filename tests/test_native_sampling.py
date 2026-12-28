@@ -89,8 +89,12 @@ class PositionSamplerTests(unittest.TestCase):
     def test_undelivered_pause_is_not_overtaken_by_sampling(self):
         self.deliver('onAVStarted')
         pause = self.session.callbacks.callback('onPlayBackPaused')
+        self.player.getPlayingFile.reset_mock()
+        self.player.getPlayingFile.side_effect = RuntimeError('file temporarily unavailable')
         self.assertEqual(self.sampler.sample(), EventResult.STALE)
+        self.player.getPlayingFile.assert_not_called()
         self.player.getTime.assert_not_called()
+        self.player.getPlayingFile.side_effect = None
         self.assertEqual(pause(), EventResult.ACCEPTED)
         self.assertEqual(self.sampler.sample(), EventResult.ACCEPTED)
 
