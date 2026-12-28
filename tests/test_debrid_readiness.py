@@ -185,6 +185,41 @@ class DebridReadinessTests(DebridFixture, unittest.TestCase):
             self.open().session.account()
         self.assertEqual(len(self.network.calls), 4)
 
+    def test_failed_refresh_offers_sign_in_without_claiming_a_connection_to_replace(self):
+        self.fixture.tick[0] = 3550
+        self.network.responses.append(grant('lost')[:-8])
+        with self.assertRaisesRegex(AuthError, '^transport_error$'):
+            self.open().session.account()
+        failed = self.snapshot()
+        self.assertEqual(failed.state, 'reauth')
+        self.assertIsNone(failed.credentials)
+        before = len(self.network.calls)
+        flow, _, dialog, progress, _ = self.flow()
+
+        def decline(heading, message):
+            dialog.messages.append((heading, message))
+            return False
+
+        dialog.yesno = decline
+        self.assertEqual(flow.connect(), FlowResult.CANCELLED)
+        [(heading, message)] = dialog.messages
+        self.assertIn('Real-Debrid', heading)
+        self.assertIn('sign in again', message)
+        self.assertNotIn('current local credentials', message)
+        self.assertEqual(self.snapshot(), failed)
+        self.assertEqual(len(self.network.calls), before)
+        self.assertEqual(progress.messages, [])
+
+        def switch(*args):
+            self.login('replacement')
+            return True
+
+        dialog.yesno = switch
+        self.assertEqual(flow.connect(), FlowResult.SESSION_CHANGED)
+        self.assertEqual(self.snapshot().tokens.access_token, 'synthetic-access-replacement')
+        self.assertEqual(len(self.network.calls), before + 3)
+        self.assertEqual(progress.messages, [])
+
     def test_decline_keeps_grant_but_cancel_during_replacement_exchange_does_not(self):
         for action in ('connect', 'disconnect'):
             flow, _, dialog, progress, _ = self.flow()

@@ -63,10 +63,6 @@ class FeedSeriesTests(unittest.TestCase):
                 {'number': 1, 'episodes': [{'number': 1, 'completed': False},
                                          {'number': 2, 'completed': True},
                                          {'number': 3, 'completed': False}]}]}},
-            ('show_progress', 20): {'show_id': 20, 'progress': {'seasons': [
-                {'number': 1, 'episodes': [{'number': 1, 'completed': False},
-                                         {'number': 2, 'completed': True},
-                                         {'number': 3, 'completed': False}]}]}},
             ('paused',): [{'type': 'episode', 'progress': 30, 'paused_at': '2020-01-03T00:00:00Z',
                           'show': self.show, 'episode': self.episodes[0]}],
             ('episode_details', 20, 1, 1): {'show_id': 20, 'episode': self.episodes[0]},

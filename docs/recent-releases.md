@@ -422,3 +422,11 @@ show available and displays the episode number with **Title unavailable**.
 The offline provider rehearsal reports when a failed refresh requires a
 new sign-in. A local cooldown before refresh preserves the existing grant.
 Preview stays synthetic and Development stays read-only.
+
+## Reconnecting accounts and checking seasons (0.17.70 candidate)
+
+When a saved connection can no longer be used, HomeFX asks whether to
+request a new sign-in code. Opening season zero in Development includes
+watch history for specials. If an episode belongs to the wrong season,
+HomeFX stops before requesting history. Preview stays synthetic and
+Development stays read-only.

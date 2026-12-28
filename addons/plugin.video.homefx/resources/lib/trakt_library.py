@@ -1350,9 +1350,6 @@ class Library:
             show, guard = self._widget_show(ref, item_ref)
             rows = self._episode_view(show['trakt_id'], season, _guard=guard)
             rows = self._with_show_identity(rows, show)
-            if any(row['season'] != season for row in rows):
-                raise ApiError('mismatched_season')
-            # Validate the complete season before excluding or reordering rows.
             rows = trakt_views.episode_filter(rows, episode_filter)
             guard()
             return {'items': rows, 'unsupported_count': 0, 'guard': guard}
@@ -1414,24 +1411,26 @@ class Library:
                       _guard=None, _expected_count=None):
         if not isinstance(episode_filter, str) or episode_filter not in {"all", "aired_unwatched"}:
             raise ApiError("invalid_filter")
+        season_arguments(show_id, season)
         # Guard the whole join as well as each component: mixing account snapshots
         # could otherwise attribute one account's history to another's metadata.
         try:
             generation, revision, read = self._series_reader(_guard)
             metadata = read("season_episodes", show_id, season)
-            if _guard is not None:
-                if (not isinstance(metadata, dict) or metadata.get('show_id') != show_id
-                        or not isinstance(metadata.get('episodes'), list)):
-                    raise ApiError('invalid_metadata')
-                entries = metadata['episodes']
-                if _expected_count is not None and len(entries) != _expected_count:
-                    raise ApiError('incomplete_series')
-                if len(entries) > 5000:
-                    raise ApiError('series_limit_exceeded')
-                if any(not isinstance(row, dict) or type(row.get('season')) is not int
-                       or row['season'] != season for row in entries):
-                    raise ApiError('mismatched_season')
-            progress = read("show_progress", show_id)
+            # Both direct and bound reads must match the requested season before
+            # joining history, even when the local filter would hide a wrong row.
+            if (not isinstance(metadata, dict) or metadata.get('show_id') != show_id
+                    or not isinstance(metadata.get('episodes'), list)):
+                raise ApiError('invalid_metadata')
+            entries = metadata['episodes']
+            if _expected_count is not None and len(entries) != _expected_count:
+                raise ApiError('incomplete_series')
+            if _guard is not None and len(entries) > 5000:
+                raise ApiError('series_limit_exceeded')
+            if any(not isinstance(row, dict) or type(row.get('season')) is not int
+                   or row['season'] != season for row in entries):
+                raise ApiError('mismatched_season')
+            progress = read("show_progress", show_id, season == 0)
             pauses = read("paused")
             rows = trakt_views.episodes(metadata, progress, pauses, now)
             if episode_filter == "aired_unwatched":

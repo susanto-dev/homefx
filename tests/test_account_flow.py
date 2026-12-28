@@ -88,6 +88,17 @@ class AccountFlowTests(unittest.TestCase):
         self.assertEqual(self.store.snapshot(), before)
         self.assertEqual(self.calls, [])
 
+    def test_lost_grant_still_requires_consent_with_a_replace_only_adapter(self):
+        self.install()
+        claim = self.store.claim_refresh(self.store.snapshot().generation)
+        self.store.fail_refresh(claim)
+        before = self.store.snapshot()
+        self.assertEqual(before.state, 'reauth')
+        self.ui.replace = False
+        self.assertEqual(self.flow.connect(), FlowResult.CANCELLED)
+        self.assertEqual(self.store.snapshot(), before)
+        self.assertEqual(self.calls, [])
+
     def test_late_or_invalid_confirmation_clock_preserves_working_account(self):
         for reading, outcome in ((610, FlowResult.TIMEOUT), (611, FlowResult.TIMEOUT),
                                  (9, FlowResult.FAILED), (True, FlowResult.FAILED),

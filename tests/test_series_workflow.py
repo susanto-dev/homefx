@@ -111,6 +111,15 @@ class SeriesWorkflowTests(unittest.TestCase):
             '/shows/10/seasons/1?extended=full': 1, '/shows/10/seasons/2?extended=full': 1}))
         self.assertEqual(self.refreshes, [])
 
+    def test_direct_season_rejects_foreign_episode_before_history_and_reopens_cleanly(self):
+        self.episodes[1][1]['season'] = 2
+        with self.assertRaisesRegex(ApiError, 'mismatched_season'):
+            self.library.episode_view(10, 1, NOW, 'aired_unwatched')
+        self.assertEqual(self.reads, ['/shows/10/seasons/1?extended=full'])
+        self.episodes[1][1]['season'] = 1
+        rows = self.library.episode_view(10, 1, NOW, 'aired_unwatched')
+        self.assertEqual([(row['season'], row['episode']) for row in rows], [(1, 2), (1, 3)])
+
     def test_missing_progress_is_unknown_not_a_complete_unwatched_list(self):
         self.empty_progress = True
         rows = self.library.series_view(10, NOW)
@@ -121,9 +130,12 @@ class SeriesWorkflowTests(unittest.TestCase):
     def test_specials_require_explicit_metadata_and_progress_scope(self):
         regular = self.library.series_view(10, NOW)
         self.assertNotIn('/shows/10/seasons/0?extended=full', self.reads)
+        self.assertEqual(self.library.episode_view(10, 1, NOW), regular[:4])
+        special, = self.library.episode_view(10, 0, NOW)
+        self.assertIs(special['watched'], False)
         included = self.library.series_view(10, NOW, include_specials=True)
+        self.assertEqual(included[0], special)
         self.assertEqual(included[0]['trakt_id'], 1)
-        self.assertFalse(included[0]['watched'])
         self.assertEqual(len(included), len(regular) + 1)
         self.assertEqual(self.reads.count('/shows/10/progress/watched?hidden=false&specials=true'), 1)
         self.assertEqual(self.reads.count(PROGRESS), 1)
