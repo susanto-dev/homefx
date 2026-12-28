@@ -26,7 +26,9 @@ class SeriesJourneyTests(AccountFixture):
         self.account = Session(self.store, self.oauth, self.api, 'synthetic-client',
                                'https://example.invalid/callback', clock=lambda: 1000)
         self.player = RecordingPlayer()
-        self.session = RecordingSession(self.player, self.account.cache_key(), lambda: False, self.account.cache_key)
+        self.clock = Mock(return_value=0)
+        self.session = RecordingSession(self.player, self.account.cache_key(), lambda: False,
+                                        self.account.cache_key, clock=self.clock)
         self.assertEqual(self.session.choose(FIRST, [source(identity=FIRST)], lambda _: 0), PlaybackResult.ACCEPTED)
         self.assertEqual(self.session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
         self.assertEqual(self.session.callbacks.callback('onPlayBackEnded')(), EventResult.ACCEPTED)
@@ -91,5 +93,23 @@ class SeriesJourneyTests(AccountFixture):
 
         self.assertTrue(self.session.offer_from_series(self.previous, NEXT, self.read_rows, lambda _: True))
         self.assertEqual(self.session.choose_next(self.previous, self.sources, pick), PlaybackResult.CANCELLED)
+        self.assertEqual(self.player.items, [FIXTURE])
+        self.assert_reads(3)
+
+    def test_successor_watched_during_recorder_setup_consumes_choice_without_an_extra_read(self):
+        def clock():
+            if self.session.current is not None:
+                self.watched.add(2)
+            return 0
+
+        def pick(_):
+            self.clock.side_effect = clock
+            return 0
+
+        self.assertTrue(self.session.offer_from_series(self.previous, NEXT, self.read_rows, lambda _: True))
+        self.assertEqual(self.session.choose_next(self.previous, self.sources, pick), PlaybackResult.CANCELLED)
+        self.assertIsNone(self.session.callbacks)
+        self.assertIsNone(self.session.current)
+        self.assertEqual(self.session.choose_next(self.previous, self.sources, pick), PlaybackResult.ALREADY_ATTEMPTED)
         self.assertEqual(self.player.items, [FIXTURE])
         self.assert_reads(3)

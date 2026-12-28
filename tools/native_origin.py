@@ -81,10 +81,13 @@ class ContinueOrigin:
             rows = _rows(result)
             index = rows.index(self._item)
             guard = result['guard']
-            # Even a final player ownership check can pump a widget refresh.
-            if (guard() is None and self.valid()
-                    and (final_check is None or final_check() is True)
-                    and result['guard'] is guard and rows == _rows(result)):
+            if guard() is not None or not self.valid():
+                return None
+            # An ownership probe can invalidate either view without changing
+            # its rows or guard object. Recheck locally before returning focus.
+            if final_check is not None and (final_check() is not True or not self.valid() or guard() is not None):
+                return None
+            if result['guard'] is guard and rows == _rows(result):
                 return index
         except Exception:  # noqa: BLE001 - missing item, invalid view or failed guard
             return None

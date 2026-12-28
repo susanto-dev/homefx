@@ -1,8 +1,12 @@
 """Find a refreshed Continue row without relying on title text or its prior slot."""
+import tempfile
 import unittest
 from unittest.mock import Mock
 
 from tools.native_origin import ContinueOrigin
+from test_continue_widget_library import FeedSession
+from resources.lib.trakt_library import Library
+from resources.lib.trakt_preferences import AccountPreferences
 
 
 SOURCE = 'a' * 64
@@ -71,3 +75,27 @@ class ContinueOriginTests(unittest.TestCase):
             return True
 
         self.assertIsNone(origin.locate(SOURCE, fresh, final_check=reorder))
+
+    def test_final_owner_probe_can_revoke_the_view_without_changing_its_rows(self):
+        for change in ('original', 'refreshed', 'preferences'):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as profile:
+                first, second = FeedSession(), FeedSession()
+                preferences = AccountPreferences(profile)
+                library = Library(first, preferences=preferences)
+                source = library.widget_continue_sources()['items'][0]['ref']
+                origin = ContinueOrigin(source, library.widget_continue(source), 0)
+                fresh = Library(second, preferences=preferences).widget_continue(source)
+                calls = list(first.calls), list(second.calls)
+                self.assertEqual(origin.locate(source, fresh, final_check=lambda: True), 0)
+
+                def invalidate():
+                    if change == 'preferences':
+                        preferences.clear_all()
+                    elif change == 'original':
+                        first.data_revision += 1
+                    else:
+                        second.data_revision += 1
+                    return True
+
+                self.assertIsNone(origin.locate(source, fresh, final_check=invalidate))
+                self.assertEqual((first.calls, second.calls), calls)

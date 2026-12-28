@@ -16,10 +16,11 @@ class NextOffer:
         choice = picker(labels)
         if type(choice) is not int or not 0 <= choice < len(labels):
             return -1
-        # The picker may pump an account change or a watched-status update.
-        if (not self.previous._eligible('ended')
-                or next_identity(self.previous._identity, self._recheck(),
-                                 self.previous._generation) != self.identity
-                or not self.previous._eligible('ended')):
-            return -1
         return choice
+
+    def valid(self):
+        """Check fresh evidence after both the picker and recorder setup."""
+        return (self.previous._eligible('ended')
+                and next_identity(self.previous._identity, self._recheck(),
+                                  self.previous._generation) == self.identity
+                and self.previous._eligible('ended'))
