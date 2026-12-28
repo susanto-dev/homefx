@@ -12,7 +12,7 @@ from resources.lib import trakt_views
 from resources.lib.trakt_auth import AuthError
 from resources.lib.trakt_client import ApiError, ListRef
 from resources.lib.trakt_library import Library, MemoryCache
-from resources.lib.trakt_preferences import AccountPreferences
+from resources.lib.trakt_preferences import AccountPreferences, PreferencesError
 
 NOW = datetime(2026, 11, 14, tzinfo=timezone.utc)
 
@@ -83,12 +83,16 @@ class SelectedNextTests(unittest.TestCase):
                  'season': number, 'number': ep, 'first_aired': '2020-01-01T00:00:00Z'}
                 for ep in range(1, episodes + 1)]}
 
-    def test_source_only_reads_identity_and_empty_selection_reads_no_progress(self):
+    def test_source_and_empty_selection_only_read_identity(self):
         ref = self.source()
         self.assertEqual(self.session.calls, [('settings',)])
         self.choose([])
-        self.assertEqual(self.library.widget_next(ref)['items'], [])
-        self.assertFalse(any(call[0] in {'paused', 'show_progress', 'show_seasons', 'list_items'} for call in self.session.calls))
+        result = self.library.widget_next(ref)
+        self.assertEqual(result['items'], [])
+        self.assertEqual(self.session.calls, [('settings',)])
+        self.choose([1])
+        with self.assertRaisesRegex(PreferencesError, 'preferences_changed'):
+            result['guard']()
 
     def test_dedup_complete_join_reuses_pauses_without_cache_and_preserves_refs(self):
         ref = self.source()
@@ -137,6 +141,7 @@ class SelectedNextTests(unittest.TestCase):
         self.choose([1, 2, 3, 4, 5, 6])
         with self.assertRaisesRegex(ApiError, 'selected_next_limit'):
             self.library.widget_next(self.source())
+        self.assertEqual(self.session.calls, [('settings',)])
         self.choose([1])
         self.list_shows(1, list(range(1, 12)))
         with self.assertRaisesRegex(ApiError, 'selected_next_limit'):

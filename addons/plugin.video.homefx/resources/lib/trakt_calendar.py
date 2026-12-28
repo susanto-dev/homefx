@@ -6,17 +6,10 @@ in selected or liked lists. Optional show filtering only intersects that respons
 from datetime import datetime, time, timedelta, timezone
 import unicodedata
 
-from .trakt_client import ApiError, _metadata_stamp, calendar_arguments, metadata_id
+from .trakt_client import ApiError, _calendar_dates, _grouped_episode, calendar_arguments, metadata_id
 
 UTC = timezone.utc
 MAX_ROWS = 1000
-
-
-def _stamp(value):
-    try:
-        return _metadata_stamp(value)
-    except ApiError:
-        raise ApiError("invalid_calendar_date") from None
 
 
 def _text(value, fallback=None):
@@ -50,7 +43,7 @@ def _project(payload, start, end):
         if type(source) is not dict:
             raise ApiError("invalid_calendar_metadata")
         show, episode = source.get("show"), source.get("episode")
-        if (type(show) is not dict or type(episode) is not dict
+        if (type(show) is not dict or type(episode) is not dict or _grouped_episode(episode)
                 or type(show.get("ids")) is not dict or type(episode.get("ids")) is not dict):
             raise ApiError("invalid_calendar_metadata")
         show_id, ident = metadata_id(show["ids"].get("trakt")), metadata_id(episode["ids"].get("trakt"))
@@ -58,8 +51,11 @@ def _project(payload, start, end):
         if (type(season) is not int or not 0 <= season <= 10000
                 or type(number) is not int or not 1 <= number <= 10000):
             raise ApiError("invalid_calendar_metadata")
-        stamp = _stamp(source.get("first_aired"))
-        if episode.get("first_aired") is not None and _stamp(episode["first_aired"]) != stamp:
+        try:
+            stamp, episode_stamp = _calendar_dates(source.get("first_aired"), episode.get("first_aired"))
+        except ApiError:
+            raise ApiError("invalid_calendar_date") from None
+        if episode_stamp is not None and episode_stamp != stamp:
             raise ApiError("conflicting_calendar_episode")
         if not start <= stamp < end:
             raise ApiError("calendar_window_mismatch")

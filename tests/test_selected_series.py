@@ -176,10 +176,17 @@ class SelectedSeriesTests(unittest.TestCase):
         self.session.members[1] = list(range(1, 12))
         with self.assertRaisesRegex(ApiError, 'selected_series_limit'):
             self.rows('selected_continue')
-        self.session.members.update({3: [], 4: [], 5: [], 6: []})
+
+    def test_episode_and_dashboard_list_limit_precedes_remote_discovery(self):
+        dashboard = self.library.widget_dashboard_sources()['items'][0]
         self.choose(1, 2, 3, 4, 5, 6)
-        with self.assertRaisesRegex(ApiError, 'selected_series_limit'):
-            self.rows('selected_unwatched')
+        for feed, ref in (('selected_unwatched', self.refs['selected_unwatched']),
+                          (dashboard['feed'], dashboard['ref'])):
+            with self.subTest(feed=feed):
+                self.session.calls.clear()
+                with self.assertRaisesRegex(ApiError, 'selected_series_limit'):
+                    self.reopen().widget_selected_page(feed, ref, 1)
+                self.assertEqual(self.session.calls, [('settings',)])
 
     def test_missing_pause_snapshot_does_not_trigger_per_show_retries(self):
         self.session.pauses = None
