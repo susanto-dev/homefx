@@ -1304,7 +1304,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
     Kodi owns directory loading display; details are explicit nonfolder actions.
     No arbitrary endpoint, profile, identity, write or playback input is accepted.
     """
-    handle, action = None, None
+    handle, action, details = None, None, False
     try:
         if (addon.getAddonInfo('id') != ADDON_ID or len(argv) < 2
                 or argv[0] != 'plugin://' + ADDON_ID + '/'):
@@ -1362,8 +1362,9 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
         else:
             route, _ = routes.parse(query)
             action = 'browse'
+            details = route in routes.DETAIL_ROUTES
         if monitor.abortRequested():
-            if action not in SEARCH_ACTIONS:
+            if not details and action not in SEARCH_ACTIONS:
                 _finish(plugin, handle, False)
             return False
 
@@ -1450,7 +1451,6 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                          art_root=str(Path(addon.getAddonInfo('path')) / 'resources' / 'art') + '/')
         if action == 'browse':
             # Widget refresh must never open consent/progress/error dialogs.
-            details = route in routes.DETAIL_ROUTES
             result = app.dispatch('browse', handle=handle, query=query, widget=not details)
             return result.state in {'ready', 'partial', 'empty'}
         if action == 'find_continue':
@@ -1472,6 +1472,11 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             result = search.search(factory, SEARCH_ACTIONS[action], open_folder=navigate)
         else:
             result = app.dispatch(action)
+        # Consent, a picker or progress cleanup may have processed Kodi shutdown.
+        if monitor.abortRequested():
+            if action not in SEARCH_ACTIONS:
+                _finish(plugin, handle, False)
+            return False
         if action in SEARCH_ACTIONS:
             # Only an explicit folder choice navigates away from the search dialog.
             if result.state not in {'ready', 'cancelled'}:
@@ -1485,7 +1490,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
     except Exception:
         # Untrusted exceptions, service text and configuration never enter UI/logs.
         try:
-            if action not in SEARCH_ACTIONS:
+            if not details and action not in SEARCH_ACTIONS:
                 _finish(plugin, handle, False)
         except Exception:
             return False

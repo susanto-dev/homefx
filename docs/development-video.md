@@ -102,6 +102,11 @@ before any edits. Unsaved entries start with **Personal** or **Liked**.
 To [time one list](catalogue-workloads.md#one-selected-list),
 note the number and cancel without saving. The timer makes its own requests.
 
+If you switch accounts or disconnect while the lists load, HomeFX skips
+the old picker. A switch while the picker is open discards the answer
+before any removal confirmation. Reopen **Choose personal or liked lists**
+under the intended account.
+
 If any saved names match after Kodi markup escaping, whitespace folding
 and case-insensitive comparison, all list folders in **Selected lists**,
 **Browse selected lists (20 per page)**, **Movie progress** and **Shows

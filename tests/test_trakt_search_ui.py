@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.vide
 from resources.lib.trakt_auth import AuthError
 from resources.lib.trakt_client import ApiError
 from resources.lib.trakt_search_ui import TraktSearchUI
+from resources.lib.trakt_widget_ui import _text
 
 
 class SearchUITests(unittest.TestCase):
@@ -231,6 +232,46 @@ class SearchUITests(unittest.TestCase):
         self.on_factory = fail_cancelled
         self.assertEqual(self.run_search().state, 'cancelled')
         self.assertEqual(self.events[-1], ('close',))
+
+    def test_cancelled_read_skips_all_label_preparation(self):
+        def unexpected(*_):
+            self.events.append(('labels',))
+            return []
+        self.ui._labels = unexpected
+        self.on_read = lambda: setattr(self, 'stop', True)
+        for kind in ('catalogue', 'movie'):
+            self.stop = False
+            self.assertEqual(self.run_search(kind).state, 'cancelled')
+            self.assertEqual(self.events[-1], ('close',))
+        self.assertNotIn(('labels',), self.events)
+        self.assertEqual(self.events.count(('close',)), 2)
+
+    def test_shutdown_during_final_guard_prevents_folder_handoff(self):
+        self.rows = [dict(self.row(1), list_count=1)]
+        self.answers = [0, 1]
+        links = []
+        prepared = []
+
+        def folder(index, *, seasons):
+            prepared.append((index, seasons))
+            return 'trakt_catalogue_lists', {}
+
+        def guard():
+            if prepared:
+                self.abort = True
+
+        self.search_catalogue = lambda _: dict(items=self.rows, guard=guard, folder=folder, unsupported_count=0)
+        result = self.ui.search(self.factory, 'catalogue', open_folder=links.append)
+        self.assertEqual(prepared, [(0, False)])
+        self.assertEqual(result.state, 'cancelled')
+        self.assertEqual(links, [])
+
+    def test_display_text_preserves_unicode_and_neutralizes_kodi_markup(self):
+        for title, expected in (('', ''), ('  ', '  '), ('[B]Café 東京 🎬[/B]', '(B)Café 東京 🎬(/B)'),
+                                ('[a]\x00b\u200dc\u00a0d', '(a) b c\u00a0d')):
+            self.assertEqual(_text(title), expected)
+        with self.assertRaises(ValueError):
+            _text('a' * 4097)
 
     def test_failures_are_fixed_and_close_progress_without_partial_results(self):
         for error, state in [(ApiError('transport'), 'offline'),

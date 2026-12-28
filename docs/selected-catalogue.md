@@ -115,6 +115,9 @@ folder, use the combined search instead.
 
 Choose **Search selected lists (local match)** to compare up to five saved
 lists. Results show the kind, title, year when known and list count.
+Cancelling as the lists finish loading skips result preparation. If Kodi
+starts shutting down during the final account check, HomeFX leaves the
+selected folder closed.
 
 ### Filter matches and open a folder (0.17.32)
 

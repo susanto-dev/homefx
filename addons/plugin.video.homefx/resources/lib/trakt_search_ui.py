@@ -120,6 +120,9 @@ class TraktSearchUI(TraktListUI):
         else:
             rows = runtime.library.search_titles(query, kind)
             guard = runtime.library.capture_view_guard()
+        # A cancellation at the end of a read can spare up to 10,000 labels.
+        if self.cancelled():
+            return ListResult('cancelled')
         labels = self._labels(rows, kind)
         cancelled = self.cancelled()
         self._close()
@@ -219,6 +222,9 @@ class TraktSearchUI(TraktListUI):
                     if self.cancelled():
                         return ListResult('cancelled')
                     guard()
+                    # Shutdown can arrive during the final account check.
+                    if self.cancelled():
+                        return ListResult('cancelled')
                     open_folder(route, **params)
                     return ListResult('ready')
             if local:

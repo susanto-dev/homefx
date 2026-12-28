@@ -153,16 +153,21 @@ class TraktListUI:
     def choose(self, library):
         """Explicit local selection only; cancellation never becomes an empty save."""
         def chooser(refs, selected):
+            # Closing progress can re-enter HomeFX and switch the account.
+            # Keep the original view through both the picker and its answer.
+            guard = library.capture_view_guard()
             cancelled = self.cancelled()
             self._close()
             if cancelled or self.cancelled():
                 return None
             # Names are display-only. Commands/URLs never contain service text.
             labels = [ref.name.replace("[", "(").replace("]", ")") for ref in refs]
+            guard()
             answer = self._dialog.multiselect("Select Trakt lists for HomeFX", labels,
                        preselect=[i for i, ref in enumerate(refs) if ref.key in selected])
             if answer is None or self.cancelled():
                 return None
+            guard()
             if (type(answer) is not list or len(set(answer)) != len(answer)
                     or any(type(i) is not int or not 0 <= i < len(refs) for i in answer)):
                 raise ValueError("invalid_ui_result")
