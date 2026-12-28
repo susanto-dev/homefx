@@ -161,6 +161,19 @@ class ClientTests(unittest.TestCase):
             "/shows/7/progress/watched?hidden=false&specials=false",
             "/shows/7/progress/watched?hidden=false&specials=true"])
 
+    def test_metadata_keeps_printable_unicode_and_nonprinting_separators(self):
+        from resources.lib.trakt_client import metadata_rows
+        for title in ("Café 東京 🎬", "A\u00a0B\u2028C\u2029D"):
+            with self.subTest(title=title):
+                item = {"ids": {"trakt": 1}, "title": title}
+                self.assertEqual(metadata_rows([item], "movie")[0]["title"], title)
+
+    def test_metadata_rejects_all_unicode_other_categories_even_after_a_separator(self):
+        from resources.lib.trakt_client import metadata_rows
+        for char in ("\x00", "\u200d", "\ud800", "\ue000", "\uffff"):
+            with self.subTest(char=repr(char)), self.assertRaises(ApiError):
+                metadata_rows([{"ids": {"trakt": 1}, "title": "A\u00a0B" + char}], "movie")
+
     def test_title_search_literal_encoding_and_basic_projection(self):
         from urllib.parse import urlsplit, parse_qs
         from resources.lib.trakt_client import metadata_rows

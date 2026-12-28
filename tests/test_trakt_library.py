@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons/plugin.video.homefx"))
 from resources.lib.trakt_auth import AuthError, TokenSet
-from resources.lib.trakt_client import ApiError, Response
+from resources.lib.trakt_client import ApiError, ListRef, Response
 from resources.lib.trakt_library import Library, MemoryCache
 from resources.lib.trakt_preferences import AccountPreferences
 from resources.lib.trakt_session import Session
@@ -17,6 +17,31 @@ from resources.lib.trakt_tokens import TokenStore
 
 
 class MemoryCacheTests(unittest.TestCase):
+    def test_nested_list_payload_keeps_types_and_shared_values_private(self):
+        cache = MemoryCache()
+        ref = ListRef(7, 'me', 'Synthetic', True)
+        shared = {1: [True, None, 0.5]}
+        value = [{'ids': shared, 'nested': (ref, shared)}]
+        cache.put('key', value)
+        shared.clear()
+        for _ in range(2):
+            found, rows = cache.get('key')
+            self.assertTrue(found)
+            self.assertIs(type(rows[0]['nested']), tuple)
+            self.assertEqual(rows[0]['nested'][0], ref)
+            self.assertIs(rows[0]['nested'][1], rows[0]['ids'])
+            self.assertEqual(rows[0]['ids'], {1: [True, None, 0.5]})
+            rows[0]['ids'][1].clear()
+
+    def test_invalid_nested_payload_replaces_cached_rows_with_a_miss(self):
+        cache = MemoryCache()
+        cycle = []
+        cycle.append(cycle)
+        for invalid in (cycle, float('inf'), object()):
+            cache.put('key', [{'id': 1}])
+            cache.put('key', [{'id': invalid}])
+            self.assertEqual(cache.get('key'), (False, None))
+
     def test_ttl_and_copy_isolation(self):
         now = [0]
         cache = MemoryCache(clock=lambda: now[0], ttl=5)

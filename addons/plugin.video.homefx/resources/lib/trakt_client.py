@@ -54,11 +54,19 @@ def _positive_id(value):
     return value
 
 
+def _has_other_category(value):
+    # Printable text excludes all Unicode C categories. Nonprintable text
+    # may still contain permitted separators, so check it character by character.
+    if type(value) is str and value.isprintable():
+        return False
+    return any(unicodedata.category(c).startswith("C") for c in value)
+
+
 def search_arguments(query, kind="movie"):
     """Validate a literal title query before any authenticated work."""
     if (not isinstance(kind, str) or kind not in {"movie", "show"} or
             not isinstance(query, str) or not 1 <= len(query) <= 128 or
-            any(unicodedata.category(c).startswith("C") for c in query)):
+            _has_other_category(query)):
         raise ApiError("invalid_search")
     query = query.strip()
     if not query:
@@ -109,7 +117,7 @@ def _metadata_text(value, nullable=False):
     if value is None and nullable:
         return None
     if (type(value) is not str or not value.strip() or len(value) > 1024
-            or any(unicodedata.category(c).startswith("C") for c in value)):
+            or _has_other_category(value)):
         raise ApiError("invalid_metadata")
     return value
 
@@ -180,7 +188,7 @@ def _season_rows(items, maximum):
         for key, maximum_length in (("title", 1024), ("first_aired", 64)):
             value = item.get(key)
             if value is not None and (not isinstance(value, str) or len(value) > maximum_length
-                    or any(unicodedata.category(c).startswith("C") for c in value)):
+                    or _has_other_category(value)):
                 raise ApiError("invalid_metadata")
             row[key] = value
         rows.append(row)
@@ -205,7 +213,7 @@ def metadata_rows(items, kind, wrapped=False):
         ident = metadata_id(media["ids"].get("trakt"))
         title, year = media.get("title"), media.get("year")
         if (ident in seen or not isinstance(title, str) or not title.strip() or
-                len(title) > 1024 or any(unicodedata.category(c).startswith("C") for c in title) or
+                len(title) > 1024 or _has_other_category(title) or
                 (year is not None and (type(year) is not int or not 1 <= year <= 9999))):
             raise ApiError("invalid_metadata")
         seen.add(ident)
