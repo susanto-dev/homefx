@@ -224,14 +224,14 @@ class Library:
             self._preferences_epoch = epoch
         self._generation = generation
 
-    def _read(self, operation, *args, expected_generation=None, expected_revision=None):
+    def _read(self, operation, *args, expected_generation, expected_revision):
         try:
-            # Only a fresh operation may prepare or refresh credentials.
-            # Cache misses dispatch through read_for_view with this generation,
-            # and both hits and misses check ownership before returning.
-            generation = self._session.cache_key() if expected_generation is None else expected_generation
-            revision = self._data_revision()
-            if expected_revision is not None and revision != expected_revision:
+            # A failed nested open can clear a pending widget's account. Never
+            # treat a missing generation as permission to prepare a new one.
+            generation, revision = expected_generation, expected_revision
+            if generation is None or revision is None:
+                raise AuthError("session_changed")
+            if self._data_revision() != revision:
                 raise ApiError("data_changed")
             if generation != self._generation:
                 self._activate(generation, revision)
@@ -247,8 +247,15 @@ class Library:
             self.clear()
             raise
 
+    def _prepare_list_view(self):
+        try:
+            return self._session.cache_key(), self._data_revision()
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
     def lists(self, *, _expected_view=None):
-        generation, revision = (None, None) if _expected_view is None else _expected_view
+        generation, revision = self._prepare_list_view() if _expected_view is None else _expected_view
         return self._read("lists", expected_generation=generation, expected_revision=revision)
 
     def _list_choices(self):
@@ -1505,13 +1512,7 @@ class Library:
     def _list_view(self, key, expected=None):
         if not isinstance(key, str) or len(key) > 128:
             raise ApiError("invalid_selection")
-        if expected is not None:
-            return expected
-        try:
-            return self._session.cache_key(), self._data_revision()
-        except (AuthError, ApiError):
-            self.clear()
-            raise
+        return self._prepare_list_view() if expected is None else expected
 
     def _list_snapshot(self, key):
         # Keep the original view even if a reentrant read replaces the

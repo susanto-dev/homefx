@@ -54,16 +54,25 @@ class CapturedCallbacks:
         self._selection = target if type(target) is LocalSelection else None
         self._bridge = NativeCallbacks(target)
         self._attempt, self._generation = attempt_id, generation
-        self._lock = Lock()
-        self._sequence = 0
+        # LocalSelection also accepts explicitly tagged observations. Share
+        # its lock and sequence so the next capture follows both input paths.
+        if self._selection is None:
+            self._lock = Lock()
+            self._sequence = 0
+        else:
+            self._lock = self._selection._lock
         self._closed = False
         self._terminal_captured = False
         self._terminal_accepted = False
 
     @property
+    def _counter(self):
+        return self._selection if self._selection is not None else self
+
+    @property
     def sequence(self):
         with self._lock:
-            return self._sequence
+            return self._counter._sequence
 
     @property
     def terminal_captured(self):
@@ -79,7 +88,7 @@ class CapturedCallbacks:
     def close_if_unused(self):
         """Retire a rejected dispatch only if no notification is in flight or delivered."""
         with self._lock:
-            if self._sequence:
+            if self._counter._sequence:
                 return False
             self._closed = True
             return True
@@ -97,17 +106,18 @@ class CapturedCallbacks:
 
     def _capture(self, event, forward, *args, expected_sequence=None):
         selection = self._selection
+        counter = self._counter
         with self._lock:
             # A simultaneous notification must not be overtaken by a pair of
             # timer reads started before it. Check and allocate under one lock.
             if expected_sequence is not None and (
-                    not _integer(expected_sequence) or expected_sequence != self._sequence):
+                    not _integer(expected_sequence) or expected_sequence != counter._sequence):
                 return lambda: EventResult.STALE
             if self._closed:
                 return lambda: EventResult.STALE
             if selection is not None and (selection._selected is None or not selection._selected._issued):
                 return lambda: EventResult.STALE
-            if self._sequence >= MAX_ID:
+            if counter._sequence >= MAX_ID:
                 return lambda: EventResult.INVALID
             # A queued notification can veto a control even if delivery
             # later returns BUSY or STALE. Only delivery can finish a play.
@@ -115,16 +125,15 @@ class CapturedCallbacks:
             if terminal:
                 self._terminal_captured = True
             if selection is not None and event != 'av_started':
-                with selection._lock:
-                    # A reading during a seek may still describe the old position.
-                    # Reject at capture so delayed delivery cannot revive it.
-                    if event == 'sample' and selection._seeking:
-                        return lambda: EventResult.STALE
-                    selection._resume_closed = True
-                    if self._terminal_captured:
-                        selection._terminal_captured = True
-            self._sequence += 1
-            sequence = self._sequence
+                # A reading during a seek may still describe the old position.
+                # Reject at capture so delayed delivery cannot revive it.
+                if event == 'sample' and selection._seeking:
+                    return lambda: EventResult.STALE
+                selection._resume_closed = True
+                if self._terminal_captured:
+                    selection._terminal_captured = True
+            counter._sequence += 1
+            sequence = counter._sequence
         attempt, generation = self._attempt, self._generation
 
         def deliver():

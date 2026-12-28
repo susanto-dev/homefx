@@ -247,6 +247,50 @@ class WidgetIdentityTests(unittest.TestCase):
             with self.assertRaisesRegex(ApiError, 'mismatched_season'):
                 operation()
 
+    def test_failed_nested_open_cannot_restart_credentials_for_an_older_folder(self):
+        single = self.ref()
+        mixed = self.library.widget_continue_sources()['items'][0]['ref']
+        combined = self.library.widget_combined_sources()['items'][0]['ref']
+        next_ref = self.library.widget_next_sources()['items'][0]['ref']
+        dashboard = self.library.widget_dashboard_sources()['items'][0]['ref']
+        for context, operation, args in (
+                ('_account_widget_context', 'widget_continue', (mixed,)),
+                ('_selected_feed_context', 'widget_combined_movies', (combined, 'all')),
+                ('_selected_feed_context', 'widget_next', (next_ref,)),
+                ('_selected_feed_context', 'widget_selected_episodes', ('dashboard_all', dashboard)),
+                ('_widget_context', 'widget_list', (single,))):
+            with self.subTest(operation=operation):
+                self.store.install(TokenSet('synthetic-a', 'synthetic-refresh', 10000))
+                library = self.reopen()
+                resolve = getattr(library, context)
+                prepare = library._session.cache_key
+
+                def interrupt(*args, **kwargs):
+                    result = resolve(*args, **kwargs)
+                    # A different link in the wrong folder clears the shared
+                    # invocation state while the original open is pending.
+                    with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                        if context == '_widget_context':
+                            library.widget_continue(single)
+                        else:
+                            library.widget_list(mixed)
+                    self.calls.clear()
+                    prepared.reset_mock()
+                    prepared.side_effect = replace
+                    return result
+
+                def replace():
+                    self.store.install(TokenSet('synthetic-b', 'synthetic-refresh-b', 10000))
+                    return prepare()
+
+                with patch.object(library, context, side_effect=interrupt), \
+                        patch.object(library._session, 'cache_key', wraps=prepare) as prepared:
+                    with self.assertRaisesRegex(AuthError, 'session_changed'):
+                        getattr(library, operation)(*args)
+                prepared.assert_not_called()
+                self.assertEqual(self.calls, [])
+                self.assertEqual(library._cache._entries, {})
+
     def test_captured_guard_rejects_clear_deselect_and_reentrant_account_change(self):
         for action in ('clear', 'deselect', 'account'):
             with self.subTest(action=action):
