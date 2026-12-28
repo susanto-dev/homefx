@@ -77,6 +77,15 @@ class DirectReadinessTests(unittest.TestCase):
                 self.assertEqual(check_account(self.session, cancelled), (expected, None))
                 self.session.account.assert_not_called()
 
+    def test_shutdown_during_second_ownership_probe_still_vetoes_readiness(self):
+        def owner():
+            self.cancelled = self.session.current_generation.call_count == 2
+            return 3
+
+        self.session.current_generation.side_effect = owner
+        self.assertEqual(self.check(), ('cancelled', None))
+        self.session.account.assert_not_called()
+
     def test_refresh_or_replacement_needs_another_explicit_check(self):
         def switch(*, expected_generation):
             self.status.update(state='ready', generation=4)
@@ -96,8 +105,9 @@ class DirectReadinessTests(unittest.TestCase):
                 self.assertEqual(self.check(), ('ready', 4))
 
     def test_final_owner_check_and_account_shape_fail_closed(self):
-        self.session.current_generation.side_effect = [3, 4]
+        self.session.current_generation.side_effect = [3, 3, 3, 4]
         self.assertEqual(self.check(), ('changed', None))
+        self.session.account.assert_called_once_with(expected_generation=3)
         self.session.current_generation.side_effect = None
         self.session.account.return_value = Mock(spec=Account)
         self.assertEqual(self.check(), ('unavailable', None))

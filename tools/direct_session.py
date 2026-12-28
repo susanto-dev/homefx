@@ -31,6 +31,11 @@ class DirectRecordingSession:
         self._last_id = 0
         self._observer = self._callbacks = self._tracks = None
 
+    def __reduce__(self):
+        # A shallow copy shares the approval owner but loses subsequent busy
+        # and callback updates, allowing another dispatch before a tagged stop.
+        raise TypeError('noncopyable_recording_session')
+
     @property
     def callbacks(self):
         with self._lock:
