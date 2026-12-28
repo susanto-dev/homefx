@@ -446,3 +446,10 @@ rows only for the requested type. The offline recorder treats a disconnect
 or an expired grant as an account change. It discards the old source
 choice without trying to resolve it. Preview stays synthetic and
 Development stays read-only.
+
+## Matching pauses to episodes (0.17.73 candidate)
+
+Development stops loading progress if a pause conflicts with the episode
+ID, show, season or episode number in Trakt metadata. The offline recorder
+rechecks the file and account before using subtitle controls. Preview
+stays synthetic and Development stays read-only.

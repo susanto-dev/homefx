@@ -171,6 +171,20 @@ class SelectedSeriesTests(unittest.TestCase):
         self.session.pauses.append(latest)
         self.assertEqual(self.rows('selected_continue'), [])
 
+    def test_metadata_must_agree_with_pause_identity_before_filtering(self):
+        self.session.pause(1, 1, '2024-01-01')
+        old, = self.session.pauses
+        sparse = dict(old, paused_at='2025-01-01T00:00:00Z')
+        wrong_number = dict(old, episode=dict(old['episode'], season=1, number=2))
+        wrong_id = dict(old, episode={'ids': {'trakt': 999}, 'season': 1, 'number': 1})
+        for events in ([wrong_number, sparse], [sparse, wrong_number],
+                       [dict(wrong_id, progress=100)], [dict(wrong_id, paused_at=None)]):
+            self.session.pauses = events
+            with self.subTest(events=events), self.assertRaisesRegex(ApiError, 'mismatched_show'):
+                self.rows('selected_upcoming')
+        self.session.pauses = [sparse]
+        self.assertEqual([r['trakt_id'] for r in self.rows('selected_continue')], [10001])
+
     def test_upcoming_keeps_unknown_status_skips_watched_and_requires_future_date(self):
         self.session.air = {(1, 1): '2031-01-01T00:00:00Z', (1, 2): '2032-01-01T00:00:00Z',
                             (2, 1): '2030-01-01T00:00:00Z', (2, 2): None}

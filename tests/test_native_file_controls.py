@@ -54,6 +54,52 @@ class FileControlTests(unittest.TestCase):
             self.assertEqual(self.session.controls.search_subtitles(dialog, requested=True), 'stale')
         dialog.assert_not_called()
 
+    def test_owner_probe_cannot_redirect_search_picker_or_setter_to_another_file(self):
+        for stage, reads in (('search', 0), ('picker', 2), ('setter', 4)):
+            with self.subTest(stage=stage):
+                self.player.getAvailableSubtitleStreams.reset_mock()
+                path, checked, armed = SECOND, False, False
+
+                def playing_file(target=reads):
+                    nonlocal checked
+                    checked = armed and self.player.getAvailableSubtitleStreams.call_count == target
+                    return path
+
+                def owner():
+                    nonlocal path
+                    if checked:
+                        path = FIXTURE
+                    return 4
+
+                self.session = RecordingSession(self.player, 4, lambda: False, owner, playing_file=playing_file)
+                self.start()
+                armed = True
+                dialog = Mock(return_value=0)
+                controls = self.session.controls
+                control = controls.search_subtitles if stage == 'search' else controls.select_subtitle
+                self.assertEqual(control(dialog, requested=True), 'stale')
+                self.assertEqual(path, FIXTURE)
+                self.assertEqual(dialog.call_count, int(stage == 'setter'))
+                self.player.setSubtitleStream.assert_not_called()
+
+    def test_shutdown_during_file_confirmation_blocks_search(self):
+        stopped = False
+
+        def check_file():
+            nonlocal stopped
+            stopped = self.player.getPlayingFile.call_count == 2
+            return SECOND
+
+        self.session = RecordingSession(self.player, 4, lambda: stopped, lambda: 4,
+                                        playing_file=self.player.getPlayingFile)
+        self.start()
+        self.player.getPlayingFile.reset_mock()
+        self.player.getPlayingFile.side_effect = check_file
+        dialog = Mock(return_value='selected')
+        self.assertEqual(self.session.controls.search_subtitles(dialog, requested=True), 'stale')
+        self.assertTrue(stopped)
+        dialog.assert_not_called()
+
     def test_owner_check_after_resume_approval_cannot_seek_another_file(self):
         approved = checked = False
         path = SECOND
