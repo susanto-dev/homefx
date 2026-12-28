@@ -964,8 +964,23 @@ class _MovieProgress(_ProgressComparison):
                     or (release is not None and (type(release) is not datetime or release.tzinfo is not timezone.utc))):
                 raise ValueError()
             _progress_text(row)  # Validate even off-page partial pauses before presenting counts.
-        return [(key, name, trakt_views.movie_filter(rows, key))
-                for key, name in routes.MOVIE_FILTERS.items()]
+        # Each filter preserves the All widget's tie-breaks. Build the
+        # overlapping groups in one walk of the validated, ordered snapshot.
+        groups = {key: [] for key in routes.MOVIE_FILTERS}
+        groups['all'] = trakt_views.widget_order(rows)
+        for row in groups['all']:
+            if row['release_status'] == 'upcoming':
+                groups['upcoming'].append(row)
+            if row['watched']:
+                groups['watched'].append(row)
+                continue
+            groups['unwatched'].append(row)
+            if row['aired_unwatched']:
+                groups['released_unwatched'].append(row)
+                groups['unfinished' if row['progress'] > 0 else 'released_no_pause'].append(row)
+            elif row['release_status'] == 'unknown_date':
+                groups['undated_unwatched'].append(row)
+        return [(key, name, groups[key]) for key, name in routes.MOVIE_FILTERS.items()]
 
     def _titles(self, key, name, entries, guard):
         return super()._titles(key, name, entries, guard, find=self._find)

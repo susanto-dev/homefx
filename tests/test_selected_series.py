@@ -170,6 +170,28 @@ class SelectedSeriesTests(unittest.TestCase):
         with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
             self.library.widget_feed_seasons(feed, ref, item)
 
+    def test_page_and_detail_bind_show_metadata_only_to_returned_episodes(self):
+        self.session.count = 12
+        feed = 'selected_unwatched'
+        ref = self.refs[feed]
+        rows = self.rows(feed)
+        for detail in (False, True):
+            with self.subTest(detail=detail):
+                library = self.reopen()
+                with patch.object(library, '_with_show_identity', wraps=library._with_show_identity) as bind:
+                    if detail:
+                        result = library.widget_selected_details(feed, ref, rows[-1]['item_ref'])
+                    else:
+                        result = library.widget_selected_page(feed, ref, 2)
+                    self.assertEqual(result['items'], rows[-1:] if detail else rows[20:])
+                    self.assertEqual(sum(len(call.args[0]) for call in bind.call_args_list),
+                                     len(result['items']))
+
+        # Even an off-page conflict in another show must invalidate the detail.
+        self.session.ids[(1, 1)] = 20001
+        with self.assertRaisesRegex(ApiError, 'duplicate_metadata'):
+            self.reopen().widget_selected_details(feed, ref, rows[-1]['item_ref'])
+
     def test_feed_and_reference_boundaries(self):
         ref = self.refs['selected_continue']
         for feed in (None, [], True, 'continue', 'calendar', 'combined_movies'):
