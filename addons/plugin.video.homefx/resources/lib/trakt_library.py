@@ -751,34 +751,13 @@ class Library:
                     normalized[ident] = row
                 del entries, view  # Discard the previous response before the next read.
 
-            pauses = read('paused') if normalized else []
-            watched = read('watched_movies') if normalized else ()
-            rows, display = trakt_views._combined_movie_progress(
-                normalized.values(), watched, pauses, now, movie_filter, detail=target is not None)
-            del normalized, pauses, watched
-            result = self._page_result({'items': rows, 'unsupported_count': unsupported,
-                                        'guard': guard}, page)
-            visible = result['items']
-            if target is None:
-                # Expand the page or full directory in place and release history
-                # before deriving up to 10,000 opaque references.
-                for index, title in enumerate(visible):
-                    visible[index] = display(title)
-                del display
-                refs = self._preferences.widget_feed_item_refs(account, 'combined_movies',
-                    [('movie', row['trakt_id']) for row in visible], expected_epoch=epoch)
-                for row, item_ref in zip(visible, refs, strict=True):
-                    row['item_ref'] = item_ref
-            else:
-                # A saved detail must still match exactly one eligible movie.
-                refs = self._preferences.widget_feed_item_refs(account, 'combined_movies',
-                    [('movie', title.trakt_id) for title in visible], expected_epoch=epoch)
-                guard()
-                row = display(self._matched_entry(visible, refs, target))
-                row['item_ref'] = target
-                result['items'], result['unsupported_count'] = [row], 0
-            guard()
-            return result
+            def issue(identities):
+                return self._preferences.widget_feed_item_refs(account, 'combined_movies',
+                                                                identities, expected_epoch=epoch)
+
+            view = {'items': normalized.values(), 'unsupported_count': unsupported, 'guard': guard}
+            del normalized
+            return self._movie_widget(view, read, now, movie_filter, page, target, issue)
         except (AuthError, ApiError):
             self.clear()
             raise
@@ -1109,8 +1088,16 @@ class Library:
             read = self._guarded_reader(guard)
             source = available[key]
             now = trakt_views._now(None)
-            only_kind = 'movie' if movie_filter is not None else 'show' if shows_only else None
-            if target is not None and movie_filter is None:
+            if movie_filter is not None:
+                def issue(identities):
+                    return self._preferences.widget_item_refs(account, key, identities, expected_epoch=epoch)
+
+                movies = trakt_views.browse_list(read('list_items', source.owner, source.trakt_id), now,
+                                                 only_kind='movie', compact=True)
+                movies.update(unsupported_count=0, guard=guard)
+                result = self._movie_widget(movies, read, now, movie_filter, page, target, issue)
+                return result, account, epoch, key
+            if target is not None:
                 entries = trakt_views.list_members(read('list_items', source.owner, source.trakt_id))
                 guard()
                 item_refs = self._preferences.widget_item_refs(account, key,
@@ -1122,15 +1109,9 @@ class Library:
                 result['items'][0]['item_ref'] = target
                 guard()
                 return dict(result, guard=guard), account, epoch, key
-            # Only service order is known before the join. Movie progress
-            # filtering and sorting still require every movie projection.
-            window = _page_window(page) if movie_filter is None else None
             result = trakt_views.browse_list(read('list_items', source.owner, source.trakt_id), now,
-                                             only_kind=only_kind, window=window)
-            if movie_filter is not None:
-                rows = self._list_movies(result, read, now, movie_filter, detail=target is not None)
-                result = {'items': rows, 'unsupported_count': 0}
-            elif shows_only:
+                                             only_kind='show' if shows_only else None, window=_page_window(page))
+            if shows_only:
                 result['unsupported_count'] = 0
             # Validate the complete view, but issue locators only for visible titles.
             result = self._page_result(dict(result, guard=guard), page)
@@ -1140,9 +1121,6 @@ class Library:
             for row, item_ref in zip(rows, item_refs):
                 row['item_ref'] = item_ref
             guard()
-            if target is not None:
-                result['items'] = [self._matched_entry(rows, item_refs, target)]
-                guard()
             return result, account, epoch, key
         except (AuthError, ApiError):
             self.clear()
@@ -1597,17 +1575,35 @@ class Library:
             self.clear()
             raise
 
-    def _list_movies(self, view, read, now, movie_filter, *, detail=False):
-        # Both callers own fresh browse_list projections, separate from cached input.
-        metadata = view['items']
-        if not metadata:
-            return []
-        pauses = read("paused")
-        watched = read("watched_movies")
-        rows = trakt_views._list_movie_progress(metadata, watched, pauses, now, reuse_projections=True)
-        # Detail still matches every eligible locator, independently of display order.
-        select = trakt_views.movie_subset if detail else trakt_views.movie_filter
-        return select(rows, movie_filter)
+    @staticmethod
+    def _list_movies(titles, read, now, movie_filter, *, detail=False):
+        pauses = read('paused') if titles else []
+        watched = read('watched_movies') if titles else ()
+        return trakt_views._list_movie_progress(titles, watched, pauses, now, movie_filter, detail=detail)
+
+    def _movie_widget(self, view, read, now, movie_filter, page, target, issue):
+        """Expand a private compact view using the caller's reference namespace."""
+        view['items'], display = self._list_movies(view['items'], read, now, movie_filter,
+                                                   detail=target is not None)
+        result = self._page_result(view, page)
+        visible = result['items']
+        if target is None:
+            # Release history before deriving up to 10,000 opaque references.
+            for index, title in enumerate(visible):
+                visible[index] = display(title)
+            del display
+            refs = issue([('movie', row['trakt_id']) for row in visible])
+            for row, item_ref in zip(visible, refs, strict=True):
+                row['item_ref'] = item_ref
+        else:
+            # A saved detail must still match exactly one eligible movie.
+            refs = issue([('movie', title.trakt_id) for title in visible])
+            result['guard']()
+            row = display(self._matched_entry(visible, refs, target))
+            row['item_ref'] = target
+            result['items'], result['unsupported_count'] = [row], 0
+        result['guard']()
+        return result
 
     def movie_view(self, key, now=None, movie_filter="all"):
         """Join list metadata, complete watched IDs and pauses for one account.
@@ -1622,12 +1618,16 @@ class Library:
             revision = self._data_revision()
             source = self.list_items(key)
             self._assert_view(generation, revision)
-            view = trakt_views.browse_list(source, now, only_kind='movie')
+            view = trakt_views.browse_list(source, now, only_kind='movie', compact=True)
+            del source
 
             def read(operation):
                 return self._read(operation, expected_generation=generation, expected_revision=revision)
 
-            rows = self._list_movies(view, read, now, movie_filter)
+            rows, display = self._list_movies(view['items'], read, now, movie_filter)
+            del view
+            for index, title in enumerate(rows):
+                rows[index] = display(title)
             self._assert_view(generation, revision)
             return rows
         except (AuthError, ApiError):

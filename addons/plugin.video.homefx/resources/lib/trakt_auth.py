@@ -125,6 +125,9 @@ class DeviceLogin:
         # A timeout may consume a code issuance; do not repeat automatically.
         self.state = "requesting"
         try:
+            started = self._now()
+            if self.state == "cancelled":
+                return None
             response = self._request("POST", "/oauth/device/code",
                                      {"client_id": self._client_id})
             if self.state == "cancelled":
@@ -145,7 +148,11 @@ class DeviceLogin:
             now = self._now()
             if self.state == "cancelled":
                 return None
-            self._deadline = now + expires
+            # Bound lifetime from dispatch, but wait the full interval after receipt.
+            self._deadline = started + expires
+            if now >= self._deadline:
+                self._finish("expired")
+                return None
             self.prompt = DevicePrompt(user, url, self._deadline)
             self._code = code
             self._interval = interval

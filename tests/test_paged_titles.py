@@ -185,6 +185,31 @@ class PagedTitleTests(WidgetDirectoryFixture, unittest.TestCase):
         result = self.library.widget_list_page(self.ref, 6)
         self.assertEqual((len(result['items']), result['total_items'], result['unsupported_count']), (1, 101, 1))
 
+    def test_single_list_movie_display_waits_for_progress_paging_and_current_membership(self):
+        self.watched = list(range(1, 81))
+        self.items.append({'type': 'person', 'person': {'ids': {'trakt': 1}}})
+        displayed = []
+        display = trakt_views._ListTitle.display
+
+        def project(record):
+            displayed.append(record.trakt_id)
+            return display(record)
+
+        with patch.object(trakt_views._ListTitle, 'display', project):
+            page = self.library.widget_list_page(self.ref, 2, movie_filter='unwatched')
+            self.assertEqual((page['total_items'], page['unsupported_count']), (21, 0))
+            saved, = page['items']
+            self.assertEqual(displayed, [saved['trakt_id']])
+            displayed.clear()
+            detail = self.library.widget_details(self.ref, saved['item_ref'], 'unwatched')
+            self.assertEqual(detail['items'], [saved])
+            self.assertEqual(displayed, [saved['trakt_id']])
+            displayed.clear()
+            self.watched.append(saved['trakt_id'])
+            with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                self.reopen().widget_details(self.ref, saved['item_ref'], 'unwatched')
+            self.assertEqual(displayed, [])
+
     def test_movie_detail_checks_all_filtered_members_without_sorting_or_changing_cached_titles(self):
         original = deepcopy(self.items)
         self.watched = [1, 2]

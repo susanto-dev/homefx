@@ -64,7 +64,7 @@ class DeviceLoginTests(unittest.TestCase):
                                 ((10, 15, float('nan')), 2), ((10,), 1)):
             with self.subTest(ticks=ticks):
                 request = FakeRequest(response(body=device_body()), response(body=token_body()))
-                login = DeviceLogin(request, 'synthetic-client', iter(ticks).__next__)
+                login = DeviceLogin(request, 'synthetic-client', iter((10, *ticks)).__next__)
                 login.begin()
                 self.assertEqual(login.poll(), 'failed')
                 self.assertEqual(login.poll(), 'failed')
@@ -73,7 +73,7 @@ class DeviceLoginTests(unittest.TestCase):
                 self.assertIsNone(login.prompt)
 
     def test_cancellation_inside_clock_is_terminal_during_issuance_and_poll(self):
-        def check(stage):
+        def check(stage, expected_calls):
             request = FakeRequest(response(body=device_body()), response(body=token_body()))
             ticks = []
             def clock():
@@ -83,16 +83,16 @@ class DeviceLoginTests(unittest.TestCase):
                 return len(ticks) * 5
             login = DeviceLogin(request, 'synthetic-client', clock)
             prompt = login.begin()
-            if stage == 1:
+            if stage <= 2:
                 self.assertIsNone(prompt)
             self.assertEqual(login.poll(), 'cancelled')
-            self.assertEqual(len(request.calls), 2 if stage == 3 else 1)
+            self.assertEqual(len(request.calls), expected_calls)
             self.assertIsNone(login.tokens)
             self.assertIsNone(login.prompt)
 
-        for stage in (1, 2, 3):
+        for stage, expected_calls in ((1, 0), (2, 1), (3, 1), (4, 2)):
             with self.subTest(stage=stage):
-                check(stage)
+                check(stage, expected_calls)
 
     def test_due_poll_rechecks_device_deadline_after_cancellation_probe(self):
         login, request = self.login(response(body=token_body()))

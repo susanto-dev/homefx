@@ -121,13 +121,17 @@ def _row(item, kind, watched, pause, now):
     return _with_progress(row, watched, pause, now)
 
 
+def _progress_status(release, now):
+    return "unknown_date" if release is None else "upcoming" if release > now else "aired"
+
+
 def _with_progress(row, watched, pause, now):
     """Add progress to a private row, with the release status at the time of the join."""
     release = row["release_at"]
     progress, last_played = pause or (0, None)
     if watched is True:
         progress, last_played = 0, None
-    status = "unknown_date" if release is None else "upcoming" if release > now else "aired"
+    status = _progress_status(release, now)
     row.update(release_status=status, watched=watched, progress=progress, last_played=last_played,
                aired_unwatched=status == "aired" and watched is False)
     return row
@@ -189,10 +193,6 @@ class _ListTitle:
     release_at: datetime | None
     release_status: str
     description: dict | None
-
-    @property
-    def progress_status(self):
-        return "unknown_date" if self.release_at is None else self.release_status
 
     def display(self):
         row = {"kind": self.kind, "trakt_id": self.trakt_id, "title": self.title, "year": self.year,
@@ -582,17 +582,6 @@ def _movie_history(watched, paused, now):
     return watched_ids, _movie_pauses(paused, now)
 
 
-def _list_movie_progress(rows, watched, paused, now, *, reuse_projections=False):
-    """Join validated movies. Only private, disposable browse_list rows may be reused."""
-    now = _now(now)
-    watched_ids, pauses = _movie_history(watched, paused, now)
-    result = list(rows) if reuse_projections else [dict(row) for row in rows]
-    for row in result:
-        row["pause_checked"] = True
-        _with_progress(row, row["trakt_id"] in watched_ids, pauses.get(row["trakt_id"]), now)
-    return result
-
-
 def movies(metadata, watched_ids=None, paused=(), now=None, *, strict_pauses=False):
     """watched_ids is a complete watched snapshot, or None if not fetched.
 
@@ -690,19 +679,20 @@ def _movie_matches(selection, watched, status, aired_unwatched, progress):
     raise ApiError("invalid_filter")
 
 
-def _combined_movie_progress(titles, watched, paused, now, selection, *, detail):
+def _list_movie_progress(titles, watched, paused, now, selection, *, detail):
     """Filter compact list records and defer display until paging or detail matching."""
+    now = _now(now)
     watched_ids, pauses = _movie_history(watched, paused, now)
 
     def eligible(title):
         seen = title.trakt_id in watched_ids
-        status = title.progress_status
+        status = _progress_status(title.release_at, now)
         progress, _ = pauses.get(title.trakt_id, (0, None))
         return _movie_matches(selection, seen, status, status == "aired" and not seen, progress)
 
     def key(title):
         progress, last_played = pauses.get(title.trakt_id, (0, None))
-        status = title.progress_status
+        status = _progress_status(title.release_at, now)
         return _widget_key("trakt:movie:" + str(title.trakt_id), title.release_at, status,
                            title.trakt_id in watched_ids, progress, last_played)
 
