@@ -493,3 +493,11 @@ rows only for the requested results. It still checks all titles for
 conflicts. The offline recorder checks for account changes during
 subtitle controls. Preview stays synthetic and Development stays
 read-only.
+
+## Checking partial episode information (0.17.79 candidate)
+
+Development checks the season and episode numbers on Trakt pauses even
+when only one number is available. The offline recorder blocks stale
+subtitle and resume actions if the account changes while another player
+event is still being handled. Preview stays synthetic and Development
+stays read-only.
