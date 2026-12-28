@@ -206,6 +206,13 @@ an issued attempt. Losing ownership before a stop arrives suppresses the
 bookmark and blocks another dispatch. This coordination covers one
 in-memory session with a recorder that knows which call emitted the event.
 
+Capturing a tagged stop, end or error immediately blocks local subtitle
+controls, local resume and [direct track choices](../tests/test_direct_pending_tracks.py).
+A pending event can cancel a choice in the picker. If the setter has
+already run, the outcome is uncertain. Capture alone never changes the
+observed playback state or frees the recorder. Delivery still follows
+the original sequence rules, even if the event arrives late.
+
 [Kodi 21.2 player callbacks](https://github.com/xbmc/xbmc/blob/d1a1d48c3cb3722d39264ffdd8132f755ffecd27/xbmc/interfaces/legacy/Player.h)
 for AV start, pause, resume, end, stop and error carry no attempt IDs.
 A real adapter still needs evidence that each callback belongs to its
@@ -236,8 +243,9 @@ Keep both selections in the same profile. Generation numbers alone cannot
 identify a profile.
 
 After the second AV start, a delayed sample tagged with the first attempt
-cannot change the offer. A new sample from the current attempt, a pause or
-a manual subtitle action closes the resume window. Each transfer allows
+cannot change the offer. For the current attempt, capturing a valid
+sample, pause or resume notification closes the resume window before
+delivery. A manual subtitle action also closes it. Each transfer allows
 one offer. Accepting records a seek request at 30 seconds. Only a later
 sample can establish the new position. No bookmark is stored on disk.
 This rehearsal exercises neither a real Kodi seek nor TV playback.

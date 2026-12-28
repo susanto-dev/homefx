@@ -67,7 +67,7 @@ class DirectRecordingSession:
             return False
         # The final ownership check can itself pump a stop notification.
         with self._lock:
-            return (not self._busy and self._observer is observer
+            return (not self._busy and self._observer is observer and not self._callbacks.terminal_captured
                     and observer._state in ('playing', 'paused'))
 
     def snapshot(self):
