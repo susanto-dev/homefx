@@ -51,6 +51,20 @@ generation so it cannot erase a newer account. A prompt failure attempts UI clea
 a close failure cannot undo an already committed authorization. Code display is an
 intentional private UI action, never diagnostics or persistence.
 
+## Trakt sign-in cancellation
+
+Only one poll can run per session. Cancelling or replacing the attempt
+remains possible while that poll waits for a response. The
+[commit tests](../tests/test_trakt_session.py) pause a poll immediately
+before and after saving a synthetic grant in a temporary profile.
+
+Both cancellation and installation check the same generation inside a
+storage transaction. If cancellation commits first, it returns `True`
+and the pending installation fails. If installation commits first,
+cancellation returns `False` and the grant stays connected. A storage
+failure stops local polling and reports an error. In that case, check the
+account again because an installation already in progress may still commit.
+
 ## Trakt read recovery
 
 Trakt clears the affected grant when a read returns HTTP 401 or a refreshed

@@ -1,5 +1,7 @@
 """Session tests use temporary profiles and synthetic responses only."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 import sys
 import tempfile
 import unittest
@@ -150,6 +152,55 @@ class DeviceLoginTests(SessionFixture):
     def test_cancel_during_login_callback_does_not_install_result(self):
         self.assert_login_interrupted(self.session.cancel_login)
 
+    def test_reentrant_device_poll_cannot_exchange_the_same_code_twice(self):
+        self.begin_login_and_advance_to_poll()
+        attempt = self.store.snapshot().generation
+        nested = []
+
+        def reply(*args):
+            self.oauth_reply = None
+            try:
+                nested.append(self.session.poll_login(expected_generation=attempt))
+            except AuthError as error:
+                nested.append(str(error))
+            return token_response("outer")
+
+        self.oauth_reply = reply
+        outcome = self.session.poll_login()
+        self.assertEqual([call[1] for call in self.oauth_calls], ["/oauth/device/code", "/oauth/device/token"])
+        self.assertEqual(nested, ["login_in_progress"])
+        self.assertEqual(outcome, "authorized")
+        self.assertEqual(self.store.snapshot().tokens.access_token, "synthetic-access-outer")
+
+    def test_overlapping_poll_is_busy_but_cancellation_and_replacement_remain_available(self):
+        self.begin_login_and_advance_to_poll()
+        entered, release = Event(), Event()
+
+        def pending(*args):
+            self.oauth_reply = None
+            entered.set()
+            if not release.wait(3):
+                raise TimeoutError("test deadline")
+            return token_response("obsolete")
+
+        self.oauth_reply = pending
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            active = pool.submit(self.session.poll_login)
+            try:
+                self.assertTrue(entered.wait(3))
+                with self.assertRaisesRegex(AuthError, "^login_in_progress$"):
+                    self.session.poll_login()
+                self.session.cancel_login()
+                self.assertIsNotNone(self.session.begin_login())
+            finally:
+                release.set()
+            self.assertEqual(active.result(timeout=3), "cancelled")
+        self.assertIsNone(self.store.snapshot().tokens)
+        self.assertEqual(self.session.login_timing()["state"], "pending")
+        self.tick[0] += 5
+        self.assertEqual(self.session.poll_login(), "authorized")
+        self.assertEqual([call[1] for call in self.oauth_calls], ["/oauth/device/code", "/oauth/device/token"] * 2)
+
     def test_external_disconnect_during_login_callback_rejects_result(self):
         self.assert_login_interrupted(lambda: TokenStore(self.temp.name).disconnect())
 
@@ -165,6 +216,20 @@ class DeviceLoginTests(SessionFixture):
         self.assertEqual(self.session.poll_login(), "authorized")
         self.assertEqual(self.store.snapshot().tokens.access_token, "synthetic-access-new")
 
+    def test_unpinned_poll_cannot_cancel_a_replacement_during_ownership_check(self):
+        self.begin_login_and_advance_to_poll()
+        snapshot = self.store.snapshot
+
+        def replace():
+            self.store.snapshot = snapshot
+            self.session.begin_login()
+            return snapshot()
+
+        self.store.snapshot = replace
+        self.assertEqual(self.session.poll_login(), "cancelled")
+        self.assertEqual(self.session.login_timing()["state"], "pending")
+        self.assertEqual([call[1] for call in self.oauth_calls], ["/oauth/device/code"] * 2)
+
     def test_pinned_poll_rechecks_after_cancellation_callback(self):
         self.session.begin_login()
         attempt = self.store.snapshot().generation
@@ -179,6 +244,91 @@ class DeviceLoginTests(SessionFixture):
                          ["/oauth/device/code", "/oauth/device/code"])
         with self.assertRaisesRegex(AuthError, "session_changed"):
             self.session.login_timing(expected_generation=attempt)
+
+
+class LoginCommitTests(SessionFixture):
+    def race_install(self, *, committed):
+        self.session.begin_login()
+        generation = self.store.snapshot().generation
+        self.tick[0] = 5
+        entered, release = Event(), Event()
+        install = self.store.install
+
+        def pause(tokens, expected_generation):
+            if committed:
+                result = install(tokens, expected_generation=expected_generation)
+            entered.set()
+            if not release.wait(3):
+                raise TimeoutError("test deadline")
+            return result if committed else install(tokens, expected_generation=expected_generation)
+
+        self.store.install = pause
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            poll = pool.submit(self.session.poll_login, expected_generation=generation)
+            try:
+                self.assertTrue(entered.wait(3))
+                accepted = self.session.cancel_login(expected_generation=generation)
+            finally:
+                release.set()
+            outcome = poll.result(timeout=3)
+        snapshot = TokenStore(self.temp.name).snapshot()
+        self.assertEqual(snapshot.generation, generation + 1)
+        self.assertEqual(self.session.login_timing()["state"], "idle")
+        self.assertEqual([call[1] for call in self.oauth_calls], ["/oauth/device/code", "/oauth/device/token"])
+        return accepted, outcome, snapshot
+
+    def test_accepted_cancel_blocks_install_waiting_for_the_store(self):
+        accepted, outcome, snapshot = self.race_install(committed=False)
+        self.assertIs(accepted, True)
+        self.assertEqual(outcome, "cancelled")
+        self.assertEqual(snapshot.state, "disconnected")
+        self.assertIsNone(snapshot.tokens)
+
+    def test_cancel_after_commit_preserves_installed_grant(self):
+        accepted, outcome, snapshot = self.race_install(committed=True)
+        self.assertIs(accepted, False)
+        self.assertEqual(outcome, "authorized")
+        self.assertEqual(snapshot.state, "ready")
+        self.assertEqual(snapshot.tokens.access_token, "synthetic-access-new")
+
+    def test_only_matching_cancellation_can_end_a_replacement(self):
+        self.session.begin_login()
+        first = self.store.snapshot().generation
+        self.assertIs(self.session.cancel_login(expected_generation=True), False)
+        self.session.begin_login(expected_generation=first)
+        second = first + 1
+        for stale in (first, float(second)):
+            self.assertIs(self.session.cancel_login(expected_generation=stale), False)
+        self.assertEqual(self.session.login_timing(expected_generation=second)["state"], "pending")
+        self.assertIs(self.session.cancel_login(expected_generation=second), True)
+        self.assertIs(self.session.cancel_login(expected_generation=second), False)
+        self.assertEqual(self.store.snapshot().generation, second + 1)
+
+    def test_cancellation_cleanup_cannot_drop_a_login_started_after_commit(self):
+        self.session.begin_login()
+        disconnect = self.store.disconnect
+
+        def replace(expected_generation):
+            self.store.disconnect = disconnect
+            accepted = disconnect(expected_generation=expected_generation)
+            self.session.begin_login(expected_generation=expected_generation + 1)
+            return accepted
+
+        self.store.disconnect = replace
+        self.assertIs(self.session.cancel_login(expected_generation=1), True)
+        self.assertEqual(self.session.login_timing(expected_generation=3)["state"], "pending")
+
+    def test_failed_cancellation_write_stops_polling_without_claiming_success(self):
+        self.session.begin_login()
+
+        def unavailable(**kwargs):
+            raise AuthError("token_store_unavailable")
+
+        self.store.disconnect = unavailable
+        with self.assertRaisesRegex(AuthError, "^token_store_unavailable$"):
+            self.session.cancel_login()
+        self.assertEqual(self.session.login_timing()["state"], "idle")
+        self.assertEqual(self.store.snapshot().generation, 1)
 
 
 class SessionClockTests(SessionFixture):

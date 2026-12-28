@@ -293,3 +293,11 @@ setup. Trakt checks cancellation and expiry again before polling for a
 token. The offline [Real-Debrid rehearsal](playback-plan.md) stops if
 the account changes before a read or refresh. Preview stays synthetic
 and Development stays read-only.
+
+## Cancelling Trakt sign-in during a poll (0.17.54 candidate)
+
+HomeFX allows one [sign-in poll](provider-account-flow.md#trakt-sign-in-cancellation)
+at a time per Trakt session. If cancellation succeeds before HomeFX saves
+the connection, a delayed response cannot reconnect the account. If the
+save finishes first, the account stays connected. Preview stays synthetic
+and Development stays read-only.
