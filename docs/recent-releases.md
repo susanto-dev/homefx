@@ -193,3 +193,13 @@ titles can still appear. The [offline checks](../tests/test_continue_library.py)
 cover a movie and an episode with the same numeric ID. A fixture with
 50 watched movies needs only the pause and watched-history reads.
 Existing saved rows keep their URLs. Preview remains synthetic.
+
+## Less processing for read-only Trakt lists (0.17.43 candidate)
+
+Development Video reduces the work needed to copy cached lists and check
+titles. The [cache](../tests/test_trakt_library.py) copies containers
+while reusing immutable values. Editing a returned list still leaves
+the cached data intact. [Text validation](../tests/test_trakt_client.py)
+checks printable titles in one pass and keeps the existing Unicode rules
+for other text. Saved widget URLs and request limits stay unchanged.
+Preview remains synthetic. TV performance still needs device testing.

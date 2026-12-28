@@ -14,6 +14,26 @@ from . import trakt_views, trakt_calendar
 from .trakt_preferences import CALENDAR_KINDS, CATALOGUE_FEEDS, CATALOGUE_TYPED_DATES, CONTINUE_KINDS, DASHBOARD_FEEDS, EPISODE_WINDOWS, SELECTED_FEEDS, PreferencesError, account_uuid
 
 
+def _cache_copy(value, memo):
+    """Copy validated, acyclic JSON containers without dispatching every scalar to deepcopy."""
+    kind = type(value)
+    if kind is str or kind is int or kind is float or kind is bool or value is None:
+        return value
+    if kind is not dict and kind is not list:
+        # Preserve tuples, ListRef and subclasses, including nested shared data.
+        return deepcopy(value, memo)
+    key = id(value)
+    if key in memo:
+        return memo[key]
+    if kind is list:
+        result = [_cache_copy(item, memo) for item in value]
+    else:
+        result = {k if type(k) is str else deepcopy(k, memo): _cache_copy(v, memo)
+                  for k, v in value.items()}
+    memo[key] = result
+    return result
+
+
 class MemoryCache:
     """Bounded TTL cache. Entries are copies, never aliases of caller data.
 
@@ -53,7 +73,7 @@ class MemoryCache:
         self._prune()
         if key not in self._entries:
             return False, None
-        return True, deepcopy(self._entries[key][2])
+        return True, _cache_copy(self._entries[key][2], {})
 
     def put(self, key, value):
         self._prune()
@@ -72,7 +92,7 @@ class MemoryCache:
             size = len(encoded.encode("utf-8"))
             if size > self._max_bytes:
                 return
-            copied = deepcopy(value)
+            copied = _cache_copy(value, {})
         except (ValueError, TypeError, OverflowError, RecursionError):
             return
         while self._entries and (len(self._entries) >= self._max_entries or
