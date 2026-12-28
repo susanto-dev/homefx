@@ -381,3 +381,11 @@ list. Combined movie views reuse validated rows for watch progress.
 Opening a movie checks the entire filtered selection for a unique match
 without sorting it again. Preview stays synthetic and Development stays
 read-only.
+
+## Single-list browsing and episode order (0.17.65 candidate)
+
+Development checks every page of a saved list and creates only show
+links in the shows view. Movie details check all matching titles without
+sorting them again. Episode lists reuse season and episode numbers for
+sorting and still reject duplicate IDs or episode numbers within a season.
+Preview stays synthetic and Development stays read-only.

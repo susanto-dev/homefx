@@ -183,20 +183,21 @@ def _episode_rows(show_id, source, watched, paused, now):
     if not isinstance(source, list):
         raise ApiError("invalid_metadata")
     pauses = _pause_map(paused, "episode", show_id)
-    result, identifiers, numbers = [], set(), set()
+    # Reuse the validated season/episode keys for ordering. At the 5,000-row
+    # series limit these dictionaries also use less space than two sparse sets.
+    identifiers, by_number = {}, {}
     for item in source:
         if (not isinstance(item, dict) or type(item.get("season")) is not int or
                 type(item.get("number")) is not int or not 0 <= item["season"] <= 10000 or not 1 <= item["number"] <= 10000):
             raise ApiError("invalid_metadata")
         key, ident = (item["season"], item["number"]), _id(item)
-        if ident in identifiers or key in numbers:
+        if ident in identifiers or key in by_number:
             raise ApiError("duplicate_metadata")
-        identifiers.add(ident)
-        numbers.add(key)
+        identifiers[ident] = None
         row = _row(item, "episode", watched.get(key), pauses.get(ident), now)
         row.update(show_id=show_id, season=key[0], episode=key[1])
-        result.append(row)
-    return sorted(result, key=lambda row: (row["season"], row["episode"]))
+        by_number[key] = row
+    return [by_number[key] for key in sorted(by_number)]
 
 
 def episode_filter(rows, selection="all"):
@@ -212,7 +213,7 @@ def _series_rows(rows):
     """Validate the identity boundary of normalized rows for one series."""
     if not isinstance(rows, list) or len(rows) > 5000:
         raise ApiError("invalid_metadata")
-    show_id, identifiers, numbers = None, set(), set()
+    show_id, identifiers, numbers = None, {}, {}
     for row in rows:
         if (not isinstance(row, dict) or row.get("kind") != "episode"
                 or type(row.get("show_id")) is not int or row["show_id"] <= 0
@@ -229,8 +230,8 @@ def _series_rows(rows):
         number = (row["season"], row["episode"])
         if row["trakt_id"] in identifiers or number in numbers:
             raise ApiError("duplicate_metadata")
-        identifiers.add(row["trakt_id"])
-        numbers.add(number)
+        identifiers[row["trakt_id"]] = None
+        numbers[number] = None
     return rows
 
 
@@ -396,8 +397,10 @@ def season_summaries(rows):
     seasons = {}
     for row in _series_rows(rows):
         number = row["season"]
-        summary = seasons.setdefault(number, dict(season=number, total=0, watched=0,
-            unwatched=0, unknown_watched=0, aired_unwatched=0, upcoming=0, unknown_date=0))
+        if number not in seasons:
+            seasons[number] = dict(season=number, total=0, watched=0, unwatched=0,
+                                   unknown_watched=0, aired_unwatched=0, upcoming=0, unknown_date=0)
+        summary = seasons[number]
         summary["total"] += 1
         state = row["watched"]
         summary["watched" if state is True else "unwatched" if state is False else "unknown_watched"] += 1

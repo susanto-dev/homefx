@@ -1,4 +1,5 @@
 """Bounded display pages preserve complete read validation and opaque references."""
+from copy import deepcopy
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -124,6 +125,43 @@ class PagedTitleTests(WidgetDirectoryFixture, unittest.TestCase):
         self.library = self.reopen()
         result = self.library.widget_list_page(self.ref, 6)
         self.assertEqual((len(result['items']), result['total_items'], result['unsupported_count']), (1, 101, 1))
+
+    def test_movie_detail_checks_all_filtered_members_without_sorting_or_changing_cached_titles(self):
+        original = deepcopy(self.items)
+        self.watched = [1, 2]
+        page = self.library.widget_list_page(self.ref, 5, movie_filter='unwatched')
+        saved = page['items'][-1]
+        expected = dict(saved)
+        saved.update(title='Edited', watched=True)
+        self.calls.clear()
+        refs = self.library._preferences.widget_item_refs
+        with patch.object(self.library._preferences, 'widget_item_refs', wraps=refs) as issue, \
+                patch.object(trakt_views, 'widget_order', wraps=trakt_views.widget_order) as order:
+            detail = self.library.widget_details(self.ref, saved['item_ref'], 'unwatched')
+            self.assertEqual(detail['items'], [expected])
+            self.assertCountEqual(issue.call_args.args[2], [('movie', i) for i in range(3, 102)])
+            order.assert_not_called()
+        plain = self.library.widget_list(self.ref)['items']
+        self.assertTrue(all(row['watched'] is None and 'pause_checked' not in row for row in plain))
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.items, original)
+        self.watched.append(saved['trakt_id'])
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.reopen().widget_details(self.ref, saved['item_ref'], 'unwatched')
+
+    def test_shows_validate_every_list_page_before_issuing_only_show_links(self):
+        self.items[0] = {'type': 'show', 'show': {'ids': {'trakt': 2}, 'title': 'Series'}}
+        refs = self.library._preferences.widget_item_refs
+        with patch.object(self.library._preferences, 'widget_item_refs', wraps=refs) as issue:
+            show, = self.library.widget_shows(self.ref)['items']
+            self.assertEqual(issue.call_args.args[2], [('show', 2)])
+            self.assertEqual(sum('/items?' in path for path in self.calls), 2)
+            self.assertFalse(any('playback' in path or 'watched' in path for path in self.calls))
+            self.items[-1]['movie']['title'] = ''
+            with self.assertRaisesRegex(ApiError, 'invalid_metadata'):
+                self.reopen().widget_shows(self.ref)
+            self.assertEqual(issue.call_count, 1)
+        self.assertEqual(self.library.widget_details(self.ref, show['item_ref'])['items'], [show])
 
     def test_uncached_page_uses_one_discovery_for_the_complete_list(self):
         self.library._cache = MemoryCache(ttl=0)
