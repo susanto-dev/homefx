@@ -6,7 +6,27 @@ from tools.direct_selection import DirectSelection
 from tools.native_playback import _blocked_owner, _playback_interruption
 from resources.lib.debrid_auth import AuthError
 from resources.lib.debrid_client import DebridError, Download
-from resources.lib.playback import PlaybackAttempt, PlaybackResult
+from resources.lib.playback import PlaybackAttempt, PlaybackResult, _seconds
+
+
+class _AttemptClock:
+    """Track one resolution budget across setup without retaining the session."""
+
+    def __init__(self, clock, maximum=float("inf")):
+        self._clock, self._maximum = clock, maximum
+        self._started = self._last = None
+
+    def __call__(self):
+        now = self._clock()
+        if not _seconds(now, self._maximum) or (self._last is not None and now < self._last):
+            raise ValueError('invalid_clock')
+        if self._started is None:
+            self._started = now
+        self._last = now
+        return now
+
+    def expired(self):
+        return self._last - self._started >= 60
 
 
 def play_selected(selection, identity, generation, session, player, cancelled, *, clock=time.monotonic, _owner=None):
@@ -64,6 +84,15 @@ def play_selected_with_recovery(selection, identity, generation, session, player
     def standalone_dispatch(url, metadata, resume):
         nonlocal blocked
         blocked = _blocked_owner(cancelled, session.current_generation, generation)
+        if blocked is None:
+            # A slow ownership check can exhaust the attempt. The clock read
+            # itself can pump a cancellation or account switch.
+            try:
+                clock()
+                blocked = (PlaybackResult.EXPIRED if clock.expired()
+                           else _blocked_owner(cancelled, session.current_generation, generation))
+            except Exception:
+                blocked = PlaybackResult.STATE_UNAVAILABLE
         if blocked is not None:
             return False
         return player(url, metadata, resume)
@@ -71,6 +100,8 @@ def play_selected_with_recovery(selection, identity, generation, session, player
     # Session dispatch checks after observer setup. Leave invalid callbacks
     # unwrapped so PlaybackAttempt rejects them before any resolution.
     dispatch = standalone_dispatch if _owner is None and callable(player) else player
+    if _owner is None and callable(clock):
+        clock = _AttemptClock(clock)
     try:
         attempt = PlaybackAttempt(resolve, dispatch, cancelled, session.current_generation,
                                   generation, clock=clock)

@@ -54,31 +54,38 @@ class ManualTrackTests(unittest.TestCase):
         self.select.assert_not_called()
 
     def test_track_swap_inside_ownership_probe_invalidates_the_read(self):
-        for read_number, outcome in ((1, 'stale'), (2, 'stale'), (3, 'uncertain')):
-            with self.subTest(read_number=read_number):
-                self.player.reset_mock()
-                self.read.return_value = ['first.srt', 'second.srt']
-                picker = Mock(return_value=0)
+        # A detached result hides a swap until the confirmation read. A
+        # shared result can still change during the last probe of each pair.
+        for detached in (False, True):
+            for stage, expected in (('picker', 'stale'), ('setter', 'stale'), ('result', 'uncertain')):
+                with self.subTest(detached=detached, stage=stage):
+                    self.player.reset_mock()
+                    self.read.return_value = ['first.srt', 'second.srt']
+                    self.read.side_effect = (lambda: self.read.return_value.copy()) if detached else None
+                    picker = Mock(return_value=0)
+                    target = {'picker': 2, 'setter': 4, 'result': 6}[stage] - int(detached)
 
-                def active(stage=read_number):
-                    if self.read.call_count == stage:
-                        self.read.return_value[:] = ['second.srt', 'first.srt']
-                    return True
+                    def active(read_number=target):
+                        if self.read.call_count == read_number:
+                            self.read.return_value[:] = ['second.srt', 'first.srt']
+                        return True
 
-                self.assertEqual(pick_track(self.player, picker, active), outcome)
-                if read_number == 1:
-                    picker.assert_not_called()
-                if read_number == 3:
-                    self.select.assert_called_once_with(0)
-                else:
-                    self.select.assert_not_called()
+                    self.assertEqual(pick_track(self.player, picker, active), expected)
+                    if stage == 'picker':
+                        picker.assert_not_called()
+                    else:
+                        picker.assert_called_once()
+                    if stage == 'result':
+                        self.select.assert_called_once_with(0)
+                    else:
+                        self.select.assert_not_called()
 
     def test_stop_during_final_stream_read_blocks_dispatch(self):
         def reread():
             self.active = False
             return ['eng']
 
-        self.read.side_effect = lambda: ['eng'] if self.read.call_count == 1 else reread()
+        self.read.side_effect = lambda: ['eng'] if self.read.call_count < 4 else reread()
         self.assertEqual(self.pick(lambda _: 0), 'stale')
         self.select.assert_not_called()
 
@@ -94,7 +101,7 @@ class ManualTrackTests(unittest.TestCase):
         self.select.assert_called_once_with(0)
 
     def test_failed_stream_read_after_setter_is_not_a_reason_to_retry(self):
-        self.read.side_effect = [['eng'], ['eng'], TimeoutError('private')]
+        self.read.side_effect = [['eng']] * 4 + [TimeoutError('private')]
         self.assertEqual(self.pick(lambda _: 0), 'uncertain')
         self.select.assert_called_once_with(0)
 

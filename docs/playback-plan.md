@@ -302,7 +302,10 @@ After the second AV start, a delayed sample tagged with the first attempt
 cannot change the offer. For the current attempt, capturing a valid
 sample, pause or resume notification closes the resume window before
 delivery. A manual subtitle action also closes it. Each transfer allows
-one offer. Accepting records a seek request at 30 seconds. A reading taken
+one offer. After approval the recorder checks the destination before
+and after rechecking the stopped bookmark. A [detected file switch](../tests/test_native_file_controls.py)
+blocks the seek. If both checks pass, the recorder requests a seek to
+30 seconds. A reading taken
 during the seek could still describe the old position. The recorder drops
 it even if delivery occurs after the seek returns or raises an error. Only
 a fresh sample after the call can supply the next bookmark. Stop and error
@@ -422,6 +425,12 @@ clock check before resolution spends the choice without submitting a link.
 Cancellation during the final account check after resolution suppresses
 the player call without repeating the request. Only the harness knows which
 attempt produced each callback.
+
+The [standalone recorder](../tools/direct_playback.py) and recording session
+check the 60-second attempt budget before dispatch. The session also checks
+the 30-second AV startup window from observer creation. If either deadline
+has elapsed at the check, the recorder skips the player call without retrying
+resolution. These checks cannot interrupt a running callback.
 
 The [recorder recovery checks](../tests/test_direct_session.py) distinguish
 an accepted stop, end or error from a queued callback. Once accepted, that

@@ -165,6 +165,31 @@ class DirectRecordingTests(unittest.TestCase):
                 self.assertIsNone(self.session.callbacks)
         self.player.assert_not_called()
 
+    def test_slow_observer_ownership_probe_must_fit_both_deadlines(self):
+        for resolution, setup in ((0, 30), (55, 5)):
+            with self.subTest(resolution=resolution, setup=setup):
+                self.now = 0
+                self.session = DirectRecordingSession(self.provider, self.player, lambda: False,
+                                                      clock=lambda: self.now, track_player=Mock())
+
+                def resolve(*args, **kwargs):
+                    self.now = resolution
+                    return self.download
+
+                def owner():
+                    if self.session._last_id:
+                        self.now = resolution + setup
+                    return self.generation
+
+                self.provider.unrestrict.side_effect = resolve
+                self.provider.current_generation.side_effect = owner
+                self.assertEqual(self.play(), PlaybackResult.EXPIRED)
+                self.assertIsNone(self.session.snapshot())
+                self.assertIsNone(self.session.callbacks)
+                self.assertIsNone(self.session.tracks)
+        self.assertEqual(self.provider.unrestrict.call_count, 2)
+        self.player.assert_not_called()
+
     def test_cancellation_inside_final_owner_probe_blocks_recorder_after_resolution(self):
         def owner():
             if self.session._last_id:
@@ -205,7 +230,7 @@ class DirectRecordingTests(unittest.TestCase):
         self.assertEqual(callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
 
     def test_abandoning_origin_during_track_check_distinguishes_issued_command(self):
-        for read, result, issued in ((2, 'stale', 0), (3, 'uncertain', 1)):
+        for read, result, issued in ((4, 'stale', 0), (6, 'uncertain', 1)):
             with self.subTest(read=read):
                 tracks = self.with_tracks()
                 self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
@@ -281,7 +306,7 @@ class DirectRecordingTests(unittest.TestCase):
 
         def owner():
             nonlocal probes
-            if tracks.getAvailableSubtitleStreams.call_count == 2:
+            if tracks.getAvailableSubtitleStreams.call_count == 4:
                 probes += 1
                 # First the observer snapshot, then the final ownership check.
                 if probes == 2:

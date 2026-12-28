@@ -4,13 +4,13 @@ from threading import Lock
 import time
 from weakref import ref
 
-from tools.direct_playback import PlaybackResult, play_selected_with_recovery
+from tools.direct_playback import PlaybackResult, _AttemptClock, play_selected_with_recovery
 from tools.direct_readiness import check_account, recheck
 from tools.direct_selection import DirectSelection, selection_title
 from tools.direct_tracks import EmbeddedTracks
 from tools.native_capture import CapturedCallbacks
 from tools.native_playback import _blocked_owner
-from resources.lib.playback_events import MAX_ID, EventError, PlaybackEvents, _seconds
+from resources.lib.playback_events import MAX_ID, EventError, PlaybackEvents
 
 
 class DirectRecordingSession:
@@ -155,19 +155,8 @@ class DirectRecordingSession:
         # Include observer setup in the attempt's existing 60-second budget.
         # Retained callbacks need the clock, not the recording session.
         # Capturing self here would keep abandoned subtitle controls alive.
-        clock = self._clock
-        started = last = None
+        tick = _AttemptClock(self._clock, maximum=10 ** 12)
         blocked = None
-
-        def tick():
-            nonlocal started, last
-            now = clock()
-            if not _seconds(now, 10 ** 12) or (last is not None and now < last):
-                raise ValueError('invalid_clock')
-            if started is None:
-                started = now
-            last = now
-            return now
 
         def dispatch(url, title, resume):
             nonlocal blocked
@@ -177,8 +166,17 @@ class DirectRecordingSession:
                 observer = PlaybackEvents(self._last_id, generation, self._cancelled, owner, tick)
                 handle = CapturedCallbacks.for_dispatch(observer, self._last_id, generation)
                 tracks = self._bind_tracks(self._last_id, generation)
-                blocked = (PlaybackResult.EXPIRED if last - started >= 60
-                           else _blocked_owner(self._cancelled, owner, generation))
+                # Setup and ownership checks can consume either the observer's
+                # startup window or the remaining resolution budget.
+                state = observer.snapshot().state
+                if state == 'unavailable':
+                    blocked = PlaybackResult.STATE_UNAVAILABLE
+                elif state != 'waiting':
+                    blocked = PlaybackResult(state)
+                elif tick.expired():
+                    blocked = PlaybackResult.EXPIRED
+                else:
+                    blocked = _blocked_owner(self._cancelled, owner, generation)
             except Exception:  # noqa: BLE001 - no private dependency errors
                 blocked = PlaybackResult.STATE_UNAVAILABLE
             if blocked is not None:

@@ -66,16 +66,19 @@ prove whether a stream is embedded or external. For a valid index,
 `setSubtitleStream` also enables visibility. Its void return gives no
 confirmation of the result.
 
-The recorder compares the original list before and after the setter,
-including names hidden in the picker. It checks each returned list again
-after the ownership callback, which can reorder a shared list in place.
-A change before the picker opens suppresses the prompt. A change before
-dispatch blocks the command. A change, failed read or loss of ownership
-after dispatch leaves the result `uncertain` without a retry. The recorder skips
-the final read if the viewer cancelled during the setter. A `selected`
-result means the setter returned normally and the list still matched.
-Identically labelled tracks could still swap places. Verify the actual
-language and visible text separately on TV.
+The recorder checks the tracks before opening the picker, before applying
+the choice and after the setter returns. At each step it reads a nonempty
+list at most twice, comparing even hidden names. It checks each returned
+list for in-place edits during the ownership check. A second read can
+also detect a [reorder hidden by a detached copy](../tests/test_native_tracks.py).
+
+A detected change before the prompt or setter blocks that action. A change,
+failed read or loss of ownership after dispatch leaves the result
+`uncertain` without a retry. Cancellation during the setter skips further
+reads. A `selected` result means the setter returned normally and the
+observed lists matched. Identically labelled tracks can swap places and
+the player can change after the last check. Verify the actual language
+and visible text separately on TV.
 
 The [search tests](../tests/test_native_subtitles.py) inject a dialog
 that takes no arguments. Results and service errors are fabricated.
