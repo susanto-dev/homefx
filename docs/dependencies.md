@@ -36,7 +36,13 @@ pip requirements parser or proof of transitive completeness.
 
 GitHub's dependency graph reads supported dependency manifests and lockfiles, including `requirements.txt`, and GitHub Actions workflow files under `.github/workflows/`. A file named `dependencygraph.yaml` is not a prerequisite. `dependabot.yml` configures Dependabot version-update jobs; it is not the dependency graph's inventory file.
 
-On 2026-11-13, the repository's read-only GitHub SBOM export confirmed the Python tooling inventory, including transitive packages, and five GitHub Actions referenced by workflow SHA. All 32 normalized Python package names and versions from the four local inventories matched that snapshot. It is a useful view of dependencies GitHub recognizes from the repository, not a complete bill of materials for everything used to build or run HomeFX.
+The [weekly dependency comparison](security.md#compare-the-github-dependency-graph-with-main)
+checks GitHub's software bill of materials (SBOM) against all four Python
+inventories and local workflow Action pins. It counts shared pins once and
+flags missing pins and extra versions separately. For example, the export
+after PR #174 contained all 32 Python pins and five Action pins, plus an
+older `filelock` version absent from the current lockfile. Inspect the
+manifest at the scanned commit before deciding whether to update a pin.
 
 ## Alerts and updates are separate
 
