@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx'))
 from resources.lib.account_flow import AccountFlow, FlowResult
@@ -285,6 +286,28 @@ class AccountFlowTests(unittest.TestCase):
         self.assertEqual(self.flow.disconnect(), FlowResult.SESSION_CHANGED)
         self.assertEqual(self.store.snapshot().generation, 2)
 
+    def test_replacement_during_disconnect_status_check_skips_confirmation(self):
+        self.install()
+
+        def replace():
+            self.install()
+            return 1000
+
+        self.session._clock = replace
+        self.ui.confirm_disconnect = Mock(return_value=True)
+        self.assertEqual(self.flow.disconnect(), FlowResult.SESSION_CHANGED)
+        self.ui.confirm_disconnect.assert_not_called()
+        self.assertEqual(self.store.snapshot().generation, 2)
+        self.assertEqual(self.store.snapshot().state, 'ready')
+
+    def test_disconnect_requires_an_explicit_boolean_cleanup_result(self):
+        self.install()
+        before = self.store.snapshot()
+        for result in ('ok', 1, None):
+            self.flow.disconnect_callback = Mock(return_value=result)
+            self.assertEqual(self.flow.disconnect(), FlowResult.FAILED)
+            self.assertEqual(self.store.snapshot(), before)
+
     def test_disconnect_cleanup_failure_is_not_success(self):
         def failed(**kwargs):
             raise OSError('synthetic-private-path')
@@ -319,6 +342,14 @@ class AccountFlowTests(unittest.TestCase):
         self.token_hook = lambda: setattr(self, 'tick', 601)
         self.assertEqual(self.flow.connect(), FlowResult.TIMEOUT)
         self.assertEqual(self.store.snapshot().state, 'disconnected')
+
+    def test_cancelled_display_stops_without_waiting_for_a_second_abort_signal(self):
+        self.ui.show_code = Mock(return_value=False)
+        self.assertEqual(self.flow.connect(), FlowResult.CANCELLED)
+        self.assertEqual(self.waits, [])
+        self.assertEqual(self.calls, [('/oauth/device/code', 0)])
+        self.assertEqual(self.session.status()['login'], 'idle')
+        self.assertEqual(self.ui.closed, 1)
 
     def test_cancelled_code_request_never_shows_code(self):
         original = self.session._oauth

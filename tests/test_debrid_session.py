@@ -4,8 +4,10 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx'))
+from resources.lib.account_flow import AccountFlow, FlowResult
 from resources.lib.debrid_auth import AuthError, Credentials, Tokens, VERIFY_URL
 from resources.lib.debrid_client import DebridError, Response
 from resources.lib.debrid_session import Session
@@ -361,6 +363,53 @@ class UnauthorizedCleanupTests(SessionFixture):
             self.session.unrestrict('https://host.example/source', expected_generation=1)
         self.assertEqual(self.session.data_revision, 2)
         self.assert_replacement_preserved()
+
+
+class LocalStatusTests(SessionFixture):
+    def test_replacement_during_status_cannot_return_the_old_ready_generation(self):
+        self.install()
+
+        def clock():
+            self.install(suffix='replacement')
+            return self.now[0]
+
+        self.session._clock = clock
+        with self.assertRaisesRegex(AuthError, '^session_changed$'):
+            self.session.status()
+        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
+        self.assertEqual(self.api_calls + self.oauth_calls, [])
+
+    def test_refresh_claim_during_status_invalidates_the_same_generation(self):
+        self.install(expires=900)
+
+        def clock():
+            self.reopen_store().claim_refresh(1)
+            return self.now[0]
+
+        self.session._clock = clock
+        with self.assertRaisesRegex(AuthError, '^session_changed$'):
+            self.session.status()
+        self.assertEqual(self.store.snapshot().state, 'refreshing')
+        self.assertEqual(self.api_calls + self.oauth_calls, [])
+
+    def test_cancelled_replacement_during_status_never_prompts_for_the_old_account(self):
+        self.install()
+        other = self.make_session(self.reopen_store())
+
+        def clock():
+            other.begin_login(expected_generation=1)
+            other.cancel_login()
+            return self.now[0]
+
+        self.session._clock = clock
+        ui = Mock()
+        ui.confirm_replace.return_value = False
+        flow = AccountFlow(self.session, ui, Mock(), lambda: False, lambda: 0, self.session.disconnect)
+        self.assertEqual(flow.connect(), FlowResult.SESSION_CHANGED)
+        ui.confirm_replace.assert_not_called()
+        self.assertEqual(self.store.snapshot().state, 'disconnected')
+        self.assertEqual([path for _, path, _ in self.oauth_calls], ['/oauth/v2/device/code'])
+        self.assertEqual(self.api_calls, [])
 
 
 class AccountReadTests(SessionFixture):

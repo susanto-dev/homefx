@@ -8,7 +8,9 @@ by any preview route.
 Use `Library.disconnect` for Trakt so account-bound list choices and invocation
 cache are cleared with local credentials. Use `debrid_session.Session.disconnect`
 for Real-Debrid. Both accept an expected generation and reject stale confirmations.
-Provider-aware UI wording must accurately describe the relevant local cleanup.
+If the account changes during the initial status check, the controller skips
+confirmation and reports the change. Only an explicit successful cleanup
+result confirms disconnection. Provider-specific wording describes the cleanup.
 Local disconnection does not revoke authorization remotely or erase profile backups.
 
 The controller confirms replacement, issues a device code, shows only its user code
@@ -26,7 +28,9 @@ code display or polling. If confirmation runs late or the clock
 regresses or fails before `begin_login`, the flow sends no login request and
 leaves the existing local grant intact. Starting a confirmed replacement removes
 the previous grant. The flow checks the deadline before showing the code, while
-waiting and during poll cancellation checks.
+waiting and during poll cancellation checks. If Kodi starts shutting down
+while creating the progress dialog, the UI closes it without displaying the
+code and the flow cancels the attempt without polling.
 
 ## Provider-specific meaning
 

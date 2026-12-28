@@ -203,6 +203,20 @@ class ProviderFlowTests(unittest.TestCase):
         self.assertEqual(self.flow.connect(), FlowResult.AUTHORIZED)
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access')
 
+    def test_account_switch_during_disconnect_status_skips_confirmation(self):
+        self.install()
+
+        def replace():
+            self.install()
+            return 1000
+
+        self.session._clock = replace
+        self.ui.confirm_disconnect = Mock(return_value=True)
+        self.assertEqual(self.flow.disconnect(), FlowResult.SESSION_CHANGED)
+        self.ui.confirm_disconnect.assert_not_called()
+        self.assertEqual(self.store.snapshot().generation, 2)
+        self.assertEqual(self.store.snapshot().state, 'ready')
+
     def test_confirmed_disconnect_clears_only_local_grant_without_network(self):
         self.install()
         self.assertEqual(self.flow.disconnect(), FlowResult.DISCONNECTED)

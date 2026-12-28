@@ -43,8 +43,12 @@ class Session:
         if self._login is not None and snapshot.generation != self._login_generation:
             self.cancel_login()
         state = snapshot.state
-        if state == "ready" and snapshot.tokens.expires_at <= _wall(self._clock) + self._margin:
-            state = "refresh_required"
+        if state == "ready":
+            now = _wall(self._clock)
+            # A refresh claim can remove the grant without changing generation.
+            snapshot = self._ready_generation(snapshot.generation)
+            if snapshot.tokens.expires_at <= now + self._margin:
+                state = "refresh_required"
         return {"state": state, "generation": snapshot.generation,
                 "login": self._login.state if self._login is not None else "idle"}
 

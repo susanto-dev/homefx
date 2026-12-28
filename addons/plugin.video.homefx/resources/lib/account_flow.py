@@ -1,7 +1,8 @@
 """Inactive, injected account interaction; no Kodi UI or network construction.
 
 The UI adapter implements confirm_replace(), show_code(code, url), close(), and
-confirm_disconnect(). The latter must describe provider-specific local cleanup:
+confirm_disconnect(). A False display result signals cancellation.
+Disconnect prompts must describe provider-specific local cleanup.
 Trakt also removes local list choices; Real-Debrid removes its local grant. Neither
 promises remote revocation. wait(seconds) must advance the
 injected monotonic clock and return a boolean cancellation signal. Requests themselves
@@ -122,7 +123,8 @@ class AccountFlow:
             checkpoint()
             pending()
             opened = True
-            self.ui.show_code(prompt.user_code, prompt.verification_url)
+            if self.ui.show_code(prompt.user_code, prompt.verification_url) is False:
+                raise _Stopped(FlowResult.CANCELLED)
             # A second limit protects against a broken/non-advancing scheduler.
             for _ in range(4000):
                 now, timing = pending()
@@ -183,8 +185,10 @@ class AccountFlow:
             generation = self.session.status()["generation"]
             if _signal(self.cancelled()) or not _signal(self.ui.confirm_disconnect()) or _signal(self.cancelled()):
                 return FlowResult.CANCELLED
-            if not self.disconnect_callback(expected_generation=generation):
+            if not _signal(self.disconnect_callback(expected_generation=generation)):
                 return FlowResult.SESSION_CHANGED
             return FlowResult.DISCONNECTED
+        except (AuthError, DebridAuthError) as error:
+            return FlowResult.SESSION_CHANGED if error.args == ("session_changed",) else FlowResult.FAILED
         except Exception:
             return FlowResult.FAILED

@@ -151,6 +151,20 @@ class AccountUITests(unittest.TestCase):
             ui.show_code('PRIVATE-CODE', 'https://auth.trakt.tv/activate')
         self.assertEqual(self.creations, 0)
 
+    def test_shutdown_during_progress_construction_never_displays_the_code(self):
+        monitor, progress = Monitor(), Progress()
+
+        def shutdown():
+            monitor.abort = True
+            return progress
+
+        ui = AccountUI('trakt', Dialog(), shutdown, monitor)
+        self.assertIs(ui.show_code('DEMO', 'https://trakt.tv/activate'), False)
+        self.assertEqual(progress.messages, [])
+        self.assertEqual(progress.updates, [])
+        ui.close()
+        self.assertEqual(progress.closed, 1)
+
     def test_partial_create_and_update_failures_close_once_and_fail_closed(self):
         for failure in ('create', 'update'):
             ui = self.make()

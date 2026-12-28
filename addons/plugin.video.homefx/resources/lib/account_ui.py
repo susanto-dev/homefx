@@ -85,6 +85,11 @@ class AccountUI:
             if any(not callable(getattr(progress, method, None))
                    for method in ("create", "update", "close", "iscanceled")):
                 raise ValueError()
+            # Construction can process a shutdown. Do not query an unopened
+            # dialog or expose the user code after the monitor has stopped.
+            if self._aborted():
+                self.close()
+                return False
             progress.create("HomeFX — Connect " + _PROVIDERS[self._provider][0],
                             "On another device, open " + url + "\nEnter code: " + code +
                             "\nKeep this dialog open. Cancel to stop. Do not share this code.")
@@ -102,13 +107,16 @@ class AccountUI:
                 self._failed = True
                 raise UIError("ui_cleanup_failed") from None
 
+    def _aborted(self):
+        aborted = self._monitor.abortRequested()
+        if type(aborted) is not bool:
+            raise ValueError()
+        return aborted
+
     def cancelled(self):
         self._check()
         try:
-            aborted = self._monitor.abortRequested()
-            if type(aborted) is not bool:
-                raise ValueError()
-            if aborted:
+            if self._aborted():
                 return True
             if self._progress is not None:
                 cancelled = self._progress.iscanceled()

@@ -124,9 +124,9 @@ class Session:
         if cancelled_before:
             self.cancel_login(expected_generation=expected)
             return "cancelled"
-        state = login.poll()
+        state = login.poll(cancelled=aborted if cancelled is not None else None)
         self._assert_login_generation(expected_generation)
-        cancelled_after = aborted()
+        cancelled_after = state == "cancelled" or aborted()
         self._assert_login_generation(expected_generation)
         if cancelled_after:
             self.cancel_login(expected_generation=expected)
@@ -138,8 +138,9 @@ class Session:
             try:
                 now = self._now()
                 expired = login.expired()
+                cancelled_at_install = aborted()
                 self._assert_login_generation(expected_generation)
-                if self._login is not login:
+                if self._login is not login or cancelled_at_install:
                     return "cancelled"
                 if expired:
                     return "expired"
@@ -163,6 +164,7 @@ class Session:
                 "expires_at": login.prompt.expires_at if login.prompt else None}
 
     def cancel_login(self, expected_generation=None):
+        """Stop local polling. This cannot revoke a concurrent store installation."""
         if expected_generation is not None and self._login_generation != expected_generation:
             return
         if self._login is not None:
