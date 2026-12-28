@@ -91,6 +91,18 @@ class BrowsingWorkflowTests(unittest.TestCase):
             return Response(503, body={})
         return Response(200, body=deepcopy(self.responses[path]))
 
+    def test_pause_only_keeps_an_aired_untitled_episode_without_enrichment(self):
+        old = episode(301, 1, '2026-11-10T12:00:00Z')
+        latest = dict(old, title=None)
+        self.responses[PAUSES] = [pause('episode', old, 25, '09'), pause('episode', latest, 55, '11')]
+        row, = self.library.continue_view(NOW)
+        self.assertEqual((row['title'], row['progress'], row['trakt_id']), ('Episode S01E01', 55, 301))
+        self.assertTrue(row['title_unknown'])
+        self.assertIsNone(row['watched'])
+        self.assertFalse(row['aired_unwatched'])
+        self.assertEqual(self.library.continue_view(NOW), [row])
+        self.assertEqual(self.reads, [PAUSES])
+
     def test_missing_pause_dates_are_enriched_and_watched_history_wins(self):
         self.assertEqual(self.library.continue_view(NOW), [])
         rows = self.library.enriched_continue_view(NOW)

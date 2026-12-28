@@ -182,7 +182,9 @@ class RecordingSession:
             except ValueError:
                 return PlaybackResult.INVALID_INPUT
 
-            if offer is not None and previous._selected._fixture in selection._files:
+            # Every candidate was tied to the completed episode, including
+            # alternatives the viewer did not pick. Reject a conflicting batch.
+            if offer is not None and not set(previous._files).isdisjoint(selection._files):
                 return PlaybackResult.INVALID_INPUT
             if origin is not None and (type(origin) is not ContinueOrigin or origin.identity != selection._identity):
                 return PlaybackResult.INVALID_INPUT

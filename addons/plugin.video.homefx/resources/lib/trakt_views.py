@@ -7,7 +7,8 @@ stays unknown; it is never silently treated as unwatched.
 from datetime import datetime, time, timedelta, timezone
 import math
 
-from .trakt_client import ApiError, _metadata_stamp, _validate_title, metadata_rows
+from .trakt_client import (ApiError, _metadata_stamp, _metadata_text, _validate_title,
+                           episode_arguments, metadata_id, metadata_rows)
 
 UTC = timezone.utc
 MIN_TIME = datetime.min.replace(tzinfo=UTC)
@@ -640,19 +641,29 @@ def continued(paused, now=None):
         if key not in latest or when > latest[key]:
             latest[key] = when
             selected.pop(key, None)
-        if when < latest[key] or key in selected or not 0 < progress < 100:
+        if when < latest[key] or not 0 < progress < 100:
+            continue
+        # A tied copy with a usable title can improve a numbered fallback.
+        if key in selected and not selected[key].get("title_unknown"):
             continue
         try:
+            if kind == "episode":
+                metadata_id(ident)
+                _, season, number = episode_arguments(show_id, item.get("season"), item.get("number"))
+                untitled = "title" in item and item["title"] is None
+                if untitled:
+                    item = dict(item, title="Episode S%02dE%02d" % (season, number))
+                else:
+                    _metadata_text(item.get("title"))
             row = _row(item, kind, None, pause, now)
         except ApiError:
             continue
         if row["release_status"] != "aired":
             continue
         if kind == "episode":
-            if any(type(item.get(field)) is not int or not 0 <= item[field] <= 10000
-                   for field in ("season", "number")):
-                continue
-            row.update(show_id=show_id, season=item["season"], episode=item["number"])
+            row.update(show_id=show_id, season=season, episode=number)
+            if untitled:
+                row["title_unknown"] = True
         selected[key] = row
     # Sort by exact UTC instant, retaining stable global identity for equal dates.
     rows = sorted(selected.values(), key=lambda row: row["id"])

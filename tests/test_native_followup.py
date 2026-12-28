@@ -50,15 +50,22 @@ class NextSelectionTests(unittest.TestCase):
         picker.assert_not_called()
 
     def test_wrong_title_or_relabeled_file_consumes_choice(self):
+        alternative = '/homefx-rehearsal/alternate.mkv'
+        self.original.append(source(alternative, EPISODE))
         picker = Mock(return_value=0)
-        for candidates in ([source(SECOND, EPISODE)], [source(FIXTURE, NEXT), source(SECOND, NEXT)]):
-            session, previous = self.ended()
-            self.assertTrue(session.offer_next(previous, evidence(), lambda _: True, evidence))
-            self.assertEqual(session.choose_next(previous, candidates, picker), PlaybackResult.INVALID_INPUT)
-            self.assertEqual(session.choose_next(previous, self.candidates, picker), PlaybackResult.ALREADY_ATTEMPTED)
-            self.assertIsNone(session.current)
+        for reason, candidates in (
+                ('wrong title', [source(SECOND, EPISODE)]),
+                ('played file', [source(FIXTURE, NEXT), source(SECOND, NEXT)]),
+                ('unplayed alternative', [source(alternative, NEXT)]),
+                ('mixed batch', [source(SECOND, NEXT), source(alternative, NEXT)])):
+            with self.subTest(reason=reason):
+                session, previous = self.ended()
+                self.assertTrue(session.offer_next(previous, evidence(), lambda _: True, evidence))
+                self.assertEqual(session.choose_next(previous, candidates, picker), PlaybackResult.INVALID_INPUT)
+                self.assertEqual(session.choose_next(previous, self.candidates, picker), PlaybackResult.ALREADY_ATTEMPTED)
+                self.assertIsNone(session.current)
         picker.assert_not_called()
-        self.assertEqual(self.player.items, [FIXTURE] * 2)
+        self.assertEqual(self.player.items, [FIXTURE] * 4)
 
     def test_back_or_changed_evidence_at_picker_cannot_dispatch(self):
         for choice, latest, result in ((-1, evidence(), PlaybackResult.CANCELLED),

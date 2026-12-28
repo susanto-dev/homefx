@@ -453,3 +453,11 @@ Development stops loading progress if a pause conflicts with the episode
 ID, show, season or episode number in Trakt metadata. The offline recorder
 rechecks the file and account before using subtitle controls. Preview
 stays synthetic and Development stays read-only.
+
+## Unnamed paused episodes (0.17.74 candidate)
+
+Development keeps eligible episodes in the pause list when Trakt returns
+a null title. It uses the season and episode number unless another record
+for the same pause supplies a title. The offline Next episode rehearsal
+rejects every file offered for the previous episode. Preview stays
+synthetic and Development stays read-only.
