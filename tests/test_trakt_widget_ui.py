@@ -317,7 +317,7 @@ class WidgetDirectoryTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertTrue(self.rows[0][0].startswith(routes.BASE))
         self.assertFalse(self.rows[0][2])
         self.assertEqual(self.render(self.rows[0][0]).state, 'ready')
-        self.assertEqual(self.details[0][0], 'Synthetic episode')
+        self.assertEqual(self.details[0][0], 'S1E1 — Synthetic episode')
         self.assertEqual(self.ends, [])
         del self.items[1]['show']['ids']['tmdb']
         self.library.clear()

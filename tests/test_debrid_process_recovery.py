@@ -73,8 +73,7 @@ def delayed_refresh(profile, boundary, paused, resume):
             check.assertTrue(resume.wait(15), "Parent did not release refresh")
 
     session, network = refresh_session(profile, checkpoint)
-    reason = "cancelled" if boundary == "receiving" else "session_changed"
-    with check.assertRaisesRegex(AuthError, "^" + reason + "$"):
+    with check.assertRaisesRegex(AuthError, "^session_changed$"):
         session.account()
     # No retry or account GET under either the old or replacement grant.
     check.assertEqual(len(network.calls), 1)

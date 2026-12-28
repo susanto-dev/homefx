@@ -301,7 +301,7 @@ class SessionRefreshTests(SessionFixture):
             return self.now[0]
 
         self.session._clock = clock
-        with self.assertRaisesRegex(AuthError, '^cancelled$'):
+        with self.assertRaisesRegex(AuthError, '^session_changed$'):
             self.session.account()
         self.assertEqual(self.oauth_calls + self.api_calls, [])
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
@@ -363,16 +363,29 @@ class SessionRefreshTests(SessionFixture):
         self.assertEqual(self.store.snapshot().state, 'reauth')
         self.assertIsNone(self.store.snapshot().credentials)
 
-    def test_account_replacement_during_refresh_survives_old_completion(self):
-        self.install(expires=1050)
-        def hook(*args):
-            self.install(suffix='replacement')
-            return self.token_response()
-        self.oauth_hook = hook
-        with self.assertRaises(AuthError):
-            self.session.account()
-        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
-        self.assertEqual(self.api_calls, [])
+    def test_account_replacement_during_refresh_supersedes_old_result(self):
+        for status in (200, 429, None):
+            with self.subTest(status=status):
+                self.install(expires=1050)
+                generation = self.store.snapshot().generation
+                self.oauth_calls.clear()
+                self.api_calls.clear()
+
+                def hook(*args, reply=status):
+                    self.reopen_store().install(self.bound, Tokens('new-access', 'new-refresh', 5000))
+                    if reply is None:
+                        raise TimeoutError('private credential data')
+                    return self.token_response() if reply == 200 else Response(reply, body={})
+
+                self.oauth_hook = hook
+                with self.assertRaisesRegex(AuthError, '^session_changed$'):
+                    self.session.account(expected_generation=generation)
+                self.assertEqual(self.api_calls, [])
+                replacement = self.store.snapshot()
+                self.assertEqual(replacement.tokens.access_token, 'new-access')
+                self.session.account(expected_generation=replacement.generation)
+                self.assertEqual(len(self.api_calls), 1)
+                self.assertEqual(len(self.oauth_calls), 1)
 
 
 class UnauthorizedCleanupTests(SessionFixture):

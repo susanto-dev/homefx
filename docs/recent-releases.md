@@ -406,3 +406,11 @@ to the displayed titles when the loading dialog closes. If you switch
 Trakt accounts during a failed refresh, Development avoids asking you to
 sign in again for the replacement account. Preview stays synthetic and
 Development stays read-only.
+
+## Season and Discovery episode labels (0.17.68 candidate)
+
+Season folders and episode details in Development now show season and
+episode numbers so you can tell identical titles apart. Discovery keeps
+the numbers even when the series name is missing. The offline provider
+rehearsal reports an account change if you switch accounts during a
+failed refresh. Preview stays synthetic and Development stays read-only.

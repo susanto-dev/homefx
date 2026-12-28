@@ -113,6 +113,8 @@ class DiscoverySeriesUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(len(self.rows), 1)
         detail, episode, folder = self.rows[0]
         self.assertFalse(folder)
+        self.assertEqual(episode.label, 'Discovered show — S1E2 — Discovered episode 2')
+        self.assertEqual(episode.tag.values['title'], episode.label)
         self.assertEqual(episode.tag.values['ids'],
                          ({'trakt': '3102', 'tvshow.trakt': '31'}, 'trakt'))
         self.assertIn('Unfinished progress: 35%', episode.tag.values['plot'])
@@ -123,6 +125,24 @@ class DiscoverySeriesUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.details[-1][0], 'Discovered show — S1E2 — Discovered episode 2')
         self.assertIn('No playable source or playback action', self.details[-1][1])
         self.assertFalse(any(path.startswith('/shows/20/') for path in self.calls))
+
+    def test_missing_parent_title_keeps_episode_coordinates_in_tile_and_details(self):
+        self.assertEqual(self.render(self.seasons(), widget=True).state, 'ready')
+        episodes = self.library.widget_discovery_episodes
+
+        def without_title(*args, **kwargs):
+            result = episodes(*args, **kwargs)
+            for row in result['items']:
+                row.pop('show_title')
+            return result
+
+        with patch.object(self.library, 'widget_discovery_episodes', without_title):
+            self.assertEqual(self.render(self.rows[0][0], widget=True).state, 'ready')
+            detail, episode, _ = self.rows[0]
+            self.assertEqual(episode.label, 'S1E1 — Discovered episode 1')
+            self.assertNotIn('show_title', episode.tag.values)
+            self.assertEqual(self.render(detail).state, 'ready')
+            self.assertEqual(self.details[-1][0], episode.label)
 
     def test_exact_seven_field_schemas_bounds_and_old_routes_remain_strict(self):
         scope = dict(ref='a' * 64, item='b' * 64, mode='search', result='c' * 64)
