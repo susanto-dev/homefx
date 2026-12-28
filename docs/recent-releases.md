@@ -541,3 +541,12 @@ multiple shows. It checks all candidates and restores only the chosen
 show for season browsing. The offline Real-Debrid rehearsal rejects late
 sign-in codes and detects account changes before suggesting a refresh.
 Preview stays synthetic and Development stays read-only.
+
+## Seasons from Continue watching and the calendar (0.17.85 candidate)
+
+Development checks the episodes in a season against all known episode
+IDs and numbers from the source feed. Earlier episodes remain available
+when a future episode has yet to appear in the season. The offline
+recorders keep the player reserved if an account change or lost callback
+leaves startup uncertain. Preview stays synthetic and Development stays
+read-only.

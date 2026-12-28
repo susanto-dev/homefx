@@ -58,6 +58,36 @@ class RecordingSessionTests(unittest.TestCase):
         self.player.on_play = None
         self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
 
+    def test_av_start_losing_observation_inside_final_owner_check_keeps_reservation(self):
+        reads, events = [], []
+
+        def owner():
+            if self.player.items:
+                reads.append(self.generation)
+                # The first read belongs to the post-play snapshot. The next
+                # pumps a tagged AV start whose own account check fails.
+                if len(reads) == 2:
+                    events.append(self.session.callbacks.callback('onAVStarted')())
+                elif len(reads) == 3:
+                    raise OSError('synthetic account unavailable')
+            return self.generation
+
+        self.session = RecordingSession(self.player, 4, lambda: False, owner, clock=lambda: self.now)
+        self.assertEqual(self.choose(), PlaybackResult.START_UNCERTAIN)
+        self.assertEqual(events, [EventResult.TERMINAL])
+        self.assertEqual(self.session.current.snapshot().state, 'unavailable')
+        self.assertEqual(self.choose(), PlaybackResult.ALREADY_ATTEMPTED)
+        self.assertEqual(self.player.items, [FIXTURE])
+
+    def test_correlated_stop_before_acknowledgement_releases_recorder(self):
+        events = []
+        self.player.on_play = lambda: events.append(self.session.callbacks.callback('onPlayBackStopped')())
+        self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
+        self.assertEqual(events, [EventResult.ACCEPTED])
+        self.player.on_play = None
+        self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.player.items, [FIXTURE, FIXTURE])
+
     def test_lost_observation_does_not_release_player(self):
         for field, value, state in (('generation', 5, 'session_changed'),
                                     ('cancelled', True, 'cancelled'), ('now', 30, 'expired')):

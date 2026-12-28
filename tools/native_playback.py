@@ -124,8 +124,23 @@ class NativePlayback:
             return PlaybackResult.START_UNCERTAIN
         if result is not None or self._blocked() is not None:
             return PlaybackResult.START_UNCERTAIN
+        # The last owner check can pump a callback after the snapshot.
+        # A real terminal event is distinct from losing observation.
+        if not self._still_observed('waiting', 'playing', 'paused', 'stopped', 'ended', 'error'):
+            return PlaybackResult.START_UNCERTAIN
         # Kodi's void return says nothing about AV start or eventual completion.
         return PlaybackResult.ACCEPTED
+
+    def _still_observed(self, *states):
+        # An ownership check can pump a callback that invalidates the earlier
+        # snapshot. Never wait on an in-flight observer or run another probe.
+        events = self._events
+        if not events._lock.acquire(blocking=False):
+            return False
+        try:
+            return events._state in states
+        finally:
+            events._lock.release()
 
     def observe(self, attempt_id, generation, sequence, event, position=None, duration=None):
         """Only forward events tagged by the harness, never infer tags from the latest selection."""
@@ -281,17 +296,6 @@ class LocalSelection:
     def snapshot(self):
         return self._selected.snapshot() if self._selected is not None else None
 
-    def _still_observed(self, *states):
-        # An ownership check can pump a callback that invalidates the earlier
-        # snapshot. Never wait on an in-flight observer or run another probe.
-        events = self._selected._events
-        if not events._lock.acquire(blocking=False):
-            return False
-        try:
-            return events._state in states
-        finally:
-            events._lock.release()
-
     def _recording_active(self):
         if not self._dispatched or self.snapshot().state not in {'playing', 'paused'}:
             return False
@@ -303,7 +307,7 @@ class LocalSelection:
         # Ownership probes can pump a terminal callback after the snapshot.
         return (_blocked_owner(self._cancelled, self._current, self._generation) is None
                 and not self._finished and not self._terminal_captured and not self._file_lost
-                and self._still_observed('playing', 'paused'))
+                and self._selected._still_observed('playing', 'paused'))
 
     def _subtitle_active(self):
         # An ownership check can switch the file without a tagged stop.
@@ -368,7 +372,7 @@ class LocalSelection:
         if _blocked_owner(self._cancelled, self._current, self._generation) is not None:
             return False
         return (not self._file_lost and (state == 'ended' or not self._resume_closed)
-                and self._still_observed(state))
+                and self._selected._still_observed(state))
 
     def _offer(self, state, ask, accept):
         # Never wait on or nest dialogs. The prompt may pump player events.
@@ -397,7 +401,7 @@ class LocalSelection:
             return None
         if (stopped.state != 'stopped' or not _partial_sample(stopped.position, stopped.duration)
                 or _blocked_owner(self._cancelled, self._current, self._generation) is not None
-                or not self._still_observed('stopped')):
+                or not self._selected._still_observed('stopped')):
             return None
         return {'identity': dict(self._identity), 'generation': self._generation,
                 'fixture': self._selected._fixture, 'position': stopped.position, 'duration': stopped.duration}

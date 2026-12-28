@@ -193,6 +193,94 @@ class FeedSeriesTests(unittest.TestCase):
                     self.reopen().widget_feed_episodes(feed, ref, item, 1)
                 self.assertFalse(any(key[0] == 'season_episodes' for key in self.session.calls))
 
+    def test_calendar_reopen_rejects_replaced_or_moved_episode_before_history(self):
+        ref, item = self.source('calendar')
+        future = self.episodes[2]
+        metadata = self.session.responses[('season_episodes', 20, 1)]
+        for conflicting in (dict(future, ids={'trakt': 999}), dict(future, number=4)):
+            metadata['episodes'] = self.episodes[:2] + [conflicting]
+            for method, args in (('widget_feed_seasons', ()),
+                                 ('widget_feed_episodes', (1, 'aired_unwatched')),
+                                 ('widget_feed_episode_details', (1, 3))):
+                with self.subTest(method=method, number=conflicting['number']):
+                    self.session.calls.clear()
+                    with self.assertRaisesRegex(ApiError, 'mismatched_show'):
+                        getattr(self.reopen(), method)('calendar', ref, item, *args)
+                    self.assertFalse(any(key[0] in {'show_progress', 'paused'} for key in self.session.calls))
+
+        # A refreshed title with the same identity is valid.
+        metadata['episodes'] = self.episodes[:2] + [dict(future, title='New title')]
+        result = self.reopen().widget_feed_episode_details('calendar', ref, item, 1, 3)
+        self.assertEqual(result['items'][0]['title'], 'New title')
+
+    def test_continue_cannot_replace_source_identity_when_pause_snapshot_changes(self):
+        ref, item = self.source('continue')
+        metadata = self.session.responses[('season_episodes', 20, 1)]
+        metadata['episodes'] = [dict(self.episodes[0], ids={'trakt': 999})] + self.episodes[1:]
+
+        def remove_pause(key):
+            if key == ('season_episodes', 20, 1):
+                self.session.responses[('paused',)] = []
+
+        self.session.hook = remove_pause
+        with self.assertRaisesRegex(ApiError, 'mismatched_show'):
+            self.reopen().widget_feed_episode_details('continue', ref, item, 1, 1)
+        self.assertEqual(self.session.calls.count(('paused',)), 1)
+        self.assertEqual(self.session.calls.count(('show_progress', 20, False)), 1)
+
+    def test_calendar_folder_rechecks_neighbors_and_other_shows_before_history(self):
+        ref, item = self.source('calendar')
+        entries = self.session.responses[('calendar_shows', '2026-11-30', 7)]['entries']
+        future = dict(self.episodes[2], number=4, ids={'trakt': 204})
+        entries.append(dict(entries[0], episode=future))
+        self.session.responses[('show_seasons', 20)]['seasons'][0]['episode_count'] = 4
+        self.episodes.append(future)
+        detail = self.reopen().widget_feed_episode_details('calendar', ref, item, 1, 4)
+        self.assertEqual(detail['items'][0]['trakt_id'], 204)
+
+        for replacement in (dict(future, ids={'trakt': 999}), dict(future, number=5)):
+            self.episodes[-1] = replacement
+            self.session.calls.clear()
+            with self.assertRaisesRegex(ApiError, 'mismatched_show'):
+                self.reopen().widget_feed_episode_details('calendar', ref, item, 1, 4)
+            self.assertFalse(any(key[0] in {'show_progress', 'paused'} for key in self.session.calls))
+
+        # Another show's fourth episode may share the number but not the ID.
+        entries[-1]['show'] = {'title': 'Another show', 'ids': {'trakt': 30}}
+        self.episodes[-1] = future
+        with self.assertRaisesRegex(ApiError, 'mismatched_show'):
+            self.reopen().widget_feed_seasons('calendar', ref, item)
+        self.episodes[-1] = dict(future, ids={'trakt': 999})
+        detail = self.reopen().widget_feed_episode_details('calendar', ref, item, 1, 4)
+        self.assertEqual(detail['items'][0]['trakt_id'], 999)
+        self.episodes[-1] = dict(future, number=[])
+        with self.assertRaisesRegex(ApiError, 'invalid_metadata'):
+            self.reopen().widget_feed_seasons('calendar', ref, item)
+
+    def test_continue_folder_keeps_neighbor_identity_when_later_snapshot_drops_it(self):
+        ref, item = self.source('continue')
+        pauses = self.session.responses[('paused',)]
+        neighbor = dict(self.episodes[1], ids={'trakt': 999})
+        pauses.append(dict(pauses[0], episode=neighbor))
+
+        def drop_neighbor(key):
+            if key == ('season_episodes', 20, 1):
+                pauses.pop()
+
+        self.session.hook = drop_neighbor
+        with self.assertRaisesRegex(ApiError, 'mismatched_show'):
+            self.reopen().widget_feed_episode_details('continue', ref, item, 1, 2)
+        self.assertEqual(self.session.calls.count(('paused',)), 1)
+        self.assertEqual(self.session.calls.count(('show_progress', 20, False)), 1)
+        self.assertNotIn(('episode_details', 20, 1, 2), self.session.calls)
+
+    def test_calendar_can_browse_earlier_episodes_before_future_metadata_arrives(self):
+        ref, item = self.source('calendar')
+        self.session.responses[('season_episodes', 20, 1)]['episodes'] = self.episodes[:2]
+        self.session.responses[('show_seasons', 20)]['seasons'][0]['episode_count'] = 2
+        rows = self.reopen().widget_feed_episodes('calendar', ref, item, 1)['items']
+        self.assertEqual([row['episode'] for row in rows], [1, 2])
+
     def test_missing_season_and_count_mismatch_stop_nested_history_reads(self):
         ref, item = self.source('calendar')
         with self.assertRaisesRegex(ApiError, 'unavailable_selection'):

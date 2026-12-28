@@ -49,12 +49,11 @@ def _pause_event(row, key, now, events):
     return progress, when
 
 
-class _EpisodePauses:
-    """Keep supplied episode coordinates even when a newer event lacks them."""
+class _EpisodeIdentities:
+    """Check both directions of episode identity within one read."""
 
     def __init__(self):
         self.parents, self.positions, self.episode_at = {}, {}, {}
-        self.latest = {}
 
     @staticmethod
     def _coordinate(previous, supplied):
@@ -78,13 +77,24 @@ class _EpisodePauses:
             if self.episode_at.setdefault((show_id, season, number), ident) != ident:
                 raise ApiError("mismatched_show")
 
-    def match(self, show_id, ident, key):
+    def check(self, show_id, ident, key):
         season, number = self.positions.get(ident, (None, None))
         if (self.parents.get(ident, show_id) != show_id
                 or (season is not None and season != key[0])
                 or (number is not None and number != key[1])
                 or self.episode_at.get((show_id, *key), ident) != ident):
             raise ApiError("mismatched_show")
+
+
+class _EpisodePauses(_EpisodeIdentities):
+    """Keep supplied episode coordinates even when a newer event lacks them."""
+
+    def __init__(self):
+        super().__init__()
+        self.latest = {}
+
+    def match(self, show_id, ident, key):
+        self.check(show_id, ident, key)
         return self.latest.get(ident)
 
 

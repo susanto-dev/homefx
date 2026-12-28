@@ -125,4 +125,8 @@ def play_selected_with_recovery(selection, identity, generation, session, player
     result = attempt.run(title, source)
     if blocked is not None:
         return blocked, None
+    # PlaybackAttempt samples its last clock after checking the account.
+    # A switch in that callback cannot undo an already issued dispatch.
+    if result == PlaybackResult.ACCEPTED and _blocked_owner(cancelled, owner, generation) is not None:
+        return PlaybackResult.START_UNCERTAIN, None
     return result, reason if result == PlaybackResult.RESOLVE_FAILED else None

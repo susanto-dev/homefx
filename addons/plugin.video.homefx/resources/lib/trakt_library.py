@@ -515,7 +515,7 @@ class Library:
         self._widget_reference(item_ref)
         return self._continue_feed(ref, feed, item_ref)
 
-    def _continue_feed(self, ref, feed, item_ref=None):
+    def _continue_feed(self, ref, feed, item_ref=None, source_episodes=None):
         self._widget_reference(ref)
         if type(feed) is not str or feed not in CONTINUE_KINDS:
             raise ApiError('invalid_feed')
@@ -535,7 +535,8 @@ class Library:
                 return matches[0]
 
             rows = self.enriched_continue_view(feed=feed, _guard=guard,
-                                               _locate=locate if item_ref is not None else None)
+                                               _locate=locate if item_ref is not None else None,
+                                               _source_episodes=source_episodes)
             guard()
             if item_ref is None:
                 refs = references([(row['kind'], row['trakt_id']) for row in rows])
@@ -1035,11 +1036,18 @@ class Library:
     def widget_calendar_details(self, ref, item_ref, now=None, feed='calendar'):
         """Recheck current future-window membership, including across midnight."""
         self._widget_reference(item_ref)
+        return self._calendar_details(ref, item_ref, now, feed)
+
+    def _calendar_details(self, ref, item_ref, now, feed, source_episodes=None):
         try:
             result = self.widget_calendar(ref, now=now, feed=feed)
             matches = [row for row in result['items'] if hmac.compare_digest(row['item_ref'], item_ref)]
             if len(matches) != 1:
                 raise ApiError('unavailable_selection')
+            if source_episodes is not None:
+                for row in result['items']:
+                    source_episodes.identify(row['show_id'], row['trakt_id'],
+                                             {'season': row['season'], 'number': row['episode']})
             result['guard']()
             return dict(result, items=matches)
         except (AuthError, ApiError):
@@ -1052,10 +1060,11 @@ class Library:
         self._widget_reference(item_ref)
         if type(feed) is not str:
             raise ApiError('invalid_feed')
+        source_episodes = trakt_views._EpisodeIdentities()
         if feed in ('continue', 'continue_episodes'):
-            result = self.widget_continue_details(ref, item_ref, feed)
+            result = self._continue_feed(ref, feed, item_ref, source_episodes)
         elif feed in CALENDAR_KINDS:
-            result = self.widget_calendar_details(ref, item_ref, feed=feed)
+            result = self._calendar_details(ref, item_ref, None, feed, source_episodes)
         else:
             raise ApiError('invalid_feed')
         row = result['items'][0]
@@ -1069,7 +1078,7 @@ class Library:
         if 'show_tmdb_id' in row:
             show['tmdb_id'] = row['show_tmdb_id']
         result['guard']()
-        return show, result['guard']
+        return show, result['guard'], source_episodes
 
     def _selected_directory(self, feed, ref, item_ref, season=None, episode_filter='all'):
         series_by_show = {}
@@ -1093,8 +1102,8 @@ class Library:
         try:
             if type(feed) is str and feed in DASHBOARD_FEEDS + SELECTED_FEEDS:
                 return self._selected_directory(feed, ref, item_ref)
-            show, guard = self._widget_feed_show(feed, ref, item_ref)
-            return self._scoped_seasons(show, guard)
+            show, guard, source_episodes = self._widget_feed_show(feed, ref, item_ref)
+            return self._scoped_seasons(show, guard, source_episodes)
         except (AuthError, ApiError):
             self.clear()
             raise
@@ -1105,8 +1114,8 @@ class Library:
             if type(feed) is str and feed in DASHBOARD_FEEDS + SELECTED_FEEDS:
                 return self._selected_directory(feed, ref, item_ref, season, episode_filter)
             now = trakt_views._now(None)
-            show, guard = self._widget_feed_show(feed, ref, item_ref)
-            return self._scoped_episodes(show, guard, season, episode_filter, now)
+            show, guard, source_episodes = self._widget_feed_show(feed, ref, item_ref)
+            return self._scoped_episodes(show, guard, season, episode_filter, now, source_episodes)
         except (AuthError, ApiError):
             self.clear()
             raise
@@ -1310,8 +1319,20 @@ class Library:
             raise ApiError('unavailable_selection')
         return show, result['guard']
 
-    def _scoped_seasons(self, show, guard):
-        episodes = self._series_view(show['trakt_id'], _guard=guard)
+    @staticmethod
+    def _check_source_episodes(source, show_id, entries):
+        # A folder can open a different episode from the link that led to it.
+        # Check all known identities before another history read can replace
+        # the source evidence. Future episodes need not be listed yet.
+        if source is not None:
+            for entry in entries:
+                ident, number = trakt_views._id(entry), entry.get('number')
+                if ident is None or type(number) is not int or not 1 <= number <= 10000:
+                    raise ApiError('invalid_metadata')
+                source.check(show_id, ident, (entry['season'], number))
+
+    def _scoped_seasons(self, show, guard, source_episodes=None):
+        episodes = self._series_view(show['trakt_id'], _guard=guard, _source_episodes=source_episodes)
         rows = self._with_show_identity(trakt_views.season_summaries(episodes), show)
         guard()
         return {'items': rows, 'unsupported_count': 0, 'guard': guard}
@@ -1331,7 +1352,7 @@ class Library:
             row['playable'] = False
         return items
 
-    def _scoped_episodes(self, show, guard, season, episode_filter, now):
+    def _scoped_episodes(self, show, guard, season, episode_filter, now, source_episodes=None):
         guard()
         snapshot = self._read('show_seasons', show['trakt_id'],
             expected_generation=self._generation, expected_revision=self._revision)
@@ -1342,7 +1363,8 @@ class Library:
         if season not in counts:
             raise ApiError('unavailable_selection')
         rows = self._episode_view(show['trakt_id'], season, now=now,
-                                 _guard=guard, _expected_count=counts[season])
+                                 _guard=guard, _expected_count=counts[season],
+                                 _source_episodes=source_episodes)
         rows = self._episode_directory(rows, show, episode_filter)
         guard()
         return {'items': rows, 'unsupported_count': 0, 'guard': guard}
@@ -1501,7 +1523,7 @@ class Library:
         return self._episode_view(show_id, season, now, episode_filter)
 
     def _episode_view(self, show_id, season, now=None, episode_filter="all",
-                      _guard=None, _expected_count=None):
+                      _guard=None, _expected_count=None, _source_episodes=None):
         if not isinstance(episode_filter, str) or episode_filter not in {"all", "aired_unwatched"}:
             raise ApiError("invalid_filter")
         season_arguments(show_id, season)
@@ -1523,6 +1545,7 @@ class Library:
             if any(not isinstance(row, dict) or type(row.get('season')) is not int
                    or row['season'] != season for row in entries):
                 raise ApiError('mismatched_season')
+            self._check_source_episodes(_source_episodes, show_id, entries)
             progress = read("show_progress", show_id, season == 0)
             pauses = read("paused")
             rows = trakt_views.episodes(metadata, progress, pauses, now)
@@ -1564,7 +1587,7 @@ class Library:
         return self._series_view(show_id, now, episode_filter, include_specials)
 
     def _series_view(self, show_id, now=None, episode_filter="all", include_specials=False,
-                     _budget=None, _pauses=None, _guard=None):
+                     _budget=None, _pauses=None, _guard=None, _source_episodes=None):
         """Enumerate bounded season metadata under one account/revision guard.
 
         Regular seasons are the default; specials require an explicit opt-in for
@@ -1609,6 +1632,7 @@ class Library:
                 if any(not isinstance(row, dict) or type(row.get("season")) is not int
                        or row["season"] != season for row in entries):
                     raise ApiError("mismatched_season")
+                self._check_source_episodes(_source_episodes, show_id, entries)
                 episodes.extend(entries)
             progress = read("show_progress", show_id, include_specials)
             pauses = read("paused") if _pauses is None else _pauses
@@ -1712,7 +1736,8 @@ class Library:
             self.clear()
             raise
 
-    def enriched_continue_view(self, now=None, *, feed='continue', _guard=None, _locate=None):
+    def enriched_continue_view(self, now=None, *, feed='continue', _guard=None, _locate=None,
+                               _source_episodes=None):
         """Explicit bounded metadata/history enrichment of paused playback.
 
         At most 100 pause rows and 50 distinct candidates are accepted. Read
@@ -1741,7 +1766,8 @@ class Library:
             if len(paused) > 100:
                 raise ApiError("continue_limit_exceeded")
             candidates, events = {}, {}
-            episode_identity, episode_at = {}, {}
+            if _source_episodes is None:
+                _source_episodes = trakt_views._EpisodeIdentities()
             for row in paused:
                 if (not isinstance(row, dict) or type(row.get("type")) is not str
                         or row["type"] not in {"movie", "episode"}):
@@ -1764,9 +1790,7 @@ class Library:
                             or type(episode) is not int or not 1 <= episode <= 10000):
                         raise ApiError("invalid_progress")
                     coordinates = (show_id, season, episode)
-                    if (episode_identity.setdefault(ident, coordinates) != coordinates
-                            or episode_at.setdefault(coordinates, ident) != ident):
-                        raise ApiError("mismatched_show")
+                    _source_episodes.identify(show_id, ident, item)
                 key = (kind, ident)
                 previous = candidates.get(key)
                 if events.setdefault((key, when), progress) != progress:
