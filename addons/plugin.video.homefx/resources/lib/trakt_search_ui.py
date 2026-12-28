@@ -6,6 +6,7 @@ from .trakt_widget_ui import _text
 
 
 _PAGE_SIZE = 20
+_JUMP_THRESHOLD = 3 * _PAGE_SIZE
 
 
 class TraktSearchUI(TraktListUI):
@@ -25,18 +26,20 @@ class TraktSearchUI(TraktListUI):
         statuses = {'unknown', 'aired', 'upcoming'} if local else {'unknown'}
         if type(rows) is not list or len(rows) > (10000 if local else 2000):
             raise ValueError('invalid_search_result')
-        labels, seen = [], set()
+        # Per-kind keys reuse existing IDs without 10,000 (kind, ID) tuples.
+        labels, seen = [], {name: {} for name in kinds}
         for row in rows:
             if type(row) is not dict or row.get('kind') not in kinds:
                 raise ValueError('invalid_search_result')
-            ident = row['kind'], metadata_id(row.get('trakt_id'))
+            identifiers = seen[row['kind']]
+            ident = metadata_id(row.get('trakt_id'))
             title, year = row.get('title'), row.get('year')
-            if (ident in seen or type(title) is not str or not title.strip() or len(title) > 1024
+            if (ident in identifiers or type(title) is not str or not title.strip() or len(title) > 1024
                     or (year is not None and (type(year) is not int or not 1 <= year <= 9999))
                     or row.get('watched') is not None or row.get('release_status') not in statuses
                     or row.get('playable') is not False):
                 raise ValueError('invalid_search_result')
-            seen.add(ident)
+            identifiers[ident] = None
             label = _text(title) + ('' if year is None else ' (' + str(year) + ')')
             if local:
                 count = row.get('list_count')
@@ -48,14 +51,14 @@ class TraktSearchUI(TraktListUI):
 
     @staticmethod
     def _ranges(size):
-        if size <= 3 * _PAGE_SIZE:
+        if size <= _JUMP_THRESHOLD:
             return []
         return [f'Page {index} — {offset + 1}–{min(offset + _PAGE_SIZE, size)}'
                 for index, offset in enumerate(range(0, size, _PAGE_SIZE), 1)]
 
     @staticmethod
     def _filters(rows):
-        groups = {'All': list(range(len(rows))), 'Movies': [], 'Shows': [],
+        groups = {'All': range(len(rows)), 'Movies': [], 'Shows': [],
                   'Shared': [], 'Only in one list': []}
         for index, row in enumerate(rows):
             groups['Movies' if row['kind'] == 'movie' else 'Shows'].append(index)
@@ -145,7 +148,7 @@ class TraktSearchUI(TraktListUI):
         filters = self._filters(rows) if local else []
         selected = 0
         indices = filters[0][1] if local else range(len(rows))
-        ranges = self._ranges(len(indices))
+        ranges = None
         page, focus = 0, 0
         while True:
             if interrupted():
@@ -159,8 +162,8 @@ class TraktSearchUI(TraktListUI):
             following = len(choices) if start + count < len(indices) else None
             if following is not None:
                 choices.append('Next page')
-            jump = len(choices) if ranges else None
-            if ranges:
+            jump = len(choices) if len(indices) > _JUMP_THRESHOLD else None
+            if jump is not None:
                 choices.append('Go to page…')
             filter_index = len(choices) if local else None
             if local:
@@ -192,9 +195,13 @@ class TraktSearchUI(TraktListUI):
                 else:
                     selected, page, focus = choice, 0, 0
                     indices = filters[selected][1]
-                    ranges = self._ranges(len(indices))
+                    ranges = None
                 continue
             if answer == jump:
+                if ranges is None:
+                    ranges = self._ranges(len(indices))
+                    if interrupted():
+                        return ListResult('cancelled')
                 destination = self._dialog.select('Go to page', ranges, preselect=page)
                 if interrupted():
                     return ListResult('cancelled')

@@ -28,6 +28,30 @@ class WidgetCancellationTests(WidgetDirectoryFixture, unittest.TestCase):
 
         self.ui._read = wrapped
 
+    def test_shutdown_while_constructing_progress_skips_loading_and_list_reads(self):
+        target = self.source()
+        self.calls.clear()
+
+        def shutdown():
+            self.abort = True
+            return self
+
+        self.ui._progress_factory = shutdown
+        self.assertEqual(self.render(target).state, 'cancelled')
+        self.assertEqual(self.events, [('close',)])
+        self.assertFalse(self.calls or self.rows)
+        self.assertEqual(self.ends, [(False, False)])
+
+    def test_cancel_on_dialog_open_skips_progress_update_and_list_reads(self):
+        target = self.source()
+        self.calls.clear()
+        self.create = Mock(side_effect=lambda *_: setattr(self, 'progress_cancel', True))
+        self.assertEqual(self.render(target).state, 'cancelled')
+        self.create.assert_called_once()
+        self.assertEqual(self.events, [('close',)])
+        self.assertFalse(self.calls or self.rows)
+        self.assertEqual(self.ends, [(False, False)])
+
     def test_shutdown_in_last_detail_guard_skips_viewer_and_closes_progress_once(self):
         self.render(self.source(), widget=True)
         target = self.rows[0][0]
