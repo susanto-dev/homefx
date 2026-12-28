@@ -96,6 +96,41 @@ class LocalDispatchTests(unittest.TestCase):
         self.assertEqual(selection.snapshot().state, 'session_changed')
         self.assertEqual(self.player.items, [FIXTURE])
 
+    def test_cancellation_during_final_owner_probe_spends_choice_without_dispatch(self):
+        def owner():
+            if checking:
+                self.cancelled = True
+            return self.generation
+
+        def ready():
+            nonlocal checking
+            checking = True
+            return True
+
+        checking = False
+        selection = NativePlayback(self.player, 8, 4, lambda: self.cancelled, owner,
+                                   confirmed=MOVIE, fixture=FIXTURE)
+        self.assertEqual(selection.dispatch(MOVIE, final_check=ready), PlaybackResult.CANCELLED)
+        self.assertEqual(selection.dispatch(MOVIE), PlaybackResult.ALREADY_ATTEMPTED)
+        self.assertEqual(selection.observe(8, 4, 1, 'av_started'), EventResult.STALE)
+        self.assertEqual(self.player.items, [])
+
+    def test_cancellation_during_last_acknowledgement_check_cannot_undo_play(self):
+        checks = []
+
+        def owner():
+            if self.player.items:
+                checks.append(self.generation)
+                # The observer checks ownership first, then dispatch checks it last.
+                self.cancelled = len(checks) >= 2
+            return self.generation
+
+        selection = NativePlayback(self.player, 8, 4, lambda: self.cancelled, owner,
+                                   confirmed=MOVIE, fixture=FIXTURE)
+        self.assertEqual(selection.dispatch(MOVIE), PlaybackResult.START_UNCERTAIN)
+        self.assertEqual(selection.dispatch(MOVIE), PlaybackResult.ALREADY_ATTEMPTED)
+        self.assertEqual(self.player.items, [FIXTURE])
+
     def test_account_replacement_on_last_clock_read_blocks_dispatch(self):
         reads = []
 

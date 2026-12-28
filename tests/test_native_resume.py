@@ -110,3 +110,18 @@ class ResumeTests(unittest.TestCase):
         other_prompt.assert_not_called()
         self.assertEqual(self.seeks, [])
         self.assertEqual(selected.offer_next(candidate, other_prompt), candidate['next'])
+
+    def test_seek_rejects_a_nested_sample_but_allows_terminal_events(self):
+        for event in ('stopped', 'error'):
+            with self.subTest(event=event):
+                selected = self.selection()
+                results = []
+
+                def seek(_):
+                    results.append(selected.observe(1, 4, 2, 'sample', 2, 120))
+                    results.append(selected.observe(1, 4, 3, event))
+
+                selected.offer_resume(self.bookmark, lambda _: True, seek)
+                self.assertEqual(results, [EventResult.STALE, EventResult.ACCEPTED])
+                self.assertEqual(selected.snapshot().state, event)
+                self.assertIsNone(selected.stopped_bookmark())

@@ -101,17 +101,22 @@ class CapturedCallbacks:
                 return lambda: EventResult.STALE
             if self._sequence >= MAX_ID:
                 return lambda: EventResult.INVALID
-            self._sequence += 1
-            sequence = self._sequence
             # A queued notification can veto a control even if delivery
             # later returns BUSY or STALE. Only delivery can finish a play.
             terminal = event in {'stopped', 'ended', 'error'}
             if terminal:
                 self._terminal_captured = True
             if selection is not None and event != 'av_started':
-                selection._resume_closed = True
-                if self._terminal_captured:
-                    selection._terminal_captured = True
+                with selection._lock:
+                    # A reading during a seek may still describe the old position.
+                    # Reject at capture so delayed delivery cannot revive it.
+                    if event == 'sample' and selection._seeking:
+                        return lambda: EventResult.STALE
+                    selection._resume_closed = True
+                    if self._terminal_captured:
+                        selection._terminal_captured = True
+            self._sequence += 1
+            sequence = self._sequence
         attempt, generation = self._attempt, self._generation
 
         def deliver():

@@ -68,3 +68,36 @@ class RecordingControlTests(unittest.TestCase):
         self.assertFalse(self.session.controls.resume(recent, prompt, seeks.append))
         prompt.assert_called_once_with(12)
         self.assertEqual(seeks, [12])
+
+    def test_sample_captured_inside_uncertain_seek_cannot_supply_a_later_bookmark(self):
+        self.start()
+        previous = self.stop_partial()
+        controls = self.start()
+        pending = []
+        callbacks = self.session.callbacks
+        sequence = callbacks.sequence
+
+        def seek(_):
+            pending.append(callbacks.sample(2, 60))
+            raise TimeoutError()
+
+        self.assertFalse(controls.resume(previous, lambda _: True, seek))
+        self.assertEqual(pending[0](), EventResult.STALE)
+        self.assertEqual(callbacks.sequence, sequence)
+        self.assertEqual(callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.assertIsNone(self.session.current.stopped_bookmark())
+
+    def test_fresh_measurement_after_seek_supersedes_in_flight_reading(self):
+        self.start()
+        previous = self.stop_partial()
+        controls = self.start()
+        results = []
+
+        def seek(_):
+            results.append(self.session.callbacks.sample(2, 60)())
+
+        self.assertTrue(controls.resume(previous, lambda _: True, seek))
+        self.assertEqual(results, [EventResult.STALE])
+        self.assertEqual(self.session.callbacks.sample(22, 60)(), EventResult.ACCEPTED)
+        self.assertEqual(self.session.callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.assertEqual(self.session.current.stopped_bookmark()['position'], 22)
