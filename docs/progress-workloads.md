@@ -179,17 +179,23 @@ movies and episodes separately even when they share a numeric Trakt ID.
 
 | Folder | Movie history | Movie details | Show progress | Episode details | Total GETs | Tiles |
 |---|---:|---:|---:|---:|---:|---:|
-| Both (`continue_mixed`) | 1 | 3 | 5 | 6 | 17 | 8 |
-| Movies only (`continue_movies`) | 1 | 3 | 0 | 0 | 6 | 2 |
+| Both (`continue_mixed`) | 1 | 2 | 5 | 6 | 16 | 8 |
+| Movies only (`continue_movies`) | 1 | 2 | 0 | 0 | 5 | 2 |
 | Episodes only (`continue_episodes`) | 0 | 0 | 5 | 6 | 13 | 6 |
 
 A repeated movie pause results in one detail read. A more recent completed
-record removes another movie before enrichment. Three movies need details and
-one is already watched, leaving two tiles. Six paused episodes span five shows,
-so two episodes share a progress read. Each widget preserves latest-pause order.
+record removes another movie before enrichment. Of three remaining movies,
+one is already watched, leaving two detail requests and two tiles.
+Six paused episodes span five shows, so two episodes share a progress
+read. Each widget preserves latest-pause order.
 
-Opening **both separate rows** takes 19 GETs here because each reads its own
-settings and pauses. A single mixed row takes 17. Choosing just one media type
+Skipping the watched movie reduced the mixed row from 17 GETs to 16
+and the movie row from six to five. Each saved one preference transaction
+and six session checks per open. Tile identities and order stayed the same.
+The episode row saw no change. A feed with no watched movies saves no requests.
+
+Opening **both separate rows** takes 18 GETs here because each reads its own
+settings and pauses. A single mixed row takes 16. Choosing just one media type
 avoids the other type's metadata and history requests.
 
 The `movie_offline` and `episode_offline` samples interrupt one detail read.

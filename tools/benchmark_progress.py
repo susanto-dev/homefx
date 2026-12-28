@@ -31,7 +31,7 @@ CALENDAR_LISTS = ['/users/me/lists?page=1&limit=100', '/users/likes/lists?page=1
                   '/users/me/lists/1/items?extended=full&page=1&limit=100',
                   '/users/me/lists/2/items?extended=full&page=1&limit=100']
 MOVIE_HISTORY = '/users/me/watched/movies'
-MOVIE_DETAILS = [f'/movies/{i}?extended=full' for i in (102, 103, 104)]
+MOVIE_DETAILS = [f'/movies/{i}?extended=full' for i in (102, 103)]
 EPISODE_DETAILS = [f'/shows/{i}/seasons/1/episodes/2?extended=full' for i in range(1, 6)]
 EPISODE_DETAILS.append('/shows/1/seasons/1/episodes/3?extended=full')
 SHOW_HISTORY = [f'/shows/{i}/progress/watched?hidden=false&specials=false' for i in range(1, 6)]

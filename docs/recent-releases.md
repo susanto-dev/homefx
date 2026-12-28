@@ -184,3 +184,12 @@ two ways a refresh can stop. A local cooldown that prevents dispatch preserves
 the unused grant while the refresh claim remains valid. If the server returns
 HTTP 429 after the refresh request, HomeFX requires sign-in again and avoids
 replaying the request.
+
+## Fewer Continue watching requests (0.17.42 candidate)
+
+Development Video skips movie details when watched history already rules
+out a paused movie. If those details are unavailable, other eligible
+titles can still appear. The [offline checks](../tests/test_continue_library.py)
+cover a movie and an episode with the same numeric ID. A fixture with
+50 watched movies needs only the pause and watched-history reads.
+Existing saved rows keep their URLs. Preview remains synthetic.

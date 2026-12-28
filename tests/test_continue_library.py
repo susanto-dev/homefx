@@ -88,6 +88,31 @@ class EnrichedContinueTests(unittest.TestCase):
         self.session.responses[("episode_details", 20, 1, 1)]["episode"]["first_aired"] = "2031-01-01T00:00:00Z"
         self.assertEqual(self.library.enriched_continue_view(NOW), [])
 
+    def test_excluded_movie_outage_cannot_hide_an_episode_with_the_same_id(self):
+        self.session.responses[("paused",)] = [movie_pause(11), episode_pause(11)]
+        self.session.responses[("watched_movies",)] = (11,)
+
+        def fail_movie(key):
+            if key == ("movie_details", 11):
+                raise ApiError("transport")
+
+        self.session.hook = fail_movie
+        rows = self.library.enriched_continue_view(NOW)
+        self.assertEqual([(row["kind"], row["trakt_id"]) for row in rows], [("episode", 11)])
+        self.assertNotIn(("movie_details", 11), self.session.calls)
+
+    def test_all_fifty_pauses_already_watched_need_only_pause_and_history_reads(self):
+        self.session.responses[("paused",)] = [movie_pause(i) for i in range(1, 51)]
+        self.session.responses[("watched_movies",)] = tuple(range(1, 51))
+        self.assertEqual(self.library.enriched_continue_view(NOW, feed="continue_movies"), [])
+        self.assertEqual(self.session.calls, [("paused",), ("watched_movies",)])
+
+    def test_full_watched_snapshot_must_validate_even_when_first_id_excludes_only_movie(self):
+        self.session.responses[("watched_movies",)] = (1, True)
+        with self.assertRaisesRegex(ApiError, "invalid_progress"):
+            self.library.enriched_continue_view(NOW, feed="continue_movies")
+        self.assertEqual(self.session.calls, [("paused",), ("watched_movies",)])
+
     def test_latest_duplicate_wins_and_completion_supersedes_old_pause(self):
         self.session.responses[("paused",)] = [movie_pause(), movie_pause(progress=50, when="2030-06-09T14:00:00Z")]
         self.assertEqual(self.library.enriched_continue_view(NOW)[0]["progress"], 50)

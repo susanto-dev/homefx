@@ -14,8 +14,11 @@ episode details use the verified show Trakt ID plus season and episode number. T
 returned episode Trakt ID must also equal the pause ID. Different identifier
 namespaces and title strings are never interchangeable identity evidence.
 
-The complete movie watched snapshot is fetched once when movies are present. Show
-progress is fetched once for each distinct show. Specials are explicitly included
+The complete movie watched snapshot is fetched once when movies are present.
+A matching movie ID in that snapshot excludes the pause before the movie
+detail request. An episode with the same numeric ID still needs its own
+identity check. Show progress is fetched once for each distinct show.
+Specials are explicitly included
 for that show only when a candidate pause is season zero. Known watched results
 override stale pauses and are excluded. Missing episode progress remains
 `watched=None` and `aired_unwatched=False`; it never becomes an unwatched assertion.
@@ -41,7 +44,7 @@ account-bound folder and item references. Filtering follows full pause validatio
 and bound checks. Only episodes can lead to season navigation. Each nested open
 rechecks current membership in the originating feed.
 
-Enrichment reads details once per matching candidate and watched progress
+Enrichment reads details once per remaining candidate and watched progress
 once per applicable account/show. This caps the operation at 101 logical data reads
 (pauses, details and history), before underlying bounded pagination, optional saved
 preference identity checks and credential refresh. No sleeps, background jobs or

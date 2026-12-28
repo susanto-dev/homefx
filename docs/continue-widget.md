@@ -70,8 +70,11 @@ fail instead of returning a successful partial feed.
 Every folder checks the complete mixed pause snapshot. The same account-wide
 limits apply before filtering, up to 100 pause rows and 50 distinct unfinished
 candidates. A malformed record or an exceeded limit can stop all three views.
-Only matching candidates trigger further detail and watched requests. Opening
-a folder with no matches skips those requests. Enrichment
+Only matching candidates trigger further detail and watched requests. For
+movies, the watched snapshot rules out completed titles before HomeFX asks
+for details. This saves one request per distinct watched movie with an
+unfinished pause in the [offline workload](progress-workloads.md#account-wide-continue-watching).
+Opening a folder with no matches skips those requests. Enrichment
 can require up to 101 logical reads before underlying pagination/account/refresh
 work. Additional rows or opens can repeat requests. Only invocation-memory caching
 is used; no background work or persistent viewing-history cache is added. Measure
@@ -95,8 +98,9 @@ title in the chosen scope.
 | Movies only | 25 | 28 |
 | Episodes only | 25 | 32 |
 
-Each scope loads one detail per candidate of the requested types. Movies
-share one watched lookup. Episodes share one progress lookup per show.
+This search fixture has no watched movies. Each scope loads one detail per
+candidate of the requested types. Movies share one watched lookup.
+Episodes share one progress lookup per show.
 Opening the oldest match and returning adds zero requests. With 51
 unfinished candidates, even **Movies only** stops after two GETs, before
 any history enrichment or title results. These counts exclude sign-in.
