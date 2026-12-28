@@ -101,32 +101,43 @@ class FileControlTests(unittest.TestCase):
         dialog.assert_not_called()
 
     def test_owner_check_after_resume_approval_cannot_seek_another_file(self):
-        approved = checked = False
-        path = SECOND
+        for stage in ('before source recheck', 'after source recheck'):
+            with self.subTest(stage=stage):
+                approved = rechecked = checked = False
+                path = SECOND
 
-        def approve(_):
-            nonlocal approved
-            approved = True
-            return True
+                def approve(_):
+                    nonlocal approved
+                    approved = True
+                    return True
 
-        def playing_file():
-            nonlocal checked
-            checked = approved
-            return path
+                def playing_file(when=stage):
+                    nonlocal checked
+                    checked = approved and (when == 'before source recheck' or rechecked)
+                    return path
 
-        def owner():
-            nonlocal path
-            if checked:
-                path = FIXTURE
-            return 4
+                def owner():
+                    nonlocal path
+                    if checked:
+                        path = FIXTURE
+                    return 4
 
-        self.session = RecordingSession(self.player, 4, lambda: False, owner, playing_file=playing_file)
-        self.start()
-        previous = self.replay()
-        seek = Mock(return_value=None)
-        self.assertFalse(self.session.controls.resume(previous, approve, seek))
-        self.assertEqual(path, FIXTURE)
-        seek.assert_not_called()
+                self.session = RecordingSession(self.player, 4, lambda: False, owner, playing_file=playing_file)
+                self.start()
+                previous = self.replay()
+                bookmark = previous.stopped_bookmark
+
+                def read_source(read=bookmark):
+                    nonlocal rechecked
+                    result = read()
+                    rechecked = approved
+                    return result
+
+                previous.stopped_bookmark = read_source
+                seek = Mock(return_value=None)
+                self.assertFalse(self.session.controls.resume(previous, approve, seek))
+                self.assertEqual(path, FIXTURE)
+                seek.assert_not_called()
 
     def test_switch_during_resume_confirmation_blocks_seek(self):
         previous = self.replay()

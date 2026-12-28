@@ -100,6 +100,20 @@ class FeedSeriesTests(unittest.TestCase):
                 self.assertEqual(self.library.widget_feed_episode_details(feed, ref, item, 1, 2)['items'], [rows[1]])
                 self.assertFalse(any(key[0] == 'season_episodes' and key[1] != 20 for key in self.session.calls))
 
+    def test_episode_directory_binds_show_and_flags_without_modifying_progress_rows(self):
+        for feed in FEEDS:
+            with self.subTest(feed=feed):
+                ref, item = self.source(feed)
+                with patch.object(self.library, '_with_show_identity', wraps=Library._with_show_identity) as bind:
+                    rows = self.library.widget_feed_episodes(feed, ref, item, 1)['items']
+                originals = bind.call_args.args[0]
+                self.assertEqual(len(originals), len(rows))
+                for original, row in zip(originals, rows, strict=True):
+                    self.assertNotIn('show_trakt_id', original)
+                    self.assertNotIn('playable', original)
+                    self.assertEqual(row['show_trakt_id'], 20)
+                    self.assertIs(row['playable'], False)
+
     def test_continue_season_link_survives_missing_or_renamed_series_title(self):
         ref, item = self.source('continue')
         show = {'ids': {'trakt': 20}}
@@ -210,6 +224,24 @@ class FeedSeriesTests(unittest.TestCase):
                     nested = next(i for i, key in enumerate(self.session.calls) if key[0] == 'season_episodes')
                     self.assertFalse(any(key[0] in {'show_progress', 'paused'} for key in self.session.calls[nested + 1:]))
                     self.assertIsNone(self.library._generation)
+
+    def test_next_directory_rechecks_account_after_binding_the_show_to_all_rows(self):
+        for directory, args in [('widget_feed_seasons', ()), ('widget_feed_episodes', (1,))]:
+            with self.subTest(directory=directory):
+                ref, item = self.source('next')
+
+                def switch_during_projection(rows, show):
+                    bound = Library._with_show_identity(rows, show)
+                    # Skip the initial one-episode Next match. Switch when the
+                    # full season summary or episode directory has been built.
+                    if 'total' in bound[0] or len(bound) == len(self.episodes):
+                        self.session.generation += 1
+                    return bound
+
+                with patch.object(self.library, '_with_show_identity', side_effect=switch_during_projection):
+                    with self.assertRaisesRegex(AuthError, 'session_changed'):
+                        getattr(self.library, directory)('next', ref, item, *args)
+                self.assertIsNone(self.library._generation)
 
     def test_next_selection_mutation_and_final_guard_reject_stale_rows(self):
         ref, item = self.source('next')
