@@ -100,6 +100,25 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(self.provider.account.call_count, 3)
         self.provider.unrestrict.assert_not_called()
 
+    def test_cancel_during_owner_check_blocks_prompt_or_discards_approval(self):
+        for after_approval in (False, True):
+            with self.subTest(after_approval=after_approval):
+                self.cancelled = False
+                self.provider.account.reset_mock()
+                confirm = Mock(return_value=YES)
+
+                def owner(approved=after_approval, prompt=confirm):
+                    if self.provider.account.called and prompt.called == approved:
+                        self.cancelled = True
+                    return 7
+
+                self.provider.current_generation.side_effect = owner
+                self.assertEqual(self.prepare(confirm), ('cancelled', None, None))
+                self.assertEqual(confirm.call_count, int(after_approval))
+                self.provider.account.assert_called_once_with()
+                self.provider.unrestrict.assert_not_called()
+                self.player.assert_not_called()
+
     def test_nested_prepare_and_play_are_blocked_without_consuming_existing_selection(self):
         _, first, generation = self.prepare(lambda _: YES)
         blocked = []

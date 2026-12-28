@@ -51,6 +51,11 @@ class DirectSelection:
         self._confirmed = False
         self._lock = Lock()
 
+    def __reduce__(self):
+        # Copy and pickle share this protocol. A shallow copy would share
+        # the lock but retain a second, independently spendable link.
+        raise TypeError('noncopyable_selection')
+
     def confirm(self, *, title_matches, authorized, host_supported):
         with self._lock:
             if (self._link is None or self._confirmed or title_matches is not True

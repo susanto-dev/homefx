@@ -1,8 +1,13 @@
 """Explicit title, permission and provider support checks for synthetic links."""
+import copy
+import pickle
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import Mock
 
+from tools.direct_playback import PlaybackResult, play_selected
 from tools.direct_selection import DirectSelection
+from resources.lib.debrid_client import Download
 
 MOVIE = {'kind': 'movie', 'trakt_id': 4}
 EPISODE = {'kind': 'episode', 'show_trakt_id': 4, 'season': 1, 'episode': 2}
@@ -62,8 +67,27 @@ class DirectSelectionTests(unittest.TestCase):
             self.assertIsNone(choice.consume(title, generation))
             self.assertIsNone(choice.consume(EPISODE, 1))
 
-    def test_parallel_consumers_receive_one_link_total(self):
+    def test_approval_cannot_be_copied_or_serialized(self):
         choice = DirectSelection(MOVIE, LINK, 1).confirm(**YES)
+        for duplicate in (copy.copy, copy.deepcopy, pickle.dumps):
+            with self.subTest(operation=duplicate.__name__):
+                with self.assertRaisesRegex(TypeError, '^noncopyable_selection$'):
+                    duplicate(choice)
+        self.assertEqual(choice.consume(MOVIE, 1), LINK)
+
+    def test_parallel_submissions_resolve_and_dispatch_only_once(self):
+        choice = DirectSelection(MOVIE, LINK, 1).confirm(**YES)
+        provider = Mock()
+        provider.current_generation.return_value = 1
+        media = 'https://cdn.example/clip.mp4'
+        provider.unrestrict.return_value = Download('demo', media, 'clip.mp4', 42)
+        player = Mock(return_value=True)
+
+        def submit(_):
+            return play_selected(choice, MOVIE, 1, provider, player, lambda: False)
+
         with ThreadPoolExecutor(max_workers=4) as pool:
-            results = list(pool.map(lambda _: choice.consume(MOVIE, 1), range(8)))
-        self.assertCountEqual(results, [LINK] + [None] * 7)
+            results = list(pool.map(submit, range(8)))
+        self.assertCountEqual(results, [PlaybackResult.ACCEPTED] + [PlaybackResult.SOURCE_MISSING] * 7)
+        provider.unrestrict.assert_called_once_with(LINK, expected_generation=1)
+        player.assert_called_once_with(media, MOVIE, 0)
