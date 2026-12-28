@@ -6,11 +6,32 @@ import unittest
 from unittest.mock import patch
 
 from test_selected_series import SeriesSession
+from test_trakt_show_progress import NOW, row
 from resources.lib import trakt_views
 from resources.lib.trakt_auth import AuthError
 from resources.lib.trakt_client import ApiError
 from resources.lib.trakt_library import Library, MemoryCache
 from resources.lib.trakt_preferences import AccountPreferences, PreferencesError
+
+
+class DashboardSummaryTests(unittest.TestCase):
+    def test_one_series_validation_for_tied_pauses_and_upcoming_episodes(self):
+        episodes = [row(2, 1, progress=65, pause=NOW), row(1, 3, progress=20, pause=NOW),
+                    row(3, 1, status='upcoming'), row(2, 2, watched=None, status='upcoming'),
+                    row(1, 1, watched=None), row(1, 2), row(0, 1, progress=50, pause=NOW)]
+        with patch.object(trakt_views, '_series_rows', wraps=trakt_views._series_rows) as validate:
+            summary = trakt_views.show_dashboard(episodes)
+        validate.assert_called_once_with(episodes)
+        self.assertEqual(summary['next_code'], 'S01E02')
+        self.assertEqual((summary['aired_count'], summary['remaining_count']), (4, 3))
+        self.assertEqual((summary['paused_count'], summary['upcoming_count']), (2, 2))
+        self.assertEqual(summary['latest_pause'], dict(season=1, episode=3, last_played=NOW, progress=20))
+        self.assertEqual(summary['first_upcoming'],
+                         dict(season=2, episode=2, release_at=episodes[3]['release_at']))
+
+    def test_invalid_special_fails_even_when_a_regular_episode_is_available(self):
+        with self.assertRaisesRegex(ApiError, 'invalid_progress'):
+            trakt_views.show_dashboard([row(1, 1), row(0, 1, progress=101)])
 
 
 class DashboardTests(unittest.TestCase):

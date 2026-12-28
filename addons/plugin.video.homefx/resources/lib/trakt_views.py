@@ -228,7 +228,6 @@ def _series_rows(rows):
     return rows
 
 
-
 def show_progress(rows, selection):
     """Separate pause, narrative-next and future metadata for one regular show.
 
@@ -237,6 +236,11 @@ def show_progress(rows, selection):
     """
     if type(selection) is not str or selection not in {"continue", "next", "upcoming"}:
         raise ApiError("invalid_filter")
+    return _select_progress(_regular_progress(rows), selection)
+
+
+def _regular_progress(rows):
+    """Validate the entire series before excluding specials from progress."""
     regular = []
     for row in _series_rows(rows):
         release, paused = row.get("release_at"), row.get("last_played")
@@ -250,6 +254,10 @@ def show_progress(rows, selection):
             raise ApiError("invalid_progress")
         if row["season"] > 0:
             regular.append(row)
+    return regular
+
+
+def _select_progress(regular, selection):
     narrative = lambda row: (row["season"], row["episode"])
     if selection == "upcoming":
         return sorted((row for row in regular if row["release_status"] == "upcoming"
@@ -257,7 +265,7 @@ def show_progress(rows, selection):
                       key=lambda row: (row["release_at"], *narrative(row)))
     aired = [row for row in regular if row["release_status"] == "aired" and row["watched"] is False]
     if selection == "next":
-        return sorted(aired, key=narrative)[:1]
+        return [min(aired, key=narrative)] if aired else []
     unfinished = sorted((row for row in aired if 0 < row["progress"] < 100
                          and row["last_played"] is not None), key=narrative)
     return sorted(unfinished, key=lambda row: row["last_played"], reverse=True)
@@ -308,11 +316,12 @@ def selected_pauses(pauses, now):
 
 def show_dashboard(rows, partial_ids=()):
     """Summarize regular episodes without inferring missing watch evidence."""
-    paused = show_progress(rows, 'continue')
-    upcoming = show_progress(rows, 'upcoming')
-    candidate = show_progress(rows, 'next')
+    regular = _regular_progress(rows)
+    paused = _select_progress(regular, 'continue')
+    upcoming = _select_progress(regular, 'upcoming')
+    candidate = _select_progress(regular, 'next')
     next_code = f"S{candidate[0]['season']:02d}E{candidate[0]['episode']:02d}" if candidate else ''
-    aired = [row for row in rows if row['season'] > 0 and row['release_status'] == 'aired']
+    aired = [row for row in regular if row['release_status'] == 'aired']
     watched = sum(row['watched'] is True for row in aired)
     remaining = sum(row['watched'] is False for row in aired)
     partial = any(0 < row['progress'] < 100 or (row['show_id'], row['trakt_id']) in partial_ids
