@@ -262,6 +262,37 @@ class ViewTests(unittest.TestCase):
             row, = views.continued(events, NOW)
             self.assertEqual(row["progress"], 50)
 
+    def test_untitled_pause_keeps_special_coordinates_and_prefers_a_tied_real_title(self):
+        item = dict(episode(1), season=0, title=None)
+        event = dict(pause(101), episode=item)
+        row, = views.continued([event], NOW)
+        self.assertEqual(row["title"], "Episode S00E01")
+        self.assertIsNone(item["title"])
+        named = dict(event, episode=dict(item, title="Special"))
+        for events in ([event, named], [named, event]):
+            row, = views.continued(events, NOW)
+            self.assertEqual(row["title"], "Special")
+            self.assertNotIn("title_unknown", row)
+        blank = dict(event, episode=dict(item, title=" "))
+        for events in ([event, blank], [blank, event]):
+            row, = views.continued(events, NOW)
+            self.assertEqual(row["title"], "Episode S00E01")
+        reset = pause(101, progress=0, when="2026-11-11T22:00:00Z")
+        self.assertEqual(views.continued([reset, event], NOW), [])
+
+    def test_untitled_pause_still_needs_episode_identity_air_date_and_explicit_null(self):
+        item = dict(episode(1), title=None)
+        missing = item.copy()
+        del missing["title"]
+        for invalid in (missing, dict(item, title=7), dict(item, number=0), dict(item, season=True),
+                        dict(item, ids={"trakt": 2**63}), dict(item, first_aired=None),
+                        dict(item, first_aired="2027-01-01T00:00:00Z")):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(views.continued([dict(pause(101), episode=invalid)], NOW), [])
+        movie = dict(pause(101, kind="movie"), movie={"ids": {"trakt": 101},
+                     "title": None, "released": "2026-11-01"})
+        self.assertEqual(views.continued([movie], NOW), [])
+
     def test_continued_checks_episode_identity_even_on_a_reset(self):
         older = dict(pause(101), episode=episode(1))
         latest = pause(101, progress=0, when="2026-11-11T22:00:00Z")
