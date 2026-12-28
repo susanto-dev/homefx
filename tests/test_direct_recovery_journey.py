@@ -110,6 +110,15 @@ class ResolutionRecoveryTests(DebridFixture, unittest.TestCase):
         self.assertEqual(self.recording.play_with_recovery(*args), (PlaybackResult.ACCEPTED, None))
         self.player.assert_called_once_with(MEDIA, EPISODE, 0)
 
+    def test_disconnect_after_confirmation_spends_choice_without_resolving(self):
+        args = self.prepared()
+        before = len(self.network.calls)
+        self.assertTrue(self.open().session.disconnect())
+        self.assertEqual(self.recording.play_with_recovery(*args), (PlaybackResult.SESSION_CHANGED, None))
+        self.assertEqual(self.recording.play_with_recovery(*args), (PlaybackResult.SOURCE_MISSING, None))
+        self.assertEqual(len(self.network.calls), before)
+        self.player.assert_not_called()
+
     def test_replaced_account_does_not_attempt_resolution(self):
         args = self.prepared()
         self.login('second')

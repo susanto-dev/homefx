@@ -103,6 +103,35 @@ class SelectedSeriesTests(unittest.TestCase):
         self.assertEqual(self.library.widget_selected_details(
             'next', self.refs['next'], legacy[0]['item_ref'])['items'], legacy[:1])
 
+    def test_mixed_lists_validate_all_titles_but_only_project_selected_shows(self):
+        available = {i: ListRef(i, 'me', f'List {i}', True) for i in range(1, 6)}
+        movies = [{'type': 'movie', 'movie': {'ids': {'trakt': i}, 'title': f'Movie {i}',
+                   'year': 2025, 'released': '2025-01-01'}} for i in range(1, 1999)]
+        sources = {i: movies + [{'type': 'show', 'show': {'ids': {'trakt': j}, 'title': f'Show {j}',
+                   'year': 2025, 'first_aired': '2025-01-01T00:00:00Z'}} for j in (2*i-1, 2*i)]
+                   for i in available}
+        reads = []
+
+        def read(operation, owner, key):
+            reads.append((operation, owner, key))
+            return sources[key]
+
+        def select():
+            return Library._selected_shows(list(available), available, read, trakt_views._now(None),
+                                           10, 'selected_limit')
+
+        with patch.object(trakt_views, '_stamp', wraps=trakt_views._stamp) as parse_date:
+            shows, unsupported = select()
+            self.assertEqual(parse_date.call_count, 10)
+        self.assertEqual(reads, [('list_items', 'me', i) for i in available])
+        self.assertEqual(list(shows), list(range(1, 11)))
+        self.assertEqual(unsupported, 0)
+        for invalid in (movies[0], {'type': 'movie', 'movie': {'ids': {'trakt': 1999},
+                                                               'title': 'Movie', 'year': True}}):
+            sources[5][-1] = invalid
+            with self.assertRaisesRegex(ApiError, 'invalid_metadata'):
+                select()
+
     def test_global_pause_and_air_order_deduplicate_and_use_one_snapshot(self):
         self.session.pause(1, 2, '2024-01-01')
         self.session.pause(2, 2, '2025-01-01')

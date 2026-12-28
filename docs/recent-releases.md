@@ -438,3 +438,11 @@ removes the earlier pause from Continue watching and progress views.
 Watch history still determines watched status. The offline recorder
 prevents copying a playback or resume decision for a second use.
 Preview stays synthetic and Development stays read-only.
+
+## Filtering mixed lists and handling account changes (0.17.72 candidate)
+
+Development still checks every movie and show in a mixed list but builds
+rows only for the requested type. The offline recorder treats a disconnect
+or an expired grant as an account change. It discards the old source
+choice without trying to resolve it. Preview stays synthetic and
+Development stays read-only.
