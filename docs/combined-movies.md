@@ -26,6 +26,10 @@ Each row reads the lists and history independently. A newer 0% or 100%
 record replaces an older partial pause, so a missing pause cannot tell you
 whether someone started a movie.
 
+Unfinished movies appear most recently paused first. HomeFX compares the
+full pause time, including fractions of a second, and uses the movie
+identity to break exact ties.
+
 A movie on two lists appears once, identified by its Trakt movie ID. Shows
 stay out of these rows. A watched movie drops out of Unfinished even if an old
 pause remains. The explicit [Continue Watching](continue-widget.md) feed covers
@@ -86,8 +90,11 @@ and remote focus still need checking.
 
 The chooser checks account identity. Opening a view reads the current selection
 and complete list contents. If there are movies, HomeFX joins them with one
-watched snapshot and one set of pauses for that request. Pagination can require
-multiple service calls. Reopening a page, widget or detail can repeat this work.
+watched snapshot and one set of pauses for that request. HomeFX checks each
+list entry, including repeated movies, before reading history. It reuses the
+checked titles, descriptions and release dates when adding progress. This
+saves local processing time without skipping any service pages. Reopening
+a page, widget or detail can repeat this work.
 
 This view supports up to five selected lists and 10,000 distinct movies. Existing
 service, page, size and request limits can stop a read earlier. If the combined view

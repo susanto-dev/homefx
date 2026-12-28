@@ -212,9 +212,16 @@ def _season_rows(items, maximum):
 
 def metadata_rows(items, kind, wrapped=False):
     """Project basic title metadata without inferring release or watched state."""
+    rows = []
+    _validate_titles(items, kind, wrapped, output=rows)
+    return rows
+
+
+def _validate_titles(items, kind, wrapped, *, output=None):
+    """Validate the entire result, building display rows only for projection callers."""
     if not isinstance(items, list) or len(items) > 10000:
         raise ApiError("invalid_metadata")
-    rows, seen = [], set()
+    seen = set()
     for item in items:
         if not isinstance(item, dict):
             raise ApiError("invalid_metadata")
@@ -230,9 +237,9 @@ def metadata_rows(items, kind, wrapped=False):
                 (year is not None and (type(year) is not int or not 1 <= year <= 9999))):
             raise ApiError("invalid_metadata")
         seen.add(ident)
-        rows.append({"kind": kind, "trakt_id": ident, "title": title, "year": year,
-                     "watched": None, "release_status": "unknown", "playable": False})
-    return rows
+        if output is not None:
+            output.append({"kind": kind, "trakt_id": ident, "title": title, "year": year,
+                           "watched": None, "release_status": "unknown", "playable": False})
 
 
 def retry_delay(headers, now=None):
@@ -274,13 +281,13 @@ class Client:
         operators = set('+ -&|!(){}[]^"~*?:/\\'.replace(' ', ''))
         literal = ''.join(('\\' + c) if c in operators else c for c in query)
         rows = self._pages("/search/" + kind + "?" + urlencode({"query": literal, "fields": "title"}))
-        metadata_rows(rows, kind, wrapped=True)
+        _validate_titles(rows, kind, wrapped=True)
         return rows
 
     def related_movies(self, trakt_id):
         trakt_id = metadata_id(trakt_id)
         rows = self._pages("/movies/" + str(trakt_id) + "/related")
-        metadata_rows(rows, "movie")
+        _validate_titles(rows, "movie", wrapped=False)
         return rows
 
     def _get(self, path):

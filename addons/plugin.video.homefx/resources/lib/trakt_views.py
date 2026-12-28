@@ -60,15 +60,21 @@ def _row(item, kind, watched, pause, now):
         raise ApiError("invalid_metadata")
     release = _stamp(item.get("first_aired" if kind == "episode" else "released"),
                      date_only=kind == "movie")
+    row = {"id": "trakt:" + kind + ":" + str(ident), "trakt_id": ident,
+           "kind": kind, "title": item["title"], "release_at": release}
+    return _with_progress(row, watched, pause, now)
+
+
+def _with_progress(row, watched, pause, now):
+    """Add progress to a private row, with the release status at the time of the join."""
+    release = row["release_at"]
     progress, last_played = pause or (0, None)
     if watched is True:
         progress, last_played = 0, None
     status = "unknown_date" if release is None else "upcoming" if release > now else "aired"
-    return {"id": "trakt:" + kind + ":" + str(ident), "trakt_id": ident,
-            "kind": kind, "title": item["title"], "release_at": release,
-            "release_status": status, "watched": watched, "progress": progress,
-            "last_played": last_played,
-            "aired_unwatched": status == "aired" and watched is False}
+    row.update(release_status=status, watched=watched, progress=progress, last_played=last_played,
+               aired_unwatched=status == "aired" and watched is False)
+    return row
 
 
 def _list_description(media):
@@ -438,6 +444,20 @@ def _movie_pauses(rows, now):
     return {ident: value for ident, value in latest.items() if 0 < value[0] < 100}
 
 
+def _list_movie_progress(rows, watched, paused, now):
+    """Join movie rows already validated and deduplicated by the list reader."""
+    if (not isinstance(watched, (list, tuple))
+            or any(type(i) is not int or not 1 <= i < 2**63 for i in watched)):
+        raise ApiError("invalid_progress")
+    watched_ids = frozenset(watched)
+    if len(watched_ids) != len(watched):
+        raise ApiError("invalid_progress")
+    now = _now(now)
+    pauses = _movie_pauses(paused, now)
+    return [_with_progress(dict(row, pause_checked=True), row["trakt_id"] in watched_ids,
+                           pauses.get(row["trakt_id"]), now) for row in rows]
+
+
 def movies(metadata, watched_ids=None, paused=(), now=None, *, strict_pauses=False):
     """watched_ids is a complete watched snapshot, or None if not fetched.
 
@@ -478,10 +498,10 @@ def widget_order(rows):
             return (3, MIN_TIME, row["id"])
         if row["watched"] is None:
             return (4, MIN_TIME, row["id"])
-        if row["progress"] > 0:
-            played = row["last_played"] or MIN_TIME
-            return (0, -played.toordinal(), -played.hour, -played.minute, -played.second, row["id"])
-        return (1, -release.toordinal(), -release.hour, -release.minute, -release.second, row["id"])
+        unfinished = row["progress"] > 0
+        instant = (row["last_played"] or MIN_TIME) if unfinished else release
+        return (0 if unfinished else 1, -instant.toordinal(), -instant.hour, -instant.minute,
+                -instant.second, -instant.microsecond, row["id"])
     return sorted(rows, key=key)
 
 

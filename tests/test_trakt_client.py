@@ -226,6 +226,27 @@ class ClientTests(unittest.TestCase):
         with self.assertRaises(ApiError):
             Client(Transport(response([{"type": "show", "show": valid}])), "id", "token").search_titles("x")
 
+    def test_search_and_related_validate_last_page_across_the_full_client_bound(self):
+        movies = [{"title": f"Example {i} Café 東京", "year": 2026, "ids": {"trakt": i}}
+                  for i in range(1, 10001)]
+        for search in (True, False):
+            rows = [{"type": "movie", "movie": movie} for movie in movies] if search else movies
+            pages = [response(rows[i:i + 100], 100, 1 + i // 100) for i in range(0, len(rows), 100)]
+            last = movies[-1]
+            for change in ({}, {"ids": {"trakt": 1}}, {"title": "A\u00a0B\u200d"}, {"year": True}):
+                with self.subTest(search=search, change=change):
+                    pages[-1].body[-1] = ({"type": "movie", "movie": dict(last, **change)}
+                                         if search else dict(last, **change))
+                    request = Transport(*pages)
+                    client = Client(request, "id", "token", max_pages=100, max_items=10000)
+                    read, argument = (client.search_titles, "example") if search else (client.related_movies, 11)
+                    if change:
+                        with self.assertRaisesRegex(ApiError, "invalid_metadata"):
+                            read(argument)
+                    else:
+                        self.assertEqual(read(argument), rows)
+                    self.assertEqual(len(request.calls), 100)
+
     def test_watched_movies_complete_snapshot_has_no_pagination_request(self):
         request = Transport(response([{"plays": 2, "movie": {"ids": {"trakt": 10}}},
                                       {"plays": 1, "movie": {"ids": {"trakt": 20}}}]))

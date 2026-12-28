@@ -180,9 +180,11 @@ loading personal and liked lists if you have no saved selection or more than
 five lists selected. With no selection the view is empty. For larger selections,
 browse or search one list.
 
-Opening a page or detail can read all selected lists again. Unsupported entries
-are skipped. A failed list read or conflicting details for the same title
-identity stop the result, even on page one.
+Opening a page or detail can read all selected lists again. HomeFX checks
+every list before filtering. Date folders sort only the matching titles.
+Title details and **Show containing lists** check membership without sorting
+the catalogue. Unsupported entries are skipped. A failed read or conflicting
+details for the same title stop the result, even on page one.
 
 Catalogue details recheck membership. If a show drops from two lists to one,
 its old Shared detail stops working and All can still show it. Discovery and

@@ -537,23 +537,28 @@ class Library:
             date_view, kind = CATALOGUE_TYPED_DATES.get(feed, (feed, None))
             if kind is None:
                 kind = {'catalogue_movies': 'movie', 'catalogue_shows': 'show'}.get(feed)
-            visible = [dict(row, list_count=counts[identity]) for identity, row in titles.items()
+            # browse_list projected fresh rows. Reuse them after all duplicate checks.
+            visible = [row for identity, row in titles.items()
                        if (kind is None or row['kind'] == kind)
                        and (feed != 'catalogue_shared' or counts[identity] >= 2)
                        and (feed != 'catalogue_single' or counts[identity] == 1)
                        and (query is None or query in row['title'].casefold())]
-            visible.sort(key=lambda row: (row['title'].casefold(), row['year'] or 10000,
-                                          row['kind'], row['trakt_id']))
-            # Stable sorting preserves the catalogue order for equal instants.
             if date_view == 'catalogue_released':
                 visible = [row for row in visible if row['release_status'] == 'aired']
-                visible.sort(key=lambda row: row['release_at'], reverse=True)
             elif date_view in {'catalogue_upcoming', 'catalogue_next_30'}:
+                window = timedelta(days=30)
                 visible = [row for row in visible if row['release_status'] == 'upcoming'
-                           and (date_view == 'catalogue_upcoming' or row['release_at'] - now <= timedelta(days=30))]
-                visible.sort(key=lambda row: row['release_at'])
+                           and (date_view == 'catalogue_upcoming' or row['release_at'] - now <= window)]
             elif date_view == 'catalogue_undated':
                 visible = [row for row in visible if row['release_at'] is None]
+
+            # A detail or membership lookup checks every eligible identity regardless
+            # of order. For display, stable date sorting keeps title order for ties.
+            if item_ref is None:
+                visible.sort(key=lambda row: (row['title'].casefold(), row['year'] or 10000,
+                                              row['kind'], row['trakt_id']))
+                if date_view in {'catalogue_released', 'catalogue_upcoming', 'catalogue_next_30'}:
+                    visible.sort(key=lambda row: row['release_at'], reverse=date_view == 'catalogue_released')
             result = self._page_result({'items': visible, 'guard': guard,
                                         'unsupported_count': unsupported}, page)
             sources = dict(zip(selected, refs, strict=True))
@@ -579,8 +584,8 @@ class Library:
                     guard()
                     return target
 
-                return dict(result, folder=folder)
-            if containing_lists:
+                result['folder'] = folder
+            elif containing_lists:
                 match, = self._catalogue_matches(account, epoch, feed, result['items'], item_ref)
                 keys = members[(match['kind'], match['trakt_id'])]
                 result['items'] = [{'name': available[key].name, 'personal': available[key].writable,
@@ -589,6 +594,9 @@ class Library:
             else:
                 result['items'] = self._catalogue_links(account, epoch, feed, result['items'],
                                                         item_ref, first, sources, guard)
+            if not containing_lists:
+                for row in result['items']:
+                    row['list_count'] = counts[(row['kind'], row['trakt_id'])]
             guard()
             return result
         except (AuthError, ApiError):
@@ -649,31 +657,30 @@ class Library:
                 'combined_movies', ref, early_limit='combined_movies_limit')
             read = self._guarded_reader(guard)
             now = trakt_views._now(None)
-            normalized, metadata, unsupported = {}, [], 0
+            normalized, unsupported = {}, 0
             for key in selected:
                 source = available[key]
                 entries = read('list_items', source.owner, source.trakt_id)
                 view = trakt_views.browse_list(entries, now)
                 unsupported += view['unsupported_count']
                 # Compare only normalized movie fields, ignoring per-list rank and notes.
-                raw = (entry['movie'] for entry in entries if entry['type'] == 'movie')
-                movies = (row for row in view['items'] if row['kind'] == 'movie')
-                for media, row in zip(raw, movies, strict=True):
+                for row in view['items']:
+                    if row['kind'] != 'movie':
+                        continue
                     ident = row['trakt_id']
                     if ident in normalized:
                         if normalized[ident] != row:
                             raise ApiError('conflicting_metadata')
                         continue
-                    if len(metadata) >= 10000:
+                    if len(normalized) >= 10000:
                         raise ApiError('combined_movies_limit')
                     normalized[ident] = row
-                    metadata.append(media)
 
             rows = []
-            if metadata:
+            if normalized:
                 pauses = read('paused')
                 watched = read('watched_movies')
-                rows = self._movie_rows(metadata, watched, pauses, now, movie_filter)
+                rows = self._movie_rows(normalized.values(), watched, pauses, now, movie_filter)
             result = self._page_result({'items': rows, 'unsupported_count': unsupported,
                                         'guard': guard}, page)
             refs = self._preferences.widget_feed_item_refs(account, 'combined_movies',
@@ -1453,12 +1460,8 @@ class Library:
             raise
 
     @staticmethod
-    def _movie_rows(metadata, watched, pauses, now, movie_filter):
-        if (not isinstance(watched, (list, tuple))
-                or any(type(i) is not int or not 1 <= i < 2**63 for i in watched)
-                or len(set(watched)) != len(watched)):
-            raise ApiError("invalid_progress")
-        rows = trakt_views.movies(metadata, frozenset(watched), pauses, now, strict_pauses=True)
+    def _movie_rows(movies, watched, pauses, now, movie_filter):
+        rows = trakt_views._list_movie_progress(movies, watched, pauses, now)
         return trakt_views.movie_filter(rows, movie_filter)
 
     def movie_view(self, key, now=None, movie_filter="all", *, _guard=None):
@@ -1474,13 +1477,8 @@ class Library:
             revision = self._data_revision()
             source = self.list_items(key)
             self._assert_view(generation, revision)
-            trakt_views.browse_list(source, now)  # Validate complete list, including mixed types.
-            metadata = []
-            for item in source:
-                if not isinstance(item, dict):
-                    raise ApiError("invalid_metadata")
-                if item.get("type") == "movie":
-                    metadata.append(item.get("movie"))
+            view = trakt_views.browse_list(source, now)
+            metadata = [row for row in view['items'] if row['kind'] == 'movie']
             if not metadata:
                 self._assert_view(generation, revision)
                 return []
