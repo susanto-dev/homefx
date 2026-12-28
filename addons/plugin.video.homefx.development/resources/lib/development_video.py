@@ -1088,11 +1088,6 @@ class _SavedListCheck(TraktListUI):
         return not self.cancelled()
 
 
-def _finish(plugin, handle, succeeded):
-    if type(handle) is int and handle >= 0:
-        plugin.endOfDirectory(handle, succeeded=succeeded, cacheToDisc=False)
-
-
 def _widget_help(dialog, monitor):
     """Show fixed instructions without opening a profile or following a widget route."""
     menus = ((TITLE + ' — Widget setup', WIDGET_HELP),
@@ -1305,6 +1300,14 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
     No arbitrary endpoint, profile, identity, write or playback input is accepted.
     """
     handle, action, details = None, None, False
+
+    def finish(succeeded):
+        # Kodi can consume the handle before raising. Cleanup must never retry it.
+        nonlocal handle
+        if type(handle) is int and handle >= 0:
+            current, handle = handle, None
+            plugin.endOfDirectory(current, succeeded=succeeded, cacheToDisc=False)
+
     try:
         if (addon.getAddonInfo('id') != ADDON_ID or len(argv) < 2
                 or argv[0] != 'plugin://' + ADDON_ID + '/'):
@@ -1315,10 +1318,10 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             raise ValueError()
         query = query[1:] if query.startswith('?') else query
         if not query:
-            if handle < 0:
+            if handle < 0 or monitor.abortRequested():
                 raise ValueError()
             plugin.setPluginCategory(handle, TITLE + ' — read-only; no playback')
-            for label, action in (
+            for label, menu_action in (
                 ('Widget folders (choose in your skin)', 'widget_menu'),
                 ('Widget setup help', 'widget_help'),
                 ('Device / build information (no network)', 'device_info'),
@@ -1344,12 +1347,17 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 ('Disconnect this video add-on locally', 'disconnect'),
                 ('Time one catalogue load (reads Trakt lists)', 'time_catalogue'),
                 ('Time one selected list (reads Trakt)', 'time_list')):
-                folder = action in {'sources', 'browse_sources', 'catalogue_sources', 'movie_sources', 'widget_menu'}
-                target = (routes.url('trakt_' + action, addon_id=ADDON_ID) if folder
-                          else 'plugin://' + ADDON_ID + '/?' + urlencode({'action': action}))
-                if plugin.addDirectoryItem(handle, target, item_factory(label=label), folder) is False:
+                if monitor.abortRequested():
                     raise ValueError()
-            _finish(plugin, handle, True)
+                folder = menu_action in {'sources', 'browse_sources', 'catalogue_sources', 'movie_sources', 'widget_menu'}
+                target = (routes.url('trakt_' + menu_action, addon_id=ADDON_ID) if folder
+                          else 'plugin://' + ADDON_ID + '/?' + urlencode({'action': menu_action}))
+                item = item_factory(label=label)
+                if monitor.abortRequested() or plugin.addDirectoryItem(handle, target, item, folder) is False:
+                    raise ValueError()
+            if monitor.abortRequested():
+                raise ValueError()
+            finish(True)
             return True
         pairs = parse_qsl(query, strict_parsing=True, keep_blank_values=True, max_num_fields=7)
         data = dict(pairs)
@@ -1365,17 +1373,20 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             details = route in routes.DETAIL_ROUTES
         if monitor.abortRequested():
             if not details and action not in SEARCH_ACTIONS:
-                _finish(plugin, handle, False)
+                finish(False)
             return False
 
         if action == 'widget_help':
             success = _widget_help(dialog, monitor)
-            _finish(plugin, handle, False)
+            finish(False)
             return success
         if action == 'device_info':
             message = local_info() if callable(local_info) else 'Local device/build information unavailable.'
+            if monitor.abortRequested():
+                finish(False)
+                return False
             dialog.textviewer(TITLE + ' — Device / build information', message)
-            _finish(plugin, handle, False)
+            finish(False)
             return True
         if route == 'trakt_widget_menu':
             result = WidgetDirectoryUI(plugin, item_factory, progress_factory, monitor,
@@ -1393,15 +1404,21 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
             if (dialog.yesno(TITLE, 'Check this video add-on\'s own local storage? No network request. '
                              'Never share tokens, codes, profile paths or backups.') is not True
                     or monitor.abortRequested()):
-                _finish(plugin, handle, False)
+                finish(False)
                 return False
             profile, _ = context()
+            if monitor.abortRequested():
+                finish(False)
+                return False
             if action == 'probe':
                 message = probe(profile)
             else:
                 message = _local_status(profile)
+            if monitor.abortRequested():
+                finish(False)
+                return False
             dialog.textviewer(TITLE, message)
-            _finish(plugin, handle, False)
+            finish(False)
             return True
 
         def factory(*, cancelled):
@@ -1409,7 +1426,11 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                 raise ValueError()
             profile, config = context()
             if action == 'connect':
+                if cancelled():
+                    raise ValueError()
                 report = probe(profile)
+                if cancelled():
+                    raise ValueError()
                 if 'Overall: passed' not in report.splitlines():
                     dialog.textviewer(TITLE + ' — private storage', report)
                     raise ValueError()
@@ -1426,15 +1447,15 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
                     'compare_movies': _MovieProgress, 'unwatched_by_show': _UnwatchedEpisodes}
         if action in browsers:
             success = browsers[action](dialog, progress_factory, monitor).browse(factory)
-            _finish(plugin, handle, False)
+            finish(False)
             return success
         if action == 'check_lists':
             success = _SavedListCheck(dialog, progress_factory, monitor).check(factory)
-            _finish(plugin, handle, False)
+            finish(False)
             return success
         if action in {'time_catalogue', 'time_list'}:
             success = _time_load(factory, dialog, progress_factory, monitor, clock, single=action == 'time_list')
-            _finish(plugin, handle, False)
+            finish(False)
             return success
 
         def open_folder(route, **params):
@@ -1475,7 +1496,7 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
         # Consent, a picker or progress cleanup may have processed Kodi shutdown.
         if monitor.abortRequested():
             if action not in SEARCH_ACTIONS:
-                _finish(plugin, handle, False)
+                finish(False)
             return False
         if action in SEARCH_ACTIONS:
             # Only an explicit folder choice navigates away from the search dialog.
@@ -1485,13 +1506,13 @@ def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, tr
         message = ('Connection: ' + result.value + '.' if isinstance(result, FlowResult)
                    else result.message)
         dialog.textviewer(TITLE, message + '\nRead-only Development candidate. No playback or remote writes.')
-        _finish(plugin, handle, False)
+        finish(False)
         return True
     except Exception:
         # Untrusted exceptions, service text and configuration never enter UI/logs.
         try:
             if not details and action not in SEARCH_ACTIONS:
-                _finish(plugin, handle, False)
+                finish(False)
         except Exception:
             return False
         return False
