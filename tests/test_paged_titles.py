@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 from widget_fixtures import WidgetDirectoryFixture
 from resources.lib.trakt_auth import AuthError, TokenSet
 from resources.lib.trakt_client import ApiError, Response
-from resources.lib import trakt_views
+from resources.lib import trakt_client, trakt_views
 from resources.lib.trakt_library import MemoryCache
 
 
@@ -106,6 +106,33 @@ class PagedTitleTests(WidgetDirectoryFixture, unittest.TestCase):
             found = self.library.widget_discovery_page(self.ref, last['items'][0]['item_ref'], 'related', 2)
             self.assertEqual(issue.call_args.args[4], [('movie', n) for n in range(380, 360, -1)])
             self.assertEqual(found['total_items'], 101)
+
+    def test_last_list_page_counts_only_titles_and_projects_only_its_visible_rows(self):
+        self.items = [{'type': 'movie', 'movie': {'ids': {'trakt': ident}, 'title': f'Movie {ident}',
+                       'released': '2025-01-01'}} for ident in range(1, 2001)]
+        self.items[0] = {'type': 'person', 'person': {'ids': {'trakt': 1}}}
+        self.items[-2] = {'type': 'episode', 'episode': {'ids': {'trakt': 2}}}
+        with patch.object(trakt_views, '_stamp', wraps=trakt_views._stamp) as parse_date:
+            result = self.library.widget_list_page(self.ref, 100)
+            self.assertEqual(parse_date.call_count, 18)
+        self.assertEqual(sum('/items?' in path for path in self.calls), 20)
+        self.assertEqual((result['total_items'], result['page_count'], result['unsupported_count']),
+                         (1998, 100, 2))
+        self.assertEqual([row['trakt_id'] for row in result['items']], [*range(1982, 1999), 2000])
+        self.items[-1] = self.items[1]
+        with self.assertRaisesRegex(ApiError, 'invalid_metadata'):
+            self.reopen().widget_list_page(self.ref, 1)
+
+    def test_search_and_related_validate_all_titles_but_only_build_visible_rows(self):
+        source = self.library.widget_list_page(self.ref, 1)['items'][0]
+        for mode in ('search', 'related'):
+            with self.subTest(mode=mode), patch.object(
+                    trakt_client, '_validate_title', wraps=trakt_client._validate_title) as validate:
+                page = self.library.widget_discovery_page(self.ref, source['item_ref'], mode, 2)
+                projected = [call.args[0]['ids']['trakt'] for call in validate.call_args_list
+                             if call.kwargs['project']]
+                self.assertEqual(projected, list(range(380, 360, -1)))
+                self.assertEqual((page['page_count'], page['total_items']), (6, 101))
 
     def test_duplicate_outside_visible_discovery_page_rejects_entire_response(self):
         source = self.library.widget_list_page(self.ref, 1)['items'][0]

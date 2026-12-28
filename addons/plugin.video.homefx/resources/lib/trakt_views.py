@@ -139,12 +139,12 @@ def _list_description(media):
     return result
 
 
-def browse_list(items, now=None, *, only_kind=None):
+def browse_list(items, now=None, *, only_kind=None, window=None):
     """Normalize movie/show entries in list order without inventing watch state.
 
     Season, episode and person entries are explicitly counted as unsupported in
     this browser. Unknown types and malformed supported rows fail the whole read.
-    only_kind limits display work, never validation or duplicate detection.
+    only_kind and window limit display work, never validation or duplicate detection.
     """
     now = _now(now)
     if only_kind not in (None, "movie", "show"):
@@ -152,6 +152,7 @@ def browse_list(items, now=None, *, only_kind=None):
     if not isinstance(items, list) or len(items) > 10000:
         raise ApiError("invalid_metadata")
     rows, seen, unsupported = [], {"movie": set(), "show": set()}, 0
+    total = 0
     for item in items:
         if not isinstance(item, dict):
             raise ApiError("invalid_metadata")
@@ -164,7 +165,12 @@ def browse_list(items, now=None, *, only_kind=None):
             unsupported += 1
             continue
         media = item.get(kind)
-        row = _validate_title(media, kind, seen[kind], project=only_kind is None or kind == only_kind)
+        project = only_kind is None or kind == only_kind
+        if window is not None and project:
+            # Unsupported entries do not consume a position on a title page.
+            project = total in window
+            total += 1
+        row = _validate_title(media, kind, seen[kind], project=project)
         if row is None:
             continue
         row.update(_list_description(media))
@@ -174,7 +180,10 @@ def browse_list(items, now=None, *, only_kind=None):
                    release_at=release,
                    release_status="unknown" if release is None else "upcoming" if release > now else "aired")
         rows.append(row)
-    return {"items": rows, "unsupported_count": unsupported}
+    result = {"items": rows, "unsupported_count": unsupported}
+    if window is not None:
+        result["total_items"] = total
+    return result
 
 
 def episodes(metadata, watched_snapshot, paused=(), now=None):

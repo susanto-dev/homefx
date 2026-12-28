@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import gc
 from threading import Event, get_ident
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from test_direct_playback import LINK, MEDIA, MOVIE
 from test_direct_prepare import YES
@@ -203,6 +203,31 @@ class DirectRecordingTests(unittest.TestCase):
         self.assertEqual(self.play(), PlaybackResult.ALREADY_ATTEMPTED)
         self.provider.unrestrict.assert_called_once()
         self.player.assert_called_once()
+
+    def test_transient_guard_failure_during_av_start_keeps_dispatch_uncertain(self):
+        for field, value, state in (('generation', 8, 'session_changed'),
+                                    ('cancelled', True, 'cancelled'),
+                                    ('cancelled', None, 'unavailable'),
+                                    ('now', -1, 'unavailable')):
+            with self.subTest(field=field, value=value):
+                self.session = DirectRecordingSession(self.provider, self.player, lambda: self.cancelled,
+                                                      clock=lambda: self.now)
+                self.provider.reset_mock()
+                self.player.reset_mock()
+                events = []
+
+                def record(*args, key=field, failure=value):
+                    with patch.object(self, key, failure):
+                        events.append(self.session.callbacks.callback('onAVStarted')())
+                    return True
+
+                self.player.side_effect = record
+                self.assertEqual(self.play(), PlaybackResult.START_UNCERTAIN)
+                self.assertEqual(events, [EventResult.TERMINAL])
+                self.assertEqual(self.session.snapshot().state, state)
+                self.assertEqual(self.play(), PlaybackResult.ALREADY_ATTEMPTED)
+                self.provider.unrestrict.assert_called_once()
+                self.player.assert_called_once()
 
     def test_av_start_in_flight_at_acknowledgement_keeps_the_reservation(self):
         dispatch_thread = get_ident()
