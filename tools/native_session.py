@@ -21,8 +21,10 @@ class RecordingSession:
     look it up again to deliver a delayed notification.
     """
 
-    def __init__(self, player, generation, cancelled, current_generation, *, clock=time.monotonic):
+    def __init__(self, player, generation, cancelled, current_generation, *, clock=time.monotonic,
+                 playing_file=None):
         self._player, self._generation = player, generation
+        self._playing_file = playing_file
         self._cancelled, self._owner, self._clock = cancelled, current_generation, clock
         self._lock = Lock()
         self._choosing = False
@@ -52,7 +54,8 @@ class RecordingSession:
         # A terminal notification can arrive while a subtitle or resume
         # dialog still owns the recorder. Wait for that interaction to end.
         return not self._choosing and (self._current is None or
-                                       self._current._finished and not self._current._offer_lock.locked())
+                                       self._current._finished and not self._current._offer_lock.locked()
+                                       and not self._current._file_lock.locked())
 
     def offer_next(self, previous, candidate, prompt, recheck):
         """Bind one approval to the session's exact completed selection."""
@@ -171,7 +174,7 @@ class RecordingSession:
             try:
                 selection = LocalSelection(self._player, self._last_id, self._generation,
                                            self._cancelled, self._owner, confirmed=confirmed,
-                                           candidates=candidates, clock=self._clock)
+                                           candidates=candidates, clock=self._clock, playing_file=self._playing_file)
             except ValueError:
                 return PlaybackResult.INVALID_INPUT
 

@@ -1,0 +1,68 @@
+"""An unchanged attempt tag cannot excuse a change of recorded file."""
+import unittest
+from unittest.mock import Mock
+
+from test_native_playback import FIXTURE, MOVIE, RecordingPlayer
+from test_native_selection import SECOND, source
+from tools.native_playback import EventResult, PlaybackResult
+from tools.native_session import RecordingSession
+
+
+class FileControlTests(unittest.TestCase):
+    def setUp(self):
+        self.player = RecordingPlayer()
+        self.player.getPlayingFile = Mock(return_value=SECOND)
+        self.player.getAvailableSubtitleStreams = Mock(return_value=['eng'])
+        self.player.setSubtitleStream = Mock(return_value=None)
+        self.session = RecordingSession(self.player, 4, lambda: False, lambda: 4,
+                                        playing_file=self.player.getPlayingFile)
+        self.start()
+
+    def start(self):
+        self.assertEqual(self.session.choose(MOVIE, [source(), source(SECOND)], lambda _: 1),
+                         PlaybackResult.ACCEPTED)
+        self.assertEqual(self.session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+
+    def replay(self):
+        self.assertEqual(self.session.callbacks.sample(18, 90)(), EventResult.ACCEPTED)
+        self.assertEqual(self.session.callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        previous = self.session.current
+        self.start()
+        return previous
+
+    def test_same_file_replay_can_seek_then_select_a_track(self):
+        previous = self.replay()
+        seeks = []
+        self.assertTrue(self.session.controls.resume(previous, lambda _: True, seeks.append))
+        self.assertEqual(seeks, [18])
+        self.assertEqual(self.session.controls.select_subtitle(lambda _: 0, requested=True), 'selected')
+        self.player.setSubtitleStream.assert_called_once_with(0)
+        self.assertEqual(self.player.items, [SECOND, SECOND])
+
+    def test_switch_to_another_authorized_candidate_in_picker_blocks_setter(self):
+        def pick(_):
+            self.player.getPlayingFile.return_value = FIXTURE
+            return 0
+
+        self.assertEqual(self.session.controls.select_subtitle(pick, requested=True), 'stale')
+        self.player.setSubtitleStream.assert_not_called()
+
+    def test_switch_before_search_blocks_dialog_even_if_path_returns(self):
+        dialog = Mock(return_value='selected')
+        for path in (FIXTURE, SECOND):
+            self.player.getPlayingFile.return_value = path
+            self.assertEqual(self.session.controls.search_subtitles(dialog, requested=True), 'stale')
+        dialog.assert_not_called()
+
+    def test_switch_during_resume_confirmation_blocks_seek(self):
+        previous = self.replay()
+        seeks, prompts = [], []
+
+        def confirm(position):
+            prompts.append(position)
+            self.player.getPlayingFile.return_value = FIXTURE
+            return True
+
+        self.assertFalse(self.session.controls.resume(previous, confirm, seeks.append))
+        self.assertEqual(prompts, [18])
+        self.assertEqual(seeks, [])

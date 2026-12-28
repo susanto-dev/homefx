@@ -186,6 +186,16 @@ the account during selection blocks the new dispatch and clears the prior
 attempt’s progress on its next event. The temporary account tests this guard
 without making a provider account a prerequisite for local playback.
 
+An optional `playing_file` check simulates Kodi’s `getPlayingFile()` with
+a recording player. When enabled, AV start, samples, pause, resume and end
+require an exact match with the chosen synthetic file. The
+[control checks](../tests/test_native_file_controls.py) also verify the
+file before opening subtitle search and after track or resume prompts.
+A mismatch or failed check blocks further controls, bookmarks and next
+offers for that attempt, even if the original path returns. Only a tagged
+stop or error can then release the recorder. Matching paths cannot prove
+callback identity or distinguish two plays of the same file.
+
 The [callback bridge](../tools/native_callbacks.py) receives an attempt ID,
 account generation and sequence. A late movie end cannot finish a new
 episode. The [viewer controls](../tools/native_controls.py) stay bound to
