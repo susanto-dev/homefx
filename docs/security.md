@@ -51,17 +51,21 @@ Mondays at 01:23 UTC (09:23 Asia/Kuala_Lumpur). GitHub scheduled jobs can be del
 public-repository schedules may be disabled after prolonged repository inactivity.
 The existing GitHub-managed CodeQL configuration remains separate and unchanged.
 
-Bandit scans add-on and build Python. pip-audit queries published advisories for
-`requirements.txt` (currently no third-party runtime Python packages) and the fully
-version-pinned audit-tool inventory, including its transitive dependencies. Audit
+On documentation-only changes selected by the workflow, the Python job
+validates the inventories and skips the vulnerability scans. Scheduled and
+manual runs include the full scans. Bandit scans add-on and build Python.
+pip-audit queries published advisories for `requirements.txt` (currently no
+third-party runtime Python packages) and the pinned security, build and
+quality tools, including their declared transitive dependencies. Audit
 packages are development-only and excluded from the Kodi ZIP. These checks do not
 scan Kodi/Android, undocumented dependencies, or transitive GitHub Action packages.
 Action commit pins still require manual provenance/advisory review. Audits are not
 licence-compatibility reviews or a guarantee of vulnerability absence.
 
 JSON reports are retained for seven days and counts appear in the run summary.
-Any finding or scanner failure fails the check; independent scans still run and
-reports are uploaded. A missing or skipped report is not a clean result. Review the
+Any Bandit or pip-audit finding or scanner failure fails the check. Independent
+scans still run and reports are uploaded. A missing or skipped report is not a
+clean result. Review the
 run promptly, assess affected code/version and exposure, then make a manual fix or
 record a narrow justified exception. Re-run to verify. Never suppress everything
 just to get a green result. Do not paste credentials or private data into issues.
@@ -302,9 +306,19 @@ enabled by this batch.
 
 ### Compare the GitHub dependency graph with main
 
+The **Compare the scheduled dependency graph** step runs only in the weekly
+`Security scans` workflow on HomeFX `main`. It downloads GitHub's software bill of materials
+(SBOM) to a temporary file using read access, unsets `GH_TOKEN` before the
+offline comparison and removes the file on exit. It neither logs the raw
+export nor uploads it as an artifact.
+
+An inventory difference produces a warning for manual review. Check for
+warnings even when the job passes. A failed download, invalid export or
+comparison error fails the job. These outcomes are independent of the
+Bandit and pip-audit gates.
+
 Use a clean checkout of the default branch and the pinned security tools.
-Save a fresh software bill of materials (SBOM) outside the checkout. Only
-the export requires network access.
+Save a fresh SBOM outside the checkout. Only the export requires network access.
 
 ```sh
 snapshot=$(mktemp)
