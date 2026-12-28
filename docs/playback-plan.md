@@ -171,10 +171,16 @@ checks ownership, generation and deadline. A replacement, disconnect or expired
 claim prevents restoration. A consumed claim cannot be reused. No timer or retry
 is scheduled. The next explicit read still checks the shared request budget.
 
-The [session tests](../tests/test_debrid_session.py) also simulate another
-login winning the store lock during 401 cleanup. The replacement stays signed
-in. A stale read reports a session change and a submitted resolution reports
-an uncertain outcome. Neither request is retried.
+The [session tests](../tests/test_debrid_session.py) check that local status
+still belongs to the same ready grant after reading the clock. Starting a
+refresh can invalidate the status even before the generation changes.
+Cancelling a replacement during the check leaves the original account
+disconnected and suppresses the stale replacement prompt.
+
+The tests also simulate another login winning the store lock during 401
+cleanup. The replacement stays signed in. A stale read reports a session
+change and a submitted resolution reports an uncertain outcome. Neither
+request is retried.
 
 The tests leave the device registration, pending-response classification,
 provider entitlement and Android storage checks above open.
@@ -370,9 +376,11 @@ check the account before presenting the source decision. A successful read
 allows confirmation only if the same generation remains ready. It cannot
 establish entitlement to the link. Before refreshing an expired grant,
 the recorder rechecks the local account generation and refresh state.
-A replacement during the initial check requires another explicit request
-before reading the new account. Refresh changes the generation, so
-the viewer must request a fresh check. Replacing the account during
+The session checks that generation again before reading the account or
+claiming a refresh. The [readiness tests](../tests/test_direct_readiness.py)
+switch accounts after the last local check. The recorder waits for another
+explicit request before reading the new account. A refresh also changes
+the generation and requires a fresh check. Replacing the account during
 confirmation discards the answer. A simulated 429 with a 120-second wait
 still blocks a reopened session at 119 seconds. A separate request at 120
 seconds can reach the account again. No timer, retry or automatic playback

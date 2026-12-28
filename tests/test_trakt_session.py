@@ -139,8 +139,9 @@ class DeviceLoginTests(SessionFixture):
                 with self.subTest(signal=signal, after=after):
                     self.oauth_calls.clear()
                     self.begin_login_and_advance_to_poll()
-                    answers = iter([False, signal] if after else [signal])
-                    state = self.session.poll_login(cancelled=answers.__next__)
+                    def abort(after=after, signal=signal):
+                        return False if after and len(self.oauth_calls) == 1 else signal
+                    state = self.session.poll_login(cancelled=abort)
                     self.assertEqual(state, 'cancelled')
                     self.assertEqual(len(self.oauth_calls), 2 if after else 1)
                     self.assertEqual(self.store.snapshot().state, 'disconnected')
@@ -181,6 +182,40 @@ class DeviceLoginTests(SessionFixture):
 
 
 class SessionClockTests(SessionFixture):
+    def check_clock_cancellation(self, pinned, stage):
+        self.oauth_calls.clear()
+        self.tick[0] = 0
+        aborted = installing = False
+
+        def tick():
+            nonlocal aborted
+            if (self.tick[0] and stage == "scheduler") or (installing and stage == "expiry"):
+                aborted = True
+            return self.tick[0]
+
+        def wall():
+            nonlocal installing, aborted
+            installing = True
+            if stage == "wall":
+                aborted = True
+            return 1000
+
+        self.session._monotonic, self.session._clock = tick, wall
+        self.session.begin_login()
+        self.tick[0] = 5
+        expected = self.store.snapshot().generation if pinned else None
+        result = self.session.poll_login(cancelled=lambda: aborted, expected_generation=expected)
+        self.assertEqual(result, "cancelled")
+        self.assertEqual(len(self.oauth_calls), 1 if stage == "scheduler" else 2)
+        self.assertIsNone(self.store.snapshot().tokens)
+        self.assertEqual(self.session.login_timing()["state"], "idle")
+
+    def test_abort_during_poll_scheduling_or_install_clock_blocks_next_step(self):
+        for pinned in (False, True):
+            for stage in ("scheduler", "wall", "expiry"):
+                with self.subTest(pinned=pinned, stage=stage):
+                    self.check_clock_cancellation(pinned, stage)
+
     def test_generation_change_inside_poll_clock_stops_device_token_request(self):
         def tick():
             if self.tick[0]:

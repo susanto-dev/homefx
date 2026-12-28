@@ -163,7 +163,7 @@ class DeviceLogin:
             self._finish("cancelled")
         return self.state
 
-    def poll(self):
+    def poll(self, cancelled=None):
         if self.state in self.TERMINAL:
             return self.state
         if self.state == "new":
@@ -176,6 +176,21 @@ class DeviceLogin:
                 return self._finish("expired")
             if now < self.next_poll:
                 return self.state
+            if cancelled is not None:
+                # The scheduler can pump shutdown while checking the next poll.
+                if cancelled() is not False:
+                    return self.cancel()
+                if self.state in self.TERMINAL:
+                    return self.state
+                expired = self.expired()
+                if self.state in self.TERMINAL:
+                    return self.state
+                if expired:
+                    return self._finish("expired")
+                if cancelled() is not False:
+                    return self.cancel()
+                if self.state in self.TERMINAL:
+                    return self.state
             response = self._request("POST", "/oauth/device/token",
                                      {"client_id": self._client_id, "code": self._code})
             if self.state in self.TERMINAL:

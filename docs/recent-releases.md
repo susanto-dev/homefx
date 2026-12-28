@@ -284,3 +284,12 @@ reopen the view. HomeFX clears cached data if its clock fails or moves
 backwards. Trakt and the inactive [Real-Debrid adapter](provider-account-flow.md)
 check for cancellation again after reading the clock. Preview stays synthetic
 and Development stays read-only.
+
+## Account changes during sign-in and disconnect (0.17.53 candidate)
+
+The [account flow](provider-account-flow.md) skips stale disconnect prompts
+and withholds the device code if Kodi starts shutting down during dialog
+setup. Trakt checks cancellation and expiry again before polling for a
+token. The offline [Real-Debrid rehearsal](playback-plan.md) stops if
+the account changes before a read or refresh. Preview stays synthetic
+and Development stays read-only.

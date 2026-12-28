@@ -43,8 +43,12 @@ class Session:
         if self._login is not None and snapshot.generation != self._login_generation:
             self.cancel_login()
         state = snapshot.state
-        if state == "ready" and snapshot.tokens.expires_at <= _wall(self._clock) + self._margin:
-            state = "refresh_required"
+        if state == "ready":
+            now = _wall(self._clock)
+            # A refresh claim can remove the grant without changing generation.
+            snapshot = self._ready_generation(snapshot.generation)
+            if snapshot.tokens.expires_at <= now + self._margin:
+                state = "refresh_required"
         return {"state": state, "generation": snapshot.generation,
                 "login": self._login.state if self._login is not None else "idle"}
 
@@ -215,8 +219,11 @@ class Session:
     def assert_current(self, generation):
         self._current(generation)
 
-    def _ready(self):
+    def _ready(self, expected_generation):
         snapshot = self._store.snapshot()
+        if expected_generation is not None and (
+                type(expected_generation) is not int or snapshot.generation != expected_generation):
+            raise AuthError("session_changed")
         if snapshot.state == "refreshing":
             raise AuthError("refresh_busy")
         if snapshot.state != "ready":
@@ -266,7 +273,7 @@ class Session:
         generation = None
         try:
             snapshot = (self._resolution_snapshot(expected_generation)
-                        if operation == "unrestrict" else self._ready())
+                        if operation == "unrestrict" else self._ready(expected_generation))
             generation = snapshot.generation
 
             def guarded_request(method, path, headers, body=None):
@@ -314,8 +321,13 @@ class Session:
                 self.data_revision += 1
             self._operation_lock.release()
 
-    def account(self):
-        return self._execute("account")
+    def account(self, *, expected_generation=None):
+        """Optionally pin the starting grant before reading or claiming a refresh.
+
+        A successful refresh rotates that grant. Recheck ownership before
+        using the result for any previously prepared choice.
+        """
+        return self._execute("account", expected_generation=expected_generation)
 
     def downloads(self):
         return self._execute("downloads")

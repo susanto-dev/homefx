@@ -79,7 +79,7 @@ def check_account(session, cancelled):
                 return latest, None
             if latest != state or current != generation:
                 return 'changed', None
-        if type(session.account()) is not Account:
+        if type(session.account(expected_generation=generation)) is not Account:
             return 'unavailable', None
         guard = recheck(session, cancelled, generation)
         if guard != 'ready':

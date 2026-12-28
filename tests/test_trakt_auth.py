@@ -94,6 +94,18 @@ class DeviceLoginTests(unittest.TestCase):
             with self.subTest(stage=stage):
                 check(stage)
 
+    def test_due_poll_rechecks_device_deadline_after_cancellation_probe(self):
+        login, request = self.login(response(body=token_body()))
+        self.now = login.next_poll
+
+        def delayed_probe():
+            self.now = login.prompt.expires_at
+            return False
+
+        self.assertEqual(login.poll(cancelled=delayed_probe), "expired")
+        self.assertEqual(len(request.calls), 1)
+        self.assertIsNone(login.tokens)
+
     def test_pending_obeys_interval_then_authorizes(self):
         login, request = self.login(response(400), response(body=token_body()))
         self.assertEqual(login.poll(), "pending")
