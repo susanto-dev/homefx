@@ -366,6 +366,36 @@ class SessionRefreshTests(SessionFixture):
         self.assertEqual(len(self.oauth_calls), 1)
         self.assertEqual(self.api_calls, [])
 
+    def replace_during_cleanup(self):
+        disconnect = self.store.disconnect
+
+        def race(expected_generation):
+            other = TokenStore(self.temp.name)
+            other.install(TokenSet("synthetic-other-access", "synthetic-other-refresh", 9000))
+            return disconnect(expected_generation=expected_generation)
+
+        self.store.disconnect = race
+
+    def test_replacement_during_read_401_cleanup_invalidates_only_the_read(self):
+        self.install()
+        self.api_reply = lambda: Response(401)
+        self.replace_during_cleanup()
+        with self.assertRaisesRegex(AuthError, "^session_changed$"):
+            self.session.read("settings")
+        self.assertEqual(self.store.snapshot().tokens.access_token, "synthetic-other-access")
+        self.assertEqual(len(self.api_calls), 1)
+        self.assertEqual(self.oauth_calls, [])
+
+    def test_replacement_during_expired_refresh_cleanup_prevents_read_and_retry(self):
+        self.install(expires=900)
+        self.now[0] = 4600  # The synthetic refresh grant expires at 1000 + 3600.
+        self.replace_during_cleanup()
+        with self.assertRaisesRegex(AuthError, "^session_changed$"):
+            self.session.read("settings")
+        self.assertEqual(self.store.snapshot().tokens.access_token, "synthetic-other-access")
+        self.assertEqual(len(self.oauth_calls), 1)
+        self.assertEqual(self.api_calls, [])
+
     def test_401_disconnects_without_retry_and_old_401_preserves_new_login(self):
         self.install()
         self.api_reply = lambda: Response(401)

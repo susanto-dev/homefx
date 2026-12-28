@@ -47,6 +47,16 @@ generation so it cannot erase a newer account. A prompt failure attempts UI clea
 a close failure cannot undo an already committed authorization. Code display is an
 intentional private UI action, never diagnostics or persistence.
 
+## Trakt read recovery
+
+Trakt clears the affected grant when a read returns HTTP 401 or a refreshed
+token expires within the safety margin. If another login wins the store lock
+before cleanup, the original read reports `session_changed`. The new account
+stays signed in. HomeFX does not retry the read or refresh with that account.
+
+The [session tests](../tests/test_trakt_session.py) simulate both races using
+two stores in one temporary profile and fabricated responses.
+
 ## Inactive Real-Debrid session checks
 
 A supplied cancellation probe must explicitly return `False` to continue.
