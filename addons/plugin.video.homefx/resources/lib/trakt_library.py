@@ -1032,14 +1032,14 @@ class Library:
         ident = member['trakt_id'] if feed in DASHBOARD_FEEDS else member['show_trakt_id']
         show, episodes = series_by_show[ident]
         if season is None:
-            rows = trakt_views.season_summaries(episodes)
+            rows = self._with_show_identity(trakt_views.season_summaries(episodes), show)
         else:
             members = [row for row in episodes if row['season'] == season]
             if not members:
                 raise ApiError('unavailable_selection')
-            rows = [dict(row, playable=False) for row in trakt_views.episode_filter(members, episode_filter)]
+            rows = self._episode_directory(members, show, episode_filter)
         result['guard']()
-        return dict(result, items=self._with_show_identity(rows, show), unsupported_count=0)
+        return dict(result, items=rows, unsupported_count=0)
 
     def widget_feed_seasons(self, feed, ref, item_ref):
         try:
@@ -1277,6 +1277,13 @@ class Library:
         if type(episode_filter) is not str or episode_filter not in {'all', 'aired_unwatched'}:
             raise ApiError('invalid_filter')
 
+    def _episode_directory(self, rows, show, episode_filter):
+        # Bind the verified parent once. Only these fresh copies get directory flags.
+        items = self._with_show_identity(trakt_views.episode_filter(rows, episode_filter), show)
+        for row in items:
+            row['playable'] = False
+        return items
+
     def _scoped_episodes(self, show, guard, season, episode_filter, now):
         guard()
         snapshot = self._read('show_seasons', show['trakt_id'],
@@ -1289,8 +1296,7 @@ class Library:
             raise ApiError('unavailable_selection')
         rows = self._episode_view(show['trakt_id'], season, now=now,
                                  _guard=guard, _expected_count=counts[season])
-        rows = self._with_show_identity(trakt_views.episode_filter(rows, episode_filter), show)
-        rows = [dict(row, playable=False) for row in rows]
+        rows = self._episode_directory(rows, show, episode_filter)
         guard()
         return {'items': rows, 'unsupported_count': 0, 'guard': guard}
 

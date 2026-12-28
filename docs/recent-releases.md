@@ -477,3 +477,11 @@ for the matching saved title or Discovery result. Missing or ambiguous
 matches stop the lookup. The offline recorder treats startup as uncertain
 while file verification is pending or if it fails. Preview stays synthetic
 and Development stays read-only.
+
+## Opening seasons from Next aired (0.17.77 candidate)
+
+Development rechecks the account after preparing season and episode
+folders from Next aired. It avoids a second copy of each episode row.
+The offline recorder verifies the file and account again before seeking
+to a resume position. Preview stays synthetic and Development stays
+read-only.

@@ -404,6 +404,10 @@ class LocalSelection:
             return False
 
         def request_seek():
+            # The final ownership check can switch files after the bookmark
+            # was revalidated. Confirm once before taking the capture lock.
+            if self._playing_file is not None and not self._file_and_owner_active():
+                return False
             # Serialize the last resume veto with callback capture. Allow stop
             # and error delivery even when the seek loses its acknowledgement.
             with self._lock:
