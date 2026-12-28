@@ -98,7 +98,7 @@ def validate_url(value):
 
 
 def _text(value, maximum):
-    return (isinstance(value, str) and 1 <= len(value) <= maximum
+    return (isinstance(value, str) and 1 <= len(value) <= maximum and not value.isspace()
             and all(ord(c) >= 32 and ord(c) != 127 for c in value))
 
 
@@ -178,7 +178,11 @@ class Client:
                 or not _text(body.get("expiration"), 64)):
             raise DebridError("invalid_response")
         try:
-            expiration = datetime.fromisoformat(body["expiration"].replace("Z", "+00:00"))
+            stamp = body["expiration"]
+            # fromisoformat normalizes overflowing offset minutes and seconds.
+            if not re.search(r"(?:Z|[+-][0-9]{2}(?::?[0-5][0-9]){0,2}(?:[.,][0-9]+)?)\Z", stamp):
+                raise ValueError()
+            expiration = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
             if expiration.tzinfo is None:
                 raise ValueError()
         except ValueError:

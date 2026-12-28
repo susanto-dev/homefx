@@ -164,6 +164,11 @@ checks ownership, generation and deadline. A replacement, disconnect or expired
 claim prevents restoration. A consumed claim cannot be reused. No timer or retry
 is scheduled. The next explicit read still checks the shared request budget.
 
+The [session tests](../tests/test_debrid_session.py) also simulate another
+login winning the store lock during 401 cleanup. The replacement stays signed
+in. A stale read reports a session change and a submitted resolution reports
+an uncertain outcome. Neither request is retried.
+
 The tests leave the device registration, pending-response classification,
 provider entitlement and Android storage checks above open.
 

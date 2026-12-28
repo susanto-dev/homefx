@@ -32,11 +32,21 @@ class DebridClientTests(unittest.TestCase):
 
     def test_account_bad_entitlement_and_expiry(self):
         for changes in ({'type': []}, {'premium': True}, {'premium': -1},
+                        {'expiration': '2026-01-01T00:00:00+00:99'},
+                        {'expiration': '2026-01-01T00:00:00-0160'},
+                        {'expiration': '2026-01-01T00:00:00+01:02:60'},
                         {'expiration': '2026-01-01'}, {'expiration': 'bad'}):
             body = {'type': 'free', 'premium': 0, 'expiration': '2026-01-01T00:00:00Z'}
             body.update(changes)
             with self.subTest(changes=changes), self.assertRaises(DebridError):
                 Client(lambda *a: Response(200, body=body), 'token').account()
+
+    def test_account_expiration_keeps_valid_offsets(self):
+        for offset, expected in (('Z', '+00:00'), ('+0545', '+05:45'), ('-03:30', '-03:30')):
+            body = dict(type='free', premium=0, expiration='2026-01-01T00:00:00.000' + offset)
+            with self.subTest(offset=offset):
+                account = Client(lambda *a: Response(200, body=body), 'token').account()
+                self.assertEqual(account.expiration, '2026-01-01T00:00:00' + expected)
 
     def test_downloads_pagination_and_private_fields(self):
         responses = [Response(200, {'X-Total-Count': '3'}, [download('1'), download('2')]),
@@ -68,6 +78,21 @@ class DebridClientTests(unittest.TestCase):
             with self.subTest(responses=responses), self.assertRaises(DebridError):
                 Client(lambda *a: responses.pop(0), 'token', page_size=2).downloads()
 
+    def test_blank_metadata_on_later_page_discards_read_and_stops_paging(self):
+        for field in ('id', 'filename'):
+            with self.subTest(field=field):
+                rows = [download('1'), dict(download('2'), **{field: ' \u00a0 '})]
+                calls = []
+
+                def request(*args):
+                    calls.append(args)
+                    return Response(200, {'X-Total-Count': '3'}, [rows.pop(0)])
+
+                with self.assertRaises(DebridError) as caught:
+                    Client(request, 'token', page_size=1).downloads()
+                self.assertEqual(caught.exception.kind, 'invalid_response')
+                self.assertEqual(len(calls), 2)
+
     def test_single_explicit_unrestrict_form_and_redacted_result(self):
         calls = []
         def request(*args):
@@ -84,6 +109,8 @@ class DebridClientTests(unittest.TestCase):
     def test_no_replay_when_post_response_is_lost_or_unusable(self):
         for response in (TimeoutError('sensitive-url'), Response(503, body={'error': 'sensitive-url'}),
                          Response(200, body=[]), Response(200, body={'download': 'http://127.0.0.1'}),
+                         Response(200, body=download('  ')),
+                         Response(200, body=dict(download(), filename='  ')),
                          Response(200, body=dict(download(), alternative=[download('2')]))):
             calls = []
             def request(*args):

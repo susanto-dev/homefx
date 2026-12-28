@@ -222,3 +222,13 @@ Cancelling a [search](selected-catalogue.md) as results arrive skips
 label preparation. If Kodi starts shutting down during the final account
 check, the selected folder stays closed. HomeFX also formats printable
 labels faster while keeping Kodi markup escaped. Preview remains synthetic.
+
+## Offline account recovery (0.17.46 candidate)
+
+The [account flow](provider-account-flow.md) checks for cancellation
+after reading the clock, before replacing a local grant or displaying a
+device code. The offline Real-Debrid adapter rejects blank fields and
+invalid time zone offsets. If an account changes during cleanup after
+a resolution attempt, the result remains uncertain and HomeFX does
+not retry. Preview stays synthetic. These changes do not enable account
+access or playback.

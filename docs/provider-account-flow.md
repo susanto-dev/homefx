@@ -20,7 +20,9 @@ filesystem paths or user codes. Both providers' explicit `session_changed` error
 preserve that outcome. Invalid or unknown failures remain failures.
 
 The monotonic time budget includes replacement confirmation, account generation
-and timing reads, and cancellation checks. If confirmation runs late or the clock
+and timing reads, and cancellation checks. The flow checks cancellation on both
+sides of each deadline read so an abort during that read stops replacement,
+code display or polling. If confirmation runs late or the clock
 regresses or fails before `begin_login`, the flow sends no login request and
 leaves the existing local grant intact. Starting a confirmed replacement removes
 the previous grant. The flow checks the deadline before showing the code, while
@@ -74,6 +76,12 @@ synthetic records in provider order through the inactive Real-Debrid
 session. A duplicate ID or truncated response on page 20 fails the whole
 read. An explicit retry starts at page one and takes 20 GETs of 100 records
 each. A reported total of 2,001 stops the read on page one.
+
+The [client checks](../tests/test_debrid_client.py) reject a blank download
+ID or filename on any page. If a link resolution returns such a record,
+its outcome is uncertain and HomeFX never repeats the request automatically.
+Account checks also reject overflowing UTC offset minutes or seconds
+instead of silently shifting the reported expiration.
 
 Consistent totals, page lengths and unique IDs cannot guarantee a stable
 snapshot. Records can change between requests without changing the count
