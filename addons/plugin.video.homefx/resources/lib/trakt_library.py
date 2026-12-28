@@ -201,12 +201,13 @@ class Library:
 
     def _read(self, operation, *args, expected_generation=None, expected_revision=None):
         try:
-            generation = self._session.cache_key()
+            # Only a fresh operation may prepare or refresh credentials.
+            # Cache misses dispatch through read_for_view with this generation,
+            # and both hits and misses check ownership before returning.
+            generation = self._session.cache_key() if expected_generation is None else expected_generation
             revision = self._data_revision()
             if expected_revision is not None and revision != expected_revision:
                 raise ApiError("data_changed")
-            if expected_generation is not None and generation != expected_generation:
-                raise AuthError("session_changed")
             if generation != self._generation:
                 self._activate(generation, revision)
             key = (self._cache_namespace, generation, revision, operation) + args
@@ -1559,8 +1560,10 @@ class Library:
             raise ApiError('invalid_feed')
         now = trakt_views._now(now)
         try:
-            generation = self._session.cache_key()
-            revision = self._data_revision()
+            if _guard is None:
+                generation, revision = self._session.cache_key(), self._data_revision()
+            else:
+                generation, revision = self._generation, self._revision
 
             def read(operation, *args):
                 if _guard is not None:

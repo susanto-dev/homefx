@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import Mock
 
-from widget_fixtures import WidgetDirectoryFixture, routes
+from widget_fixtures import Item, WidgetDirectoryFixture, routes
 
 
 class WidgetCancellationTests(WidgetDirectoryFixture, unittest.TestCase):
@@ -41,6 +41,23 @@ class WidgetCancellationTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.events, [('close',)])
         self.assertFalse(self.calls or self.rows)
         self.assertEqual(self.ends, [(False, False)])
+
+    def test_shutdown_during_detail_progress_construction_never_polls_unopened_dialog(self):
+        self.render(self.source(), widget=True)
+        target = self.rows[0][0]
+        self.calls.clear()
+        self.iscanceled = Mock(side_effect=RuntimeError('dialog not open'))
+
+        def shutdown():
+            signals = iter([True])
+            self.abortRequested = lambda: next(signals, False)
+            return self
+
+        self.ui._progress_factory = shutdown
+        self.assertEqual(self.render(target).state, 'cancelled')
+        self.iscanceled.assert_not_called()
+        self.assertEqual(self.events, [('close',)])
+        self.assertFalse(self.calls or self.details or self.ends)
 
     def test_cancel_on_dialog_open_skips_progress_update_and_list_reads(self):
         target = self.source()
@@ -91,6 +108,20 @@ class WidgetCancellationTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.render(target).state, 'cancelled')
         self.assertEqual(self.on_item.call_count, 1)
         self.assertEqual(self.events[-1], ('close',))
+        self.assertEqual(self.rows, [])
+        self.assertEqual(self.ends, [(False, False)])
+
+    def test_shutdown_in_item_factory_skips_art_metadata_and_actions(self):
+        target = self.source()
+        item = Item('synthetic')
+
+        def shutdown(label):
+            self.abort = True
+            return item
+
+        self.ui._item = shutdown
+        self.assertEqual(self.render(target, widget=True).state, 'cancelled')
+        self.assertEqual((item.art, item.tag.values, item.actions), ({}, {}, []))
         self.assertEqual(self.rows, [])
         self.assertEqual(self.ends, [(False, False)])
 

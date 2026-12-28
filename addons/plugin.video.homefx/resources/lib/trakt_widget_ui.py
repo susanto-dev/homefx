@@ -344,6 +344,14 @@ class WidgetDirectoryUI:
         return (library.widget_details(params['ref'], params['item'], movie_filter=params['filter'])
                 if 'filter' in params else library.widget_details(params['ref'], params['item']))
 
+    def _new_item(self, label):
+        item = self._item(label=label)
+        if self.cancelled():
+            raise _StagingCancelled()
+        if self._art:
+            item.setArt(dict(self._art))
+        return item
+
     def _stage(self, route, params, rows):
         route = _PAGED_VIEWS.get(route, route)
         staged = []
@@ -456,9 +464,7 @@ class WidgetDirectoryUI:
                                         season=row['season'], episode=row['episode'])
                     if route in {'trakt_show_unwatched', 'trakt_show_progress'}:
                         label = 'S' + str(row['season']) + 'E' + str(row['episode']) + ' — ' + label
-            item = self._item(label=label)
-            if self._art:
-                item.setArt(dict(self._art))
+            item = self._new_item(label)
             if route in {'trakt_seasons', 'trakt_discovery_seasons', 'trakt_feed_seasons'}:
                 tag = item.getVideoInfoTag()
                 tag.setTitle(label)
@@ -620,9 +626,7 @@ class WidgetDirectoryUI:
         def link(label, step, end, end_label, jump_label):
             if self.cancelled():
                 raise _StagingCancelled()
-            item = self._item(label=label)
-            if self._art:
-                item.setArt(dict(self._art))
+            item = self._new_item(label)
             distance = abs(end - page)
             actions = []
             if distance > 5:
@@ -647,7 +651,7 @@ class WidgetDirectoryUI:
     def render(self, library, handle, query, widget=False):
         result, staged, guard = ListResult('failed'), [], None
         details, detail_rows = False, []
-        cleanup_failed = False
+        cleanup_failed = progress_opened = False
         try:
             if type(handle) is not int or handle < 0 or type(widget) is not bool:
                 raise ValueError('invalid_ui_configuration')
@@ -664,6 +668,7 @@ class WidgetDirectoryUI:
                     if self._aborted():
                         raise _StagingCancelled()
                     self._progress.create('HomeFX — Trakt lists', 'Loading read-only account data…')
+                    progress_opened = True
                     if self.cancelled():
                         raise _StagingCancelled()
                     self._progress.update(0)
@@ -692,9 +697,9 @@ class WidgetDirectoryUI:
             result = ListResult('failed')
         finally:
             # Closing releases the progress object and its cancellation flag.
-            # Preserve the user's decision before cleanup, including read errors.
+            # Preserve cancellation on read errors, but never poll an unopened dialog.
             try:
-                if self.cancelled():
+                if (widget or progress_opened) and self.cancelled():
                     result = ListResult('cancelled')
             except Exception:
                 cleanup_failed = True

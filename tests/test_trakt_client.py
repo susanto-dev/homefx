@@ -353,6 +353,31 @@ class ClientTests(unittest.TestCase):
         empty = Transport(Response(200, {"x-pagination-item-count": "0"}, []))
         self.assertEqual(Client(empty, "id", "token").paused(), [])
 
+    def test_provider_capped_pause_page_needs_completion_evidence_on_reopen(self):
+        old = {"type": "movie", "movie": {"ids": {"trakt": 5}}, "progress": 40,
+               "paused_at": "2026-11-01T12:00:00Z"}
+        newer = dict(old, progress=100, paused_at="2026-11-02T12:00:00Z")
+        limit = {"X-Pagination-Limit": "1"}
+        counted = {**limit, "X-Pagination-Page-Count": "2"}
+        request = Transport(Response(200, limit, [old]), Response(200, counted, [old]),
+                            Response(200, counted, [newer]))
+        client = Client(request, "id", "token")
+        with self.assertRaisesRegex(ApiError, "invalid_pagination"):
+            client.paused()
+        self.assertEqual(len(request.calls), 1)
+        self.assertEqual(client.paused(), [old, newer])
+        self.assertEqual([call[1] for call in request.calls],
+                         [f"/sync/playback?page={n}&limit=100" for n in (1, 1, 2)])
+        short = Transport(Response(200, {"x-pagination-limit": "2"}, [old]))
+        self.assertEqual(Client(short, "id", "token").paused(), [old])
+
+    def test_invalid_page_numbers_and_contradictory_limits_fail_closed(self):
+        for headers in ({"X-Pagination-Page": "0_1"}, {"X-Pagination-Page-Count": "+1"},
+                        {"X-Pagination-Limit": "0"}, {"X-Pagination-Limit": "invalid"},
+                        {"X-Pagination-Limit": "1", "X-Pagination-Page-Count": "1"}):
+            with self.subTest(headers=headers), self.assertRaisesRegex(ApiError, "invalid_pagination"):
+                Client(Transport(Response(200, headers, [{}, {}])), "id", "token").paused()
+
     def test_empty_and_invalid_list_data(self):
         request = Transport(response([], 0), response([]))
         self.assertEqual(Client(request, "id", "token").lists(), [])

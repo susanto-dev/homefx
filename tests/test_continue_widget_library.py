@@ -2,9 +2,11 @@
 from copy import deepcopy
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from widget_fixtures import clear_preferences_after_ref_issue
-from resources.lib.trakt_auth import AuthError
+from widget_fixtures import WidgetDirectoryFixture, clear_preferences_after_ref_issue
+from resources.lib import trakt_views
+from resources.lib.trakt_auth import AuthError, TokenSet
 from resources.lib.trakt_client import ApiError
 from resources.lib.trakt_library import Library
 from resources.lib.trakt_preferences import AccountPreferences, PreferencesError
@@ -92,6 +94,16 @@ class ContinueWidgetLibraryTests(unittest.TestCase):
         self.assertEqual(self.source(), ref)
         self.assertEqual(self.library.widget_continue(ref)['items'], rows)
         self.assertFalse(any('list' in call[0] for call in self.session.calls))
+
+    def test_continue_details_prepare_one_account_for_all_pause_and_history_reads(self):
+        ref = self.source()
+        item = self.library.widget_continue(ref)['items'][0]
+        self.session.calls.clear()
+        with patch.object(self.session, 'cache_key', wraps=self.session.cache_key) as prepare:
+            result = self.reopen().widget_continue_details(ref, item['item_ref'])
+        self.assertEqual(result['items'], [item])
+        self.assertEqual(len(self.session.calls), 6)
+        prepare.assert_called_once_with()
 
     def test_unknown_episode_progress_is_preserved_and_watched_movie_excluded(self):
         self.session.responses[('watched_movies',)] = (1,)
@@ -269,3 +281,42 @@ class ContinueWidgetLibraryTests(unittest.TestCase):
         with self.assertRaises(PreferencesError):
             self.reopen().widget_continue(movies['ref'], movies['feed'])
         self.assertNotIn(('watched_movies',), self.session.calls)
+
+
+class ContinueReplacementTests(WidgetDirectoryFixture, unittest.TestCase):
+    def test_standalone_enrichment_does_not_refresh_a_replacement_between_reads(self):
+        stamp = trakt_views._stamp
+
+        def switch(value):
+            instant = stamp(value)
+            self.store.install(TokenSet('synthetic-b', 'synthetic-refresh-b', 1001))
+            return instant
+
+        self.items = [{'type': 'movie', 'progress': 25, 'paused_at': '2020-01-02T00:00:00Z',
+                       'movie': {'ids': {'trakt': 1}}}]
+        with patch.object(trakt_views, '_stamp', side_effect=switch), \
+                patch.object(self.library._session, '_oauth') as refresh:
+            with self.assertRaisesRegex(AuthError, 'session_changed'):
+                self.library.enriched_continue_view()
+            refresh.assert_not_called()
+        self.assertEqual(self.store.snapshot().state, 'ready')
+        self.assertEqual(self.library._cache._entries, {})
+
+    def test_switch_after_folder_check_never_refreshes_an_expiring_replacement(self):
+        ref = self.library.widget_continue_sources()['items'][0]['ref']
+        resolve = self.library._account_widget_context
+        self.calls.clear()
+
+        def switch(feed):
+            context = resolve(feed)
+            self.store.install(TokenSet('synthetic-b', 'synthetic-refresh-b', 1001))
+            return context
+
+        with patch.object(self.library, '_account_widget_context', side_effect=switch), \
+                patch.object(self.library._session, '_oauth') as refresh:
+            with self.assertRaisesRegex(AuthError, 'session_changed'):
+                self.library.widget_continue(ref)
+            refresh.assert_not_called()
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.store.snapshot().state, 'ready')
+        self.assertIsNone(self.library._generation)
