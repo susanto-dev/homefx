@@ -260,6 +260,17 @@ def retry_delay(headers, now=None):
     return max(1, min(3600, int(delay)))
 
 
+def _pagination_number(headers, key):
+    if key not in headers:
+        return None
+    value = headers[key]
+    if type(value) is int and value >= 0:
+        return value
+    if type(value) is str and re.fullmatch("[0-9]{1,256}", value):
+        return int(value)
+    raise ApiError("invalid_pagination")
+
+
 class Client:
     def __init__(self, request, client_id, access_token, page_size=100,
                  max_pages=20, max_items=2000):
@@ -329,32 +340,29 @@ class Client:
             if len(rows) > self.max_items:
                 raise ApiError("result_limit")
             headers = {str(k).lower(): v for k, v in response.headers.items()}
-            count = headers.get("x-pagination-page-count")
-            try:
-                if "x-pagination-page" in headers and int(headers["x-pagination-page"]) != page:
-                    raise ValueError()
-                if "x-pagination-item-count" in headers:
-                    total = str(headers["x-pagination-item-count"])
-                    if not re.fullmatch("[0-9]+", total):
-                        raise ValueError()
-                    items = int(total)
-                    if expected_items is not None and items != expected_items:
-                        raise ValueError()
-                    expected_items = items
-                if count is not None:
-                    count = int(count)
-                    if count < 0 or (count == 0 and body) or (count and count < page):
-                        raise ValueError()
-            except (TypeError, ValueError):
-                raise ApiError("invalid_pagination") from None
+            current = _pagination_number(headers, "x-pagination-page")
+            count = _pagination_number(headers, "x-pagination-page-count")
+            items = _pagination_number(headers, "x-pagination-item-count")
+            limit = _pagination_number(headers, "x-pagination-limit")
+            if current is not None and current != page:
+                raise ApiError("invalid_pagination")
+            if (count == 0 and body) or (count is not None and 0 < count < page):
+                raise ApiError("invalid_pagination")
+            if limit is not None and (limit == 0 or len(body) > limit):
+                raise ApiError("invalid_pagination")
+            if items is not None:
+                if expected_items is not None and items != expected_items:
+                    raise ApiError("invalid_pagination")
+                expected_items = items
             if expected_count is not None and count != expected_count:
                 # Missing or changing totals cannot establish a complete snapshot.
                 raise ApiError("invalid_pagination")
             expected_count = count
             if count is not None and count > self.max_pages:
                 raise ApiError("result_limit")
-            if count is None and len(body) == self.page_size:
-                # A full page without a page count cannot prove completion.
+            if count is None and len(body) in (self.page_size, limit):
+                # The provider can cap a page below the requested size.
+                # Filling either limit cannot prove completion without a count.
                 raise ApiError("invalid_pagination")
             if count is not None and count > 1 and not body:
                 raise ApiError("invalid_pagination")

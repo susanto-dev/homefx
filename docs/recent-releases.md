@@ -343,3 +343,11 @@ discards cancelled sign-ins even if local cleanup fails. An unexpected
 success response without a usable link leaves resolution uncertain and
 does not trigger a retry. Preview stays synthetic and Development stays
 read-only.
+
+## Incomplete Trakt pages and interrupted widgets (0.17.60 candidate)
+
+HomeFX checks the page size reported by Trakt so a full page with a
+lower limit cannot pass as a complete list without a page count.
+Follow-up reads stay with the original account. Widgets stop preparing
+items if Kodi shuts down during creation and skip checks on unopened
+dialogs. Preview stays synthetic and Development stays read-only.

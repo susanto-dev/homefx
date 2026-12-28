@@ -495,17 +495,35 @@ class ListSelectionTests(LibraryFixture):
             self.assertEqual(other.lists()[0].name, 'Account B private')
 
     def test_switch_between_list_lookup_and_item_request_cannot_use_old_ref(self):
-        original = self.session.cache_key
-        calls = [0]
+        lists = self.library.lists
+
         def switch():
-            calls[0] += 1
-            if calls[0] == 2:
-                self.switch_account()
-            return original()
-        self.session.cache_key = switch
-        with self.assertRaisesRegex(AuthError, "session_changed"):
-            self.library.list_items("trakt-list:1")
+            refs = lists()
+            self.switch_account()
+            return refs
+
+        with patch.object(self.library, 'lists', side_effect=switch):
+            with self.assertRaisesRegex(AuthError, "session_changed"):
+                self.library.list_items("trakt-list:1")
         self.assertEqual(len(self.calls), 2)  # no old list request under new credentials
+        self.assertEqual(self.cache._entries, {})
+
+    def test_guarded_read_cannot_refresh_a_replacement_after_its_last_view_check(self):
+        self.library.lists()
+        self.calls.clear()
+        check = self.library.capture_view_guard()
+
+        def switch():
+            check()
+            self.store.install(TokenSet('synthetic-account-b', 'synthetic-refresh-b', 1001))
+
+        read = self.library._guarded_reader(switch)
+        with patch.object(self.session, '_oauth') as refresh:
+            with self.assertRaisesRegex(AuthError, 'session_changed'):
+                read('list_items', 'me', 1)
+            refresh.assert_not_called()
+        self.assertEqual(self.store.snapshot().state, 'ready')
+        self.assertEqual(self.calls, [])
         self.assertEqual(self.cache._entries, {})
 
     def test_switch_before_selection_commit_rejects_old_list_refs(self):
