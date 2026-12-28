@@ -125,6 +125,31 @@ class FeedSeriesUITests(WidgetDirectoryFixture, unittest.TestCase):
                     self.assertTrue(self.details[-1][0].startswith('Show title unavailable'))
                 self.assertIn('No playable source or playback action', self.details[-1][1])
 
+    def test_saved_season_distinguishes_same_named_episodes_after_series_rename(self):
+        episode = self.episode
+        self.episode = lambda show, number: dict(episode(show, number), title='Pilot')
+        self.assertEqual(self.render(self.season_target('continue'), widget=True).state, 'ready')
+        season = self.rows[0][0]
+        self.assertEqual(self.render(season, widget=True).state, 'ready')
+        labels = ['S1E1 — Pilot', 'S1E2 — Pilot', 'S1E3 — Pilot']
+        self.assertEqual([item.label for _, item, _ in self.rows], labels)
+        links = [link for link, _, _ in self.rows]
+
+        def renamed(path):
+            reply = self.response(path)
+            if path.startswith('/sync/playback?'):
+                reply.body[0]['show']['title'] = 'New [name]'
+            return reply
+
+        self.intercept = renamed
+        self.library = self.reopen()
+        self.assertEqual(self.render(season, widget=True).state, 'ready')
+        self.assertEqual([link for link, _, _ in self.rows], links)
+        self.assertEqual([item.label for _, item, _ in self.rows],
+                         ['New (name) — ' + label for label in labels])
+        self.assertEqual(self.render(links[1]).state, 'ready')
+        self.assertEqual(self.details[-1][0], 'New (name) — S1E2 — Pilot')
+
     def test_strict_routes_prevent_invalid_feed_and_extra_scope_before_reads(self):
         scope = dict(feed='continue', ref='a' * 64, item='b' * 64)
         for route, args in [('trakt_feed_seasons', scope),

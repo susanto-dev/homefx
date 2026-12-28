@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "addons/plugin.video.homefx"))
-from resources.lib.trakt_auth import AuthError, TokenSet
+from resources.lib.trakt_auth import AuthError, LocalRefreshLimit, TokenSet
 from resources.lib.trakt_client import ApiError, Response
 from resources.lib.trakt_session import Session
 from resources.lib.trakt_tokens import TokenStore
@@ -576,6 +576,31 @@ class SessionRefreshTests(SessionFixture):
                 self.session.read("settings")
         self.assertEqual(len(self.oauth_calls), 1)
         self.assertEqual(self.api_calls, [])
+
+    def test_replacement_during_refresh_does_not_prompt_for_another_login(self):
+        replacement = TokenSet("synthetic-other-access", "synthetic-other-refresh", 9000)
+        for outcome, reply in (("success", token_response()), ("throttled", Response(429)),
+                               ("local cooldown", LocalRefreshLimit(7))):
+            with self.subTest(outcome=outcome):
+                self.install(expires=900)
+                self.oauth_calls.clear()
+                self.api_calls.clear()
+
+                def replace(*args):
+                    TokenStore(self.temp.name).install(replacement)
+                    return reply
+
+                self.oauth_reply = replace
+                with self.assertRaisesRegex(AuthError, "^session_changed$"):
+                    self.session.read("settings")
+                self.assertEqual(self.store.snapshot().tokens, replacement)
+                self.assertEqual(self.api_calls, [])
+
+                # Only a new explicit read may use the winning login.
+                self.assertEqual(self.session.read("settings"), {"limits": {}})
+                self.assertEqual(len(self.oauth_calls), 1)
+                self.assertEqual(len(self.api_calls), 1)
+                self.assertEqual(self.api_calls[0][2]["Authorization"], "Bearer synthetic-other-access")
 
     def replace_during_cleanup(self):
         disconnect = self.store.disconnect
