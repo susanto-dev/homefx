@@ -54,8 +54,8 @@ class ProgressWorkloadTests(unittest.TestCase):
 
     def test_continue_views_fetch_only_matching_details_and_history(self):
         for feed, rows, total, movies, episodes, shows, transactions, checks in [
-                ('continue_mixed', 8, 17, 3, 6, 5, 27, 119),
-                ('continue_movies', 2, 6, 3, 0, 0, 16, 53),
+                ('continue_mixed', 8, 16, 2, 6, 5, 26, 113),
+                ('continue_movies', 2, 5, 2, 0, 0, 15, 47),
                 ('continue_episodes', 6, 13, 0, 6, 5, 23, 95)]:
             expected = dict(rows=rows, gets=total, movie_detail_reads=movies,
                             preference_transactions=transactions, session_checks=checks,

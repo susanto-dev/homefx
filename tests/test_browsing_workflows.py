@@ -97,9 +97,10 @@ class BrowsingWorkflowTests(unittest.TestCase):
         self.assertEqual([row['trakt_id'] for row in rows], [301, 201])
         self.assertEqual([row['progress'] for row in rows], [55, 45])
         self.assertTrue(all(row['watched'] is False and row['playable'] is False for row in rows))
-        self.assertEqual(Counter(self.reads), Counter({path: 1 for path in self.responses if path != CALENDAR}))
+        expected = Counter(self.responses.keys() - {CALENDAR, '/movies/202?extended=full'})
+        self.assertEqual(Counter(self.reads), expected)
         self.assertEqual(self.library.enriched_continue_view(NOW), rows)
-        self.assertTrue(all(count == 1 for count in Counter(self.reads).values()))
+        self.assertEqual(Counter(self.reads), expected)
 
     def test_empty_and_oversized_pause_sets_never_start_enrichment(self):
         self.responses[PAUSES] = []

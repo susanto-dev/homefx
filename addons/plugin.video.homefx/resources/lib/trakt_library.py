@@ -1502,9 +1502,9 @@ class Library:
     def enriched_continue_view(self, now=None, *, feed='continue', _guard=None):
         """Explicit bounded metadata/history enrichment of paused playback.
 
-        At most 100 pause rows and 50 distinct candidates are accepted. Details
-        are read once per candidate, history once per applicable movie account or
-        show. Unknown episode watched state stays unknown, not unwatched. This
+        At most 100 pause rows and 50 distinct candidates are accepted. Read
+        history once per applicable movie account or show. Skip detail reads
+        for known watched movies. Unknown episode watched state stays unknown. This
         method never converts progress percentages into resume seconds.
         """
         if type(feed) is not str or feed not in CONTINUE_KINDS:
@@ -1582,6 +1582,8 @@ class Library:
             result = []
             for (kind, ident), (pause, _, coordinates) in candidates.items():
                 if kind == "movie":
+                    if ident in watched_movies:
+                        continue
                     item = read("movie_details", ident)
                     if trakt_views._id(item) != ident:
                         raise ApiError("mismatched_metadata")
