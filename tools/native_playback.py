@@ -280,11 +280,19 @@ class LocalSelection:
     def _recording_active(self):
         if not self._dispatched or self.snapshot().state not in {'playing', 'paused'}:
             return False
+        return self._file_and_owner_active()
+
+    def _file_and_owner_active(self):
         if self._terminal_captured or self._check_file() is not None:
             return False
         # Ownership probes can pump a terminal callback after the snapshot.
         return (_blocked_owner(self._cancelled, self._current, self._generation) is None
                 and not self._finished and not self._terminal_captured and not self._file_lost)
+
+    def _subtitle_active(self):
+        # An ownership check can switch the file without a tagged stop.
+        # Confirm once, including shutdown and ownership after the file read.
+        return self._recording_active() and (self._playing_file is None or self._file_and_owner_active())
 
     def _manual_subtitles(self, requested, attempt_id, generation, action, *, track=False):
         if requested is not True:
@@ -296,7 +304,7 @@ class LocalSelection:
             return 'busy'
         dispatched = False
         try:
-            if not self._recording_active():
+            if not self._subtitle_active():
                 return 'stale'
             self._resume_closed = True
             result = action()
@@ -305,7 +313,7 @@ class LocalSelection:
                 return result
             # A search result alone does not prove a setter was issued.
             dispatched = track and result == 'selected'
-            if self._recording_active():
+            if self._subtitle_active():
                 return result
             return 'uncertain' if dispatched else 'stale'
         except Exception:  # noqa: BLE001 - private player and dialog errors stay local
@@ -316,7 +324,7 @@ class LocalSelection:
     def select_subtitle(self, picker, *, attempt_id, generation, requested, preferred=None):
         """Choose a simulated local track. A missing track never opens search."""
         return self._manual_subtitles(requested, attempt_id, generation,
-                                      lambda: pick_track(self._player, picker, self._recording_active, preferred),
+                                      lambda: pick_track(self._player, picker, self._subtitle_active, preferred),
                                       track=True)
 
     def search_subtitles(self, open_dialog, *, attempt_id, generation, requested):

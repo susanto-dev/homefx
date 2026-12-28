@@ -47,7 +47,33 @@ def _pause_event(row, key, now, events):
     return progress, when
 
 
-def _pause_map(rows, kind, now, show_id=None):
+class _EpisodePauses:
+    """Keep supplied episode coordinates even when a newer event lacks them."""
+
+    def __init__(self):
+        self.parents, self.positions, self.episode_at = {}, {}, {}
+        self.latest = {}
+
+    def identify(self, show_id, ident, item):
+        if self.parents.setdefault(ident, show_id) != show_id:
+            raise ApiError("mismatched_show")
+        season, number = item.get("season"), item.get("number")
+        if type(season) is int and type(number) is int:
+            position = (show_id, season, number)
+            if (self.positions.setdefault(ident, position) != position
+                    or self.episode_at.setdefault(position, ident) != ident):
+                raise ApiError("mismatched_show")
+
+    def match(self, show_id, ident, key):
+        position = (show_id, *key)
+        if (self.parents.get(ident, show_id) != show_id
+                or self.positions.get(ident, position) != position
+                or self.episode_at.get(position, ident) != ident):
+            raise ApiError("mismatched_show")
+        return self.latest.get(ident)
+
+
+def _pause_map(rows, kind, now, *, show_id=None, episode_index=None):
     """Resolve dated progress before deciding which titles are resumable."""
     result, events = {}, {}
     for row in rows:
@@ -59,7 +85,11 @@ def _pause_map(rows, kind, now, show_id=None):
         if ident is None:
             continue
         event = _pause_event(row, ident, now, events)
-        if event is not None and (ident not in result or event[1] > result[ident][1]):
+        if event is None:
+            continue
+        if episode_index is not None:
+            episode_index.identify(show_id, ident, row[kind])
+        if ident not in result or event[1] > result[ident][1]:
             result[ident] = event
     # A newer reset or completion clears the pause, never the watch history.
     return {ident: value for ident, value in result.items() if 0 < value[0] < 100}
@@ -149,8 +179,8 @@ def browse_list(items, now=None, *, only_kind=None):
 def episodes(metadata, watched_snapshot, paused=(), now=None):
     """Return season/episode order; watched progress uses show+season+number.
 
-Pauses join by episode Trakt ID AND parent show ID, never by titles or episode
-numbers alone. Watched progress takes precedence over stale pause records.
+    Pauses join by episode Trakt ID and parent show ID. Supplied coordinates
+    must agree with the metadata. Watched progress overrides stale pauses.
 """
     now = _now(now)
     if not isinstance(metadata, dict) or not isinstance(watched_snapshot, dict):
@@ -194,7 +224,11 @@ def _episode_progress(show_id, watched_snapshot):
 def _episode_rows(show_id, source, watched, paused, now):
     if not isinstance(source, list):
         raise ApiError("invalid_metadata")
-    pauses = _pause_map(paused, "episode", now, show_id)
+    if isinstance(paused, _EpisodePauses):
+        pauses = paused
+    else:
+        pauses = _EpisodePauses()
+        pauses.latest = _pause_map(paused, "episode", now, show_id=show_id, episode_index=pauses)
     # Reuse the validated season/episode keys for ordering. At the 5,000-row
     # series limit these dictionaries also use less space than two sparse sets.
     identifiers, by_number = {}, {}
@@ -211,7 +245,7 @@ def _episode_rows(show_id, source, watched, paused, now):
         untitled = "title" in item and item["title"] is None
         if untitled:
             item = dict(item, title="Title unavailable")
-        row = _row(item, "episode", watched.get(key), pauses.get(ident), now)
+        row = _row(item, "episode", watched.get(key), pauses.match(show_id, ident, key), now)
         if untitled:
             row["title_unknown"] = True
         row.update(show_id=show_id, season=key[0], episode=key[1])
@@ -325,22 +359,10 @@ def episode_window(rows, feed, now):
     raise ApiError('invalid_feed')
 
 
-def _check_pause_identity(show_id, episode_id, item, parents, positions, episode_at):
-    """Some snapshots supply only the global episode and parent IDs."""
-    if parents.setdefault(episode_id, show_id) != show_id:
-        raise ApiError('mismatched_show')
-    season, number = item.get('season'), item.get('number')
-    if type(season) is int and type(number) is int:
-        position = (show_id, season, number)
-        if (positions.setdefault(episode_id, position) != position
-                or episode_at.setdefault(position, episode_id) != episode_id):
-            raise ApiError('mismatched_show')
-
-
 def selected_pauses(pauses, now):
     """Resolve dated events before the episode join. Undated partials cannot rank."""
     latest, partial, events = {}, set(), {}
-    parents, positions, episode_at = {}, {}, {}
+    index = _EpisodePauses()
     for row in pauses:
         if not isinstance(row, dict) or row.get('type') not in ('episode', 'movie'):
             raise ApiError('invalid_progress')
@@ -352,7 +374,7 @@ def selected_pauses(pauses, now):
                 or not 0 <= progress <= 100 or not math.isfinite(progress)):
             raise ApiError('invalid_progress')
         # Check identity before a completed or undated event drops out.
-        _check_pause_identity(*key, row['episode'], parents, positions, episode_at)
+        index.identify(*key, row['episode'])
         if row.get('paused_at') is None:
             if 0 < progress < 100:
                 partial.add(key)
@@ -363,9 +385,11 @@ def selected_pauses(pauses, now):
         if events.setdefault((key, when), progress) != progress:
             raise ApiError('conflicting_progress')
         previous = latest.get(key)
-        if previous is None or when > previous[0]:
-            latest[key] = when, row
-    return [row for _, row in latest.values() if 0 < row['progress'] < 100], partial
+        if previous is None or when > previous[1]:
+            latest[key] = progress, when
+    # Episode IDs are globally unique and their parent was verified above.
+    index.latest = {ident: event for (_, ident), event in latest.items() if 0 < event[0] < 100}
+    return index, partial
 
 
 def show_dashboard(rows, partial_ids=()):
@@ -594,7 +618,7 @@ def continued(paused, now=None):
     """
     now = _now(now)
     selected, latest, events = {}, {}, {}
-    parents, positions, episode_at = {}, {}, {}
+    index = _EpisodePauses()
     for source in paused:
         if (not isinstance(source, dict) or not isinstance(source.get("type"), str)
                 or source["type"] not in {"movie", "episode"}):
@@ -609,7 +633,7 @@ def continued(paused, now=None):
         if pause is None:
             continue
         if kind == "episode":
-            _check_pause_identity(show_id, ident, item, parents, positions, episode_at)
+            index.identify(show_id, ident, item)
         # A newer event invalidates the old projection even if the new one
         # lacks extended metadata. Equal duplicates may supply missing details.
         progress, when = pause

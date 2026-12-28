@@ -74,6 +74,13 @@ returning partial output or retrying. Missing counts supply no independent proof
 catalogue completeness. Metadata can change between requests, so a valid live series
 may require a later explicit refresh when counts disagree.
 
+Pauses can supply just the show and episode IDs. When they also supply season
+and episode numbers, the join checks both directions against the returned
+metadata before filtering. A conflicting episode ID or position stops the view
+so progress cannot appear on a different episode. Across selected shows the
+same checks cover older, completed and undated records even when they do not
+qualify for Continue. The join reuses one pause index across those shows.
+
 An explicit null episode title in a season response leaves the episode in the
 series with `title_unknown=True`. The folder and details show its coordinates
 once, for example **S2E2 — Title unavailable**. A missing title field or a

@@ -150,6 +150,23 @@ class ShowProgressUITests(WidgetDirectoryFixture, unittest.TestCase):
                     self.assertIn('Watch status: unwatched', self.details[-1][1])
                     self.assertNotIn('Unfinished progress', self.details[-1][1])
 
+    def test_pause_for_a_different_episode_number_blocks_tiles_until_corrected(self):
+        def inconsistent(path):
+            response = self.series(path)
+            if path.startswith('/sync/playback?'):
+                # The pause names S1E2, but ID 201 belongs to S2E1.
+                response.body[0]['episode'].update(season=1, number=2)
+            return response
+
+        self.intercept = inconsistent
+        target = self.target('continue')
+        self.assertEqual(self.render(target).state, 'failed')
+        self.assertEqual(self.rows, [])
+        self.intercept = self.series
+        self.assertEqual(self.render(target).state, 'ready')
+        self.assertEqual(self.rows[0][1].label, 'S2E1 — Synthetic episode')
+        self.assertIn('Unfinished progress: 35%', self.rows[0][1].tag.values['plot'])
+
     def test_progress_episode_opens_metadata_not_playback(self):
         self.assertEqual(self.render(self.target('continue')).state, 'ready')
         target = self.rows[0][0]
