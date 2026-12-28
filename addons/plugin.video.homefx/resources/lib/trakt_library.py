@@ -1077,7 +1077,7 @@ class Library:
         """Resolve selected membership before reading; never accept a caller list ID."""
         return self._widget_list(ref, movie_filter, page=None)[0]
 
-    def _widget_list(self, ref, movie_filter, page):
+    def _widget_list(self, ref, movie_filter, page, *, detail=False, shows_only=False):
         """Keep account, epoch and selected key private for nested discovery reads."""
         self._widget_reference(ref)
         if movie_filter is not None and (type(movie_filter) is not str or movie_filter not in trakt_views.MOVIE_FILTERS):
@@ -1095,7 +1095,10 @@ class Library:
             now = trakt_views._now(None)
             result = trakt_views.browse_list(read('list_items', source.owner, source.trakt_id), now)
             if movie_filter is not None:
-                rows = self._list_movies(result, read, now, movie_filter)
+                rows = self._list_movies(result, read, now, movie_filter, detail=detail)
+                result = {'items': rows, 'unsupported_count': 0}
+            elif shows_only:
+                rows = [row for row in result['items'] if row['kind'] == 'show']
                 result = {'items': rows, 'unsupported_count': 0}
             # Validate the complete view, but issue locators only for visible titles.
             result = self._page_result(dict(result, guard=guard), page)
@@ -1142,10 +1145,9 @@ class Library:
 
     def widget_shows(self, ref):
         """Selected-list show folders only; no watched or playback reads."""
-        result = self.widget_list(ref)
-        rows = [row for row in result['items'] if row['kind'] == 'show']
+        result = self._widget_list(ref, movie_filter=None, page=None, shows_only=True)[0]
         result['guard']()
-        return dict(result, items=rows, unsupported_count=0)
+        return result
 
     @staticmethod
     def _widget_member(result, item_ref):
@@ -1159,7 +1161,7 @@ class Library:
         """Return one list member's metadata; no source lookup or remote mutation."""
         self._widget_reference(item_ref)
         try:
-            result = self.widget_list(ref, movie_filter=movie_filter)
+            result = self._widget_list(ref, movie_filter, page=None, detail=True)[0]
             row = self._widget_member(result, item_ref)
             return {'items': [row], 'unsupported_count': 0, 'guard': result['guard']}
         except (AuthError, ApiError):
@@ -1539,18 +1541,17 @@ class Library:
             self.clear()
             raise
 
-    @staticmethod
-    def _movie_rows(movies, watched, pauses, now, movie_filter):
-        rows = trakt_views._list_movie_progress(movies, watched, pauses, now)
-        return trakt_views.movie_filter(rows, movie_filter)
-
-    def _list_movies(self, view, read, now, movie_filter):
+    def _list_movies(self, view, read, now, movie_filter, *, detail=False):
+        # Both callers own fresh browse_list projections, separate from cached input.
         metadata = [row for row in view['items'] if row['kind'] == 'movie']
         if not metadata:
             return []
         pauses = read("paused")
         watched = read("watched_movies")
-        return self._movie_rows(metadata, watched, pauses, now, movie_filter)
+        rows = trakt_views._list_movie_progress(metadata, watched, pauses, now, reuse_projections=True)
+        # Detail still matches every eligible locator, independently of display order.
+        select = trakt_views.movie_subset if detail else trakt_views.movie_filter
+        return select(rows, movie_filter)
 
     def movie_view(self, key, now=None, movie_filter="all"):
         """Join list metadata, complete watched IDs and pauses for one account.

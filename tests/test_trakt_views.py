@@ -255,6 +255,22 @@ class SeriesHelpersTests(unittest.TestCase):
             dict(season=2, total=1, watched=0, unwatched=1, unknown_watched=0,
                  aired_unwatched=1, upcoming=0, unknown_date=0)])
 
+    def test_unsorted_seasons_reject_duplicate_ids_and_coordinates_independently(self):
+        source = [dict(episode(3), season=2, number=1), episode(2), episode(1)]
+        metadata = {"show_id": 10, "episodes": source}
+        rows = views.episodes(metadata, snapshot([(1, True), (2, False)]), now=NOW)
+        self.assertEqual([row["trakt_id"] for row in rows], [101, 102, 103])
+        summaries = views.season_summaries(list(reversed(rows)))
+        self.assertEqual([(row["season"], row["total"], row["unknown_watched"]) for row in summaries],
+                         [(1, 2, 0), (2, 1, 1)])
+        for duplicate in (dict(episode(3), number=4), dict(episode(4), number=1)):
+            with self.subTest(duplicate=duplicate):
+                with self.assertRaisesRegex(ApiError, "duplicate_metadata"):
+                    views.episodes(dict(metadata, episodes=source + [duplicate]), snapshot([]), now=NOW)
+                extra = dict(rows[0], trakt_id=duplicate["ids"]["trakt"], episode=duplicate["number"])
+                with self.assertRaisesRegex(ApiError, "duplicate_metadata"):
+                    views.season_summaries(rows + [extra])
+
     def test_continuation_crosses_season_and_does_not_infer_unknown_is_unwatched(self):
         rows = self.rows()
         immediate, unwatched = views.continuation(rows, 101)
