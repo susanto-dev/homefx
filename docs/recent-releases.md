@@ -566,3 +566,11 @@ titles and watch history from different accounts separate. The offline
 recorder rejects resume positions from another session or an earlier
 stop that a newer recording has superseded. Preview stays synthetic
 and Development stays read-only.
+
+## List choices and saved widgets (0.17.88 candidate)
+
+Development keeps list names, saved choices and widgets tied to the
+Trakt account that opened them. Switching accounts during a read stops
+the old selection from overwriting saved choices. The offline recorder
+blocks delayed Next episode prompts from a previous recording. Preview
+stays synthetic and Development stays read-only.

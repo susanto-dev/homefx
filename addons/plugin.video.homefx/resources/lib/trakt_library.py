@@ -251,23 +251,34 @@ class Library:
         generation, revision = (None, None) if _expected_view is None else _expected_view
         return self._read("lists", expected_generation=generation, expected_revision=revision)
 
+    def _list_choices(self):
+        """Bind list names and saved preferences to the view that requested them."""
+        try:
+            view = self._session.cache_key(), self._data_revision()
+            refs = tuple(self.lists(_expected_view=view))
+            # A reentrant read can replace the active account before lists()
+            # returns. Never attach its preferences to the previous names.
+            account, epoch, selected = self._account, self._preferences_epoch, self._selected
+            self._assert_view(*view)
+            return refs, view, account, epoch, selected
+        except (AuthError, ApiError):
+            self.clear()
+            raise
+
     def select_lists(self, keys):
         if not isinstance(keys, (list, tuple)) or len(keys) > 100 or any(
                 not isinstance(key, str) or len(key) > 128 for key in keys):
             raise ApiError("invalid_selection")
-        available = {ref.key: ref for ref in self.lists()}
+        refs, view, account, epoch, _ = self._list_choices()
+        available = {ref.key: ref for ref in refs}
         if len(set(keys)) != len(keys) or any(key not in available for key in keys):
             raise ApiError("unavailable_selection")
         try:
-            self._assert_view(self._generation, self._revision)
-        except (AuthError, ApiError):
-            self.clear()
-            raise
-        try:
+            self._assert_view(*view)
             if self._preferences is not None:
-                if not self._preferences.save(self._account, keys, expected_epoch=self._preferences_epoch):
+                if not self._preferences.save(account, keys, expected_epoch=epoch):
                     raise PreferencesError('preferences_changed')
-                self._assert_view(self._generation, self._revision)
+                self._assert_view(*view)
             self._selected = tuple(keys)
             return [available[key] for key in self._selected]
         except (AuthError, ApiError):
@@ -312,10 +323,7 @@ class Library:
         if not callable(chooser):
             raise ApiError("invalid_selection")
         try:
-            refs = tuple(self.lists())
-            generation, revision = self._generation, self._revision
-            account, epoch = self._account, self._preferences_epoch
-            selected = self._selected
+            refs, (generation, revision), account, epoch, selected = self._list_choices()
             if self._preferences is not None:
                 current_epoch, current_keys = self._preferences.snapshot(account)
                 if current_epoch != epoch:
@@ -338,11 +346,10 @@ class Library:
                 current_epoch, current_keys = self._preferences.snapshot(account)
                 if current_epoch != epoch or tuple(current_keys) != selected:
                     raise PreferencesError("preferences_changed")
-            if cancelled is not None:
-                if cancelled() is not False:
-                    return None
-                # A shutdown probe can also process an account switch.
-                self._assert_view(generation, revision)
+            if cancelled is not None and cancelled() is not False:
+                return None
+            # Both the preference snapshot and shutdown probe can process a switch.
+            self._assert_view(generation, revision)
             if self._preferences is not None:
                 if not self._preferences.save(account, chosen, expected_epoch=epoch, expected_keys=selected):
                     raise PreferencesError("preferences_changed")
@@ -379,11 +386,11 @@ class Library:
     def _widget_context(self):
         if self._preferences is None:
             raise PreferencesError('widget_storage_required')
-        available = {ref.key: ref for ref in self.lists()}
-        generation, revision, account = self._generation, self._revision, self._account
+        lists, (generation, revision), account, expected_epoch, _ = self._list_choices()
+        available = {ref.key: ref for ref in lists}
         epoch, selected, refs = self._preferences.widget_snapshot(account)
         selected = tuple(selected)
-        if epoch != self._preferences_epoch:
+        if epoch != expected_epoch:
             self.clear()
             raise PreferencesError('preferences_changed')
 
@@ -417,8 +424,8 @@ class Library:
             raise
 
     def _account_widget_context(self, feed='continue'):
-        account, epoch, refs, guard = self._account_feed_context((feed,))
-        return account, epoch, refs[0], guard
+        account, epoch, refs, guard, view = self._account_feed_context((feed,))
+        return account, epoch, refs[0], guard, view
 
     def _account_feed_context(self, feeds):
         """Pin account feeds without enumerating or requiring saved lists."""
@@ -448,14 +455,13 @@ class Library:
                 raise
 
         guard()
-        return account, epoch, refs, guard
+        return account, epoch, refs, guard, (generation, revision)
 
     def _selected_feed_context(self, feed, ref, *, early_limit):
         """Pin the account and ordered selection before enumerating available lists."""
-        account, epoch, current, _ = self._account_widget_context(feed)
+        account, epoch, current, _, (generation, revision) = self._account_widget_context(feed)
         if ref is not None and not hmac.compare_digest(ref, current):
             raise ApiError('unavailable_selection')
-        generation, revision = self._generation, self._revision
 
         def snapshot():
             self._assert_view(generation, revision)
@@ -484,7 +490,7 @@ class Library:
         available = {source.key: source for source in lists}
         if any(key not in available for key in selected):
             raise ApiError('unavailable_selection')
-        return account, epoch, current, selected, refs, available, guard
+        return account, epoch, current, selected, refs, available, guard, (generation, revision)
 
     def _guarded_reader(self, guard):
         """Pin the session and recheck the selection around each list or progress read."""
@@ -520,7 +526,7 @@ class Library:
         if type(feed) is not str or feed not in CONTINUE_KINDS:
             raise ApiError('invalid_feed')
         try:
-            account, epoch, current_ref, guard = self._account_widget_context(feed)
+            account, epoch, current_ref, guard, _ = self._account_widget_context(feed)
             if not hmac.compare_digest(ref, current_ref):
                 raise ApiError('unavailable_selection')
 
@@ -583,9 +589,9 @@ class Library:
         if query is None:
             self._widget_reference(ref)
         try:
-            account, epoch, current, selected, refs, available, guard = self._selected_feed_context(
+            account, epoch, current, selected, refs, available, guard, view = self._selected_feed_context(
                 feed, ref, early_limit='catalogue_limit')
-            generation, revision = self._generation, self._revision
+            generation, revision = view
 
             now = trakt_views._now(None)
             titles, members = {}, {}
@@ -728,7 +734,7 @@ class Library:
     def widget_combined_sources(self):
         """Offer a stable account folder without fetching list or history data."""
         try:
-            _, _, ref, guard = self._account_widget_context('combined_movies')
+            _, _, ref, guard, _ = self._account_widget_context('combined_movies')
             return {'items': [{'name': 'Movies across selected lists', 'ref': ref}],
                     'unsupported_count': 0, 'guard': guard}
         except (AuthError, ApiError):
@@ -746,7 +752,7 @@ class Library:
         if type(movie_filter) is not str or movie_filter not in trakt_views.MOVIE_FILTERS:
             raise ApiError('invalid_filter')
         try:
-            account, epoch, _, selected, _, available, guard = self._selected_feed_context(
+            account, epoch, _, selected, _, available, guard, _ = self._selected_feed_context(
                 'combined_movies', ref, early_limit='combined_movies_limit')
             read = self._guarded_reader(guard)
             now = trakt_views._now(None)
@@ -790,7 +796,7 @@ class Library:
     def widget_next_sources(self):
         """Expose a stable selected-show feed without reading watched progress."""
         try:
-            _, _, ref, guard = self._account_widget_context('next')
+            _, _, ref, guard, _ = self._account_widget_context('next')
             return {'items': [{'name': 'Next aired unwatched — selected shows', 'ref': ref}],
                     'unsupported_count': 0, 'guard': guard}
         except (AuthError, ApiError):
@@ -810,7 +816,7 @@ class Library:
     def _selected_sources(self, feeds):
         """Resolve account-bound folders without reading saved lists or progress."""
         try:
-            _, _, refs, guard = self._account_feed_context(feeds)
+            _, _, refs, guard, _ = self._account_feed_context(feeds)
             items = [{'feed': feed, 'ref': ref} for feed, ref in zip(feeds, refs, strict=True)]
             return {'items': items, 'unsupported_count': 0, 'guard': guard}
         except (AuthError, ApiError):
@@ -869,7 +875,7 @@ class Library:
         limit_error = 'selected_next_limit' if feed == 'next' else 'selected_series_limit'
         now = trakt_views._now(None)
         try:
-            account, epoch, _, selected, _, available, guard = self._selected_feed_context(
+            account, epoch, _, selected, _, available, guard, _ = self._selected_feed_context(
                 feed, ref, early_limit=limit_error)
             read = self._guarded_reader(guard)
             shows, unsupported = self._selected_shows(selected, available, read, now, 10, limit_error)
@@ -1008,7 +1014,7 @@ class Library:
         try:
             allowed, unsupported = None, 0
             if feed == 'calendar_selected':
-                account, epoch, _, selected, _, available, guard = self._selected_feed_context(
+                account, epoch, _, selected, _, available, guard, view = self._selected_feed_context(
                     feed, ref, early_limit='selected_calendar_limit')
                 read = self._guarded_reader(guard)
                 shows, unsupported = self._selected_shows(
@@ -1016,11 +1022,11 @@ class Library:
                 allowed = set(shows)
                 guard()
             else:
-                account, epoch, current_ref, guard = self._account_widget_context(feed)
+                account, epoch, current_ref, guard, view = self._account_widget_context(feed)
                 if not hmac.compare_digest(ref, current_ref):
                     raise ApiError('unavailable_selection')
             rows = trakt_calendar.upcoming(self._session, start, days, now=current, allowed_show_ids=allowed,
-                                           expected_view=(self._generation, self._revision))
+                                           expected_view=view)
             guard()
             refs = self._preferences.widget_feed_item_refs(account, feed,
                 [('episode', row['trakt_id']) for row in rows], expected_epoch=epoch)
@@ -1490,15 +1496,11 @@ class Library:
             raise
 
     def selected_lists(self):
-        available = {ref.key: ref for ref in self.lists()}
-        if any(key not in available for key in self._selected):
+        refs, _, _, _, selected = self._list_choices()
+        available = {ref.key: ref for ref in refs}
+        if any(key not in available for key in selected):
             raise ApiError("unavailable_selection")
-        try:
-            self._assert_view(self._generation, self._revision)
-        except (AuthError, ApiError):
-            self.clear()
-            raise
-        return [available[key] for key in self._selected]
+        return [available[key] for key in selected]
 
     def _list_view(self, key, expected=None):
         if not isinstance(key, str) or len(key) > 128:

@@ -573,8 +573,8 @@ class ListSelectionTests(LibraryFixture):
 
     def test_switch_before_selection_commit_rejects_old_list_refs(self):
         original = self.library.lists
-        def switch():
-            result = original()
+        def switch(**kwargs):
+            result = original(**kwargs)
             self.switch_account()
             return result
         self.library.lists = switch

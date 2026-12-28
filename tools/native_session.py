@@ -109,7 +109,7 @@ class RecordingSession:
                 return False
             if not callable(recheck):
                 return False
-            identity = previous.offer_next(candidate, prompt, recheck=recheck)
+            identity = previous._offer_next(candidate, prompt, recheck=recheck)
             if identity is None:
                 return False
             with self._lock:
