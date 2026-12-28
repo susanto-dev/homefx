@@ -615,9 +615,14 @@ class ResolutionTests(SessionFixture):
         self.assertEqual(self.session.data_revision, 0)
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
 
+    def test_replacement_during_initial_margin_refusal_requires_new_choice(self):
+        self.check_replaced_at_margin(iter((1000, 1001)))
+
     def test_replacement_takes_precedence_over_a_local_refresh_refusal(self):
+        self.check_replaced_at_margin(iter((1000, 1000, 1000, 1001)))
+
+    def check_replaced_at_margin(self, readings):
         self.install(expires=1061)
-        readings = iter((1000, 1000, 1000, 1001))
 
         def clock():
             now = next(readings, 1002)

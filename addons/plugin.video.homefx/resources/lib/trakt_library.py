@@ -43,6 +43,22 @@ def _cache_copy(value, memo):
     return result
 
 
+class _EpisodeCandidate:
+    """Keep one snapshot per episode until a saved locator identifies its show."""
+    __slots__ = ('identity', 'fields', 'values')
+
+    def __init__(self, row, layouts):
+        self.identity = (row['kind'], row['trakt_id'])
+        # Share identical key layouts within this request only. Optional metadata
+        # (such as title_unknown) must survive exactly when supplied.
+        fields = tuple(row)
+        self.fields = layouts.setdefault(fields, fields)
+        self.values = tuple(row.values())
+
+    def restore(self):
+        return dict(zip(self.fields, self.values, strict=True))
+
+
 class MemoryCache:
     """Bounded TTL cache. Entries are copies, never aliases of caller data.
 
@@ -865,6 +881,11 @@ class Library:
             # As in the series join, a dictionary of IDs uses less space than
             # a sparse set at the 5,000-episode limit.
             rows, seen = [], {}
+            # A single show is already materialized in full during validation.
+            # Packing it cannot lower that peak and adds needless work.
+            compact = target is not None and len(shows) > 1
+            episode_candidates = compact and feed not in DASHBOARD_FEEDS
+            layouts = {}
             budget = {'seasons': 0, 'episodes': 0, 'limit_error': limit_error}
             pauses = read('paused') if shows else []
             if not isinstance(pauses, list):
@@ -879,8 +900,15 @@ class Library:
                     if episode_id in seen:
                         raise ApiError('duplicate_metadata')
                     seen[episode_id] = None
+                candidates = None
                 if series_by_show is not None:
-                    series_by_show[ident] = (show, series)
+                    # Nested folders need the entire matched show in narrative
+                    # order, including episodes outside the saved feed.
+                    if compact:
+                        candidates = {row['trakt_id']: _EpisodeCandidate(row, layouts) for row in series}
+                        series_by_show[ident] = (show, map(_EpisodeCandidate.restore, list(candidates.values())))
+                    else:
+                        series_by_show[ident] = (show, series)
                 if feed in DASHBOARD_FEEDS:
                     summary = trakt_views.show_dashboard(series, partial_ids)
                     if trakt_views.dashboard_matches(summary, feed):
@@ -901,9 +929,14 @@ class Library:
                         if len(visible) > window.stop:
                             self._sort_selected_rows(feed, visible)
                             del visible[window.stop:]
-                    rows.extend(visible if scoped else self._with_show_identity(visible, show))
+                    if candidates is not None:
+                        rows.extend(candidates[row['trakt_id']] for row in visible)
+                    elif episode_candidates:
+                        rows.extend(_EpisodeCandidate(row, layouts) for row in visible)
+                    else:
+                        rows.extend(visible if scoped else self._with_show_identity(visible, show))
                     del visible
-                del series
+                del candidates, series
                 guard()
             del seen, pauses, partial_ids
             if target is None:
@@ -912,15 +945,20 @@ class Library:
             if window is not None:
                 result.update(items=rows[window.start:window.stop], total_items=total)
             result = self._page_result(result, page)
-            item_refs = self._preferences.widget_feed_item_refs(account, feed,
-                [(row['kind'], row['trakt_id']) for row in result['items']], expected_epoch=epoch)
+            if episode_candidates:
+                identities = [row.identity for row in result['items']]
+            else:
+                identities = [(row['kind'], row['trakt_id']) for row in result['items']]
+            item_refs = self._preferences.widget_feed_item_refs(account, feed, identities, expected_epoch=epoch)
+            del identities
             if target is not None:
                 matches = [row for row, token in zip(result['items'], item_refs, strict=True)
                            if hmac.compare_digest(token, target)]
                 if len(matches) != 1:
                     guard()
                     raise ApiError('unavailable_selection')
-                result['items'], item_refs = matches, [target]
+                result['items'] = [matches[0].restore()] if episode_candidates else matches
+                item_refs = [target]
             if scoped and feed not in DASHBOARD_FEEDS:
                 result['items'] = [self._with_show_identity([row], shows[row['show_id']])[0]
                                    for row in result['items']]
@@ -1038,7 +1076,9 @@ class Library:
         result = self._selected_details(feed, ref, item_ref, series_by_show)
         member = result['items'][0]
         ident = member['trakt_id'] if feed in DASHBOARD_FEEDS else member['show_trakt_id']
-        show, episodes = series_by_show[ident]
+        show, matched = series_by_show[ident]
+        series_by_show.clear()
+        episodes = list(matched)
         if season is None:
             rows = self._with_show_identity(trakt_views.season_summaries(episodes), show)
         else:

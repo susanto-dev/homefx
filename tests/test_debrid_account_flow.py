@@ -167,6 +167,23 @@ class ProviderFlowTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 3)
         self.assertEqual(self.ui.closed, 1)
 
+    def test_code_expires_inside_last_shutdown_probe_before_install(self):
+        def wall_clock():
+            # The controller samples time between two shutdown probes.
+            def delayed():
+                if self.flow.cancelled.call_count == 2:
+                    self.tick = self.expires
+                return False
+            self.flow.cancelled = Mock(side_effect=delayed)
+            return 1000
+
+        self.token_hook = lambda: setattr(self.session, '_clock', wall_clock)
+        self.assertEqual(self.flow.connect(), FlowResult.EXPIRED)
+        self.assertEqual(self.store.snapshot().state, 'disconnected')
+        self.assertEqual(self.session.status()['login'], 'idle')
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(self.ui.closed, 1)
+
     def test_expiry_and_timeout_never_poll_or_exchange(self):
         self.expires = 2
         self.assertEqual(self.flow.connect(), FlowResult.EXPIRED)

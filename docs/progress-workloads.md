@@ -85,6 +85,29 @@ These Python 3.12.14 measurements use `tracemalloc` in decimal MB and
 include building the simulated responses. They exclude network activity
 and Kodi rendering. Later pages can require retaining every eligible episode.
 
+### Reopening a saved episode
+
+HomeFX still checks every eligible episode in one reference lookup. For
+multiple shows it keeps each candidate's values with a shared set of field
+names until it finds the match. A season or episode folder also keeps the rest of each
+show in that format, so it can restore the matched show's full story order
+without fetching it again. This includes watched episodes that were absent
+from the unwatched feed.
+
+Opening the last episode of page 250 in the same fixture gave these peaks.
+All three paths still made 34 simulated reads per open.
+
+| Saved episode path | Rows returned | Peak MB before | Peak MB after |
+|---|---:|---:|---:|
+| Episode detail | 1 | 4.43 | 3.14 |
+| Seasons | 1 | 4.47 | 3.19 |
+| Episodes in season 1 | 500 | 4.48 | 3.18 |
+
+The saving comes from retaining less data across shows. Each individual
+show still needs its full metadata and progress checks before filtering.
+With one show, HomeFX skips this extra step. A single show with 5,000
+episodes still peaked near 7.57 MB.
+
 ## Mixed lists in show and movie views
 
 The [selected show test](../tests/test_selected_series.py) uses five lists of
