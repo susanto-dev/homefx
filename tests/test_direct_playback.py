@@ -52,6 +52,38 @@ class DirectDispatchTests(unittest.TestCase):
         self.session.unrestrict.assert_not_called()
         self.player.assert_not_called()
 
+    def test_clock_cancellation_after_resolution_blocks_standalone_player(self):
+        cancelled = False
+
+        def clock():
+            nonlocal cancelled
+            if self.session.unrestrict.called:
+                cancelled = True
+            return 0
+
+        selection = self.selected()
+        result = play_selected(selection, MOVIE, 7, self.session, self.player, lambda: cancelled, clock=clock)
+        self.assertEqual(result, PlaybackResult.CANCELLED)
+        self.assertEqual(self.play(selection), PlaybackResult.SOURCE_MISSING)
+        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.player.assert_not_called()
+
+    def test_clock_account_change_after_resolution_blocks_standalone_player(self):
+        def clock():
+            if self.session.unrestrict.called:
+                self.session.current_generation.return_value = 8
+            return 0
+
+        result = play_selected(self.selected(), MOVIE, 7, self.session, self.player, lambda: False, clock=clock)
+        self.assertEqual(result, PlaybackResult.SESSION_CHANGED)
+        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.player.assert_not_called()
+
+    def test_noncallable_recorder_blocks_resolution(self):
+        result = play_selected(self.selected(), MOVIE, 7, self.session, None, lambda: False)
+        self.assertEqual(result, PlaybackResult.STATE_UNAVAILABLE)
+        self.session.unrestrict.assert_not_called()
+
     def test_post_resolution_account_change_blocks_dispatch(self):
         self.session.current_generation.side_effect = [7, 8]
         self.assertEqual(self.play(self.selected()), PlaybackResult.SESSION_CHANGED)

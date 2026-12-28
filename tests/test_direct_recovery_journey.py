@@ -38,6 +38,24 @@ class ResolutionRecoveryTests(DebridFixture, unittest.TestCase):
         self.assertTrue(b''.join(self.network.sockets[-1].sent).startswith(b'POST /rest/1.0/unrestrict/link '))
         self.player.assert_not_called()
 
+    def test_cancellation_during_pre_resolution_clock_check_spends_choice_without_posting(self):
+        ticks = []
+
+        def clock():
+            ticks.append(0)
+            return self.fixture.tick[0]
+
+        self.recording = DirectRecordingSession(self.open().session, self.player,
+                                                lambda: len(ticks) >= 2, clock=clock)
+        args = self.prepared()
+        before = len(self.network.calls)
+        result = self.recording.play_with_recovery(*args)
+        self.assertEqual(len(self.network.calls), before)
+        self.assertEqual(result, (PlaybackResult.CANCELLED, None))
+        self.assertEqual(self.recording.play_with_recovery(*args), (PlaybackResult.SOURCE_MISSING, None))
+        self.assertIsNone(self.recording.callbacks)
+        self.player.assert_not_called()
+
     def test_incomplete_and_server_failures_leave_post_outcome_unknown(self):
         for reply in (RESOLVED[:-5], response({'error': 'private'}, 503)):
             self.failed_resolution(reply, 'uncertain')

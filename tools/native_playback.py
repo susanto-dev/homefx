@@ -165,7 +165,7 @@ class LocalSelection:
         self._terminal_captured = False
         self._finished = False
 
-    def choose(self, picker, *, final_check=None):
+    def choose(self, picker, *, recheck_series=None, final_check=None):
         with self._lock:
             if self._used:
                 return PlaybackResult.ALREADY_ATTEMPTED
@@ -194,6 +194,14 @@ class LocalSelection:
                                             fixture=self._files[choice], clock=self._clock)
         except Exception:
             return PlaybackResult.STATE_UNAVAILABLE
+        # A series read can consume the startup budget. Run it after setup
+        # but before dispatch checks the deadline and the original view.
+        if recheck_series is not None:
+            try:
+                if recheck_series() is not True:
+                    return PlaybackResult.CANCELLED
+            except Exception:
+                return PlaybackResult.STATE_UNAVAILABLE
         result = self._selected.dispatch(self._identity, final_check=final_check)
         self._dispatched = result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN)
         return result

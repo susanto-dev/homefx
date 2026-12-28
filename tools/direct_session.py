@@ -4,7 +4,7 @@ from threading import Lock
 import time
 from weakref import ref
 
-from tools.direct_playback import PlaybackResult, play_selected_with_recovery
+from tools.direct_playback import PlaybackResult, dispatch_blocked, play_selected_with_recovery
 from tools.direct_readiness import check_account, recheck
 from tools.direct_selection import DirectSelection, selection_title
 from tools.direct_tracks import EmbeddedTracks
@@ -170,7 +170,7 @@ class DirectRecordingSession:
                 handle = CapturedCallbacks.for_dispatch(observer, self._last_id, generation)
                 tracks = self._bind_tracks(self._last_id, generation)
                 blocked = (PlaybackResult.EXPIRED if last - started >= 60
-                           else _blocked_owner(self._cancelled, owner, generation))
+                           else dispatch_blocked(self._cancelled, owner, generation))
             except Exception:  # noqa: BLE001 - no private dependency errors
                 blocked = PlaybackResult.STATE_UNAVAILABLE
             if blocked is not None:

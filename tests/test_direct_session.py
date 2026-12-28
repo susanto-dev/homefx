@@ -164,6 +164,18 @@ class DirectRecordingTests(unittest.TestCase):
                 self.assertIsNone(self.session.callbacks)
         self.player.assert_not_called()
 
+    def test_cancellation_inside_final_owner_probe_blocks_recorder_after_resolution(self):
+        def owner():
+            if self.session._last_id:
+                self.cancelled = True
+            return self.generation
+
+        self.provider.current_generation.side_effect = owner
+        self.assertEqual(self.play(), PlaybackResult.CANCELLED)
+        self.assertIsNone(self.session.callbacks)
+        self.provider.unrestrict.assert_called_once()
+        self.player.assert_not_called()
+
     def test_attempt_id_exhaustion_blocks_resolution(self):
         self.session._last_id = MAX_ID
         self.assertEqual(self.play(), PlaybackResult.STATE_UNAVAILABLE)

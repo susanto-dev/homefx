@@ -18,7 +18,9 @@ class SeriesOfferTests(unittest.TestCase):
     def setUp(self):
         self.player = RecordingPlayer()
         self.generation = 4
-        self.session = RecordingSession(self.player, 4, lambda: False, lambda: self.generation)
+        self.now = 0
+        self.session = RecordingSession(self.player, 4, lambda: False, lambda: self.generation,
+                                        clock=lambda: self.now)
         self.original = [source(identity=EPISODE)]
         self.candidates = [source(SECOND, NEXT)]
         self.assertEqual(self.session.choose(EPISODE, self.original, lambda _: 0), PlaybackResult.ACCEPTED)
@@ -109,4 +111,35 @@ class SeriesOfferTests(unittest.TestCase):
         self.assertTrue(self.session.offer_from_series(self.previous, NEXT, read, lambda _: True))
         self.assertEqual(self.session.choose_next(self.previous, self.candidates, lambda _: 0),
                          PlaybackResult.CANCELLED)
+        self.assertEqual(self.player.items, [FIXTURE])
+
+    def test_account_switch_during_last_read_blocks_dispatch_even_with_matching_rows(self):
+        self.finish()
+        read = Mock(return_value=rows())
+        self.assertTrue(self.session.offer_from_series(self.previous, NEXT, read, lambda _: True))
+
+        def switch(show_id):
+            self.generation += 1
+            return rows()
+
+        read.side_effect = switch
+        self.assertEqual(self.session.choose_next(self.previous, self.candidates, lambda _: 0),
+                         PlaybackResult.CANCELLED)
+        self.assertEqual(read.call_count, 3)
+        self.assertIsNone(self.session.controls)
+        self.assertEqual(self.player.items, [FIXTURE])
+
+    def test_last_read_that_exhausts_startup_budget_never_reaches_the_recorder(self):
+        self.finish()
+        read = Mock(return_value=rows())
+        self.assertTrue(self.session.offer_from_series(self.previous, NEXT, read, lambda _: True))
+
+        def slow_read(show_id):
+            self.now += 30
+            return rows()
+
+        read.side_effect = slow_read
+        self.assertEqual(self.session.choose_next(self.previous, self.candidates, lambda _: 0), PlaybackResult.EXPIRED)
+        self.assertEqual(read.call_count, 3)
+        self.assertIsNone(self.session.callbacks)
         self.assertEqual(self.player.items, [FIXTURE])

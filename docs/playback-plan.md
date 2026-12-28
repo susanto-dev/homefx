@@ -243,6 +243,9 @@ before dispatch. After a tagged stop, the harness reopens
 Continue and supplies the fresh rows to the recording session. The session
 can suggest the original item's new index even if a more recent pause moved
 it. A missing episode or the same movie in another profile yields no target.
+After the player ownership check, both views must still be valid. Clearing
+the profile's widget preferences during that check cancels the return
+even if the displayed rows have not changed.
 
 Finding the index makes no additional feed request and starts no playback.
 The widget rows remain nonplayable. Actual focus restoration in the installed
@@ -308,9 +311,11 @@ The [offline journey](../tests/test_native_series_journey.py) opens a fresh
 Each view of the one-season fixture takes four simulated GETs for seasons,
 episodes, watched progress and pauses. That totals 12 reads on success,
 eight if completion changes during confirmation and four if completion
-is missing initially. A successor watched during the picker cancels the
-dispatch on the third check. These counts describe fabricated responses
-only. Larger shows and pagination can cost more. Live freshness, latency
+is missing initially. The third read follows recorder setup, so a successor
+watched during the picker or setup cancels dispatch without a fourth
+read. The recorder rechecks the startup deadline and account ownership
+after that read. These counts describe fabricated responses only.
+Larger shows and pagination can cost more. Live freshness, latency
 and changes after the final read still need evaluation.
 
 The same recording session handles resume, subtitle controls and the
@@ -378,7 +383,10 @@ until a tagged stop and a separate explicit submission. Both links resolve
 to the same synthetic media URL. A delayed end from the first attempt
 cannot finish the second. Replacing the account inside dispatch clears
 observed progress but cannot establish that playback stopped. The
-reservation covers one in-memory session. Only the harness knows which
+reservation covers one in-memory session. Cancellation during the final
+clock check before resolution spends the choice without submitting a link.
+Cancellation during the final account check after resolution suppresses
+the player call without repeating the request. Only the harness knows which
 attempt produced each callback.
 
 The [recorder recovery checks](../tests/test_direct_session.py) distinguish
