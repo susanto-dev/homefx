@@ -1,6 +1,7 @@
 """Selected title catalogue with an offline session and temporary preferences."""
 from datetime import datetime, timezone
 import gc
+from itertools import combinations
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -242,6 +243,29 @@ class CatalogueTests(unittest.TestCase):
         self.session.generation += 1
         with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
             self.library.widget_catalogue_lists(*scope)
+
+    def test_all_five_list_memberships_keep_saved_order_counts_and_first_source(self):
+        order = (4, 1, 5, 3, 2)
+        groups = [group for size in range(1, 6) for group in combinations(order, size)]
+        expected = dict(enumerate(groups, start=1))
+        self.session.sources = {key: [title(ident) for ident, group in expected.items() if key in group]
+                                for key in order}
+        self.choose(*order)
+        self.library = self.reopen()
+        rows = self.view()['items']
+        self.assertEqual(len(rows), 31)
+        self.assertEqual(len(self.view('catalogue_shared')['items']), 26)
+        self.assertEqual(len(self.view('catalogue_single')['items']), 5)
+        for row in rows:
+            group = expected[row['trakt_id']]
+            self.assertEqual(row['list_count'], len(group))
+            self.session.calls.clear()
+            folders = self.library.widget_catalogue_lists(
+                'catalogue_all', self.refs['catalogue_all'], row['item_ref'])['items']
+            self.assertEqual(self.session.calls, ['lists'] + ['list_items'] * 5)
+            self.assertEqual(row['source_ref'], folders[0]['ref'])
+            self.assertEqual([(item['name'], item['position']) for item in folders],
+                             [(f'List {key}', order.index(key) + 1) for key in group])
 
     def test_late_source_error_does_not_show_partial_memberships(self):
         row = self.view('catalogue_shared')['items'][0]

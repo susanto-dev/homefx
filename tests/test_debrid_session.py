@@ -96,6 +96,65 @@ class DeviceLoginTests(SessionFixture):
         self.assertEqual(self.session.login_timing(), timing)
         self.assertEqual(len(self.oauth_calls), 1)
 
+    def assert_pending_login_survives(self, generation):
+        self.assertEqual(self.reopen_store().snapshot().generation, generation)
+        self.assertEqual(self.session.login_timing(expected_generation=generation)['state'], 'pending')
+        self.assertEqual([path for _, path, _ in self.oauth_calls], ['/oauth/v2/device/code'] * 2)
+        self.tick[0] = 5
+        self.assertEqual(self.session.poll_login(expected_generation=generation), 'authorized')
+        self.assertEqual(self.reopen_store().snapshot().generation, generation + 1)
+        self.assertEqual(len(self.oauth_calls), 4)
+        self.assertEqual(self.api_calls, [])
+
+    def test_local_cancellation_during_final_device_code_guard_blocks_dispatch(self):
+        snapshot = self.store.snapshot
+        issuing = []
+
+        def delayed():
+            previous = snapshot()
+            if self.session._login is not None:
+                issuing.append(previous.generation)
+                # The second read guards the request after the initial abort check.
+                if len(issuing) == 2:
+                    self.store.snapshot = snapshot
+                    self.session.cancel_login(expected_generation=previous.generation)
+            return previous
+
+        self.store.snapshot = delayed
+        self.assertIsNone(self.session.begin_login())
+        self.assertEqual(issuing, [1, 1])
+        self.assertEqual(self.session.status(), dict(state='disconnected', generation=2, login='idle'))
+        self.assertEqual(self.oauth_calls + self.api_calls, [])
+
+    def test_delayed_status_cannot_cancel_a_new_device_login(self):
+        self.session.begin_login()
+        snapshot = self.store.snapshot
+
+        def delayed():
+            previous = snapshot()
+            self.store.snapshot = snapshot
+            self.session.begin_login(expected_generation=previous.generation)
+            return previous
+
+        self.store.snapshot = delayed
+        with self.assertRaisesRegex(AuthError, '^session_changed$'):
+            self.session.status()
+        self.assert_pending_login_survives(2)
+
+    def test_disconnect_cleanup_cannot_cancel_login_started_after_commit(self):
+        self.session.begin_login()
+        disconnect = self.store.disconnect
+
+        def delayed(**kwargs):
+            committed = disconnect(**kwargs)
+            self.store.disconnect = disconnect
+            self.session.begin_login(expected_generation=2)
+            return committed
+
+        self.store.disconnect = delayed
+        self.assertTrue(self.session.disconnect())
+        self.assert_pending_login_survives(3)
+
     def test_new_account_during_token_response_survives_old_login(self):
         self.begin_poll()
         def hook(method, path, body):

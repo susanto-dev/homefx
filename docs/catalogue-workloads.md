@@ -140,6 +140,21 @@ responses and loaded the account. Each call read the list index and all five
 lists with caching disabled. This measures library work only. Transport, Kodi
 rendering and TV memory use are outside the sample.
 
+### Finding the lists that contain a title
+
+A separate measurement on the same five prepared lists opened the last
+title on page 500 of **All**. Resolving its one containing folder
+took **2.66 MB** of peak Python allocations, down from **4.86 MB** with
+separate indexes for counts, first sources and containing lists. Opening
+the full 10,000-title directory in this run took 9.06 MB, down from 9.35 MB.
+
+Titles in the same set of lists now share one ordered sequence of list keys.
+The folder lookup keeps just the eligible identities while checking private
+references. It still reads all five lists and checks the saved selection.
+The [membership test](../tests/test_catalogue.py) checks every nonempty
+combination of five lists in a custom order, including the first source,
+folder positions and counts.
+
 ## Trakt title search and related movies
 
 The [client boundary test](../tests/test_trakt_client.py) uses 100 fabricated

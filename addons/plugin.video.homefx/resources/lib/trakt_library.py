@@ -571,8 +571,7 @@ class Library:
             generation, revision = self._generation, self._revision
 
             now = trakt_views._now(None)
-            titles, first, counts = {}, {}, {}
-            members = {} if containing_lists else None
+            titles, members = {}, {}
             unsupported = 0
             for key in selected:
                 guard()
@@ -582,19 +581,22 @@ class Library:
                 guard()
                 view = trakt_views.browse_list(entries, now, compact=True)
                 unsupported += view['unsupported_count']
-                # browse_list rejects duplicates within a list before we count membership.
+                # At most five selected lists give just 31 nonempty combinations.
+                # Share ordered tuples across titles with the same membership.
+                extensions = {(): (key,)}
                 for row in view['items']:
                     identity = (row.kind, row.trakt_id)
                     if identity in titles:
                         if titles[identity] != row:
                             raise ApiError('conflicting_metadata')
-                        counts[identity] += 1
                     else:
                         if len(titles) >= 10000:
                             raise ApiError('catalogue_limit')
-                        titles[identity], first[identity], counts[identity] = row, key, 1
-                    if members is not None:
-                        members.setdefault(identity, []).append(key)
+                        titles[identity] = row
+                    prior = members.get(identity, ())
+                    if prior not in extensions:
+                        extensions[prior] = prior + (key,)
+                    members[identity] = extensions[prior]
                 # Keep only the validated rows across reads. The previous raw
                 # response can otherwise overlap the next full list in memory.
                 del entries, view
@@ -605,8 +607,8 @@ class Library:
             # Work on complete normalized records until the view and page are known.
             visible = [row for identity, row in titles.items()
                        if (kind is None or row.kind == kind)
-                       and (feed != 'catalogue_shared' or counts[identity] >= 2)
-                       and (feed != 'catalogue_single' or counts[identity] == 1)
+                       and (feed != 'catalogue_shared' or len(members[identity]) >= 2)
+                       and (feed != 'catalogue_single' or len(members[identity]) == 1)
                        and (query is None or query in row.title.casefold())]
             if date_view == 'catalogue_released':
                 visible = [row for row in visible if row.release_status == 'aired']
@@ -632,7 +634,7 @@ class Library:
             if query is not None:
                 # Capture only matching identities and their first selected sources.
                 # A dialog action can resolve one existing folder without a query URL.
-                matches = tuple((row.kind, row.trakt_id, first[(row.kind, row.trakt_id)]) for row in visible)
+                matches = tuple((row.kind, row.trakt_id, members[(row.kind, row.trakt_id)][0]) for row in visible)
                 # Replace private records as we go so a broad search never holds
                 # a second complete set of title rows.
                 for index, title in enumerate(visible):
@@ -656,18 +658,22 @@ class Library:
 
                 result['folder'] = folder
             elif containing_lists:
-                del first, counts  # Only the ordered membership lists are needed now.
-                (match,), _ = self._catalogue_matches(account, epoch, feed, result['items'], item_ref)
-                keys = members[(match.kind, match.trakt_id)]
+                # Match the complete filtered identity set. The normalized titles
+                # are no longer needed when deriving the private references.
+                identities = result['items']
+                for index, title in enumerate(identities):
+                    identities[index] = (title.kind, title.trakt_id)
+                locators = self._preferences.widget_feed_item_refs(account, feed, identities, epoch)
+                keys = members[self._matched_entry(identities, locators, item_ref)]
                 result['items'] = [{'name': available[key].name, 'personal': available[key].writable,
                                     'ref': sources[key], 'position': selected.index(key) + 1}
                                    for key in keys]
             else:
                 result['items'] = self._catalogue_links(account, epoch, feed, result['items'],
-                                                        item_ref, first, sources, guard)
+                                                        item_ref, members, sources, guard)
             if not containing_lists:
                 for row in result['items']:
-                    row['list_count'] = counts[(row['kind'], row['trakt_id'])]
+                    row['list_count'] = len(members[(row['kind'], row['trakt_id'])])
             guard()
             return result
         except (AuthError, ApiError):
@@ -682,7 +688,7 @@ class Library:
             return [self._matched_entry(rows, locators, item_ref)], [item_ref]
         return rows, locators
 
-    def _catalogue_links(self, account, epoch, feed, rows, item_ref, first, sources, guard):
+    def _catalogue_links(self, account, epoch, feed, rows, item_ref, members, sources, guard):
         """Bind visible titles to the first selected list currently containing them."""
         matched, locators = self._catalogue_matches(account, epoch, feed, rows, item_ref)
         groups = {}
@@ -693,7 +699,7 @@ class Library:
             row['item_ref'] = locator
             matched[index] = row
             identity = (row['kind'], row['trakt_id'])
-            groups.setdefault(first[identity], []).append(row)
+            groups.setdefault(members[identity][0], []).append(row)
         for key, group in groups.items():
             guard()
             items = self._preferences.widget_item_refs(account, key,

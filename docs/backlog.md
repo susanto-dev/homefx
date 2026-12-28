@@ -1,22 +1,22 @@
 # Complete project backlog
 
-## Source checkpoint after PR #202
+## Source checkpoint after PR #223
 
-[PR #202](https://github.com/susanto-dev/homefx/pull/202) merged on
-28 December 2026 at [`eedde68`](https://github.com/susanto-dev/homefx/commit/eedde68774aef1c7cd47a273badda4a74e44f5c5).
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/52312552281)
-matched all **314 public files** (38,254,087 bytes).
-The [inventory at that commit](https://github.com/susanto-dev/homefx/blob/eedde68774aef1c7cd47a273badda4a74e44f5c5/releases/inventory.json)
-contains synthetic Preview **0.17.60** and repository **0.2.0**.
-It uses **74 of 128** package records, leaving **54** for releases and rollbacks.
+[PR #223](https://github.com/susanto-dev/homefx/pull/223) merged on
+28 December 2026 UTC at [`cd1822e`](https://github.com/susanto-dev/homefx/commit/cd1822eb50b9b33ff51de39b11aace38cfbeca96).
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/52379290102)
+matched all **382 public files** (49,415,281 bytes).
+The [inventory at that commit](https://github.com/susanto-dev/homefx/blob/cd1822eb50b9b33ff51de39b11aace38cfbeca96/releases/inventory.json)
+contains synthetic Preview **0.17.77** and repository **0.2.0**.
+It uses **91 of 128** package records, leaving **37** for releases and rollbacks.
 Development Video remains a separate, read-only Trakt build.
 
 Jump to the [next TV checks](#next-checks-in-order),
-[changes since PR #191](#changes-since-pr-191), [detailed backlog](#how-to-read-the-backlog),
+[changes since PR #202](#changes-since-pr-202), [detailed backlog](#how-to-read-the-backlog),
 [recent Development Video changes](#recent-development-video-changes)
 or [milestone archive](milestone-archive.md).
 
-## Readiness after PR #202
+## Readiness after PR #223
 
 **TV checks are deferred.** The owner saved a real list and browsed more than
 100 movies in Development Video. The next device milestone is restoring one
@@ -66,6 +66,29 @@ resume and history reporting before enabling writes. Public Trakt access
 and a [Real-Debrid device trial](playback-plan.md#next-bounded-real-debrid-milestone)
 each need separate approval. [TMDB artwork](tmdb-artwork.md) remains deferred.
 
+### Changes since PR #202
+
+- **Continue watching and episode history.** [Opening a paused title](continue-widget.md)
+  now loads metadata only for that title. With 50 synthetic pauses, a detail
+  took four logical reads and the full folder took 54. Series names and
+  episode numbers distinguish similar titles. [Progress views](show-progress.md)
+  reject conflicting episode identities and clear older pauses after a reset
+  or completion. Watch history still determines watched status.
+- **Browsing large lists.** Movie comparisons sort once across filters.
+  [Paged search](paged-browsing.md#offline-page-workload) still validates the
+  complete response. With 2,000 synthetic search results, peak Python
+  allocations fell from 3.32 MB to 2.33 MB at the same 20 simulated GETs.
+  TV startup and navigation times remain unmeasured.
+- **Account recovery.** [Saved list choices](../tests/test_development_video_selection.py)
+  and [Next aired folders](../tests/test_feed_series.py) check the account
+  again before showing results. [Provider checks](playback-plan.md#offline-evidence-for-the-direct-path)
+  distinguish a local wait that preserves a grant from a failed refresh that
+  requires signing in again.
+- **Offline playback.** The recording player rechecks the account and file
+  before subtitle changes or a resume seek. [Next episode offers](playback-plan.md#resume-and-next-episode-offers)
+  reject files offered for the previous episode. A lost startup acknowledgement
+  leaves the outcome uncertain. No live playback or automatic retry is enabled.
+
 ### Changes since PR #191
 
 - **Trakt sign-in and navigation** ([#192](https://github.com/susanto-dev/homefx/pull/192),
@@ -91,6 +114,21 @@ each need separate approval. [TMDB artwork](tmdb-artwork.md) remains deferred.
   and never triggers an automatic retry.
 
 ### Build and publication evidence
+
+#### Source checkpoint after PR #202
+
+[PR #202](https://github.com/susanto-dev/homefx/pull/202) merged on
+28 December 2026 at [`eedde68`](https://github.com/susanto-dev/homefx/commit/eedde68774aef1c7cd47a273badda4a74e44f5c5).
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/52312552281)
+matched all **314 public files** (38,254,087 bytes).
+The [inventory at that commit](https://github.com/susanto-dev/homefx/blob/eedde68774aef1c7cd47a273badda4a74e44f5c5/releases/inventory.json)
+contains synthetic Preview **0.17.60** and repository **0.2.0**.
+It uses **74 of 128** package records, leaving **54** for releases and rollbacks.
+
+#### Readiness after PR #202
+
+The owner had browsed more than 100 movies in Development Video. A saved
+row and its focus after a full Kodi restart still needed device testing.
 
 #### Source checkpoint after PR #191
 
