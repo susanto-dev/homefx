@@ -325,6 +325,34 @@ class ClientTests(unittest.TestCase):
                          [{"rank": 1}, {"rank": 2}, {"rank": 3}])
         self.assertEqual(len(request.calls), 3)
 
+    def test_pause_pages_reject_contradictory_totals_or_empty_last_page(self):
+        def page(index, total=None, rows=1):
+            headers = {"X-Pagination-Page-Count": "2", "X-Pagination-Page": str(index)}
+            if total is not None:
+                headers["X-Pagination-Item-Count"] = total
+            return Response(200, headers, [{}] * rows)
+
+        for pages in ((page(1), page(2, rows=0)),
+                      (page(1, "1"),),
+                      (page(1, "3"), page(2)),
+                      (page(1), page(2, "1")),
+                      (page(1, "3"), page(2, "2")),
+                      (Response(200, {"x-pagination-item-count": "2"}, [{}]),),
+                      (Response(200, {"x-pagination-item-count": "1.0"}, [{}]),)):
+            with self.subTest(totals=[p.headers for p in pages]):
+                request = Transport(*pages)
+                with self.assertRaisesRegex(ApiError, "invalid_pagination"):
+                    Client(request, "id", "token").paused()
+                self.assertEqual(len(request.calls), len(pages))
+
+        # An optional total can appear on only one page. Neither page must
+        # fill the requested limit, and a genuinely empty snapshot is valid.
+        for first, last in (("3", None), (None, "3"), ("3", "3")):
+            request = Transport(page(1, first), page(2, last, rows=2))
+            self.assertEqual(len(Client(request, "id", "token").paused()), 3)
+        empty = Transport(Response(200, {"x-pagination-item-count": "0"}, []))
+        self.assertEqual(Client(empty, "id", "token").paused(), [])
+
     def test_empty_and_invalid_list_data(self):
         request = Transport(response([], 0), response([]))
         self.assertEqual(Client(request, "id", "token").lists(), [])

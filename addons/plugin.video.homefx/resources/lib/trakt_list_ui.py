@@ -112,6 +112,9 @@ class TraktListUI:
             if not widget:
                 self._progress = self._factory()
                 self._progress.create("HomeFX — Trakt lists", "Loading read-only account data…")
+                if self.cancelled():
+                    self._close()
+                    return ListResult("cancelled")
                 self._progress.update(0)
             if self.cancelled():
                 self._close()
@@ -179,7 +182,8 @@ class TraktListUI:
                     or any(type(i) is not int or not 0 <= i < len(refs) for i in answer)):
                 raise ValueError("invalid_ui_result")
             return [refs[i].key for i in answer]
-        return self._run(library, lambda: library.choose_lists(chooser), choosing=True)
+        return self._run(library, lambda: library.choose_lists(chooser, cancelled=self.cancelled),
+                         choosing=True)
 
     def list(self, library, key, widget=False):
         return self._run(library, lambda: library.browse_list(key), widget=widget)

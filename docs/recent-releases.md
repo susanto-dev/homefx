@@ -318,3 +318,11 @@ to close it again or shows a misleading profile error. This also covers
 cancelled searches and interrupted widget listings. Preview stays synthetic.
 In the separate read-only Development build, menus stop adding rows when
 Kodi shuts down or declines a row.
+
+## Keeping Trakt list choices and progress consistent (0.17.57 candidate)
+
+Development checks for shutdown before saving list choices and keeps a
+folder tied to the account that opened it. HomeFX rejects inconsistent
+page totals and conflicting progress values for the same pause, even
+when a newer pause arrived first. Preview stays synthetic and Development
+stays read-only.

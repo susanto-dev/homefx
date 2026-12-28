@@ -298,6 +298,28 @@ class ListSelectionTests(DevelopmentVideoTests):
                 self.assertIn('choices saved' if saved else 'Cancelled', message)
             self.assertEqual(self.invoke(query)[0], not saved)
 
+    def test_shutdown_during_account_check_after_clear_confirmation_keeps_rows(self):
+        self.connect_and_choose_lists()
+        original_clock = self.service.wall
+
+        def setup(screen):
+            screen.answer = []
+
+            def clock():
+                if sum(event[0] == 'confirm' for event in screen.events) == 2:
+                    screen.abort = True
+                return original_clock()
+
+            wall.side_effect = clock
+
+        with patch.object(self.service, 'wall') as wall:
+            success, screen = self.invoke('?action=choose', setup_screen=setup)
+        self.assertTrue(screen.abort)
+        self.assertFalse(success)
+        self.assertEqual(screen.details, [])
+        _, sources = self.invoke('?route=trakt_sources')
+        self.assertEqual(len(sources.rows), 2)
+
     def test_clear_cannot_overwrite_a_newer_choice_or_cross_account_replacement(self):
         self.assertTrue(self.invoke('?action=connect')[0])
         self.choose_with_warning([0, 1])

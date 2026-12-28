@@ -7,6 +7,8 @@ from urllib.parse import parse_qs, urlsplit
 from widget_fixtures import WidgetDirectoryFixture
 from resources.lib.trakt_auth import AuthError, TokenSet
 from resources.lib.trakt_client import ApiError, Response
+from resources.lib import trakt_views
+from resources.lib.trakt_library import MemoryCache
 
 
 class PagedTitleTests(WidgetDirectoryFixture, unittest.TestCase):
@@ -85,7 +87,7 @@ class PagedTitleTests(WidgetDirectoryFixture, unittest.TestCase):
     def test_page_capacity_rejects_oversized_complete_payload(self):
         rows = [{'kind': 'movie', 'trakt_id': n} for n in range(1, 10001)]
         result = {'items': rows, 'unsupported_count': 0}
-        with patch.object(self.library, 'browse_list', return_value=result):
+        with patch.object(trakt_views, 'browse_list', return_value=result):
             page = self.library.widget_list_page(self.ref, 500)
             self.assertEqual([row['trakt_id'] for row in page['items']], list(range(9981, 10001)))
             self.assertEqual((page['page_count'], page['total_items']), (500, 10000))
@@ -122,6 +124,37 @@ class PagedTitleTests(WidgetDirectoryFixture, unittest.TestCase):
         self.library = self.reopen()
         result = self.library.widget_list_page(self.ref, 6)
         self.assertEqual((len(result['items']), result['total_items'], result['unsupported_count']), (1, 101, 1))
+
+    def test_uncached_page_uses_one_discovery_for_the_complete_list(self):
+        self.library._cache = MemoryCache(ttl=0)
+        for mode in (None, 'all'):
+            with self.subTest(mode=mode):
+                self.calls.clear()
+                page = self.library.widget_list_page(self.ref, 6, movie_filter=mode)
+                self.assertEqual(page['total_items'], 101)
+                self.assertEqual(sum(path.startswith('/users/me/lists?') for path in self.calls), 1)
+                self.assertEqual(sum(path.startswith('/users/likes/lists?') for path in self.calls), 1)
+                self.assertEqual(sum('/items?' in path for path in self.calls), 2)
+
+    def test_switch_after_folder_resolution_does_not_read_replacement_account(self):
+        for mode in (None, 'all'):
+            with self.subTest(mode=mode):
+                self.store.install(TokenSet('synthetic-a', 'synthetic-refresh', 10000))
+                self.library = self.reopen()
+                self.library.widget_sources()
+                self.calls.clear()
+                original = self.library._widget_context
+
+                def switch(context=original):
+                    view = context()
+                    self.store.install(TokenSet('synthetic-b', 'synthetic-refresh', 10000))
+                    return view
+
+                with patch.object(self.library, '_widget_context', side_effect=switch):
+                    with self.assertRaisesRegex(AuthError, 'session_changed'):
+                        self.library.widget_list_page(self.ref, 1, movie_filter=mode)
+                self.assertEqual(self.calls, [])
+                self.assertIsNone(self.library._generation)
 
     def test_later_service_page_failure_rejects_even_first_display_page(self):
         original = self.response
