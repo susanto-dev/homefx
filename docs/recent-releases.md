@@ -232,3 +232,11 @@ invalid time zone offsets. If an account changes during cleanup after
 a resolution attempt, the result remains uncertain and HomeFX does
 not retry. Preview stays synthetic. These changes do not enable account
 access or playback.
+
+## Trakt account changes during recovery (0.17.47 candidate)
+
+When a Trakt read returns HTTP 401 or a refreshed grant expires too
+soon, HomeFX checks which account still owns the failed request. If
+the account changed before cleanup, HomeFX keeps the new connection
+and reports the change instead of asking the new account to sign in
+again. Development remains read-only and Preview stays synthetic.

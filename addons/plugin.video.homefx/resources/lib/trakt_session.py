@@ -181,6 +181,10 @@ class Session:
             raise AuthError("session_changed")
         return snapshot
 
+    def _clear_failed_grant(self, generation):
+        if not self._store.disconnect(expected_generation=generation):
+            raise AuthError("session_changed")
+
     def _ready(self):
         if self._mutation_pending:
             raise AuthError("action_in_progress")
@@ -199,7 +203,7 @@ class Session:
                 raise AuthError("session_changed")
             snapshot = self._current(snapshot.generation + 1)
             if snapshot.tokens.expires_at <= self._now() + self._margin:
-                self._store.disconnect(expected_generation=snapshot.generation)
+                self._clear_failed_grant(snapshot.generation)
                 raise AuthError("reauthentication_required")
         return snapshot
 
@@ -248,7 +252,7 @@ class Session:
         except ApiError as error:
             # A late 401 must not disconnect an account installed in the meantime.
             if error.kind == "reauthenticate":
-                self._store.disconnect(expected_generation=generation)
+                self._clear_failed_grant(generation)
             else:
                 self._current(generation)
             raise
