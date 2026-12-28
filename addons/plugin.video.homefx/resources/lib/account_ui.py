@@ -93,6 +93,9 @@ class AccountUI:
             progress.create("HomeFX — Connect " + _PROVIDERS[self._provider][0],
                             "On another device, open " + url + "\nEnter code: " + code +
                             "\nKeep this dialog open. Cancel to stop. Do not share this code.")
+            if self.cancelled():
+                self.close()
+                return False
             progress.update(0)
         except Exception:
             self._fail()

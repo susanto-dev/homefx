@@ -410,6 +410,24 @@ class DebridTransportTests(unittest.TestCase):
                 self.assertTrue(factory.sockets[0].closed)
                 self.assertEqual(len(factory.calls), 1)
 
+    def test_resolution_requires_a_final_usable_acknowledgement_without_replay(self):
+        # Even a plausible record in an accepted or partial response cannot
+        # establish that the provider finished processing the submitted link.
+        record = json.dumps(dict(id='synthetic', filename='demo.mp4', filesize=42,
+                                 download='https://cdn.example/demo.mp4')).encode()
+        for status, body, reason in ((103, b'', 'uncertain'), (202, record, 'uncertain'),
+                                     (204, b'', 'uncertain'), (206, record, 'uncertain'),
+                                     (404, b'{}', 'service')):
+            with self.subTest(status=status):
+                factory = Connections([wire(body, status=status)])
+                client = Client(Transport(connection_factory=factory).api_request, 'synthetic-token')
+                with self.assertRaises(DebridError) as caught:
+                    client.unrestrict('https://host.example/file')
+                self.assertEqual((caught.exception.status, caught.exception.kind), (status, reason))
+                self.assertEqual(len(factory.calls), 1)
+                self.assertIn(b'POST /rest/1.0/unrestrict/link ', factory.sockets[0].sent[0])
+                self.assertTrue(factory.sockets[0].closed)
+
     def test_interrupted_deadline_after_resolution_dispatch_preserves_uncertainty(self):
         for reason in ('timeout', 'cancelled'):
             with self.subTest(reason=reason):

@@ -132,10 +132,13 @@ class AccountFlow:
                     # Both sessions expect a boolean callback. Preserve the
                     # reason for stopping without sampling a broken clock again.
                     reason = None
-                    def abort():
+                    def abort(expires_at=timing["expires_at"]):
                         nonlocal reason
                         try:
-                            checkpoint()
+                            # The final install probe may run after the provider's
+                            # last device-code expiry check.
+                            if checkpoint() >= expires_at:
+                                reason = FlowResult.EXPIRED
                         except _Stopped as stop:
                             reason = stop.result
                         return reason is not None

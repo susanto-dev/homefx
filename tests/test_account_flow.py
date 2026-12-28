@@ -338,6 +338,22 @@ class AccountFlowTests(unittest.TestCase):
         self.assertEqual(self.session.status()['login'], 'idle')
         self.assertEqual(len(self.calls), 2)
 
+    def test_code_expires_during_last_install_check_before_overall_timeout(self):
+        self.expires = 30
+
+        def wall_clock():
+            # The session checks its own expiry first. Time reaches the code
+            # deadline at the controller's subsequent cancellation probe.
+            self.flow.clock = lambda: self.expires
+            return 1000
+
+        self.token_hook = lambda: setattr(self.session, '_clock', wall_clock)
+        self.assertEqual(self.flow.connect(), FlowResult.EXPIRED)
+        self.assertEqual(self.store.snapshot().state, 'disconnected')
+        self.assertEqual(self.session.status()['login'], 'idle')
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(self.ui.closed, 1)
+
     def test_timeout_during_token_request_prevents_install(self):
         self.token_hook = lambda: setattr(self, 'tick', 601)
         self.assertEqual(self.flow.connect(), FlowResult.TIMEOUT)

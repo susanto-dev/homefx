@@ -334,3 +334,12 @@ to the account and list that opened the widget. HomeFX rejects conflicting
 episode identities in pause history and skips loading or empty-result
 dialogs when Kodi signals shutdown. Preview stays synthetic and Development
 stays read-only.
+
+## Sign-in expiry and cancellation (0.17.59 candidate)
+
+The shared sign-in flow checks device-code expiry before saving a grant
+and skips updates to a cancelled dialog. The inactive Real-Debrid adapter
+discards cancelled sign-ins even if local cleanup fails. An unexpected
+success response without a usable link leaves resolution uncertain and
+does not trigger a retry. Preview stays synthetic and Development stays
+read-only.

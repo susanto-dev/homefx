@@ -4,7 +4,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx'))
 from resources.lib.account_flow import AccountFlow, FlowResult
@@ -161,6 +161,47 @@ class LoginCancellationTests(SessionFixture):
         self.assertEqual(len(self.oauth_calls), 1)
         self.assertEqual(self.store.snapshot().state, 'disconnected')
         self.assertIsNone(self.store.snapshot().tokens)
+
+    def test_shutdown_during_expiry_clock_skips_the_next_oauth_request(self):
+        for stage, checks, expected in (('credentials', 2, 1), ('token', 4, 2)):
+            with self.subTest(stage=stage):
+                self.oauth_calls.clear()
+                self.tick[0] = 0
+                self.begin_poll()
+                readings = []
+
+                def clock(ticks=readings):
+                    ticks.append(5)
+                    return 5
+
+                self.session._login._clock = clock
+
+                def cancelled(ticks=readings, limit=checks):
+                    return len(ticks) >= limit
+
+                self.assertEqual(self.session.poll_login(cancelled=cancelled), 'cancelled')
+                self.assertEqual(len(self.oauth_calls), expected)
+                self.assertEqual(self.session.login_timing()['state'], 'idle')
+                self.assertEqual(self.reopen_store().snapshot().state, 'disconnected')
+
+    def test_storage_failure_cannot_reoffer_a_grant_after_failed_cleanup(self):
+        self.begin_poll()
+        login = self.session._login
+        with patch.object(self.store, 'install', side_effect=AuthError('store_unavailable')), \
+                patch.object(self.store, 'disconnect', side_effect=AuthError('store_unavailable')):
+            with self.assertRaisesRegex(AuthError, 'store_unavailable'):
+                self.session.poll_login()
+        self.assertIsNone(login.credentials)
+        self.assertIsNone(login.tokens)
+        self.assertEqual(self.session.login_timing()['state'], 'idle')
+        with self.assertRaisesRegex(AuthError, 'login_not_started'):
+            self.session.poll_login()
+        self.assertEqual(self.reopen_store().snapshot().state, 'disconnected')
+        self.assertEqual(len(self.oauth_calls), 3)
+        self.session.begin_login()
+        self.tick[0] += 5
+        self.assertEqual(self.session.poll_login(), 'authorized')
+        self.assertEqual(len(self.oauth_calls), 6)
 
     def test_cancellation_after_token_response_cannot_install(self):
         self.begin_poll()

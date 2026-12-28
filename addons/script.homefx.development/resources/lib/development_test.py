@@ -123,7 +123,8 @@ class TestUI(AccountUI):
         if self.diagnostics is not None:
             self.diagnostics.stage = "dialog"
             self.diagnostics.category = "dialog"
-        super().show_code(code, url)
+        if super().show_code(code, url) is False:
+            return False
         if self.diagnostics is not None:
             self.diagnostics.stage = "waiting"
             self.diagnostics.category = "unavailable"

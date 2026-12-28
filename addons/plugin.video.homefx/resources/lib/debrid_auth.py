@@ -166,8 +166,10 @@ class DeviceLogin:
             return self._finish("cancelled")
         if self.prompt is not None:
             now = self._now()
-            if self.state == "cancelled":  # A clock callback may have cleared the prompt.
-                return self.state
+            # The clock can pump shutdown without cancelling the login object.
+            # The cancellation callback may also clear the prompt itself.
+            if _cancelled(cancelled) or self.state == "cancelled":
+                return self._finish("cancelled")
             if now >= self.prompt.expires_at:
                 return self._finish("expired")
         return None

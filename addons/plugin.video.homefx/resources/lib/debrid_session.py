@@ -178,9 +178,11 @@ class Session:
                 type(expected_generation) is not int or expected_generation < 0
                 or generation != expected_generation))):
             return False
-        accepted = self._store.disconnect(expected_generation=generation)
-        self._drop_login(login)
-        return accepted
+        try:
+            return self._store.disconnect(expected_generation=generation)
+        finally:
+            # Storage failure must not leave a completed grant for a later poll.
+            self._drop_login(login)
 
     def disconnect(self, expected_generation=None):
         if not self._store.disconnect(expected_generation=expected_generation):
