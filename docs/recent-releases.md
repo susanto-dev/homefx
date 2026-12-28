@@ -366,3 +366,10 @@ Development checks that the chosen title still belongs in Continue watching
 and loads details only for that title. Search formats labels as you open
 each page. A calendar window with no future time left skips the Trakt
 request. Preview stays synthetic and Development stays read-only.
+
+## Episode pages and movie comparisons (0.17.63 candidate)
+
+Development checks the full selection for conflicts and adds show details
+only to episodes on the requested page or detail screen. Movie comparisons
+sort the list once and keep that order across all filters. Preview stays
+synthetic and Development stays read-only.

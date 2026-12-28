@@ -814,7 +814,28 @@ class Library:
                     raise ApiError(limit_error)
         return shows, unsupported
 
-    def _selected_view(self, feed, ref, page, series_by_show=None):
+    @staticmethod
+    def _sort_selected_rows(feed, rows):
+        if feed in DASHBOARD_FEEDS:
+            rows.sort(key=lambda row: (row['title'].casefold(), row['trakt_id']))
+            if feed == 'dashboard_upcoming':
+                rows.sort(key=lambda row: row['first_upcoming']['release_at'])
+            elif feed == 'dashboard_paused':
+                rows.sort(key=lambda row: row['latest_pause']['last_played'], reverse=True)
+        elif feed == 'selected_continue':
+            rows.sort(key=lambda row: (-row['last_played'].timestamp(), row['show_id'],
+                                       row['season'], row['episode']))
+        elif feed in ('selected_upcoming', 'selected_upcoming_7', 'selected_today'):
+            rows.sort(key=lambda row: (row['release_at'], row['show_id'],
+                                       row['season'], row['episode']))
+        elif feed in ('selected_recent_7', 'selected_recent_30'):
+            rows.sort(key=lambda row: (row['show_id'], row['season'], row['episode']))
+            rows.sort(key=lambda row: row['release_at'], reverse=True)
+        else:
+            rows.sort(key=lambda row: (not (0 < row['progress'] < 100),
+                -row['release_at'].timestamp(), row['show_id'], row['trakt_id']))
+
+    def _selected_view(self, feed, ref, page, series_by_show=None, target=None):
         """Join selected shows once. Nested season requests reuse the same evidence."""
         if type(feed) is not str or feed not in SELECTED_FEEDS + DASHBOARD_FEEDS:
             raise ApiError('invalid_feed')
@@ -826,6 +847,10 @@ class Library:
                 feed, ref, early_limit=limit_error)
             read = self._guarded_reader(guard)
             shows, unsupported = self._selected_shows(selected, available, read, now, 10, limit_error)
+            # Pages and details still need all series to check the shared limits,
+            # feed eligibility and cross-show episode IDs. Delay copying show
+            # metadata until we know which episodes will actually be returned.
+            scoped = page is not None or target is not None
             rows, seen = [], set()
             budget = {'seasons': 0, 'episodes': 0, 'limit_error': limit_error}
             pauses = read('paused') if shows else []
@@ -854,30 +879,24 @@ class Library:
                         visible = trakt_views.episode_filter(series, 'aired_unwatched')
                     else:
                         visible = trakt_views.show_progress(series, feed.removeprefix('selected_'))
-                    rows.extend(self._with_show_identity(visible, show))
+                    rows.extend(visible if scoped else self._with_show_identity(visible, show))
                 guard()
-            if feed in DASHBOARD_FEEDS:
-                rows.sort(key=lambda row: (row['title'].casefold(), row['trakt_id']))
-                if feed == 'dashboard_upcoming':
-                    rows.sort(key=lambda row: row['first_upcoming']['release_at'])
-                elif feed == 'dashboard_paused':
-                    rows.sort(key=lambda row: row['latest_pause']['last_played'], reverse=True)
-            elif feed == 'selected_continue':
-                rows.sort(key=lambda row: (-row['last_played'].timestamp(), row['show_trakt_id'],
-                                           row['season'], row['episode']))
-            elif feed in ('selected_upcoming', 'selected_upcoming_7', 'selected_today'):
-                rows.sort(key=lambda row: (row['release_at'], row['show_trakt_id'],
-                                           row['season'], row['episode']))
-            elif feed in ('selected_recent_7', 'selected_recent_30'):
-                rows.sort(key=lambda row: (row['show_trakt_id'], row['season'], row['episode']))
-                rows.sort(key=lambda row: row['release_at'], reverse=True)
-            else:
-                rows.sort(key=lambda row: (not (0 < row['progress'] < 100),
-                    -row['release_at'].timestamp(), row['show_trakt_id'], row['trakt_id']))
+            if target is None:
+                self._sort_selected_rows(feed, rows)
             result = self._page_result({'items': rows, 'unsupported_count': unsupported,
                                         'guard': guard}, page)
             item_refs = self._preferences.widget_feed_item_refs(account, feed,
                 [(row['kind'], row['trakt_id']) for row in result['items']], expected_epoch=epoch)
+            if target is not None:
+                matches = [row for row, token in zip(result['items'], item_refs, strict=True)
+                           if hmac.compare_digest(token, target)]
+                if len(matches) != 1:
+                    guard()
+                    raise ApiError('unavailable_selection')
+                result['items'], item_refs = matches, [target]
+            if scoped and feed not in DASHBOARD_FEEDS:
+                result['items'] = [self._with_show_identity([row], shows[row['show_id']])[0]
+                                   for row in result['items']]
             for row, item_ref in zip(result['items'], item_refs, strict=True):
                 row.update(item_ref=item_ref, playable=False)
             guard()
@@ -896,12 +915,7 @@ class Library:
     def _selected_details(self, feed, ref, item_ref, series_by_show):
         self._widget_reference(item_ref)
         try:
-            result = self._selected_view(feed, ref, None, series_by_show)
-            matches = [row for row in result['items'] if hmac.compare_digest(row['item_ref'], item_ref)]
-            if len(matches) != 1:
-                raise ApiError('unavailable_selection')
-            result['guard']()
-            return dict(result, items=matches)
+            return self._selected_view(feed, ref, None, series_by_show, target=item_ref)
         except (AuthError, ApiError):
             self.clear()
             raise

@@ -1,4 +1,5 @@
 """Movie progress across selected lists and individual widgets."""
+from datetime import datetime, timezone
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
@@ -69,6 +70,24 @@ class MovieFixture(DevelopmentVideoTests):
 
 
 class MovieProgressTests(MovieFixture):
+    def test_overlapping_movie_groups_share_one_order_including_date_ties(self):
+        stamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        rows = []
+        for ident in range(60, 0, -1):
+            status = ('unknown_date', 'upcoming', 'aired')[ident % 3]
+            watched = ident % 5 == 0
+            aired = status == 'aired' and not watched
+            paused = aired and ident % 2 == 0
+            rows.append(dict(kind='movie', id=f'trakt:movie:{ident}', playable=False,
+                             watched=watched, pause_checked=True, aired_unwatched=aired,
+                             release_status=status, release_at=None if status == 'unknown_date' else stamp,
+                             progress=42 if paused else 0, last_played=stamp if paused else None))
+        expected = [(key, name, video.trakt_views.movie_filter(rows, key))
+                    for key, name in routes.MOVIE_FILTERS.items()]
+        with patch.object(video.trakt_views, 'widget_order', wraps=video.trakt_views.widget_order) as order:
+            self.assertEqual(video._MovieProgress._groups(rows), expected)
+            self.assertEqual(order.call_count, 1)
+
     def test_compare_movies_preserves_all_widget_filters_and_reads_history_once(self):
         views, _ = self.combined_movie_views()
         self.movie_history()
