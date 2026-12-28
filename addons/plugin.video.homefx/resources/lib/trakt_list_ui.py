@@ -144,6 +144,9 @@ class TraktListUI:
                 if not choosing and self.cancelled():
                     return ListResult("cancelled")
                 guard()
+                # Account checks can pump shutdown. A completed save still stands.
+                if not choosing and self.cancelled():
+                    return ListResult("cancelled")
             except (AuthError, ApiError) as error:
                 return ListResult(_error_state(error))
             except Exception:
@@ -163,11 +166,15 @@ class TraktListUI:
             # Names are display-only. Commands/URLs never contain service text.
             labels = [ref.name.replace("[", "(").replace("]", ")") for ref in refs]
             guard()
+            if self.cancelled():
+                return None
             answer = self._dialog.multiselect("Select Trakt lists for HomeFX", labels,
                        preselect=[i for i, ref in enumerate(refs) if ref.key in selected])
             if answer is None or self.cancelled():
                 return None
             guard()
+            if self.cancelled():
+                return None
             if (type(answer) is not list or len(set(answer)) != len(answer)
                     or any(type(i) is not int or not 0 <= i < len(refs) for i in answer)):
                 raise ValueError("invalid_ui_result")
