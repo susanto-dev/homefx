@@ -28,12 +28,16 @@ See [widget setup](widget-setup.md) and [movie progress](movie-progress.md).
 
 ## What a page reads
 
-HomeFX completes the existing bounded read before slicing the results into pages.
-The 0.17.25 candidate creates title links only for the displayed slice.
-Discovery still resolves the original title against its full selected list.
-A page can still require reading the full list or discovery result set. For a
-filtered movie-progress view, it can also require reading Trakt history. Each
-page is a fresh Kodi invocation, so returning to a page can repeat that work.
+HomeFX reads and validates the entire bounded result before displaying a page.
+For an ordinary saved list, title search or related movies, it builds display
+rows and links only for the requested page. Unsupported list entries count
+toward the skipped total without taking a title slot. A duplicate or malformed
+title anywhere in the result still stops the page.
+
+Discovery resolves the original title against its full selected list before
+fetching results. Movie progress views still need the full movie set and
+history to filter and sort before paging. Each page is a fresh Kodi invocation,
+so returning to a page can repeat that work.
 There is no persistent page snapshot or history cache. Changes at the service can
 move titles between pages or change the number of pages between opens.
 
@@ -47,6 +51,21 @@ the list from its first page or run the discovery action again.
 This is a read-only Development Video feature for Trakt metadata. Playback,
 remote writes, Real-Debrid and live provider access in public Preview are outside
 this feature's scope.
+
+## Offline page workload
+
+The [paging tests](../tests/test_paged_titles.py) check that a 2,000-entry list
+with two unsupported entries yields 18 titles on page 100. Only those 18 dates
+are parsed. Both search and related results retain their original order.
+
+In a Python 3.12.14 sample, page 100 of 2,000 prepared movies returned the
+same 20 titles as before. Peak Python allocations measured with `tracemalloc`
+fell from 0.90 MB to 0.16 MB for saved-list display rows and from 0.69 MB
+to 0.16 MB for search or related results. These measurements exclude reading
+and copying the responses. Including the library's source check and simulated
+search reads, a cached 2,000-movie list and 2,000 fresh search results took
+3.32 MB before and 2.33 MB after. Both searches made 20 simulated GETs.
+These figures do not measure network latency or TV performance.
 
 ## Short TV check
 

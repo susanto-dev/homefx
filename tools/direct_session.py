@@ -203,7 +203,11 @@ class DirectRecordingSession:
             if not observer._lock.acquire(blocking=False):
                 return PlaybackResult.START_UNCERTAIN, None
             try:
-                if (observer._state in ('waiting', 'expired')
+                # A synchronous callback may have lost observation even if
+                # the account, shutdown or clock probe works again now.
+                if observer._state in ('session_changed', 'cancelled', 'unavailable', 'expired'):
+                    return PlaybackResult.START_UNCERTAIN, None
+                if (observer._state == 'waiting'
                         and tick._last - observer._created >= observer._timeout):
                     return PlaybackResult.START_UNCERTAIN, None
             finally:

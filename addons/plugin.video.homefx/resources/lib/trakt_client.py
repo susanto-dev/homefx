@@ -210,26 +210,27 @@ def _season_rows(items, maximum):
     return rows
 
 
-def metadata_rows(items, kind, wrapped=False):
-    """Project basic title metadata without inferring release or watched state."""
+def metadata_rows(items, kind, wrapped=False, *, window=None):
+    """Validate every title and project all or a zero-based range in source order."""
     rows = []
-    _validate_titles(items, kind, wrapped, output=rows)
+    _validate_titles(items, kind, wrapped, output=rows, window=window)
     return rows
 
 
-def _validate_titles(items, kind, wrapped, *, output=None):
+def _validate_titles(items, kind, wrapped, *, output=None, window=None):
     """Validate the entire result, building display rows only for projection callers."""
     if not isinstance(items, list) or len(items) > 10000:
         raise ApiError("invalid_metadata")
     seen = set()
-    for item in items:
+    for index, item in enumerate(items):
         if not isinstance(item, dict):
             raise ApiError("invalid_metadata")
         if wrapped and item.get("type") != kind:
             raise ApiError("invalid_metadata")
         media = item.get(kind) if wrapped else item
-        row = _validate_title(media, kind, seen, project=output is not None)
-        if output is not None:
+        project = output is not None and (window is None or index in window)
+        row = _validate_title(media, kind, seen, project=project)
+        if project:
             output.append(row)
 
 

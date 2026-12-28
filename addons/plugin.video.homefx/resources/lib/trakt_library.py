@@ -14,6 +14,15 @@ from . import trakt_views, trakt_calendar
 from .trakt_preferences import CALENDAR_KINDS, CATALOGUE_FEEDS, CATALOGUE_TYPED_DATES, CONTINUE_KINDS, DASHBOARD_FEEDS, EPISODE_WINDOWS, SELECTED_FEEDS, PreferencesError, account_uuid
 
 
+_PAGE_SIZE = 20
+
+
+def _page_window(page):
+    if page is None:
+        return None
+    return range((page - 1) * _PAGE_SIZE, page * _PAGE_SIZE)
+
+
 def _cache_copy(value, memo):
     """Copy validated, acyclic JSON containers without dispatching every scalar to deepcopy."""
     kind = type(value)
@@ -1090,8 +1099,11 @@ class Library:
             source = available[key]
             now = trakt_views._now(None)
             only_kind = 'movie' if movie_filter is not None else 'show' if shows_only else None
+            # Only service order is known before the join. Movie progress
+            # filtering and sorting still require every movie projection.
+            window = _page_window(page) if movie_filter is None else None
             result = trakt_views.browse_list(read('list_items', source.owner, source.trakt_id), now,
-                                             only_kind=only_kind)
+                                             only_kind=only_kind, window=window)
             if movie_filter is not None:
                 rows = self._list_movies(result, read, now, movie_filter, detail=detail)
                 result = {'items': rows, 'unsupported_count': 0}
@@ -1118,19 +1130,26 @@ class Library:
 
     @staticmethod
     def _page_result(result, page):
-        """Slice only a complete guarded result; this is not API pagination."""
+        """Finish a guarded page after every source row has been validated."""
         result['guard']()
         if page is None:
             return result
         rows = result['items']
-        if len(rows) > 10000:
+        # A service-ordered projection supplies the full count with its visible
+        # rows. Locally sorted or filtered views still supply the entire list.
+        total = result.get('total_items', len(rows))
+        if total > 10000:
             raise ApiError('result_limit')
-        page_count = max(1, (len(rows) + 19) // 20)
+        page_count = max(1, (total + _PAGE_SIZE - 1) // _PAGE_SIZE)
         if page > page_count:
             raise ApiError('page_unavailable')
-        start = (page - 1) * 20
-        return dict(result, items=rows[start:start + 20], page=page,
-                    page_count=page_count, total_items=len(rows), page_size=20)
+        window = _page_window(page)
+        if 'total_items' not in result:
+            rows = rows[window.start:window.stop]
+        elif len(rows) != min(_PAGE_SIZE, total - window.start):
+            raise ApiError('invalid_metadata')
+        return dict(result, items=rows, page=page, page_count=page_count,
+                    total_items=total, page_size=_PAGE_SIZE)
 
     def widget_list_page(self, ref, page, movie_filter=None):
         """Browse twenty titles at a time without changing existing widget rows."""
@@ -1178,15 +1197,21 @@ class Library:
             source, account, epoch, key = self._widget_list(ref, movie_filter=None, page=None)
             title = self._widget_member(source, item_ref)
             guard = source['guard']
+            del source  # Keep just the verified title across the discovery read.
             read = self._guarded_reader(guard)
             if mode == 'search':
                 query, kind = search_arguments(title['title'], title['kind'])
-                rows = metadata_rows(read('search_titles', query, kind), kind, wrapped=True)
+                entries = read('search_titles', query, kind)
             else:
                 if title['kind'] != 'movie':
                     raise ApiError('invalid_discovery')
-                rows = metadata_rows(read('related_movies', metadata_id(title['trakt_id'])), 'movie')
-            result = self._page_result({'items': rows, 'unsupported_count': 0, 'guard': guard}, page)
+                entries = read('related_movies', metadata_id(title['trakt_id']))
+            rows = metadata_rows(entries, title['kind'], wrapped=mode == 'search', window=_page_window(page))
+            result = {'items': rows, 'unsupported_count': 0, 'guard': guard}
+            if page is not None:
+                result['total_items'] = len(entries)
+            del entries
+            result = self._page_result(result, page)
             rows = result['items']
             result_refs = self._preferences.widget_discovery_refs(account, key,
                 (title['kind'], title['trakt_id']), mode,

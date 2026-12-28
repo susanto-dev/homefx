@@ -461,3 +461,11 @@ a null title. It uses the season and episode number unless another record
 for the same pause supplies a title. The offline Next episode rehearsal
 rejects every file offered for the previous episode. Preview stays
 synthetic and Development stays read-only.
+
+## Paged lists and discovery (0.17.75 candidate)
+
+Development validates all returned titles but builds only the visible
+rows for unfiltered list pages, title searches and related movies. The
+offline recorder reports an uncertain start if it loses track of the
+attempt during startup. Preview stays synthetic and Development stays
+read-only.
