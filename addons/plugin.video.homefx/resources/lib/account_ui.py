@@ -64,6 +64,11 @@ class AccountUI:
             "local credentials even if login is cancelled. This does not revoke service access "
             "or erase backups.")
 
+    def confirm_reconnect(self):
+        return self._confirm(
+            "HomeFX can no longer use the saved connection. You need to sign in again. "
+            "Request a new device code?")
+
     def confirm_disconnect(self):
         details = ("Local Trakt credentials and all saved HomeFX list choices will be removed. "
                    if self._provider == "trakt" else

@@ -1,7 +1,8 @@
 """Inactive, injected account interaction; no Kodi UI or network construction.
 
 The UI adapter implements confirm_replace(), show_code(code, url), close(), and
-confirm_disconnect(). A False display result signals cancellation.
+confirm_disconnect(). An optional confirm_reconnect() handles lost grants.
+A False display result signals cancellation.
 Disconnect prompts must describe provider-specific local cleanup.
 Trakt also removes local list choices; Real-Debrid removes its local grant. Neither
 promises remote revocation. wait(seconds) must advance the
@@ -97,7 +98,10 @@ class AccountFlow:
             generation = status["generation"]
             checkpoint()
             if status["state"] != "disconnected":
-                if not _signal(self.ui.confirm_replace()):
+                confirm = self.ui.confirm_replace
+                if status["state"] == "reauth":
+                    confirm = getattr(self.ui, "confirm_reconnect", confirm)
+                if not _signal(confirm()):
                     return FlowResult.CANCELLED
                 checkpoint()
             if self.session.status()["generation"] != generation:
