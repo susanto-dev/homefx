@@ -117,6 +117,31 @@ class SelectedSeriesTests(unittest.TestCase):
         self.session.unknown.add((1, 2))
         self.assertEqual(self.rows('selected_continue'), [])
 
+    def test_conflicting_episode_pauses_cannot_restore_an_older_partial(self):
+        self.session.pause(1, 1, '2024-01-01')
+        old = self.session.pauses[0]
+        old['episode'].update(season=1, number=1)
+        latest = dict(old, progress=100, paused_at='2025-01-01T00:00:00Z')
+        for change in (
+                {'show': {'ids': {'trakt': 2}}, 'episode': {'ids': {'trakt': 10001}}},
+                {'episode': dict(old['episode'], ids={'trakt': 999})},
+                {'episode': dict(old['episode'], number=2)}):
+            conflict = dict(latest, **change)
+            for events in ([old, conflict], [conflict, old]):
+                self.session.pauses = events
+                with self.subTest(events=events), self.assertRaisesRegex(ApiError, 'mismatched_show'):
+                    self.rows('selected_continue')
+        self.assertFalse(any(call[0] == 'show_seasons' for call in self.session.calls))
+
+        # A clean reread can include a movie with the same numeric ID and
+        # an episode record without optional coordinates.
+        movie = dict(type='movie', movie={'ids': {'trakt': 10001}}, progress=100,
+                     paused_at=old['paused_at'])
+        self.session.pauses = [movie, old, dict(old, episode={'ids': {'trakt': 10001}})]
+        self.assertEqual([r['trakt_id'] for r in self.rows('selected_continue')], [10001])
+        self.session.pauses.append(latest)
+        self.assertEqual(self.rows('selected_continue'), [])
+
     def test_upcoming_keeps_unknown_status_skips_watched_and_requires_future_date(self):
         self.session.air = {(1, 1): '2031-01-01T00:00:00Z', (1, 2): '2032-01-01T00:00:00Z',
                             (2, 1): '2030-01-01T00:00:00Z', (2, 2): None}

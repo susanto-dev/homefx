@@ -308,6 +308,7 @@ def episode_window(rows, feed, now):
 def selected_pauses(pauses, now):
     """Resolve dated events before the episode join. Undated partials cannot rank."""
     latest, partial, events = {}, set(), {}
+    parents, positions, episode_at = {}, {}, {}
     for row in pauses:
         if not isinstance(row, dict) or row.get('type') not in ('episode', 'movie'):
             raise ApiError('invalid_progress')
@@ -318,6 +319,17 @@ def selected_pauses(pauses, now):
         if (None in key or type(progress) not in (int, float)
                 or not 0 <= progress <= 100 or not math.isfinite(progress)):
             raise ApiError('invalid_progress')
+        # Check identity before a completed or undated event drops out.
+        # Some snapshots supply only the global episode and parent IDs.
+        show_id, episode_id = key
+        if parents.setdefault(episode_id, show_id) != show_id:
+            raise ApiError('mismatched_show')
+        season, number = row['episode'].get('season'), row['episode'].get('number')
+        if type(season) is int and type(number) is int:
+            position = (show_id, season, number)
+            if (positions.setdefault(episode_id, position) != position
+                    or episode_at.setdefault(position, episode_id) != episode_id):
+                raise ApiError('mismatched_show')
         if row.get('paused_at') is None:
             if 0 < progress < 100:
                 partial.add(key)

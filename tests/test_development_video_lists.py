@@ -192,6 +192,22 @@ class ListSearchTests(DevelopmentVideoTests):
             self.assertEqual(len([e for e in screen.events if e[0] == 'search_select']), 1)
             rows.append({'type': 'person', 'person': {'ids': {'trakt': 121}}})
 
+    def test_shutdown_opening_second_search_dialog_skips_title_load(self):
+        self.connect_and_choose_lists()
+        start = len(self.service.requests)
+
+        def choose(screen):
+            screen.create = lambda *args: setattr(screen, 'abort', True)
+
+        ok, screen = self.invoke('?action=search_list', search_text='twin', search_answers=[0],
+                                 on_search_select=choose)
+        self.assertFalse(ok)
+        self.assertTrue(screen.abort)
+        self.assertEqual(screen.events.count(('update', 0)), 1)
+        self.assertEqual(screen.events.count(('close',)), 2)
+        self.assert_search_list_reads(start)
+        self.assertEqual(screen.details, [])
+
     def test_search_list_picker_back_and_invalid_answers_never_load_titles(self):
         self.catalogue_fixture()
         self.assertTrue(self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])

@@ -94,6 +94,23 @@ class CalendarTests(DevelopmentVideoTests):
         self.assertEqual(episodes[2], ('01:30 UTC — (B)Show 20 — S1E4 — Private (CR) episode',))
         self.assertNotIn('Show 31', repr(screen.events))
 
+    def test_shutdown_during_selected_day_guard_skips_empty_day_dialog(self):
+        self.calendar_day_fixture().clear()
+        original = self.service.wall
+
+        def select(screen):
+            if sum(event[0] == 'search_select' for event in screen.events) == 2:
+                def shutdown():
+                    screen.abort = True
+                    return original()
+                clock.side_effect = shutdown
+
+        with patch.object(self.service, 'wall', side_effect=original) as clock:
+            ok, screen = self.invoke('?action=calendar_days', search_answers=[0, 6], on_search_select=select)
+        self.assertTrue(screen.abort)
+        self.assertFalse(ok)
+        self.assertEqual(screen.details, [])
+
     def test_calendar_days_empty_snapshot_still_offers_seven_dates(self):
         self.calendar_day_fixture().clear()
         ok, screen = self.invoke('?action=calendar_days', search_answers=[0, 6, -1])

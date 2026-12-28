@@ -3,11 +3,22 @@ from datetime import datetime
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
-from test_development_video import DevelopmentVideoTests, PagedFramedService, video
+from test_development_video import DevelopmentVideoTests, PagedFramedService, VideoScreen, video
 from resources.lib import trakt_library
 
 
 class TimingTests(DevelopmentVideoTests):
+    def test_shutdown_during_timing_progress_construction_closes_without_open(self):
+        screen = VideoScreen(self.service)
+        screen.iscanceled = lambda: screen.events.append(('poll',))
+
+        def progress():
+            screen.abort = True
+            return screen
+
+        self.assertFalse(video._time_load(self.fail, screen, progress, screen, self.fail, single=True))
+        self.assertEqual([event[0] for event in screen.events], ['confirm', 'close'])
+
     def test_timing_requires_explicit_consent_before_configuration_or_account_access(self):
         (self.install / 'resources/development.json').unlink()
         success, menu = self.invoke()

@@ -85,11 +85,14 @@ class TraktListUI:
     def __repr__(self):
         return "TraktListUI(<private interaction>)"
 
-    def cancelled(self):
+    def _aborted(self):
         aborted = self._monitor.abortRequested()
         if type(aborted) is not bool:
             raise ValueError("invalid_ui_result")
-        if aborted:
+        return aborted
+
+    def cancelled(self):
+        if self._aborted():
             return True
         if self._progress is not None:
             cancelled = self._progress.iscanceled()
@@ -97,6 +100,23 @@ class TraktListUI:
                 raise ValueError("invalid_ui_result")
             return cancelled
         return False
+
+    def _start_progress(self, title, message):
+        """The caller owns cleanup even if Kodi cancels during creation."""
+        self._progress = self._factory()
+        # Only the monitor can be queried before the dialog is open.
+        try:
+            if self._aborted():
+                return False
+            self._progress.create(title, message)
+        except Exception:
+            # Error handlers may check cancellation again. Detach first.
+            self._close()
+            raise
+        if self.cancelled():
+            return False
+        self._progress.update(0)
+        return not self.cancelled()
 
     def _close(self):
         progress, self._progress = self._progress, None
@@ -109,14 +129,7 @@ class TraktListUI:
         try:
             if self.cancelled():
                 return ListResult("cancelled")
-            if not widget:
-                self._progress = self._factory()
-                self._progress.create("HomeFX — Trakt lists", "Loading read-only account data…")
-                if self.cancelled():
-                    self._close()
-                    return ListResult("cancelled")
-                self._progress.update(0)
-            if self.cancelled():
+            if not widget and not self._start_progress("HomeFX — Trakt lists", "Loading read-only account data…"):
                 self._close()
                 return ListResult("cancelled")
             payload = operation()

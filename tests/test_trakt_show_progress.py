@@ -165,6 +165,44 @@ class SelectedShowProgressTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(positions(self.view('next')['items']), [(1, 2)])
         self.assertEqual(self.calls.count(progress), 2)
 
+    def test_expiring_replacement_after_show_lookup_is_not_refreshed(self):
+        for method, args in (('widget_seasons', ()), ('widget_episode_details', (1, 1))):
+            with self.subTest(method=method):
+                self.store.install(TokenSet('synthetic-a', 'synthetic-refresh', 10000))
+                self.library = self.reopen()
+                self.library.widget_list(self.ref)
+                self.calls.clear()
+                resolve = self.library._widget_show
+
+                def switch(*params, lookup=resolve):
+                    result = lookup(*params)
+                    self.store.install(TokenSet('synthetic-b', 'synthetic-refresh-b', 1001))
+                    return result
+
+                with patch.object(self.library, '_widget_show', side_effect=switch), \
+                        patch.object(self.library._session, '_oauth') as refresh:
+                    with self.assertRaisesRegex(AuthError, 'session_changed'):
+                        getattr(self.library, method)(self.ref, self.show_ref, *args)
+                    refresh.assert_not_called()
+                self.assertEqual(self.calls, [])
+
+    def test_deselection_during_season_metadata_stops_before_history_or_more_seasons(self):
+        for method, args in (('widget_seasons', ()), ('widget_show_progress', ('next',)),
+                             ('widget_show_unwatched', ()), ('widget_episode_details', (1, 1))):
+            with self.subTest(method=method):
+                self.preferences.save('synthetic-a', ['trakt-list:1'])
+                self.calls.clear()
+
+                def deselect(path):
+                    if path.startswith('/shows/20/seasons'):
+                        self.preferences.save('synthetic-a', [])
+
+                self.hook = deselect
+                with self.assertRaisesRegex(AuthError, 'preferences_changed'):
+                    getattr(self.library, method)(self.ref, self.show_ref, *args)
+                self.assertEqual(sum(path.startswith('/shows/') for path in self.calls), 1)
+                self.assertFalse(any(path.startswith('/sync/') for path in self.calls))
+
     def test_account_change_during_reads_rejects_new_view(self):
         def switch(path):
             if '/seasons/1?' in path:

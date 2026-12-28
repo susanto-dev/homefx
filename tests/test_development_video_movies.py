@@ -1,4 +1,5 @@
 """Movie progress across selected lists and individual widgets."""
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from test_development_video import DevelopmentVideoTests, PagedFramedService, video, routes
@@ -100,6 +101,23 @@ class MovieProgressTests(MovieFixture):
         for path in self.profile.rglob('*'):
             if path.is_file():
                 self.assertNotIn(b'Movie 3', path.read_bytes())
+
+    def test_shutdown_during_group_guard_skips_empty_progress_dialog(self):
+        self.service = PagedFramedService(self)
+        self.connect_and_choose_lists()
+        original = self.service.wall
+
+        def select(screen):
+            def shutdown():
+                screen.abort = True
+                return original()
+            clock.side_effect = shutdown
+
+        with patch.object(self.service, 'wall', side_effect=original) as clock:
+            ok, screen = self.invoke('?action=compare_movies', search_answers=[5], on_search_select=select)
+        self.assertTrue(screen.abort)
+        self.assertFalse(ok)
+        self.assertEqual(screen.details, [])
 
     def test_compare_movies_jumps_to_last_page_and_back_without_rereads(self):
         self.service = PagedFramedService(self)

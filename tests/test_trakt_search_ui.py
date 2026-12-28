@@ -94,6 +94,29 @@ class SearchUITests(unittest.TestCase):
             self.assertEqual(self.run_search(kind).state, 'failed')
         self.assertEqual(self.events, [])
 
+    def test_shutdown_during_progress_construction_closes_without_open_or_poll(self):
+        self.iscanceled = lambda: self.events.append(('poll',))
+        for signal, expected in [(True, 'cancelled'), (0, 'failed')]:
+            with self.subTest(signal=signal):
+                self.events.clear()
+                self.abortRequested = lambda: False
+
+                def progress():
+                    checks = iter([signal])
+                    self.abortRequested = lambda: next(checks, False)
+                    return self
+
+                ui = TraktSearchUI(self, progress, self)
+                self.assertEqual(ui.search(self.factory, 'movie').state, expected)
+                self.assertEqual([event[0] for event in self.events], ['input', 'close'])
+                self.assertEqual((self.factories, self.requests), ([], []))
+
+    def test_cancel_during_progress_creation_skips_update_and_factory(self):
+        self.create = lambda *args: setattr(self, 'stop', True)
+        self.assertEqual(self.run_search().state, 'cancelled')
+        self.assertEqual([event[0] for event in self.events], ['input', 'close'])
+        self.assertEqual((self.factories, self.requests), ([], []))
+
     def test_paged_results_details_and_back_use_one_read_without_query_exposure(self):
         # 20 results + next; middle page has previous then next; final one + previous.
         self.answers = [20, 21, 0, 1, 20, 4, -1]
