@@ -1,9 +1,32 @@
-"""Find saved lists by name and search within one list."""
+"""Choose saved lists, find them by name and search within one list."""
 from datetime import datetime, timezone
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from test_development_video import DevelopmentVideoTests, PagedFramedService, video, routes
+
+
+class ListChoiceTests(DevelopmentVideoTests):
+    def interrupt_choice(self, callback):
+        self.connect_and_choose_lists()
+
+        def interrupt(screen):
+            screen.answer = []
+            setattr(screen, callback, lambda: self.invoke('?action=disconnect'))
+
+        _, screen = self.invoke('?action=choose', setup_screen=interrupt)
+        self.assertIn('changed', screen.details[0][1])
+        self.assertEqual(screen.events.count(('close',)), 1)
+        return [event[0] for event in screen.events]
+
+    def test_disconnect_during_progress_cleanup_never_opens_old_list_picker(self):
+        events = self.interrupt_choice('on_close')
+        self.assertNotIn('select', events)
+
+    def test_disconnect_in_picker_skips_clear_confirmation_for_old_account(self):
+        events = self.interrupt_choice('on_select')
+        self.assertIn('select', events)
+        self.assertEqual(events.count('confirm'), 1)  # Only the initial read consent.
 
 
 class ListSearchTests(DevelopmentVideoTests):

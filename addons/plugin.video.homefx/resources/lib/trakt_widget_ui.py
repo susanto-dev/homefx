@@ -40,6 +40,10 @@ def _catalogue_info(row):
 def _text(value):
     if type(value) is not str or len(value) > 4096:
         raise ValueError('invalid_display_text')
+    # Printable labels need only Kodi markup escaping. Keep nonprinting
+    # separators intact in the category-aware path below.
+    if value.isprintable():
+        return value.replace('[', '(').replace(']', ')')
     return ''.join(' ' if unicodedata.category(char).startswith('C') else
                    '(' if char == '[' else ')' if char == ']' else char for char in value)
 

@@ -76,13 +76,17 @@ class ListSelectionTests(DevelopmentVideoTests):
 
         start = len(self.service.requests)
         success, screen = self.invoke('?action=choose', setup_screen=setup)
-        self.assertTrue(success)
+        self.assertIs(success, not abort)
         if during_confirmation is None:
             self.assertEqual([(method, urlsplit(path).path) for _, method, path, _ in self.service.requests[start:]],
                              [('GET', '/users/settings'), ('GET', '/users/me/lists'), ('GET', '/users/likes/lists')])
         consent, *prompts = [event[2] for event in screen.events if event[0] == 'confirm']
         self.assertIn('Read your personal and liked Trakt lists', consent)
         self.assertNotRegex(str((prompts, screen.details)).lower(), r'synthetic|trakt-list|plugin://|[a-f0-9]{64}')
+        if abort:
+            self.assertEqual(screen.details, [])
+            self.assertEqual(screen.ends, [(False, False)])
+            return prompts, None
         return prompts, screen.details[-1][1]
 
     def test_duplicate_choice_labels_show_saved_order_without_renaming_titles(self):
@@ -290,7 +294,8 @@ class ListSelectionTests(DevelopmentVideoTests):
             self.assertIn('Clear all saved list choices?', prompt)
             self.assertIn('Previously saved: 1. Missing from this lookup: 0. New selection: 0.', prompt)
             saved = confirm and not abort
-            self.assertIn('choices saved' if saved else 'Cancelled', message)
+            if not abort:
+                self.assertIn('choices saved' if saved else 'Cancelled', message)
             self.assertEqual(self.invoke(query)[0], not saved)
 
     def test_clear_cannot_overwrite_a_newer_choice_or_cross_account_replacement(self):

@@ -213,3 +213,12 @@ show and episode numbers in both directions and indexes progress once
 per show. Cancelling [widget](widgets.md) preparation discards the
 unfinished row. The skin may still display an earlier row. Preview
 remains synthetic and saved widget URLs stay unchanged.
+
+## List selection and search (0.17.45 candidate)
+
+Development Video checks the account before displaying the
+[list picker](development-video.md) and before using its answer.
+Cancelling a [search](selected-catalogue.md) as results arrive skips
+label preparation. If Kodi starts shutting down during the final account
+check, the selected folder stays closed. HomeFX also formats printable
+labels faster while keeping Kodi markup escaped. Preview remains synthetic.

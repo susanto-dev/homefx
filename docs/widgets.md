@@ -154,7 +154,9 @@ and enter the final view before choosing **Use as widget**. Each refresh
 can contact Trakt. If you cancel while HomeFX prepares the list, it
 discards the unfinished row. If Kodi starts shutting down before the
 row is submitted, HomeFX skips submission when it detects the shutdown.
-The skin may still show a previously loaded row.
+The skin may still show a previously loaded row. If Kodi shuts down while
+you open a tile’s details, HomeFX leaves the parent row alone. It also
+skips search errors and account or list result dialogs during shutdown.
 
 **Without reading watch history**
 

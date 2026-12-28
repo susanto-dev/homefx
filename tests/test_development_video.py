@@ -492,6 +492,37 @@ class DevelopmentVideoTests(unittest.TestCase):
 class EntryTests(DevelopmentVideoTests):
     """Menu routes, local configuration and the isolated installable ZIP."""
 
+    def test_shutdown_before_detail_preserves_parent_but_directories_still_finish(self):
+        detail = '?route=trakt_details&ref=' + 'a' * 64 + '&item=' + 'b' * 64
+        for query, expected in ((detail, []), ('?route=trakt_sources', [(False, False)]),
+                                (detail + '&private=1', [(False, False)])):
+            with self.subTest(query=query):
+                ok, screen = self.invoke(query, setup_screen=lambda ui: setattr(ui, 'abort', True))
+                self.assertFalse(ok)
+                self.assertEqual(screen.ends, expected)
+                self.assertFalse(screen.rows or screen.details)
+        self.assert_no_account_access()
+
+    def test_shutdown_at_consent_skips_result_popup_and_closes_once(self):
+        for action in ('connect', 'disconnect', 'choose'):
+            with self.subTest(action=action):
+                ok, screen = self.invoke('?action=' + action, abort_on_consent=True)
+                self.assertFalse(ok)
+                self.assertEqual(screen.details, [])
+                self.assertEqual(screen.ends, [(False, False)])
+        self.assert_no_account_access()
+
+    def test_shutdown_when_failed_search_closes_progress_does_not_open_error_dialog(self):
+        def setup(screen):
+            screen.on_close = lambda: setattr(screen, 'abort', True)
+
+        ok, screen = self.invoke('?action=search_movies', search_text='Movie', setup_screen=setup)
+        self.assertFalse(ok)
+        self.assertIn(('close',), screen.events)
+        self.assertEqual(screen.details, [])
+        self.assertEqual(screen.ends, [])
+        self.assertEqual(self.service.requests, [])
+
     def test_root_invalid_and_declined_actions_have_no_storage_or_network(self):
         result, screen = self.invoke()
         self.assertTrue(result)
