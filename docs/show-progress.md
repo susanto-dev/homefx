@@ -21,6 +21,11 @@ to an earlier missed episode even if a later episode was watched. It does not
 choose only episodes after the most recently watched one. An episode can appear
 in both Continue watching and Next aired; the views answer different questions.
 
+For a single show, the latest valid pause time up to now wins. A newer 0%
+or 100% event removes an older partial pause from Continue, the season folder
+and details. Neither percentage determines watch status. Conflicting percentages
+for the same episode at the same instant stop the read.
+
 Unknown air dates appear in none of these views. Watched progress takes precedence
 over a stale pause. A future date does not establish that a playable source exists.
 For one show, **Aired unwatched episodes — all regular seasons** lists

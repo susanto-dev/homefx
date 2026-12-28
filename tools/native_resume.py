@@ -15,6 +15,10 @@ class ResumeTransfer:
         self._previous = previous
         self._lock = Lock()
 
+    def __reduce__(self):
+        # A copy would keep the prior stop available after a transfer.
+        raise TypeError('noncopyable_resume_transfer')
+
     def offer(self, current, prompt, seek):
         """Consume before probing ownership or opening a potentially nested dialog."""
         with self._lock:

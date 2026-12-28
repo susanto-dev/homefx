@@ -35,6 +35,10 @@ class RecordingSession:
         self._origin = None
         self._current = self._callbacks = self._controls = None
 
+    def __reduce__(self):
+        # A copy could issue the same approved successor under the same attempt ID.
+        raise TypeError('noncopyable_recording_session')
+
     @property
     def current(self):
         with self._lock:

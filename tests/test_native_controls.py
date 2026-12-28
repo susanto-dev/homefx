@@ -132,6 +132,20 @@ class RecordingControlTests(unittest.TestCase):
         prompt.assert_not_called()
         seek.assert_not_called()
 
+    def test_copy_cannot_detach_a_selection_from_its_pending_stop(self):
+        self.start()
+        previous = self.stop_partial()
+        self.start()
+        current = self.session.current
+        with self.assertRaisesRegex(TypeError, '^noncopyable_selection$'):
+            copy(current)
+        stop = self.session.callbacks.callback('onPlayBackStopped')
+        prompt, seek = Mock(return_value=True), Mock(return_value=None)
+        self.assertFalse(current.offer_resume(previous.stopped_bookmark(), prompt, seek))
+        prompt.assert_not_called()
+        seek.assert_not_called()
+        self.assertEqual(stop(), EventResult.ACCEPTED)
+
     def test_sample_captured_inside_uncertain_seek_cannot_supply_a_later_bookmark(self):
         self.start()
         previous = self.stop_partial()

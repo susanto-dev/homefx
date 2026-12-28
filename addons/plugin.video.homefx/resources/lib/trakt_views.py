@@ -37,21 +37,32 @@ def _now(value):
     return value.astimezone(UTC)
 
 
-def _pause_map(rows, kind, show_id=None):
-    result = {}
+def _pause_event(row, key, now, events):
+    progress, when = row.get("progress"), _stamp(row.get("paused_at"))
+    if (type(progress) not in (int, float) or not 0 <= progress <= 100 or
+            not math.isfinite(progress) or when is None or when > now):
+        return None
+    if events.setdefault((key, when), progress) != progress:
+        raise ApiError("conflicting_progress")
+    return progress, when
+
+
+def _pause_map(rows, kind, now, show_id=None):
+    """Resolve dated progress before deciding which titles are resumable."""
+    result, events = {}, {}
     for row in rows:
         if not isinstance(row, dict) or row.get("type") != kind:
             continue
         if kind == "episode" and _id(row.get("show")) != show_id:
             continue
-        ident, progress = _id(row.get(kind)), row.get("progress")
-        when = _stamp(row.get("paused_at"))
-        if (ident is None or type(progress) not in (int, float) or
-                not 0 < progress < 100 or not math.isfinite(progress) or when is None):
+        ident = _id(row.get(kind))
+        if ident is None:
             continue
-        if ident not in result or when > result[ident][1]:
-            result[ident] = (progress, when)
-    return result
+        event = _pause_event(row, ident, now, events)
+        if event is not None and (ident not in result or event[1] > result[ident][1]):
+            result[ident] = event
+    # A newer reset or completion clears the pause, never the watch history.
+    return {ident: value for ident, value in result.items() if 0 < value[0] < 100}
 
 
 def _row(item, kind, watched, pause, now):
@@ -182,7 +193,7 @@ def _episode_progress(show_id, watched_snapshot):
 def _episode_rows(show_id, source, watched, paused, now):
     if not isinstance(source, list):
         raise ApiError("invalid_metadata")
-    pauses = _pause_map(paused, "episode", show_id)
+    pauses = _pause_map(paused, "episode", now, show_id)
     # Reuse the validated season/episode keys for ordering. At the 5,000-row
     # series limit these dictionaries also use less space than two sparse sets.
     identifiers, by_number = {}, {}
@@ -313,6 +324,18 @@ def episode_window(rows, feed, now):
     raise ApiError('invalid_feed')
 
 
+def _check_pause_identity(show_id, episode_id, item, parents, positions, episode_at):
+    """Some snapshots supply only the global episode and parent IDs."""
+    if parents.setdefault(episode_id, show_id) != show_id:
+        raise ApiError('mismatched_show')
+    season, number = item.get('season'), item.get('number')
+    if type(season) is int and type(number) is int:
+        position = (show_id, season, number)
+        if (positions.setdefault(episode_id, position) != position
+                or episode_at.setdefault(position, episode_id) != episode_id):
+            raise ApiError('mismatched_show')
+
+
 def selected_pauses(pauses, now):
     """Resolve dated events before the episode join. Undated partials cannot rank."""
     latest, partial, events = {}, set(), {}
@@ -328,16 +351,7 @@ def selected_pauses(pauses, now):
                 or not 0 <= progress <= 100 or not math.isfinite(progress)):
             raise ApiError('invalid_progress')
         # Check identity before a completed or undated event drops out.
-        # Some snapshots supply only the global episode and parent IDs.
-        show_id, episode_id = key
-        if parents.setdefault(episode_id, show_id) != show_id:
-            raise ApiError('mismatched_show')
-        season, number = row['episode'].get('season'), row['episode'].get('number')
-        if type(season) is int and type(number) is int:
-            position = (show_id, season, number)
-            if (positions.setdefault(episode_id, position) != position
-                    or episode_at.setdefault(position, episode_id) != episode_id):
-                raise ApiError('mismatched_show')
+        _check_pause_identity(*key, row['episode'], parents, positions, episode_at)
         if row.get('paused_at') is None:
             if 0 < progress < 100:
                 partial.add(key)
@@ -496,7 +510,7 @@ The supplied movie release date is metadata, not regional streaming availability
         raise ApiError("invalid_progress")
     if type(strict_pauses) is not bool:
         raise ApiError("invalid_progress")
-    pauses = _movie_pauses(paused, now) if strict_pauses else _pause_map(paused, "movie")
+    pauses = _movie_pauses(paused, now) if strict_pauses else _pause_map(paused, "movie", now)
     basics = metadata_rows(metadata, "movie")
     result, seen = [], set()
     for item, basic in zip(metadata, basics):
@@ -578,7 +592,8 @@ def continued(paused, now=None):
     No external metadata lookup, source resolution or playback occurs here.
     """
     now = _now(now)
-    selected = {}
+    selected, latest, events = {}, {}, {}
+    parents, positions, episode_at = {}, {}, {}
     for source in paused:
         if (not isinstance(source, dict) or not isinstance(source.get("type"), str)
                 or source["type"] not in {"movie", "episode"}):
@@ -588,8 +603,19 @@ def continued(paused, now=None):
         show_id = _id(source.get("show")) if kind == "episode" else None
         if ident is None or (kind == "episode" and show_id is None):
             continue
-        pause = _pause_map([source], kind, show_id).get(ident)
-        if pause is None or pause[1] > now:
+        key = (kind, ident)
+        pause = _pause_event(source, key, now, events)
+        if pause is None:
+            continue
+        if kind == "episode":
+            _check_pause_identity(show_id, ident, item, parents, positions, episode_at)
+        # A newer event invalidates the old projection even if the new one
+        # lacks extended metadata. Equal duplicates may supply missing details.
+        progress, when = pause
+        if key not in latest or when > latest[key]:
+            latest[key] = when
+            selected.pop(key, None)
+        if when < latest[key] or key in selected or not 0 < progress < 100:
             continue
         try:
             row = _row(item, kind, None, pause, now)
@@ -598,16 +624,11 @@ def continued(paused, now=None):
         if row["release_status"] != "aired":
             continue
         if kind == "episode":
-            if any(type(item.get(key)) is not int or not 0 <= item[key] <= 10000
-                   for key in ("season", "number")):
+            if any(type(item.get(field)) is not int or not 0 <= item[field] <= 10000
+                   for field in ("season", "number")):
                 continue
             row.update(show_id=show_id, season=item["season"], episode=item["number"])
-        key = (kind, ident)
-        previous = selected.get(key)
-        if previous is not None and kind == "episode" and previous["show_id"] != show_id:
-            raise ApiError("mismatched_show")
-        if previous is None or row["last_played"] > previous["last_played"]:
-            selected[key] = row
+        selected[key] = row
     # Sort by exact UTC instant, retaining stable global identity for equal dates.
     rows = sorted(selected.values(), key=lambda row: row["id"])
     return sorted(rows, key=lambda row: row["last_played"], reverse=True)

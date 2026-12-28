@@ -1,4 +1,5 @@
 """Transfer from one stopped recording to another explicit selection."""
+from copy import copy
 import unittest
 from unittest.mock import Mock
 
@@ -23,6 +24,15 @@ class ResumeTransferTests(unittest.TestCase):
         self.assertEqual(self.previous.observe(1, 4, 3, 'stopped'), EventResult.ACCEPTED)
         self.transfer = ResumeTransfer(self.previous)
         self.seeks = []
+
+    def test_copy_cannot_duplicate_a_resume_decision_across_destinations(self):
+        with self.assertRaisesRegex(TypeError, '^noncopyable_resume_transfer$'):
+            copy(self.transfer)
+        prompt = Mock(return_value=True)
+        self.assertTrue(self.transfer.offer(self.selection(2), prompt, self.seeks.append))
+        self.assertFalse(self.transfer.offer(self.selection(3), prompt, self.seeks.append))
+        prompt.assert_called_once_with(19.5)
+        self.assertEqual(self.seeks, [19.5])
 
     def test_nested_offer_cannot_redirect_or_repeat_the_seek(self):
         current, other = self.selection(2), self.selection(3)

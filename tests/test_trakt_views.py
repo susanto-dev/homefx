@@ -100,6 +100,19 @@ class ViewTests(unittest.TestCase):
         self.assertTrue(result[0]["aired_unwatched"])
         self.assertEqual(result[0]["release_at"].hour, 11)
 
+    def test_episode_pause_conflicts_and_future_events_cannot_rank_a_resume(self):
+        source = {"show_id": 10, "episodes": [episode(1)]}
+        watched = snapshot([(1, False)])
+        older = pause(101)
+        reset = pause(101, progress=0, when="2026-11-11T22:00:00Z")
+        future = pause(101, progress=75, when="2026-11-12T12:00:00.000001Z")
+        row, = views.episodes(source, watched, [future, older, reset], NOW)
+        self.assertEqual((row["progress"], row["last_played"]), (0, None))
+        conflicting = pause(101, progress=100, when="2026-11-11T22:00:00+01:00")
+        for events in ([reset, older, conflicting], [conflicting, older, reset]):
+            with self.assertRaisesRegex(ApiError, "conflicting_progress"):
+                views.episodes(source, watched, events, NOW)
+
     def test_extreme_pause_values_are_ignored_for_movies_and_episodes(self):
         movie = {"ids": {"trakt": 1}, "title": "Synthetic", "released": "2026-11-01"}
         source = {"show_id": 10, "episodes": [episode(1)]}
@@ -226,6 +239,38 @@ class ViewTests(unittest.TestCase):
         self.assertTrue(all(r["watched"] is None and not r["aired_unwatched"] for r in result))
         self.assertTrue(all("playable" not in r for r in result))
 
+    def test_continued_resolves_sparse_resets_before_looking_for_release_metadata(self):
+        episode_pause = dict(pause(101), episode=episode(1))
+        movie_pause = dict(pause(101, kind="movie"), movie={
+            "ids": {"trakt": 101}, "title": "Synthetic movie", "released": "2026-11-01"})
+        for older, other in ((episode_pause, movie_pause), (movie_pause, episode_pause)):
+            for progress in (0, 100):
+                latest = pause(101, kind=older["type"], progress=progress, when="2026-11-11T22:00:00Z")
+                for pair in ([older, latest], [latest, older]):
+                    row, = views.continued(pair + [other], NOW)
+                    self.assertEqual(row["kind"], other["type"])
+                conflict = dict(latest, paused_at="2026-11-11T22:00:00+01:00")
+                with self.assertRaisesRegex(ApiError, "conflicting_progress"):
+                    views.continued([latest, conflict, older], NOW)
+
+    def test_continued_needs_usable_metadata_for_the_winning_event(self):
+        older = dict(pause(101), episode=episode(1))
+        sparse = pause(101, progress=50, when="2026-11-11T22:00:00Z")
+        complete = dict(sparse, episode=episode(1))
+        self.assertEqual(views.continued([older, sparse], NOW), [])
+        for events in ([sparse, complete], [complete, sparse]):
+            row, = views.continued(events, NOW)
+            self.assertEqual(row["progress"], 50)
+
+    def test_continued_checks_episode_identity_even_on_a_reset(self):
+        older = dict(pause(101), episode=episode(1))
+        latest = pause(101, progress=0, when="2026-11-11T22:00:00Z")
+        for changed in (dict(latest, show={"ids": {"trakt": 20}}),
+                        dict(latest, episode=dict(episode(1), number=2)),
+                        dict(latest, episode=dict(episode(1), ids={"trakt": 102}))):
+            with self.assertRaisesRegex(ApiError, "mismatched_show"):
+                views.continued([changed, older], NOW)
+
     def test_continued_excludes_undated_future_and_malformed_progress(self):
         sources = []
         for n, day in [(1, None), (2, "2026-11-12T12:00:01Z"),
@@ -234,7 +279,9 @@ class ViewTests(unittest.TestCase):
             row["episode"] = episode(n, day)
             sources.append(row)
         future_pause = dict(sources[2], paused_at="2026-11-12T12:00:01Z")
-        malformed = [dict(sources[2], progress=x) for x in (True, 0, 100, float("nan"), 10**400)]
+        for progress in (0, 100):
+            self.assertEqual(views.continued([dict(sources[2], progress=progress)], NOW), [])
+        malformed = [dict(sources[2], progress=x) for x in (True, -1, 101, float("nan"), 10**400)]
         self.assertEqual([r["trakt_id"] for r in views.continued(
             sources + [future_pause, None, {"type": "movie"}, {"type": []},
                        {"type": {}}, {"type": None}, {"type": True}, {"type": 1}] + malformed, NOW)], [103])
