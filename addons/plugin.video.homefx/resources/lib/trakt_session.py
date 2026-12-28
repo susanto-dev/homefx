@@ -176,6 +176,10 @@ class Session:
                 now = self._now()
                 expired = login.expired()
                 cancelled_at_install = aborted()
+                # The final UI cancellation probe can itself consume the
+                # remaining code lifetime. Keep the ownership veto last.
+                if cancelled is not None and not cancelled_at_install and not expired:
+                    expired = login.expired()
                 self._assert_login_generation(expected_generation)
                 if self._login is not login or cancelled_at_install:
                     return "cancelled"

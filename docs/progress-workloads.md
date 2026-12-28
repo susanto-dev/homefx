@@ -60,6 +60,31 @@ order against the corresponding slice of the full widget and excludes the
 navigation folder from the row count. Both pages still read the full selection.
 The JSON contains only aggregate counts.
 
+## Memory for selected episode pages
+
+Each page still reads every selected show and validates all episode IDs,
+including episodes outside the page. HomeFX counts every eligible episode
+but keeps only those that could reach the requested page. For example,
+on page 2 it needs at most the first 40 episodes per show in the combined
+feed's order. An episode behind 40 others in its own show cannot move
+into the first 40 when other shows join the results.
+
+In the [selected series fixture](../tests/test_selected_series.py), two lists
+of five shows each supplied 500 aired, unwatched episodes per show. All
+5,000 had the same air time. Each open made 34 simulated reads after setup
+with caching disabled. The first and last pages both reported 250 pages.
+
+| Aired unwatched across selected shows | Rows returned | Peak MB before | Peak MB after |
+|---|---:|---:|---:|
+| Page 1 | 20 | 4.61 | 1.24 |
+| Page 2 | 20 | 4.61 | 1.35 |
+| Page 250 | 20 | 4.62 | 4.04 |
+| Unpaged | 5,000 | 5.39 | 4.58 |
+
+These Python 3.12.14 measurements use `tracemalloc` in decimal MB and
+include building the simulated responses. They exclude network activity
+and Kodi rendering. Later pages can require retaining every eligible episode.
+
 ## Mixed lists in show and movie views
 
 The [selected show test](../tests/test_selected_series.py) uses five lists of

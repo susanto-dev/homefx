@@ -255,6 +255,54 @@ class SelectedSeriesTests(unittest.TestCase):
         with self.assertRaisesRegex(ApiError, 'duplicate_metadata'):
             self.reopen().widget_selected_details(feed, ref, rows[-1]['item_ref'])
 
+    def test_pages_keep_global_order_and_counts_when_each_show_overflows_a_page(self):
+        self.session.count = 90
+        for show in (1, 2):
+            for episode in range(1, self.session.count + 1):
+                # Interleave shows and leave many ties in both directions.
+                if episode % 2:
+                    self.session.air[show, episode] = f'2025-12-{26 + episode % 6}T12:00:00Z'
+                    self.session.pause(show, episode, f'2025-12-{26 + (episode * 5) % 6}')
+                else:
+                    self.session.air[show, episode] = f'2026-01-01T{1 + episode % 8:02d}:00:00Z'
+        self.session.watched.add((1, 89))
+        self.session.unknown.add((2, 88))
+        for feed in ('selected_continue', 'selected_unwatched', 'selected_recent_7',
+                     'selected_upcoming', 'selected_upcoming_7', 'selected_today'):
+            with self.subTest(feed=feed):
+                expected = self.rows(feed)
+                self.assertGreater(len(expected), 80)
+                ref = self.refs[feed]
+                for page in (1, 2, 5):
+                    result = self.library.widget_selected_page(feed, ref, page)
+                    self.assertEqual((result['total_items'], result['page_count']), (len(expected), 5))
+                    self.assertEqual(result['items'], expected[(page - 1) * 20:page * 20])
+                with self.assertRaisesRegex(ApiError, 'page_unavailable'):
+                    self.library.widget_selected_page(feed, ref, 6)
+
+    def test_first_page_bounds_merged_candidates_but_checks_discarded_ids(self):
+        self.session.count = 100
+        feed = 'selected_unwatched'
+        ref = self.refs[feed]
+        merged = []
+        sort = self.library._sort_selected_rows
+
+        def observe(name, rows):
+            if len({row['show_id'] for row in rows}) > 1:
+                merged.append(len(rows))
+            sort(name, rows)
+
+        with patch.object(self.library, '_sort_selected_rows', observe):
+            result = self.library.widget_selected_page(feed, ref, 1)
+        self.assertEqual(result['total_items'], 200)
+        self.assertEqual(merged, [40])
+        # A duplicate in the final show collides with an off-page episode
+        # from the first. Neither row belongs on page one.
+        self.session.ids[1, 100] = 20100
+        with self.assertRaisesRegex(ApiError, 'duplicate_metadata'):
+            self.library.widget_selected_page(feed, ref, 1)
+        self.assertIsNone(self.library._generation)
+
     def test_feed_and_reference_boundaries(self):
         ref = self.refs['selected_continue']
         for feed in (None, [], True, 'continue', 'calendar', 'combined_movies'):

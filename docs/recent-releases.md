@@ -525,3 +525,11 @@ It filters progress before building rows for the requested page. Trakt
 sign-in now counts the request time against the device code lifetime.
 HomeFX skips display and polling if the code has already expired.
 Preview stays synthetic and Development stays read-only.
+
+## Selected episode pages and sign-in timeouts (0.17.83 candidate)
+
+Development counts every eligible episode across selected shows but
+keeps fewer rows in memory for early pages. Trakt sign-in checks code
+expiry again after the final cancellation check and respects shutdown
+or timeout during a failed code request. Preview stays synthetic and
+Development stays read-only.
