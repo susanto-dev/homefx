@@ -118,6 +118,28 @@ class ResolutionRecoveryTests(DebridFixture, unittest.TestCase):
         self.assertEqual(len(self.network.calls), before)
         self.player.assert_not_called()
 
+    def test_entering_refresh_margin_at_dispatch_spends_choice_without_posting(self):
+        args = self.prepared()
+        session = self.recording._session
+        self.fixture.tick[0] += self.initial.tokens.expires_at - session._clock() - session._margin - 1
+        check = session._resolution_snapshot
+
+        def prepare_resolution(generation):
+            snapshot = check(generation)
+            # The second check, inside the client request, sees a near-expiry grant.
+            self.fixture.tick[0] += 1
+            session._resolution_snapshot = check
+            return snapshot
+
+        session._resolution_snapshot = prepare_resolution
+        before = len(self.network.calls)
+        self.assertEqual(self.recording.play_with_recovery(*args), (PlaybackResult.RESOLVE_FAILED, 'refresh_required'))
+        self.assertEqual(self.recording.play_with_recovery(*args), (PlaybackResult.SOURCE_MISSING, None))
+        self.assertEqual(len(self.network.calls), before)
+        self.assertEqual(session.data_revision, 0)
+        self.assertIsNone(self.recording.callbacks)
+        self.player.assert_not_called()
+
     def test_near_expiry_requires_explicit_refresh_without_posting(self):
         args = self.prepared()
         self.fixture.tick[0] = 3550

@@ -9,7 +9,7 @@ import re
 import time
 
 from .trakt_auth import AuthError, _number
-from .trakt_client import ApiError, ListRef, search_arguments, metadata_id, metadata_rows, season_arguments, episode_arguments, calendar_arguments
+from .trakt_client import ApiError, ListRef, _metadata_text, search_arguments, metadata_id, metadata_rows, season_arguments, episode_arguments, calendar_arguments
 from . import trakt_views, trakt_calendar
 from .trakt_preferences import CALENDAR_KINDS, CATALOGUE_FEEDS, CATALOGUE_TYPED_DATES, CONTINUE_KINDS, DASHBOARD_FEEDS, EPISODE_WINDOWS, SELECTED_FEEDS, PreferencesError, account_uuid
 
@@ -1710,6 +1710,14 @@ class Library:
                         item = dict(item, title="Episode S%02dE%02d" % (season, episode))
                     rows = trakt_views._episode_rows(show_id, [item], watched_shows[show_id], [pause], now)
                     rows[0]["title_unknown"] = untitled
+                    # Only the winning pause can supply this display hint. An
+                    # unusable name must not hide a verified episode.
+                    try:
+                        name = _metadata_text(pause["show"].get("title"), nullable=True)
+                    except ApiError:
+                        name = None
+                    if name is not None:
+                        rows[0]["show_title"] = name
                 row = rows[0]
                 if row["watched"] is not True and row["release_status"] == "aired" and row["progress"] > 0:
                     row["playable"] = False

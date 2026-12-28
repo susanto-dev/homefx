@@ -71,6 +71,22 @@ class EnrichedContinueTests(unittest.TestCase):
         self.assertEqual(self.library.enriched_continue_view(NOW)[0]["title"], "Invented episode")
         self.assertEqual(len(self.session.calls), 5)
 
+    def test_only_latest_pause_supplies_optional_series_name(self):
+        older = episode_pause()
+        older['show']['title'] = 'Older title'
+        latest = episode_pause(when='2030-06-09T14:00:00Z')
+        self.session.responses[('paused',)] = [latest, older]
+        for title in ('Orchard Harbour', None, ' ', 42, 'x' * 1025, 'Bad\x00name'):
+            with self.subTest(title_type=type(title).__name__):
+                self.library.clear()
+                latest['show']['title'] = title
+                row, = self.library.enriched_continue_view(NOW)
+                if title == 'Orchard Harbour':
+                    self.assertEqual(row['show_title'], title)
+                else:
+                    self.assertNotIn('show_title', row)
+                self.assertEqual((row['show_id'], row['trakt_id'], row['title']), (20, 11, 'Invented episode'))
+
     def test_watched_history_overrides_stale_pauses_unknown_episode_stays_unknown(self):
         self.session.responses[("watched_movies",)] = (1,)
         self.session.responses[("show_progress", 20, False)]["progress"]["seasons"] = []

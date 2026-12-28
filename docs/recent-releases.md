@@ -389,3 +389,11 @@ links in the shows view. Movie details check all matching titles without
 sorting them again. Episode lists reuse season and episode numbers for
 sorting and still reject duplicate IDs or episode numbers within a season.
 Preview stays synthetic and Development stays read-only.
+
+## Continue watching series names and provider recovery (0.17.66 candidate)
+
+Development shows and searches the series name when the latest pause
+provides one, without an extra request. In the offline provider rehearsal,
+a grant that needs refreshing at the final check requires a fresh account
+check and source confirmation. HomeFX discards the choice without sending
+the link. Preview stays synthetic and Development stays read-only.
