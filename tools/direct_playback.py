@@ -2,24 +2,11 @@
 import re
 import time
 
-from tools.direct_readiness import _interruption
 from tools.direct_selection import DirectSelection
-from tools.native_playback import _blocked_owner
+from tools.native_playback import _blocked_owner, _playback_interruption
 from resources.lib.debrid_auth import AuthError
 from resources.lib.debrid_client import DebridError, Download
 from resources.lib.playback import PlaybackAttempt, PlaybackResult
-
-
-def _playback_interruption(cancelled):
-    state = _interruption(cancelled)
-    if state is None:
-        return None
-    return PlaybackResult.CANCELLED if state == 'cancelled' else PlaybackResult.STATE_UNAVAILABLE
-
-
-def dispatch_blocked(cancelled, owner, generation):
-    # The generation probe can itself pump a cancellation.
-    return _blocked_owner(cancelled, owner, generation) or _playback_interruption(cancelled)
 
 
 def play_selected(selection, identity, generation, session, player, cancelled, *, clock=time.monotonic, _owner=None):
@@ -76,7 +63,7 @@ def play_selected_with_recovery(selection, identity, generation, session, player
 
     def standalone_dispatch(url, metadata, resume):
         nonlocal blocked
-        blocked = dispatch_blocked(cancelled, session.current_generation, generation)
+        blocked = _blocked_owner(cancelled, session.current_generation, generation)
         if blocked is not None:
             return False
         return player(url, metadata, resume)

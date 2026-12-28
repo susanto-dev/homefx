@@ -30,19 +30,28 @@ def _partial_sample(position, duration):
     return duration is not None and PlaybackEvents._sample(position, duration) and 0 < position < duration
 
 
-def _blocked_owner(cancelled, current_generation, expected):
+def _playback_interruption(cancelled):
     try:
         stopped = cancelled()
-        if type(stopped) is not bool:
-            return PlaybackResult.STATE_UNAVAILABLE
-        if stopped:
-            return PlaybackResult.CANCELLED
+    except Exception:
+        return PlaybackResult.STATE_UNAVAILABLE
+    if stopped is False:
+        return None
+    return PlaybackResult.CANCELLED if stopped is True else PlaybackResult.STATE_UNAVAILABLE
+
+
+def _blocked_owner(cancelled, current_generation, expected):
+    blocked = _playback_interruption(cancelled)
+    if blocked is not None:
+        return blocked
+    try:
         current = current_generation()
         if type(current) is not int or current != expected:
             return PlaybackResult.SESSION_CHANGED
     except Exception:
         return PlaybackResult.STATE_UNAVAILABLE
-    return None
+    # The generation probe can itself pump a cancellation.
+    return _playback_interruption(cancelled)
 
 
 class NativePlayback:
@@ -162,6 +171,7 @@ class LocalSelection:
         self._offer_lock = Lock()
         self._offered = set()
         self._resume_closed = False
+        self._seeking = False
         self._terminal_captured = False
         self._finished = False
 
@@ -225,6 +235,8 @@ class LocalSelection:
 
     def observe(self, attempt_id, generation, sequence, event, position=None, duration=None):
         if self._selected is None or not self._selected._issued:
+            return EventResult.STALE
+        if self._seeking and type(event) is str and event == 'sample':
             return EventResult.STALE
         # Never query the new file for an old callback. Stop and error remain
         # deliverable even when the recorder can no longer report a file.
@@ -357,7 +369,21 @@ class LocalSelection:
                 or not _integer(bookmark['generation']) or bookmark['generation'] != self._generation
                 or not _partial_sample(position, duration)):
             return False
-        return self._offer('playing', lambda: prompt(position), lambda: seek(position) is None) is True
+
+        def request_seek():
+            # Serialize the last resume veto with callback capture. Allow stop
+            # and error delivery even when the seek loses its acknowledgement.
+            with self._lock:
+                if self._resume_closed:
+                    return False
+                self._seeking = True
+            try:
+                return seek(position) is None
+            finally:
+                with self._lock:
+                    self._seeking = False
+
+        return self._offer('playing', lambda: prompt(position), request_seek) is True
 
     def offer_next(self, candidate, prompt, *, recheck=None):
         """Optionally reread offline evidence after approval. Never dispatch the successor."""

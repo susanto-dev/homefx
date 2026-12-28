@@ -175,6 +175,9 @@ playback scenarios. Start with the
 [rehearsal](../tools/native_playback.py) pairs a confirmed identity with a
 synthetic filename under `/homefx-rehearsal/`. The recorder never opens a
 file. A cancelled, expired or mismatched selection consumes the attempt.
+Cancellation during the final account check blocks the recorder call.
+If cancellation arrives during the check after that call, the outcome
+is uncertain and the recorder never retries.
 Even if AV start arrives before the player call loses its acknowledgement,
 a second dispatch is blocked.
 
@@ -276,8 +279,11 @@ After the second AV start, a delayed sample tagged with the first attempt
 cannot change the offer. For the current attempt, capturing a valid
 sample, pause or resume notification closes the resume window before
 delivery. A manual subtitle action also closes it. Each transfer allows
-one offer. Accepting records a seek request at 30 seconds. Only a later
-sample can establish the new position. No bookmark is stored on disk.
+one offer. Accepting records a seek request at 30 seconds. A reading taken
+during the seek could still describe the old position. The recorder drops
+it even if delivery occurs after the seek returns or raises an error. Only
+a fresh sample after the call can supply the next bookmark. Stop and error
+notifications still apply during the seek. No bookmark is stored on disk.
 This rehearsal exercises neither a real Kodi seek nor TV playback.
 
 The [replay journey](../tests/test_native_replay_journey.py) selects the
@@ -348,7 +354,10 @@ nor real provider support.
 The [account preparation journeys](../tests/test_direct_readiness_journey.py)
 check the account before presenting the source decision. A successful read
 allows confirmation only if the same generation remains ready. It cannot
-establish entitlement to the link. Refresh changes the generation, so
+establish entitlement to the link. Before refreshing an expired grant,
+the recorder rechecks the local account generation and refresh state.
+A replacement during the initial check requires another explicit request
+before reading the new account. Refresh changes the generation, so
 the viewer must request a fresh check. Replacing the account during
 confirmation discards the answer. A simulated 429 with a 120-second wait
 still blocks a reopened session at 119 seconds. A separate request at 120

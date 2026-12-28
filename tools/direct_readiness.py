@@ -71,6 +71,14 @@ def check_account(session, cancelled):
             guard = recheck(session, cancelled, generation)
             if guard != 'ready':
                 return guard, None
+        else:
+            # A grant can already be expired, so current_generation() cannot
+            # establish its ownership. Recheck locally before allowing refresh.
+            latest, current = _status(session, cancelled)
+            if current is None:
+                return latest, None
+            if latest != state or current != generation:
+                return 'changed', None
         if type(session.account()) is not Account:
             return 'unavailable', None
         guard = recheck(session, cancelled, generation)

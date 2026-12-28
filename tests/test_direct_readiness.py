@@ -2,6 +2,7 @@
 import unittest
 from unittest.mock import Mock
 
+from test_debrid_readiness import DebridFixture
 from tools.direct_readiness import check_account, recheck
 from resources.lib.debrid_auth import AuthError, RefreshDeferred
 from resources.lib.debrid_client import Account, DebridError
@@ -112,3 +113,24 @@ class DirectReadinessTests(unittest.TestCase):
                 self.session.account.side_effect = failure
                 self.assertEqual(self.check(), (result, None))
                 self.session.account.assert_called_once_with()
+
+
+class RefreshOwnershipTests(DebridFixture, unittest.TestCase):
+    def test_replacement_during_refresh_probe_never_reads_the_new_account(self):
+        self.fixture.tick[0] = 3550
+        session = self.open().session
+        status = session.status
+        before = len(self.network.calls)
+
+        def replace():
+            snapshot = status()
+            self.assertEqual(snapshot['state'], 'refresh_required')
+            self.login('replacement')
+            session.status = status
+            return snapshot
+
+        session.status = replace
+        session.account = Mock(return_value=Account("free", 0, "2030-01-01T00:00:00Z"))
+        self.assertEqual(check_account(session, lambda: False), ('changed', None))
+        session.account.assert_not_called()
+        self.assertEqual(len(self.network.calls), before + 3)  # Only the explicit replacement login.
