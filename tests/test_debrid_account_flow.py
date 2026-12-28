@@ -112,6 +112,49 @@ class ProviderFlowTests(unittest.TestCase):
                 self.assertEqual(self.store.snapshot().state, 'disconnected')
                 self.assertEqual(self.session.status()['login'], 'idle')
 
+    def delayed_code(self, during_request=None):
+        def delayed(*args):
+            response = self.oauth(*args)
+            self.tick += self.expires
+            if during_request:
+                during_request()
+            return response
+
+        self.session._oauth = delayed
+        result = self.flow.connect()
+        self.assertEqual(self.calls, [('GET', '/oauth/v2/device/code', 0)])
+        self.assertEqual((self.ui.codes, self.ui.closed, self.waits), ([], 0, []))
+        self.assertEqual(self.session.status()['login'], 'idle')
+        return result
+
+    def test_expired_on_arrival_requires_new_explicit_login(self):
+        self.assertEqual(self.delayed_code(), FlowResult.EXPIRED)
+        self.assertEqual(self.store.snapshot().state, 'disconnected')
+        self.session._oauth = self.oauth
+        self.assertEqual(self.flow.connect(), FlowResult.AUTHORIZED)
+
+    def test_shutdown_during_issuance_precedes_code_expiry(self):
+        self.assertEqual(self.delayed_code(lambda: setattr(self, 'cancel', True)),
+                         FlowResult.CANCELLED)
+
+    def test_flow_timeout_during_issuance_precedes_code_expiry(self):
+        self.flow.max_seconds = self.expires
+        self.assertEqual(self.delayed_code(), FlowResult.TIMEOUT)
+
+    def test_replacement_during_issuance_precedes_code_expiry(self):
+        self.assertEqual(self.delayed_code(self.install), FlowResult.SESSION_CHANGED)
+        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-replacement')
+
+    def test_replacement_during_expiry_checkpoint_preserves_new_grant(self):
+        def clock():
+            if self.tick >= self.expires:
+                self.install()
+            return self.tick
+
+        self.flow.clock = clock
+        self.assertEqual(self.delayed_code(), FlowResult.SESSION_CHANGED)
+        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-replacement')
+
     def test_code_expires_while_checking_token_lifetime_before_install(self):
         def wall_clock():
             self.tick = self.expires

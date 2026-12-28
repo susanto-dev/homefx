@@ -109,7 +109,15 @@ class AccountFlow:
             # begin_login removes the old grant. Include the confirmation and
             # final generation read in the budget before crossing that boundary.
             checkpoint()
-            prompt = self.session.begin_login(expected_generation=generation)
+            try:
+                prompt = self.session.begin_login(expected_generation=generation)
+            except DebridAuthError as error:
+                if error.args != ("device_code_expired",):
+                    raise
+                checkpoint()
+                if self.session.status()["generation"] != generation + 1:
+                    raise _Stopped(FlowResult.SESSION_CHANGED) from None
+                raise _Stopped(FlowResult.EXPIRED) from None
             if prompt is None:
                 raise _Stopped(FlowResult.SESSION_CHANGED)
             # Ownership is acquired only after issuance succeeds for this generation.

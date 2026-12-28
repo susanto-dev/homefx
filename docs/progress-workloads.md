@@ -122,6 +122,29 @@ match. The [workload test](../tests/test_movie_comparison_benchmark.py)
 checks the order of all 180 matches, including the exclusion of watched
 titles that also contain the search text.
 
+### Memory for large combined movie lists
+
+Combined movie folders check every list, watched ID and pause before
+filtering. They keep compact title records while filtering and sorting.
+Only the requested titles become display rows. A saved detail still checks
+every eligible reference and requires one unique match.
+
+A Python 3.12.14 sample used the [combined movie fixture](../tests/test_combined_movies.py)
+with five prepared lists of 2,000 distinct movies each, IDs 1 through 10,000,
+all released on January 1, 2020. Movie 1 was watched and movie 2 had a 42%
+pause. Each call made eight simulated reads after account setup with caching
+disabled. These included the list index, five lists, pauses and watched movies.
+
+| Library view | Display rows | Peak MB before | Peak MB after |
+|---|---:|---:|---:|
+| Unfinished | 1 | 6.08 | 1.82 |
+| All, page 1 | 20 | 7.24 | 3.70 |
+| Saved detail from page 1 | 1 | 7.57 | 3.24 |
+| All, unpaged | 10,000 | 7.77 | 7.76 |
+
+The sample measures peak Python allocations with `tracemalloc` in decimal MB.
+It excludes response preparation, transport, Kodi rendering and TV memory use.
+
 ## Saved episode rows across midnight
 
 The workload opens the four [date folders](selected-series.md#which-row-to-use)
