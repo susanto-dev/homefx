@@ -30,7 +30,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
       - name: Select checks from changed files
@@ -87,7 +87,7 @@ jobs:
           fi
       - name: Save aggregate test results
         if: always() && (steps.scope.outputs.mode != 'docs' || matrix.python == '3.12')
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results-python-${{ matrix.python }}
           path: dist/tests/summary.json
@@ -110,7 +110,7 @@ jobs:
         run: python tools/check_reproducibility.py
       - name: Save repository candidate for manual review
         if: matrix.python == '3.12' && steps.scope.outputs.mode != 'docs'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: repository-candidate
           path: dist/repository/
