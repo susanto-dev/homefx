@@ -48,11 +48,16 @@ def recheck(session, cancelled, generation):
             return state
         if state != 'ready' or not _integer(generation, 1) or current != generation:
             return 'changed'
-        owner = session.current_generation()
-        blocked = _interruption(cancelled)
-        if blocked:
-            return blocked
-        return 'ready' if _integer(owner, 1) and owner == generation else 'changed'
+        # A shutdown probe may process an account switch while returning
+        # False. Check ownership once more, retaining the shutdown veto.
+        for _ in range(2):
+            owner = session.current_generation()
+            blocked = _interruption(cancelled)
+            if blocked:
+                return blocked
+            if not _integer(owner, 1) or owner != generation:
+                return 'changed'
+        return 'ready'
     except AuthError as error:
         return 'changed' if error.args == ('session_changed',) else 'unavailable'
     except Exception:  # noqa: BLE001 - keep local state failures private

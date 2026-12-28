@@ -1,4 +1,6 @@
 """Account preparation and viewer confirmation precede any synthetic resolution."""
+import copy
+import pickle
 import unittest
 from unittest.mock import Mock
 
@@ -67,6 +69,17 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(result, PlaybackResult.SOURCE_MISSING)
         self.assert_spent(selection, generation)
 
+    def test_copy_cannot_separate_selection_ownership_from_recorder_reservation(self):
+        _, selection, generation = self.prepare(lambda _: YES)
+        for duplicate in (copy.copy, copy.deepcopy, pickle.dumps):
+            with self.subTest(operation=duplicate.__name__):
+                with self.assertRaisesRegex(TypeError, '^noncopyable_recording_session$'):
+                    duplicate(self.recording)
+        self.assertEqual(self.recording.play(selection, MOVIE, generation), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.prepare(lambda _: YES), ('busy', None, None))
+        self.provider.unrestrict.assert_called_once_with(LINK, expected_generation=generation)
+        self.player.assert_called_once_with(MEDIA, MOVIE, 0)
+
     def test_sharing_provider_and_player_does_not_share_approval(self):
         other = DirectRecordingSession(self.provider, self.player, lambda: False)
         _, selection, generation = self.prepare(lambda _: YES)
@@ -118,6 +131,32 @@ class PreparationTests(unittest.TestCase):
                 self.provider.account.assert_called_once_with(expected_generation=7)
                 self.provider.unrestrict.assert_not_called()
                 self.player.assert_not_called()
+
+    def test_account_switch_during_post_approval_shutdown_probe_discards_choice(self):
+        approved = False
+        checked = False
+
+        def confirm(_):
+            nonlocal approved
+            approved = True
+            return YES
+
+        def owner():
+            nonlocal checked
+            checked = approved
+            return self.provider.status.return_value['generation']
+
+        def cancelled():
+            if checked:
+                self.provider.status.return_value['generation'] = 8
+            return False
+
+        self.provider.current_generation.side_effect = owner
+        recording = DirectRecordingSession(self.provider, self.player, cancelled)
+        self.assertEqual(recording.prepare(MOVIE, LINK, confirm), ('changed', None, None))
+        self.provider.account.assert_called_once_with(expected_generation=7)
+        self.provider.unrestrict.assert_not_called()
+        self.player.assert_not_called()
 
     def test_nested_prepare_and_play_are_blocked_without_consuming_existing_selection(self):
         _, first, generation = self.prepare(lambda _: YES)
