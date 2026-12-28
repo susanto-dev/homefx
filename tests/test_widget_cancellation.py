@@ -6,6 +6,60 @@ from widget_fixtures import WidgetDirectoryFixture, routes
 
 
 class WidgetCancellationTests(WidgetDirectoryFixture, unittest.TestCase):
+    def abort_during_guard(self, after, *, check_number=1, disconnect=False):
+        read = self.ui._read
+        checks = 0
+
+        def wrapped(*args):
+            payload = read(*args)
+            check = payload['guard']
+
+            def guard():
+                nonlocal checks
+                if after():
+                    checks += 1
+                    if checks == check_number:
+                        self.abort = True
+                        if disconnect:
+                            self.store.disconnect()
+                check()
+
+            return dict(payload, guard=guard)
+
+        self.ui._read = wrapped
+
+    def test_shutdown_in_last_detail_guard_skips_viewer_and_closes_progress_once(self):
+        self.render(self.source(), widget=True)
+        target = self.rows[0][0]
+        self.abort_during_guard(lambda: ('close',) in self.events, check_number=2)
+        self.assertEqual(self.render(target).state, 'cancelled')
+        self.assertEqual(self.events.count(('close',)), 1)
+        self.assertFalse(self.details or self.ends or self.rows)
+
+    def test_shutdown_and_account_loss_do_not_open_an_error_viewer(self):
+        self.render(self.source(), widget=True)
+        target = self.rows[0][0]
+        self.abort_during_guard(lambda: ('close',) in self.events, disconnect=True)
+        self.assertEqual(self.render(target).state, 'changed')
+        self.assertFalse(self.details or self.ends or self.rows)
+
+    def test_shutdown_in_submission_guard_never_sends_private_rows(self):
+        target = self.source()
+        self.setContent = Mock()
+        self.abort_during_guard(lambda: self.setContent.called)
+        self.assertEqual(self.render(target, widget=True).state, 'cancelled')
+        self.assertEqual(self.rows, [])
+        self.assertIn('Cancelled', self.categories[-1])
+        self.assertEqual(self.ends, [(False, False)])
+
+    def test_shutdown_in_final_guard_fails_directory_after_bulk_submission(self):
+        target = self.source()
+        self.abort_during_guard(lambda: self.rows, check_number=2)
+        self.assertEqual(self.render(target, widget=True).state, 'cancelled')
+        self.assertEqual(len(self.rows), 2)
+        self.assertIn('Cancelled', self.categories[-1])
+        self.assertEqual(self.ends, [(False, False)])
+
     def test_cancelling_during_staging_stops_item_construction_and_closes_progress(self):
         target = self.source()
         self.on_item = Mock(side_effect=lambda: setattr(self, 'progress_cancel', True))

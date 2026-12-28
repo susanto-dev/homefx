@@ -21,7 +21,7 @@ _PAGED_VIEWS = {
 
 
 class _StagingCancelled(Exception):
-    """Discard the whole batch if cancellation arrives between items."""
+    """Stop staging or delivery when cancellation arrives."""
 
 
 def _catalogue_date(row):
@@ -635,6 +635,12 @@ class WidgetDirectoryUI:
             staged.append(link('Next page', 1, count, 'Last page', 'Forward 5 pages'))
         return staged
 
+    def _check_delivery(self, guard):
+        # Reading account and selection state can itself take us into shutdown.
+        guard()
+        if self.cancelled():
+            raise _StagingCancelled()
+
     def render(self, library, handle, query, widget=False):
         result, staged, guard = ListResult('failed'), [], None
         details, detail_rows = False, []
@@ -695,7 +701,7 @@ class WidgetDirectoryUI:
                 result = ListResult('cancelled')
             successful = result.state in {'ready', 'empty', 'partial'}
             if successful:
-                guard()
+                self._check_delivery(guard)
             if details:
                 if successful:
                     row = detail_rows[0]
@@ -725,9 +731,9 @@ class WidgetDirectoryUI:
                             title = _catalogue_date(row) + ' — ' + title
                         body = _catalogue_info(row) + '\n' + body
                     body += '\nMetadata only. No playable source or playback action.'
-                    guard()
+                    self._check_delivery(guard)
                     self._dialog.textviewer(title, body)
-                    guard()
+                    self._check_delivery(guard)
                 elif not widget and result.state != 'cancelled':
                     if not self._detail_failure(result):
                         result = ListResult('failed')
@@ -786,19 +792,22 @@ class WidgetDirectoryUI:
             # Kodi setup can pump shutdown. Keep the account guard after
             # the monitor probe so a switch there also blocks submission.
             if successful and self.cancelled():
-                result, successful = ListResult('cancelled'), False
-                self._plugin.setPluginCategory(handle, result.message)
+                raise _StagingCancelled()
             if successful:
-                guard()
+                self._check_delivery(guard)
                 if staged and self._plugin.addDirectoryItems(handle, staged, totalItems=len(staged)) is not True:
                     raise ValueError('directory_submission_failed')
+                # Recheck ownership after submission and again after the
+                # monitor probe, which can also pump account changes.
                 guard()
                 if self.cancelled():
-                    result, successful = ListResult('cancelled'), False
-                    self._plugin.setPluginCategory(handle, result.message)
-                if successful:
-                    guard()
+                    raise _StagingCancelled()
+                self._check_delivery(guard)
             self._plugin.endOfDirectory(handle, succeeded=successful, cacheToDisc=False)
+        except _StagingCancelled:
+            result = ListResult('cancelled')
+            if not details and not self._fail_directory(handle, result):
+                result = ListResult('failed')
         except (AuthError, ApiError) as error:
             result = ListResult(_error_state(error))
             if details and not widget:
@@ -819,7 +828,9 @@ class WidgetDirectoryUI:
 
     def _detail_failure(self, result):
         try:
-            self._dialog.textviewer('HomeFX', result.message)
+            # A failed guard still reports its cause, but shutdown precludes a modal.
+            if not self.cancelled():
+                self._dialog.textviewer('HomeFX', result.message)
             return True
         except Exception:
             return False

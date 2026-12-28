@@ -257,3 +257,11 @@ chooses highlights without sorting whole episode lists. The combined
 empty or exceeds five lists. The [calendar](calendar-contract.md) checks
 matching timestamps once per validation step and rejects grouped episodes.
 Development remains read-only and Preview stays synthetic.
+
+## Kodi shutdown during Trakt account checks (0.17.50 candidate)
+
+When Development Video detects shutdown during an account check, it
+skips pending list saves, search dialogs and [widget](widgets.md)
+submissions. Previously saved choices remain in place. If Kodi already
+received a row, the skin may still show it after an unsuccessful refresh.
+Preview stays synthetic and Trakt access remains read-only.

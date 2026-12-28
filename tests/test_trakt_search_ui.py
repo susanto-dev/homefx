@@ -246,6 +246,43 @@ class SearchUITests(unittest.TestCase):
         self.assertNotIn(('labels',), self.events)
         self.assertEqual(self.events.count(('close',)), 2)
 
+    def test_shutdown_during_empty_result_guard_suppresses_partial_message(self):
+        self.rows, self.unsupported = [], 3
+        def shutdown():
+            self.abort = True
+        self.capture_view_guard = lambda: shutdown
+        result = self.run_search('catalogue')
+        self.assertEqual((result.state, result.unsupported_count), ('cancelled', 0))
+        self.assertEqual(self.events[-1], ('close',))
+
+    def test_shutdown_during_page_guard_never_displays_loaded_titles(self):
+        def guard():
+            if prepared:
+                self.abort = True
+
+        prepared = []
+        self.capture_view_guard = lambda: guard
+        self.ui._ranges = lambda size: prepared.append(size) or []
+        self.assertEqual(self.run_search().state, 'cancelled')
+        self.assertEqual(self.answers, [-1])
+        self.assertEqual(self.events[-1], ('close',))
+
+    def test_shutdown_during_answer_guard_stops_back_details_and_more_pickers(self):
+        for kind, answer in [('movie', -1), ('movie', 0), ('movie', 21), ('catalogue', 22)]:
+            with self.subTest(kind=kind, answer=answer):
+                self.setUp()
+                self.rows = [dict(self.row(i), list_count=1) for i in range(1, 62)]
+                self.answers = [answer, -1]
+
+                def guard():
+                    if self.focus:
+                        self.abort = True
+
+                self.capture_view_guard = lambda: guard
+                self.assertEqual(self.run_search(kind).state, 'cancelled')
+                self.assertEqual(self.answers, [-1])
+                self.assertFalse(any(event[0] == 'detail' for event in self.events))
+
     def test_shutdown_during_final_guard_prevents_folder_handoff(self):
         self.rows = [dict(self.row(1), list_count=1)]
         self.answers = [0, 1]

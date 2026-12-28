@@ -117,6 +117,46 @@ class TraktListUITests(unittest.TestCase):
         self.assertEqual([ref.key for ref in self.reopen().selected_lists()], ['trakt-list:2'])
         self.assertEqual(self.prompts[0][1], [1])
 
+    def abort_during_next_account_check(self):
+        def clock():
+            self.abort = True
+            return 1000
+        self.library._session._clock = clock
+
+    def test_abort_during_picker_guard_never_shows_list_names(self):
+        self.on_close = self.abort_during_next_account_check
+        result = self.ui.choose(self.library)
+        self.assertEqual((result.state, result.rows), ('cancelled', ()))
+        self.assertEqual(self.prompts, [])
+        self.assertEqual(self.events.count(('close',)), 1)
+        self.assertEqual(self.reopen().selected_lists(), [])
+
+    def test_abort_during_answer_guard_never_saves_clear(self):
+        self.library.select_lists(['trakt-list:2'])
+        self.answer = []
+        self.on_dialog = self.abort_during_next_account_check
+        result = self.ui.choose(self.library)
+        self.assertEqual((result.state, result.rows), ('cancelled', ()))
+        self.assertEqual([ref.key for ref in self.reopen().selected_lists()], ['trakt-list:2'])
+
+    def test_abort_during_final_read_guard_discards_rows(self):
+        self.on_close = self.abort_during_next_account_check
+        result = self.ui.list(self.library, 'trakt-list:1')
+        self.assertEqual((result.state, result.rows), ('cancelled', ()))
+        self.assertEqual(self.events.count(('close',)), 1)
+
+    def test_abort_after_save_still_reports_committed_selection(self):
+        save = self.library._preferences.save
+
+        def save_then_abort(*args, **kwargs):
+            saved = save(*args, **kwargs)
+            self.abort = True
+            return saved
+
+        self.library._preferences.save = save_then_abort
+        self.assertEqual(self.ui.choose(self.library).state, 'saved')
+        self.assertEqual([ref.key for ref in self.reopen().selected_lists()], ['trakt-list:1'])
+
     def test_deselect_all_is_an_explicit_save(self):
         self.library.select_lists(['trakt-list:2'])
         self.answer = []

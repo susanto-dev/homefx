@@ -126,9 +126,17 @@ class TraktSearchUI(TraktListUI):
         labels = self._labels(rows, kind)
         cancelled = self.cancelled()
         self._close()
-        if cancelled or self.cancelled():
+
+        def interrupted():
+            # A view guard can process shutdown while checking account or
+            # list ownership. Discard the answer before using it or showing more UI.
+            if self.cancelled():
+                return True
+            guard()
+            return self.cancelled()
+
+        if cancelled or interrupted():
             return ListResult('cancelled')
-        guard()
         if not rows:
             return ListResult('partial' if unsupported else 'empty', unsupported_count=unsupported)
         heading = 'Selected list results' if local else 'Trakt title results'
@@ -140,9 +148,8 @@ class TraktSearchUI(TraktListUI):
         ranges = self._ranges(len(indices))
         page, focus = 0, 0
         while True:
-            if self.cancelled():
+            if interrupted():
                 return ListResult('cancelled')
-            guard()
             start = page * _PAGE_SIZE
             choices = [labels[i] for i in indices[start:start + _PAGE_SIZE]]
             count = len(choices)
@@ -161,9 +168,8 @@ class TraktSearchUI(TraktListUI):
             scope = ' — ' + filters[selected][0] if local else ''
             answer = self._dialog.select(heading + scope + ' — page ' + str(page + 1), choices,
                                          preselect=focus)
-            if self.cancelled():
+            if interrupted():
                 return ListResult('cancelled')
-            guard()
             if type(answer) is not int or not -1 <= answer < len(choices):
                 raise ValueError('invalid_ui_result')
             if answer == -1:
@@ -177,9 +183,8 @@ class TraktSearchUI(TraktListUI):
             if answer == filter_index:
                 choice = self._dialog.select('Filter selected list results',
                                              [label for label, _ in filters], preselect=selected)
-                if self.cancelled():
+                if interrupted():
                     return ListResult('cancelled')
-                guard()
                 if type(choice) is not int or not -1 <= choice < len(filters):
                     raise ValueError('invalid_ui_result')
                 if choice in (-1, selected):
@@ -191,9 +196,8 @@ class TraktSearchUI(TraktListUI):
                 continue
             if answer == jump:
                 destination = self._dialog.select('Go to page', ranges, preselect=page)
-                if self.cancelled():
+                if interrupted():
                     return ListResult('cancelled')
-                guard()
                 if type(destination) is not int or not -1 <= destination < len(ranges):
                     raise ValueError('invalid_ui_result')
                 if destination == -1:
@@ -202,7 +206,6 @@ class TraktSearchUI(TraktListUI):
                     page, focus = destination, 0
                 continue
             focus = answer
-            guard()
             index = indices[start + answer]
             detail = labels[index]
             if local and open_folder is not None:
@@ -210,20 +213,15 @@ class TraktSearchUI(TraktListUI):
                 if rows[index]['kind'] == 'show':
                     actions.append('Browse seasons (reads Trakt history)')
                 action = self._dialog.select('Selected title', actions, preselect=0)
-                if self.cancelled():
+                if interrupted():
                     return ListResult('cancelled')
-                guard()
                 if type(action) is not int or not -1 <= action < len(actions):
                     raise ValueError('invalid_ui_result')
                 if action == -1:
                     continue
                 if action:
                     route, params = result['folder'](index, seasons=action == 2)
-                    if self.cancelled():
-                        return ListResult('cancelled')
-                    guard()
-                    # Shutdown can arrive during the final account check.
-                    if self.cancelled():
+                    if interrupted():
                         return ListResult('cancelled')
                     open_folder(route, **params)
                     return ListResult('ready')
@@ -234,6 +232,5 @@ class TraktSearchUI(TraktListUI):
                 detail += '\nWatched status: unknown. Release date: unknown.'
             self._dialog.textviewer('HomeFX — Title metadata',
                                     detail + '\nMetadata only. No playable availability is established.')
-            if self.cancelled():
+            if interrupted():
                 return ListResult('cancelled')
-            guard()

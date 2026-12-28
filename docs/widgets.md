@@ -151,12 +151,21 @@ and [save it in your skin](#add-one-row).
 
 Once your first row works, try another free slot. Start in **Widget folders**
 and enter the final view before choosing **Use as widget**. Each refresh
-can contact Trakt. If you cancel while HomeFX prepares the list, it
-discards the unfinished row. If Kodi starts shutting down before the
-row is submitted, HomeFX skips submission when it detects the shutdown.
-The skin may still show a previously loaded row. If Kodi shuts down while
-you open a tile’s details, HomeFX leaves the parent row alone. It also
-skips search errors and account or list result dialogs during shutdown.
+can contact Trakt. If you cancel while HomeFX prepares a row, it discards
+the unfinished row.
+
+**If Kodi shuts down during an account check**
+
+- **List choices.** If HomeFX detects shutdown before saving, your previous
+  choices stay in place. A selection already saved in this Kodi profile
+  still stands, even if you missed the confirmation.
+- **Widget rows.** Before HomeFX sends the row to Kodi in one batch, it can
+  discard the whole row. Once Kodi has received the batch, HomeFX marks the
+  refresh unsuccessful but cannot take the items back. Your skin may still
+  show a row. Reopen the folder after restart to check its contents.
+- **Details and search.** HomeFX skips the next dialog or folder when it
+  detects shutdown, including error messages. Opening a tile’s details
+  leaves the parent row alone.
 
 **Without reading watch history**
 
