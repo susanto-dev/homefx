@@ -34,9 +34,12 @@ class ResumeTransfer:
             return False
 
         def confirm(position):
-            # Check the destination on both sides of the source probe.
-            # Either ownership check can switch the file or pump a callback.
-            # offer_resume performs the second check before entering seek.
+            # The initial destination check can invalidate the source, and
+            # reading the source can pump a new sample on the destination.
+            if previous.stopped_bookmark() != bookmark or not current._eligible('playing'):
+                return False
+            # After approval, offer_resume checks the destination again
+            # following the last source probe, before entering seek.
             return (prompt(position) is True and current._eligible('playing')
                     and previous.stopped_bookmark() == bookmark)
 
