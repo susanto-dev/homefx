@@ -14,13 +14,13 @@ episode details use the verified show Trakt ID plus season and episode number. T
 returned episode Trakt ID must also equal the pause ID. Different identifier
 namespaces and title strings are never interchangeable identity evidence.
 
-The complete movie watched snapshot is fetched once when movies are present.
+HomeFX fetches the complete movie watched snapshot once when enriching movies.
 A matching movie ID in that snapshot excludes the pause before the movie
 detail request. An episode with the same numeric ID still needs its own
 identity check. HomeFX validates the movie history once and indexes
 each distinct show's progress once before reading title details.
-Specials are explicitly included
-for that show only when a candidate pause is season zero. Known watched results
+Show progress includes specials only when a pause under enrichment for
+that show is in season zero. Known watched results
 override stale pauses and are excluded. Missing episode progress remains
 `watched=None` and `aired_unwatched=False`; it never becomes an unwatched assertion.
 
@@ -49,6 +49,14 @@ The optional feed values `continue_movies` and `continue_episodes` use independe
 account-bound folder and item references. Filtering follows full pause validation
 and bound checks. Only episodes can lead to season navigation. Each nested open
 rechecks current membership in the originating feed.
+
+For a widget detail or nested show link, HomeFX matches the opaque item
+reference against unfinished candidates in the requested feed after validating
+the entire mixed pause snapshot. Exactly one match is required before any
+history or title request. Only that candidate proceeds through the usual
+watched, metadata identity and air date checks. A watched, future or undated
+match is unavailable. A required read failure still fails the open.
+Full folders and finder searches continue to enrich every candidate in scope.
 
 Enrichment reads details once per remaining candidate and watched progress
 once per applicable account/show. This caps the operation at 101 logical data reads

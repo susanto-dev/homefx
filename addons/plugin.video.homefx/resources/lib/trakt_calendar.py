@@ -112,6 +112,12 @@ def upcoming(session, start_date, days=7, *, now=None, allowed_show_ids=None, ex
         selected = frozenset(metadata_id(value) for value in allowed_show_ids)
         if not selected:
             return []
+    # The upper bound is exclusive and timestamps have microsecond precision.
+    # No future instant remains, so avoid refreshing credentials or fetching rows.
+    if current >= end - datetime.resolution:
+        if expected_view is not None:
+            _guard(session, *expected_view)
+        return []
     if expected_view is None:
         generation = session.cache_key()
         revision = _revision(session)

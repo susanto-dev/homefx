@@ -67,7 +67,7 @@ An empty successful result means no eligible pauses were found. Offline, failed,
 authorization-needed and cancelled reads remain separate states. Incomplete reads
 fail instead of returning a successful partial feed.
 
-Every folder checks the complete mixed pause snapshot. The same account-wide
+Every folder and widget detail link checks the full mixed pause snapshot. The same account-wide
 limits apply before filtering, up to 100 pause rows and 50 distinct unfinished
 candidates. A malformed record or an exceeded limit can stop all three views.
 Only matching candidates trigger further detail and watched requests. For
@@ -79,6 +79,20 @@ can require up to 101 logical reads before underlying pagination/account/refresh
 work. Additional rows or opens can repeat requests. Only invocation-memory caching
 is used; no background work or persistent viewing-history cache is added. Measure
 cold/warm loading before adding several rows; no speed improvement is claimed.
+
+Opening a widget title requests only that title's metadata. The history
+check reads the account's watched movies or the episode's show progress.
+A movie detail can still open if an unrelated show's progress is unavailable.
+A removed pause stops the lookup before any history request. Browsing seasons
+uses the same membership check, then reads the chosen show's data separately.
+
+In an offline simulation with 49 paused movies and one paused episode,
+opening the full mixed folder took 54 logical reads. Reopening either
+kind of widget detail took four reads for the account, pauses, history
+and title. Reopening the episode after removing its pause took two.
+These figures exclude sign-in, pagination and season browsing. The
+[widget tests](../tests/test_continue_widget_library.py) cover stale links
+and unrelated outages. The finder above uses its already loaded results.
 
 Opaque folder/item references are bound to the folder, verified account and private clear
 epoch. They survive normal restart/refresh for the same account, not disconnect or

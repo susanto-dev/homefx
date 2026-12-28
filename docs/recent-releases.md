@@ -359,3 +359,10 @@ choices, counts or removal prompts. Checking saved lists no longer
 fetches the list index twice when the cache is empty. Watched movies
 released on the same day now sort by their full UTC release time,
 newest first. Preview stays synthetic and Development stays read-only.
+
+## Continue watching details and paged search (0.17.62 candidate)
+
+Development checks that the chosen title still belongs in Continue watching
+and loads details only for that title. Search formats labels as you open
+each page. A calendar window with no future time left skips the Trakt
+request. Preview stays synthetic and Development stays read-only.

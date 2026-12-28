@@ -483,6 +483,14 @@ class Library:
 
     def widget_continue(self, ref, feed='continue'):
         """Complete account-wide pause enrichment, with opaque current item refs."""
+        return self._continue_feed(ref, feed)
+
+    def widget_continue_details(self, ref, item_ref, feed='continue'):
+        """Revalidate current feed membership, never trust a caller media ID."""
+        self._widget_reference(item_ref)
+        return self._continue_feed(ref, feed, item_ref)
+
+    def _continue_feed(self, ref, feed, item_ref=None):
         self._widget_reference(ref)
         if type(feed) is not str or feed not in CONTINUE_KINDS:
             raise ApiError('invalid_feed')
@@ -490,29 +498,32 @@ class Library:
             account, epoch, current_ref, guard = self._account_widget_context(feed)
             if not hmac.compare_digest(ref, current_ref):
                 raise ApiError('unavailable_selection')
-            rows = self.enriched_continue_view(feed=feed, _guard=guard)
+
+            def references(keys):
+                return self._preferences.widget_feed_item_refs(account, feed, keys, expected_epoch=epoch)
+
+            def locate(keys):
+                matches = [key for key, token in zip(keys, references(keys))
+                           if hmac.compare_digest(token, item_ref)]
+                if len(matches) != 1:
+                    raise ApiError('unavailable_selection')
+                return matches[0]
+
+            rows = self.enriched_continue_view(feed=feed, _guard=guard,
+                                               _locate=locate if item_ref is not None else None)
             guard()
-            refs = self._preferences.widget_feed_item_refs(account, feed,
-                [(row['kind'], row['trakt_id']) for row in rows], expected_epoch=epoch)
-            rows = [dict(row, item_ref=item_ref,
+            if item_ref is None:
+                refs = references([(row['kind'], row['trakt_id']) for row in rows])
+            else:
+                # A matching pause can still be watched, unaired or undated.
+                if len(rows) != 1:
+                    raise ApiError('unavailable_selection')
+                refs = [item_ref]
+            rows = [dict(row, item_ref=token,
                          **({'show_trakt_id': row['show_id']} if row['kind'] == 'episode' else {}))
-                    for row, item_ref in zip(rows, refs)]
+                    for row, token in zip(rows, refs)]
             guard()
             return {'items': rows, 'unsupported_count': 0, 'guard': guard}
-        except (AuthError, ApiError):
-            self.clear()
-            raise
-
-    def widget_continue_details(self, ref, item_ref, feed='continue'):
-        """Revalidate current feed membership, never trust a caller media ID."""
-        self._widget_reference(item_ref)
-        try:
-            result = self.widget_continue(ref, feed)
-            matches = [row for row in result['items'] if hmac.compare_digest(row['item_ref'], item_ref)]
-            if len(matches) != 1:
-                raise ApiError('unavailable_selection')
-            result['guard']()
-            return {'items': matches, 'unsupported_count': 0, 'guard': result['guard']}
         except (AuthError, ApiError):
             self.clear()
             raise
@@ -1556,7 +1567,7 @@ class Library:
             self.clear()
             raise
 
-    def enriched_continue_view(self, now=None, *, feed='continue', _guard=None):
+    def enriched_continue_view(self, now=None, *, feed='continue', _guard=None, _locate=None):
         """Explicit bounded metadata/history enrichment of paused playback.
 
         At most 100 pause rows and 50 distinct candidates are accepted. Read
@@ -1624,6 +1635,10 @@ class Library:
                 raise ApiError("continue_limit_exceeded")
             # Check the full pause snapshot and its bounds before narrowing network reads.
             candidates = {key: value for key, value in candidates.items() if key[0] in CONTINUE_KINDS[feed]}
+            if _locate is not None:
+                # Details and nested series opens need only one current member.
+                key = _locate(list(candidates))
+                candidates = {key: candidates[key]}
             watched_movies = None
             if any(kind == "movie" for kind, _ in candidates):
                 watched_movies = read("watched_movies")

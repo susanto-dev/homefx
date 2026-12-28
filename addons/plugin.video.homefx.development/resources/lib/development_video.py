@@ -176,22 +176,20 @@ class _CatalogueSearch(TraktSearchUI):
     """Group local matches by their release or premiere at the time of the read."""
 
     @staticmethod
-    def _labels(rows, kind):
-        return _CatalogueSearch._date_labels(rows, TraktSearchUI._labels(rows, kind))
+    def _release(row):
+        release = row['release_at']
+        if release is None and row['release_status'] == 'unknown':
+            return None
+        if (type(release) is datetime and release.tzinfo is timezone.utc
+                and row['release_status'] in {'aired', 'upcoming'}):
+            return release
+        raise ValueError('invalid_search_result')
 
     @staticmethod
-    def _date_labels(rows, labels):
-        for index, row in enumerate(rows):
-            release = row['release_at']
-            if release is None and row['release_status'] == 'unknown':
-                date = 'Date unknown'
-            elif (type(release) is datetime and release.tzinfo is timezone.utc
-                  and row['release_status'] in {'aired', 'upcoming'}):
-                date = release.date().isoformat() + ' UTC'
-            else:
-                raise ValueError('invalid_search_result')
-            labels[index] += ' — ' + date
-        return labels
+    def _label(fields):
+        release = fields.release
+        date = 'Date unknown' if release is None else release.date().isoformat() + ' UTC'
+        return TraktSearchUI._label(fields) + ' — ' + date
 
     @staticmethod
     def _filters(rows):
@@ -422,21 +420,7 @@ class _SingleListSearch(_CatalogueSearch):
             return None
         return choices[choice]['ref']
 
-    @staticmethod
-    def _labels(rows, kind):
-        labels, seen = [], set()
-        for row in rows:
-            identity = row['kind'], metadata_id(row['trakt_id'])
-            title, year = row['title'], row['year']
-            if (identity in seen or row['kind'] not in {'movie', 'show'}
-                    or not title.strip() or len(title) > 1024
-                    or (year is not None and (type(year) is not int or not 1 <= year <= 9999))
-                    or row.get('watched') is not None or row['playable'] is not False):
-                raise ValueError('invalid_search_result')
-            seen.add(identity)
-            label = row['kind'].title() + ' — ' + _text(title)
-            labels.append(label if year is None else f'{label} ({year})')
-        return _CatalogueSearch._date_labels(rows, labels)
+    _single_list = True
 
     @staticmethod
     def _filters(rows):

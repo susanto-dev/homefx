@@ -1,10 +1,13 @@
 """Explicit invocation-only title search, with no query URLs or persistent history."""
+from collections import namedtuple
+
 from .trakt_auth import AuthError
 from .trakt_client import ApiError, metadata_id, search_arguments
 from .trakt_list_ui import ListResult, TraktListUI, _error_state
 from .trakt_widget_ui import _text
 
 
+_LabelFields = namedtuple('_LabelFields', 'kind title year count release')
 _PAGE_SIZE = 20
 _JUMP_THRESHOLD = 3 * _PAGE_SIZE
 
@@ -19,35 +22,53 @@ class TraktSearchUI(TraktListUI):
     def __repr__(self):
         return 'TraktSearchUI(<private interaction>)'
 
+    _single_list = False
+
     @staticmethod
-    def _labels(rows, kind):
+    def _release(row):
+        return None
+
+    @classmethod
+    def _label_fields(cls, rows, kind):
+        # Validate even unseen pages. Keep only immutable display fields so
+        # dialog callbacks cannot change a later page or its title details.
         local = kind == 'catalogue'
         kinds = {'movie', 'show'} if local else {kind}
         statuses = {'unknown', 'aired', 'upcoming'} if local else {'unknown'}
         if type(rows) is not list or len(rows) > (10000 if local else 2000):
             raise ValueError('invalid_search_result')
         # Per-kind keys reuse existing IDs without 10,000 (kind, ID) tuples.
-        labels, seen = [], {name: {} for name in kinds}
+        fields, seen = [], {name: {} for name in kinds}
         for row in rows:
             if type(row) is not dict or row.get('kind') not in kinds:
                 raise ValueError('invalid_search_result')
             identifiers = seen[row['kind']]
             ident = metadata_id(row.get('trakt_id'))
-            title, year = row.get('title'), row.get('year')
+            title = row.get('title')
+            year = row['year'] if cls._single_list else row.get('year')
             if (ident in identifiers or type(title) is not str or not title.strip() or len(title) > 1024
                     or (year is not None and (type(year) is not int or not 1 <= year <= 9999))
                     or row.get('watched') is not None or row.get('release_status') not in statuses
                     or row.get('playable') is not False):
                 raise ValueError('invalid_search_result')
             identifiers[ident] = None
-            label = _text(title) + ('' if year is None else ' (' + str(year) + ')')
-            if local:
+            count = None
+            if local and not cls._single_list:
                 count = row.get('list_count')
                 if type(count) is not int or not 1 <= count <= 5:
                     raise ValueError('invalid_search_result')
-                label = f"{row['kind'].title()} — {label} — Selected lists: {count}"
-            labels.append(label)
-        return labels
+            fields.append(_LabelFields(row['kind'] if local else None, title, year, count, cls._release(row)))
+        return fields
+
+    @staticmethod
+    def _label(fields):
+        kind, title, year, count, _ = fields
+        label = _text(title) + ('' if year is None else f' ({year})')
+        if kind is not None:
+            label = f"{kind.title()} — {label}"
+        if count is not None:
+            label += f" — Selected lists: {count}"
+        return label
 
     @staticmethod
     def _ranges(size):
@@ -121,10 +142,10 @@ class TraktSearchUI(TraktListUI):
         else:
             rows = runtime.library.search_titles(query, kind)
             guard = runtime.library.capture_view_guard()
-        # A cancellation at the end of a read can spare up to 10,000 labels.
+        # Skip validation of up to 10,000 titles when the read was cancelled.
         if self.cancelled():
             return ListResult('cancelled')
-        labels = self._labels(rows, kind)
+        fields = self._label_fields(rows, kind)
         cancelled = self.cancelled()
         self._close()
 
@@ -146,10 +167,10 @@ class TraktSearchUI(TraktListUI):
         ranges = None
         page, focus = 0, 0
         while True:
+            start = page * _PAGE_SIZE
+            choices = [self._label(fields[i]) for i in indices[start:start + _PAGE_SIZE]]
             if interrupted():
                 return ListResult('cancelled')
-            start = page * _PAGE_SIZE
-            choices = [labels[i] for i in indices[start:start + _PAGE_SIZE]]
             count = len(choices)
             previous = len(choices) if page else None
             if previous is not None:
@@ -209,10 +230,10 @@ class TraktSearchUI(TraktListUI):
                 continue
             focus = answer
             index = indices[start + answer]
-            detail = labels[index]
+            detail = self._label(fields[index])
             if local and open_folder is not None:
                 actions = ['Title details', 'Show containing lists']
-                if rows[index]['kind'] == 'show':
+                if fields[index].kind == 'show':
                     actions.append('Browse seasons (reads Trakt history)')
                 action = self._dialog.select('Selected title', actions, preselect=0)
                 if interrupted():

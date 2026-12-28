@@ -138,6 +138,14 @@ class SearchUITests(unittest.TestCase):
         self.assertNotIn('Synthetic: title?', repr(self.events) + repr(result) + repr(self.ui))
         self.assertGreater(self.guard_calls, len(pages) * 2)
 
+    def test_later_page_and_details_use_the_validated_title_snapshot(self):
+        self.answers = [20, 0, -1]
+        self.on_select = lambda: self.rows[20].update(title='Replacement', year=2025)
+        self.assertEqual(self.run_search().state, 'ready')
+        detail = next(e[2] for e in self.events if e[0] == 'detail')
+        self.assertIn('(B)Synthetic 21(/B) (2021)', detail)
+        self.assertNotIn('Replacement', repr(self.events))
+
     def test_repeating_search_after_back_reloads_rows_and_resets_focus(self):
         self.rows = self.rows[:40]
         self.answers = [20, 19, -1]
@@ -260,7 +268,7 @@ class SearchUITests(unittest.TestCase):
         def unexpected(*_):
             self.events.append(('labels',))
             return []
-        self.ui._labels = unexpected
+        self.ui._label_fields = unexpected
         self.on_read = lambda: setattr(self, 'stop', True)
         for kind in ('catalogue', 'movie'):
             self.stop = False
@@ -456,7 +464,12 @@ class SearchUITests(unittest.TestCase):
     def test_local_jump_uses_guarded_snapshot_including_last_page(self):
         self.rows = [dict(self.row(i), list_count=5, year=None) for i in range(1, 10001)]
         self.answers = [21, 499, 19, -1]
-        self.assertEqual(self.run_search('catalogue').state, 'ready')
+        from unittest.mock import patch
+        with patch('resources.lib.trakt_search_ui._text', wraps=_text) as display:
+            self.assertEqual(self.run_search('catalogue').state, 'ready')
+            # Only first and last page titles need formatting, including after Back.
+            self.assertEqual({call.args[0] for call in display.call_args_list},
+                             {row['title'] for row in self.rows[:20] + self.rows[-20:]})
         self.assertEqual(len(self.requests), 1)
         self.assertIn('Synthetic 10000', next(e[2] for e in self.events if e[0] == 'detail'))
         self.rows.append(dict(self.row(10001), list_count=1, year=None))
