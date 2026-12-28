@@ -5,7 +5,7 @@ from pathlib import Path
 _ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
 if _ADDON not in sys.path:
     sys.path.insert(0, _ADDON)
-from resources.lib.debrid_auth import AuthError
+from resources.lib.debrid_auth import AuthError, RefreshDeferred
 from resources.lib.debrid_client import Account, DebridError
 from resources.lib.playback_events import _integer
 
@@ -20,7 +20,7 @@ def _interruption(cancelled):
     return 'cancelled' if stop is True else 'unavailable'
 
 
-def _status(session, cancelled):
+def _status(session, cancelled, *, failed_generation=None):
     blocked = _interruption(cancelled)
     if blocked:
         return blocked, None
@@ -33,6 +33,11 @@ def _status(session, cancelled):
         return 'unavailable', None
     state, generation = status.get('state'), status.get('generation')
     if type(state) is str:
+        if failed_generation is not None and state in ('reauth', 'ready', 'refresh_required'):
+            if not _integer(generation, 1):
+                return 'unavailable', None
+            if generation != failed_generation:
+                return 'changed', None
         if state in ('disconnected', 'reauth'):
             return state, None
         if state in ('ready', 'refresh_required') and _integer(generation, 1):
@@ -96,7 +101,19 @@ def check_account(session, cancelled):
                 return latest, None
             if latest != state or current != generation:
                 return 'changed', None
-        if type(session.account(expected_generation=generation)) is not Account:
+        try:
+            account = session.account(expected_generation=generation)
+        except AuthError as error:
+            if (isinstance(error, RefreshDeferred)
+                    or error.args in (('session_changed',), ('reauthentication_required',))):
+                raise
+            # A failed refresh can consume the grant even on a provider 429.
+            # Consult durable local state once without replaying the exchange.
+            recovery, current = _status(session, cancelled, failed_generation=generation)
+            if current is None:
+                return recovery, None
+            raise
+        if type(account) is not Account:
             return 'unavailable', None
         guard = recheck(session, cancelled, generation)
         if guard != 'ready':

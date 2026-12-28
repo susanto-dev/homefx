@@ -387,9 +387,14 @@ claiming a refresh. The [readiness tests](../tests/test_direct_readiness.py)
 switch accounts after the last local check. The recorder waits for another
 explicit request before reading the new account. A refresh also changes
 the generation and requires a fresh check. Replacing the account during
-confirmation discards the answer. A simulated 429 with a 120-second wait
+confirmation discards the answer.
+
+A simulated account GET that returns 429 with a 120-second wait
 still blocks a reopened session at 119 seconds. A separate request at 120
-seconds can reach the account again. No timer, retry or automatic playback
+seconds can reach the account again. A local cooldown before refresh keeps
+the grant. A 429 or truncated response after the refresh POST consumes it.
+The first check reports that login is required once the local store confirms
+that state for the same generation. No timer, retry or automatic playback
 follows a check. Only an explicit play request can submit the chosen link.
 
 The journey tests replace the account before resolution. Supplying either the

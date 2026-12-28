@@ -414,3 +414,11 @@ episode numbers so you can tell identical titles apart. Discovery keeps
 the numbers even when the series name is missing. The offline provider
 rehearsal reports an account change if you switch accounts during a
 failed refresh. Preview stays synthetic and Development stays read-only.
+
+## Unnamed episodes and provider recovery (0.17.69 candidate)
+
+When Trakt returns a null episode title in a season, Development keeps the
+show available and displays the episode number with **Title unavailable**.
+The offline provider rehearsal reports when a failed refresh requires a
+new sign-in. A local cooldown before refresh preserves the existing grant.
+Preview stays synthetic and Development stays read-only.

@@ -59,6 +59,20 @@ class ViewTests(unittest.TestCase):
         self.assertTrue(result[1]["aired_unwatched"])
         self.assertNotIn("playable", result[1])
 
+    def test_null_title_preserves_episode_evidence_and_does_not_repair_invalid_rows(self):
+        raw = dict(episode(1, None), title=None)
+        source = {"show_id": 10, "episodes": [raw]}
+        row, = views.episodes(source, snapshot([(1, True)]), [pause(101)], NOW)
+        self.assertIsNone(raw["title"])
+        self.assertTrue(row["title_unknown"])
+        self.assertEqual((row["id"], row["title"]), ("trakt:episode:101", "Title unavailable"))
+        self.assertEqual((row["release_status"], row["watched"], row["progress"]), ("unknown_date", True, 0))
+        missing = raw.copy()
+        del missing["title"]
+        for invalid in (missing, dict(raw, title=7), dict(raw, ids={}), dict(raw, number=0)):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ApiError, "invalid_metadata"):
+                views.episodes({"show_id": 10, "episodes": [invalid]}, snapshot([]), now=NOW)
+
     def test_future_unknown_and_missing_watch_evidence_never_enter_aired_unwatched(self):
         source = {"show_id": 10, "episodes": [episode(1, "2026-11-12T13:00:00Z"),
                     episode(2, None), episode(3)]}

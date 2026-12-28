@@ -65,6 +65,35 @@ class DirectReadinessJourneyTests(DebridFixture, unittest.TestCase):
         self.confirm.assert_called_once_with(EPISODE)
         self.player.assert_not_called()
 
+    def assert_failed_refresh_requires_login(self, response):
+        self.fixture.tick[0] = 3550
+        before = len(self.network.calls)
+        self.network.responses.append(response)
+        for _ in range(2):
+            self.assertEqual(self.recording().prepare(EPISODE, SOURCE, self.confirm), ('reauth', None, None))
+        self.assertEqual(self.snapshot().state, 'reauth')
+        self.assertIsNone(self.snapshot().tokens)
+        self.assertEqual(self.requests_since(before), [b'POST /oauth/v2/token'])
+        self.confirm.assert_not_called()
+        self.player.assert_not_called()
+
+    def test_throttled_refresh_consumes_grant_and_requires_login_immediately(self):
+        self.assert_failed_refresh_requires_login(THROTTLED)
+
+    def test_truncated_refresh_requires_login_on_first_check_and_reopen(self):
+        self.assert_failed_refresh_requires_login(grant('lost')[:-8])
+
+    def test_local_cooldown_before_refresh_keeps_the_grant(self):
+        before = len(self.network.calls)
+        self.network.responses.append(THROTTLED)
+        for tick in (3500, 3550):
+            self.fixture.tick[0] = tick
+            self.assertEqual(self.recording().prepare(EPISODE, SOURCE, self.confirm), ('throttled', None, None))
+        self.assertEqual(self.snapshot().tokens, self.initial.tokens)
+        self.assertEqual(self.requests_since(before), [b'GET /rest/1.0/user'])
+        self.confirm.assert_not_called()
+        self.player.assert_not_called()
+
     def test_grant_entering_refresh_margin_during_approval_check_discards_choice(self):
         session = self.open().session
         owner = session.current_generation

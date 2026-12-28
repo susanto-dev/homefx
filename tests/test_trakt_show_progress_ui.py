@@ -107,6 +107,30 @@ class ShowProgressUITests(WidgetDirectoryFixture, unittest.TestCase):
             self.assertEqual(self.render(target, widget=False).state, 'ready')
             self.assertEqual(self.details[-1][0], label)
 
+    def test_unnamed_future_episode_keeps_the_whole_show_and_its_details_available(self):
+        def series(path):
+            response = self.series(path)
+            if path.startswith('/shows/20/seasons/2?'):
+                response.body[1]['title'] = None
+            return response
+
+        self.intercept = series
+        for view, label in [('next', 'S1E2 — Synthetic episode'), ('continue', 'S2E1 — Synthetic episode'),
+                            ('upcoming', 'S2E2 — Title unavailable')]:
+            with self.subTest(view=view):
+                self.assertEqual(self.render(self.target(view)).state, 'ready')
+                self.assertEqual([item.label for _, item, _ in self.rows], [label])
+        season = routes.url('trakt_episodes', ref=self.ref, item=self.item_ref, season=2)
+        self.assertEqual(self.render(season).state, 'ready')
+        self.assertEqual([item.label for _, item, _ in self.rows],
+                         ['S2E1 — Synthetic episode', 'S2E2 — Title unavailable'])
+        target, episode, _ = self.rows[1]
+        self.assertEqual(episode.tag.values['ids'][0]['trakt'], '202')
+        self.assertNotIn('playcount', episode.tag.values)
+        self.assertEqual(self.render(target, widget=False).state, 'ready')
+        self.assertEqual(self.details[-1][0], episode.label)
+        self.assertIn('Watch status: unknown', self.details[-1][1])
+
     def test_progress_episode_opens_metadata_not_playback(self):
         self.assertEqual(self.render(self.target('continue')).state, 'ready')
         target = self.rows[0][0]
