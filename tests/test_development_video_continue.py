@@ -55,14 +55,14 @@ class ContinueTests(DevelopmentVideoTests):
                     self.assertEqual(screen.details, [])
         self.assert_no_account_access()
 
-    def assert_continue_reads(self, start, scope):
+    def assert_continue_reads(self, start, scope, *, movie_watched=False):
         paths = ['/users/settings', '/sync/playback?page=1&limit=100']
         if scope != 2:
             paths.append('/users/me/watched/movies')
         if scope != 1:
             paths.extend(['/shows/20/progress/watched?hidden=false&specials=false',
                           '/shows/20/seasons/1/episodes/1?extended=full'])
-        if scope != 2:
+        if scope != 2 and not movie_watched:
             paths.append('/movies/201?extended=full')
         self.assertEqual(self.service.requests[start:], [('api.trakt.tv', 'GET', path, None) for path in paths])
 
@@ -102,7 +102,7 @@ class ContinueTests(DevelopmentVideoTests):
         start = len(self.service.requests)
         ok, screen = self.invoke('?action=find_continue', search_text='synthetic', search_answers=[0, -1])
         self.assertTrue(ok)
-        self.assert_continue_reads(start, 0)
+        self.assert_continue_reads(start, 0, movie_watched=True)
         _, results = [e for e in screen.events if e[0] == 'search_select']
         self.assertEqual(results[2], ('Episode — S1E1 — Synthetic episode',))
         self.assertEqual(screen.details, [])
