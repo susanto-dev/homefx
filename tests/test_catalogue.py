@@ -1,8 +1,10 @@
 """Selected title catalogue with an offline session and temporary preferences."""
 from datetime import datetime, timezone
+import gc
 import tempfile
 import unittest
 from unittest.mock import patch
+from weakref import ref
 
 from test_combined_movies import Session
 from resources.lib.trakt_auth import AuthError
@@ -249,6 +251,36 @@ class CatalogueTests(unittest.TestCase):
         self.session.hook = fail
         with self.assertRaisesRegex(ApiError, 'transport'):
             self.library.widget_catalogue_lists('catalogue_shared', self.refs['catalogue_shared'], row['item_ref'])
+
+    def test_uncached_raw_lists_are_released_before_next_read_and_page_binding(self):
+        class Payload(list):
+            pass
+
+        payloads = []
+        read = self.session.read
+        issue = self.store.widget_feed_item_refs
+
+        def check_released():
+            gc.collect()
+            self.assertTrue(all(previous() is None for previous in payloads))
+
+        def fetch(operation, *args):
+            if operation != 'list_items':
+                return read(operation, *args)
+            check_released()
+            entries = Payload(read(operation, *args))
+            payloads.append(ref(entries))
+            return entries
+
+        def bind(*args, **kwargs):
+            check_released()
+            return issue(*args, **kwargs)
+
+        self.session.read = fetch
+        with patch.object(self.store, 'widget_feed_item_refs', bind):
+            page = self.library.widget_catalogue_page('catalogue_all', self.refs['catalogue_all'], 1)
+        self.assertEqual(len(payloads), 2)
+        self.assertEqual([row['list_count'] for row in page['items']], [1, 2, 1, 1, 1])
 
     def test_visible_page_only_issues_title_and_source_locators(self):
         self.session.sources = {1: [title(i) for i in range(1, 22)], 2: [title(22)]}

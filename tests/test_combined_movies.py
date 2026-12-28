@@ -1,4 +1,5 @@
 """Combined movie views against synthetic snapshots and temporary preferences."""
+from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
@@ -216,6 +217,32 @@ class CombinedMoviesTests(unittest.TestCase):
         self.choose(2)
         with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
             self.library.widget_combined_details(self.ref, 'all', saved)
+
+    def test_detail_skips_sorting_but_checks_every_eligible_movie_and_rejects_ambiguity(self):
+        saved = self.view('unwatched')['items'][0]['item_ref']
+        self.session.calls.clear()
+        with patch.object(trakt_views, 'widget_order', wraps=trakt_views.widget_order) as order:
+            result = self.library.widget_combined_details(self.ref, 'unwatched', saved)
+            order.assert_not_called()
+        self.assertEqual([row['trakt_id'] for row in result['items']], [2])
+        self.assertEqual(self.session.calls, ['lists', 'list_items', 'list_items', 'paused', 'watched_movies'])
+        with patch.object(self.preferences, 'widget_feed_item_refs', return_value=[saved] * 4) as refs:
+            with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                self.library.widget_combined_details(self.ref, 'unwatched', saved)
+            self.assertCountEqual(refs.call_args.args[2], [('movie', ident) for ident in (2, 3, 4, 5)])
+
+    def test_progress_and_item_refs_stay_private_to_each_projection(self):
+        original = deepcopy(self.session.sources)
+        library = Library(self.session, preferences=self.preferences, cache=MemoryCache(clock=lambda: 0))
+        first = library.widget_combined_page(self.ref, 'all', 1)['items'][0]
+        saved = first['item_ref']
+        first.update(title='Edited', progress=0, watched=True, item_ref='changed')
+        self.session.calls.clear()
+        detail, = library.widget_combined_details(self.ref, 'unfinished', saved)['items']
+        self.assertEqual((detail['title'], detail['progress'], detail['watched'], detail['item_ref']),
+                         ('Movie 2', 42, False, saved))
+        self.assertEqual(self.session.calls, [])
+        self.assertEqual(self.session.sources, original)
 
     def test_partial_reads_and_invalid_progress_never_infer_unwatched(self):
         for step in ('list_items', 'paused', 'watched_movies'):

@@ -458,8 +458,8 @@ def _movie_pauses(rows, now):
     return {ident: value for ident, value in latest.items() if 0 < value[0] < 100}
 
 
-def _list_movie_progress(rows, watched, paused, now):
-    """Join movie rows already validated and deduplicated by the list reader."""
+def _list_movie_progress(rows, watched, paused, now, *, reuse_projections=False):
+    """Join validated movies. Only private, disposable browse_list rows may be reused."""
     if (not isinstance(watched, (list, tuple))
             or any(type(i) is not int or not 1 <= i < 2**63 for i in watched)):
         raise ApiError("invalid_progress")
@@ -468,8 +468,11 @@ def _list_movie_progress(rows, watched, paused, now):
         raise ApiError("invalid_progress")
     now = _now(now)
     pauses = _movie_pauses(paused, now)
-    return [_with_progress(dict(row, pause_checked=True), row["trakt_id"] in watched_ids,
-                           pauses.get(row["trakt_id"]), now) for row in rows]
+    result = list(rows) if reuse_projections else [dict(row) for row in rows]
+    for row in result:
+        row["pause_checked"] = True
+        _with_progress(row, row["trakt_id"] in watched_ids, pauses.get(row["trakt_id"]), now)
+    return result
 
 
 def movies(metadata, watched_ids=None, paused=(), now=None, *, strict_pauses=False):
@@ -527,6 +530,11 @@ MOVIE_FILTERS = frozenset({"all", "unwatched", "released_unwatched", "unfinished
 
 
 def movie_filter(rows, selection="all"):
+    """Order the eligible movies for display."""
+    return widget_order(movie_subset(rows, selection))
+
+
+def movie_subset(rows, selection):
     """Require complete evidence before inferring absence of a watch or pause."""
     if type(selection) is not str or selection not in MOVIE_FILTERS:
         raise ApiError("invalid_filter")
@@ -548,7 +556,7 @@ def movie_filter(rows, selection="all"):
         rows = [row for row in rows if row["aired_unwatched"] and row["progress"] > 0]
     elif selection == "upcoming":
         rows = [row for row in rows if row["release_status"] == "upcoming"]
-    return widget_order(rows)
+    return rows
 
 
 def continued(paused, now=None):

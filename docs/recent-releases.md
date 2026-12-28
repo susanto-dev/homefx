@@ -373,3 +373,11 @@ Development checks the full selection for conflicts and adds show details
 only to episodes on the requested page or detail screen. Movie comparisons
 sort the list once and keep that order across all filters. Preview stays
 synthetic and Development stays read-only.
+
+## Catalogue and combined movie details (0.17.64 candidate)
+
+Development releases uncached list responses before reading the next
+list. Combined movie views reuse validated rows for watch progress.
+Opening a movie checks the entire filtered selection for a unique match
+without sorting it again. Preview stays synthetic and Development stays
+read-only.

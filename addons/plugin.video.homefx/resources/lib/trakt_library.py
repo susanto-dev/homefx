@@ -586,6 +586,9 @@ class Library:
                         titles[identity], first[identity], counts[identity] = row, key, 1
                     if members is not None:
                         members.setdefault(identity, []).append(key)
+                # Keep only the validated rows across reads. The previous raw
+                # response can otherwise overlap the next full list in memory.
+                del entries, view
 
             date_view, kind = CATALOGUE_TYPED_DATES.get(feed, (feed, None))
             if kind is None:
@@ -605,6 +608,8 @@ class Library:
             elif date_view == 'catalogue_undated':
                 visible = [row for row in visible if row['release_at'] is None]
 
+            # Release the full index before sorting or deriving up to 10,000 locators.
+            del titles
             # A detail or membership lookup checks every eligible identity regardless
             # of order. For display, stable date sorting keeps title order for ties.
             if item_ref is None:
@@ -639,6 +644,7 @@ class Library:
 
                 result['folder'] = folder
             elif containing_lists:
+                del first, counts  # Only the ordered membership lists are needed now.
                 match, = self._catalogue_matches(account, epoch, feed, result['items'], item_ref)
                 keys = members[(match['kind'], match['trakt_id'])]
                 result['items'] = [{'name': available[key].name, 'personal': available[key].writable,
@@ -701,7 +707,7 @@ class Library:
     def widget_combined_page(self, ref, movie_filter, page):
         return self._combined_movies(ref, movie_filter, self._page_number(page))
 
-    def _combined_movies(self, ref, movie_filter, page):
+    def _combined_movies(self, ref, movie_filter, page, *, detail=False):
         self._widget_reference(ref)
         if type(movie_filter) is not str or movie_filter not in trakt_views.MOVIE_FILTERS:
             raise ApiError('invalid_filter')
@@ -728,12 +734,20 @@ class Library:
                     if len(normalized) >= 10000:
                         raise ApiError('combined_movies_limit')
                     normalized[ident] = row
+                del entries, view  # Discard the previous response before the next read.
 
             rows = []
             if normalized:
                 pauses = read('paused')
                 watched = read('watched_movies')
-                rows = self._movie_rows(normalized.values(), watched, pauses, now, movie_filter)
+                # All overlapping sources agree. Only these fresh browse_list
+                # projections receive progress, never raw or cached list items.
+                rows = trakt_views._list_movie_progress(normalized.values(), watched, pauses, now,
+                                                        reuse_projections=True)
+                del normalized, pauses, watched
+                # Detail matches every eligible reference regardless of rank.
+                select = trakt_views.movie_subset if detail else trakt_views.movie_filter
+                rows = select(rows, movie_filter)
             result = self._page_result({'items': rows, 'unsupported_count': unsupported,
                                         'guard': guard}, page)
             refs = self._preferences.widget_feed_item_refs(account, 'combined_movies',
@@ -749,7 +763,7 @@ class Library:
     def widget_combined_details(self, ref, movie_filter, item_ref):
         self._widget_reference(item_ref)
         try:
-            result = self.widget_combined_movies(ref, movie_filter)
+            result = self._combined_movies(ref, movie_filter, None, detail=True)
             matches = [row for row in result['items'] if hmac.compare_digest(row['item_ref'], item_ref)]
             if len(matches) != 1:
                 raise ApiError('unavailable_selection')
