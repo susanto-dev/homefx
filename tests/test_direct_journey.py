@@ -143,6 +143,29 @@ class DirectJourneyTests(DebridFixture, unittest.TestCase):
         self.assertEqual(len(self.network.calls), before)
         self.player.assert_called_once_with(MEDIA, EPISODE, 0)
 
+    def test_expired_grant_supersedes_the_choice_without_refresh_or_resolution(self):
+        generation = self.initial.generation
+        choice = self.confirmed(generation)
+        before = len(self.network.calls)
+        self.fixture.tick[0] += 3600
+        self.assertEqual(self.dispatch(choice, generation), PlaybackResult.SESSION_CHANGED)
+        self.assertEqual(self.dispatch(choice, generation), PlaybackResult.SOURCE_MISSING)
+        self.assertEqual(len(self.network.calls), before)
+        self.player.assert_not_called()
+
+    def test_disconnect_after_start_clears_progress_without_releasing_recorder(self):
+        recording, _ = self.start_with_tracks()
+        self.assertEqual(recording.callbacks.sample(22, 120)(), EventResult.ACCEPTED)
+        before = len(self.network.calls)
+        self.assertTrue(self.open().session.disconnect())
+        state = recording.snapshot()
+        self.assertEqual((state.state, state.position), ('session_changed', None))
+        generation = self.initial.generation
+        self.assertEqual(recording.play(self.confirmed(generation), EPISODE, generation),
+                         PlaybackResult.ALREADY_ATTEMPTED)
+        self.assertEqual(len(self.network.calls), before)
+        self.player.assert_called_once_with(MEDIA, EPISODE, 0)
+
     def test_replacement_requires_its_own_selection_before_one_dispatch(self):
         first = self.initial.generation
         original = self.confirmed(first, 'https://host.example/original')

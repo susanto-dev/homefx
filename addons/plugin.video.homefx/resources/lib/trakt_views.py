@@ -7,7 +7,7 @@ stays unknown; it is never silently treated as unwatched.
 from datetime import datetime, time, timedelta, timezone
 import math
 
-from .trakt_client import ApiError, _metadata_stamp, metadata_rows
+from .trakt_client import ApiError, _metadata_stamp, _validate_title, metadata_rows
 
 UTC = timezone.utc
 MIN_TIME = datetime.min.replace(tzinfo=UTC)
@@ -108,16 +108,19 @@ def _list_description(media):
     return result
 
 
-def browse_list(items, now=None):
+def browse_list(items, now=None, *, only_kind=None):
     """Normalize movie/show entries in list order without inventing watch state.
 
     Season, episode and person entries are explicitly counted as unsupported in
     this browser. Unknown types and malformed supported rows fail the whole read.
+    only_kind limits display work, never validation or duplicate detection.
     """
     now = _now(now)
+    if only_kind not in (None, "movie", "show"):
+        raise ApiError("invalid_filter")
     if not isinstance(items, list) or len(items) > 10000:
         raise ApiError("invalid_metadata")
-    rows, seen, unsupported = [], set(), 0
+    rows, seen, unsupported = [], {"movie": set(), "show": set()}, 0
     for item in items:
         if not isinstance(item, dict):
             raise ApiError("invalid_metadata")
@@ -129,12 +132,10 @@ def browse_list(items, now=None):
                 raise ApiError("invalid_metadata")
             unsupported += 1
             continue
-        row = metadata_rows([item], kind, wrapped=True)[0]
-        identity = (kind, row["trakt_id"])
-        if identity in seen:
-            raise ApiError("invalid_metadata")
-        seen.add(identity)
-        media = item[kind]
+        media = item.get(kind)
+        row = _validate_title(media, kind, seen[kind], project=only_kind is None or kind == only_kind)
+        if row is None:
+            continue
         row.update(_list_description(media))
         release = _stamp(media.get("released" if kind == "movie" else "first_aired"),
                          date_only=kind == "movie")

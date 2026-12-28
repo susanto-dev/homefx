@@ -720,12 +720,10 @@ class Library:
             for key in selected:
                 source = available[key]
                 entries = read('list_items', source.owner, source.trakt_id)
-                view = trakt_views.browse_list(entries, now)
+                view = trakt_views.browse_list(entries, now, only_kind='movie')
                 unsupported += view['unsupported_count']
                 # Compare only normalized movie fields, ignoring per-list rank and notes.
                 for row in view['items']:
-                    if row['kind'] != 'movie':
-                        continue
                     ident = row['trakt_id']
                     if ident in normalized:
                         if normalized[ident] != row:
@@ -815,11 +813,9 @@ class Library:
         shows, unsupported = {}, 0
         for key in selected:
             source = available[key]
-            result = trakt_views.browse_list(read('list_items', source.owner, source.trakt_id), now)
+            result = trakt_views.browse_list(read('list_items', source.owner, source.trakt_id), now, only_kind='show')
             unsupported += result['unsupported_count']
             for row in result['items']:
-                if row['kind'] != 'show':
-                    continue
                 ident = row['trakt_id']
                 if ident in shows and shows[ident] != row:
                     raise ApiError('conflicting_metadata')
@@ -1093,13 +1089,14 @@ class Library:
             read = self._guarded_reader(guard)
             source = available[key]
             now = trakt_views._now(None)
-            result = trakt_views.browse_list(read('list_items', source.owner, source.trakt_id), now)
+            only_kind = 'movie' if movie_filter is not None else 'show' if shows_only else None
+            result = trakt_views.browse_list(read('list_items', source.owner, source.trakt_id), now,
+                                             only_kind=only_kind)
             if movie_filter is not None:
                 rows = self._list_movies(result, read, now, movie_filter, detail=detail)
                 result = {'items': rows, 'unsupported_count': 0}
             elif shows_only:
-                rows = [row for row in result['items'] if row['kind'] == 'show']
-                result = {'items': rows, 'unsupported_count': 0}
+                result['unsupported_count'] = 0
             # Validate the complete view, but issue locators only for visible titles.
             result = self._page_result(dict(result, guard=guard), page)
             rows = result['items']
@@ -1542,7 +1539,7 @@ class Library:
 
     def _list_movies(self, view, read, now, movie_filter, *, detail=False):
         # Both callers own fresh browse_list projections, separate from cached input.
-        metadata = [row for row in view['items'] if row['kind'] == 'movie']
+        metadata = view['items']
         if not metadata:
             return []
         pauses = read("paused")
@@ -1565,7 +1562,7 @@ class Library:
             revision = self._data_revision()
             source = self.list_items(key)
             self._assert_view(generation, revision)
-            view = trakt_views.browse_list(source, now)
+            view = trakt_views.browse_list(source, now, only_kind='movie')
 
             def read(operation):
                 return self._read(operation, expected_generation=generation, expected_revision=revision)

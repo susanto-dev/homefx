@@ -60,6 +60,22 @@ order against the corresponding slice of the full widget and excludes the
 navigation folder from the row count. Both pages still read the full selection.
 The JSON contains only aggregate counts.
 
+## Mixed lists in show and movie views
+
+The [selected show test](../tests/test_selected_series.py) uses five lists of
+2,000 entries each. Each list has 1,998 movies and two distinct shows. Show
+progress and the selected-show calendar still validate all 10,000 titles,
+including duplicate IDs within each kind and list. They now build display
+rows and parse release dates for just the ten shows. Movie views likewise
+skip display work for shows. The [combined movie tests](../tests/test_combined_movies.py)
+check that an invalid show still blocks a movie view before history reads.
+
+In a Python 3.12.14 sample, selecting those ten shows from prepared lists took
+about 10 ms, down from 41 ms (median of seven runs of three calls, per call).
+Peak Python allocations measured separately with `tracemalloc` fell from
+1.79 MB to 0.17 MB. Both samples read all five lists. These figures exclude
+transport, cache copies, history joins and Kodi rendering.
+
 ## Combined movie filters
 
 Run this separate workload for the eight [combined movie views](combined-movies.md).

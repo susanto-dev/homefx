@@ -29,6 +29,21 @@ class _AttemptClock:
         return self._last - self._started >= 60
 
 
+def _playback_owner(session):
+    """Translate a lost grant into a mismatch for the generic playback guards."""
+    def read():
+        try:
+            return session.current_generation()
+        except AuthError as error:
+            if error.args != ('session_changed',):
+                raise
+            # DirectSelection requires a positive generation. Zero can never
+            # authorize playback and carries no identity for a replacement.
+            return 0
+
+    return read
+
+
 def play_selected(selection, identity, generation, session, player, cancelled, *, clock=time.monotonic, _owner=None):
     """Keep the original result-only interface for standalone recording fixtures."""
     result, _ = play_selected_with_recovery(selection, identity, generation, session, player, cancelled,
@@ -83,14 +98,14 @@ def play_selected_with_recovery(selection, identity, generation, session, player
 
     def standalone_dispatch(url, metadata, resume):
         nonlocal blocked
-        blocked = _blocked_owner(cancelled, session.current_generation, generation)
+        blocked = _blocked_owner(cancelled, owner, generation)
         if blocked is None:
             # A slow ownership check can exhaust the attempt. The clock read
             # itself can pump a cancellation or account switch.
             try:
                 clock()
                 blocked = (PlaybackResult.EXPIRED if clock.expired()
-                           else _blocked_owner(cancelled, session.current_generation, generation))
+                           else _blocked_owner(cancelled, owner, generation))
             except Exception:
                 blocked = PlaybackResult.STATE_UNAVAILABLE
         if blocked is not None:
@@ -103,8 +118,8 @@ def play_selected_with_recovery(selection, identity, generation, session, player
     if _owner is None and callable(clock):
         clock = _AttemptClock(clock)
     try:
-        attempt = PlaybackAttempt(resolve, dispatch, cancelled, session.current_generation,
-                                  generation, clock=clock)
+        owner = _playback_owner(session)
+        attempt = PlaybackAttempt(resolve, dispatch, cancelled, owner, generation, clock=clock)
     except Exception:  # noqa: BLE001 - keep adapter details private
         return PlaybackResult.STATE_UNAVAILABLE, None
     result = attempt.run(title, source)

@@ -34,6 +34,12 @@ class DirectRecoveryTests(unittest.TestCase):
         self.assertEqual(self.provider.unrestrict.call_count, 4)
         self.player.assert_not_called()
 
+    def test_unknown_account_probe_failure_is_still_unavailable(self):
+        self.provider.current_generation.side_effect = AuthError('credential_store_failed')
+        self.assertEqual(self.submit(self.choice()), (PlaybackResult.STATE_UNAVAILABLE, None))
+        self.provider.unrestrict.assert_not_called()
+        self.player.assert_not_called()
+
     def test_account_transition_during_resolution_requires_a_new_decision(self):
         for state, reason in (('refresh_required', 'refresh_required'), ('session_changed', 'changed')):
             with self.subTest(state=state):

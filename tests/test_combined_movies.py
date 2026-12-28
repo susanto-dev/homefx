@@ -108,10 +108,12 @@ class CombinedMoviesTests(unittest.TestCase):
             media['ids']['tmdb'] = 500
             media.update(overview='A synthetic movie.', rating=8.25, votes=10, year=2020)
         self.session.pauses.append(dict(self.session.pauses[0], movie={'ids': {'trakt': 1}}))
-        with patch.object(trakt_views, 'metadata_rows', wraps=trakt_views.metadata_rows) as normalize:
+        with patch.object(trakt_views, '_validate_title', wraps=trakt_views._validate_title) as validate, \
+                patch.object(trakt_views, 'metadata_rows', wraps=trakt_views.metadata_rows) as normalize:
             rows = self.view()['items']
         # Each of the six list entries is validated, including the repeated movie.
-        self.assertEqual(sum(len(call.args[0]) for call in normalize.call_args_list), 6)
+        self.assertEqual(validate.call_count, 6)
+        normalize.assert_not_called()
         self.assertEqual([r['trakt_id'] for r in rows], [2, 5, 3, 4, 1])
         paused, undated, watched = rows[0], rows[-2], rows[-1]
         self.assertEqual((paused['tmdb_id'], paused['year'], paused['overview'],
@@ -164,7 +166,9 @@ class CombinedMoviesTests(unittest.TestCase):
         self.choose(1)
         self.session.sources[1] = [{'type': 'show', 'show': {'ids': {'trakt': 1}, 'title': 'Show'}},
                                    {'type': 'person', 'person': {'ids': {'trakt': 1}}}]
-        result = self.view()
+        with patch.object(trakt_views, '_list_description', wraps=trakt_views._list_description) as project:
+            result = self.view()
+            project.assert_not_called()
         self.assertEqual(result['items'], [])
         self.assertEqual(result['unsupported_count'], 1)
         self.choose(1, 2)

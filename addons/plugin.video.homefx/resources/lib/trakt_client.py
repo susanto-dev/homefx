@@ -228,18 +228,26 @@ def _validate_titles(items, kind, wrapped, *, output=None):
         if wrapped and item.get("type") != kind:
             raise ApiError("invalid_metadata")
         media = item.get(kind) if wrapped else item
-        if not isinstance(media, dict) or not isinstance(media.get("ids"), dict):
-            raise ApiError("invalid_metadata")
-        ident = metadata_id(media["ids"].get("trakt"))
-        title, year = media.get("title"), media.get("year")
-        if (ident in seen or not isinstance(title, str) or not title.strip() or
-                len(title) > 1024 or _has_other_category(title) or
-                (year is not None and (type(year) is not int or not 1 <= year <= 9999))):
-            raise ApiError("invalid_metadata")
-        seen.add(ident)
+        row = _validate_title(media, kind, seen, project=output is not None)
         if output is not None:
-            output.append({"kind": kind, "trakt_id": ident, "title": title, "year": year,
-                           "watched": None, "release_status": "unknown", "playable": False})
+            output.append(row)
+
+
+def _validate_title(media, kind, seen, *, project):
+    """Validate one title against the IDs already seen for its media kind."""
+    if not isinstance(media, dict) or not isinstance(media.get("ids"), dict):
+        raise ApiError("invalid_metadata")
+    ident = metadata_id(media["ids"].get("trakt"))
+    title, year = media.get("title"), media.get("year")
+    if (ident in seen or not isinstance(title, str) or not title.strip() or
+            len(title) > 1024 or _has_other_category(title) or
+            (year is not None and (type(year) is not int or not 1 <= year <= 9999))):
+        raise ApiError("invalid_metadata")
+    seen.add(ident)
+    if project:
+        return {"kind": kind, "trakt_id": ident, "title": title, "year": year,
+                "watched": None, "release_status": "unknown", "playable": False}
+    return None
 
 
 def retry_delay(headers, now=None):

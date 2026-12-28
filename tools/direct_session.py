@@ -4,7 +4,7 @@ from threading import Lock
 import time
 from weakref import ref
 
-from tools.direct_playback import PlaybackResult, _AttemptClock, play_selected_with_recovery
+from tools.direct_playback import PlaybackResult, _AttemptClock, _playback_owner, play_selected_with_recovery
 from tools.direct_readiness import check_account, recheck
 from tools.direct_selection import DirectSelection, selection_title
 from tools.direct_tracks import EmbeddedTracks
@@ -167,7 +167,7 @@ class DirectRecordingSession:
             nonlocal blocked
             self._last_id += 1
             try:
-                owner = self._session.current_generation
+                owner = _playback_owner(self._session)
                 observer = PlaybackEvents(self._last_id, generation, self._cancelled, owner, tick)
                 handle = CapturedCallbacks.for_dispatch(observer, self._last_id, generation)
                 tracks = self._bind_tracks(self._last_id, generation)
