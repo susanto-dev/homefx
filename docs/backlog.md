@@ -9,7 +9,8 @@ check explicit public previews, withdrawn pins and visible rows.
 [S07](skin-plan.md#return-from-details) connects offline card selection to resume and Next.
 [Explicit local selection](skin-plan.md#record-a-local-choice) now exercises the recording player
 and returns to the original filtered card after a correlated stop.
-Kodi rendering,
+The [recording controls](skin-plan.md#resume-and-subtitles-on-the-same-recording) now coordinate
+resume and manual subtitle requests. Kodi rendering,
 real Trakt discovery, saved row recovery and distribution remain open.
 
 The [first seven rulings](decisions.md#2026-12-29--owner-rulings-r1-through-r7)

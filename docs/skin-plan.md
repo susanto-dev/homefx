@@ -117,3 +117,21 @@ All paths are fabricated. The recorder saves the chosen fixture in memory
 without opening a file. This exercise covers neither online discovery nor
 Kodi rendering. TV navigation, persistent preferences and real timing
 remain unverified.
+
+## Resume and subtitles on the same recording
+
+S07 [rechecks the progress snapshot](../tools/skin_resume.py) for the
+selected card at AV start. Displayed progress alone cannot establish a
+local bookmark. Match it to a measured stop on the previous attempt with
+the same file and title. A resume choice requires a separate recorded
+position sample to verify the landing. No seek is issued.
+
+An explicit [subtitle request](../tools/skin_subtitles.py) opens a simulated
+Kodi dialog. Home supplies no service credentials, downloads or tracks.
+Opening it ends the startup resume prompt opportunity. Back leaves the
+recording alone. Sign-in, quota and throttling outcomes show fixed guidance.
+
+The [combined rehearsal](../tests/test_skin_controls.py) checks that the
+dialogs cannot overlap. A captured stop closes both controls immediately.
+Only delivery of the matching terminal event allows a return to Home.
+Check timing, actual service messages and remote focus on Kodi separately.

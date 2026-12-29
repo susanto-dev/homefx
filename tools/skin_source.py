@@ -42,7 +42,7 @@ class SkinSource:
         self._recorder = _Recorder()
         self._check = None
         self._menu = SourceHandoff(self._scope[1], self._stopped, self._generation,
-                                   local_player=self._recorder)
+                                   local_player=self._recorder, resume_account=self._scope[0])
 
     def __reduce__(self):
         raise TypeError('noncopyable_source')
@@ -54,6 +54,28 @@ class SkinSource:
     @property
     def local_callbacks(self):
         return self._menu.local_callbacks
+
+    def active(self, callbacks):
+        """Revalidate one dispatched card for a synchronous player control.
+
+        Native controls additionally check the playing file and their own
+        attempt state. A queued terminal event already closes the UI.
+        """
+        binding = self._return
+        if (callbacks is None or binding is None or callbacks is not binding[0]
+                or callbacks is not self.local_callbacks or callbacks.terminal_captured):
+            return False
+        try:
+            if self._cancelled() is not False:
+                return False
+            current = self._menu._local.current
+            if current.snapshot().state not in ('playing', 'paused'):
+                return False
+            binding[1].card(self._rows)
+            return (binding is self._return and callbacks is self.local_callbacks
+                    and not callbacks.terminal_captured)
+        except Exception:
+            return False
 
     def _generation(self):
         if self._rows._read(lambda source: source.belongs_to(*self._scope)):
