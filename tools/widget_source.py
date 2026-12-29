@@ -313,8 +313,11 @@ class WidgetSource:
             def finish_local():
                 # The fresh series read belongs after a valid choice and
                 # setup. Revalidate both views before the recorder appends.
+                selection, handle = self._menu._local.current, self.local_callbacks
                 return (confirmed() and next_finish() is True and confirmed()
-                        and self._menu._local.current.snapshot().state == "waiting" and confirmed())
+                        and selection.snapshot().state == 'waiting' and confirmed()
+                        and selection is self._menu._local.current and handle is self.local_callbacks
+                        and selection._selected._still_observed('waiting') and not handle.terminal_captured)
 
             self._local.confirm = confirmed if next_finish is None else finish_local
             self._media.confirm = confirmed

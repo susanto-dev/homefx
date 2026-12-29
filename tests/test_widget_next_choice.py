@@ -147,3 +147,31 @@ class WidgetNextChoiceTests(TestCase):
         self.assertEqual(self.case.read.call_count, 3)
         self.assertEqual(self.case.source.recorded, (fixture.FILE,))
         self.assertEqual(self.choose(), 'unavailable')
+
+    def _stop_at_final_guard(self, deliver):
+        self.approve()
+        guard = self.case.origin._guard
+        probes = []
+
+        def stop():
+            if self.case.read.call_count == 3:
+                probes.append(True)
+                # Fresh series, then the two view checks around the startup clock.
+                if len(probes) == 3:
+                    event = self.case.source.local_callbacks.callback('onPlayBackStopped')
+                    if deliver:
+                        probes.append(event())
+            return guard()
+
+        self.case.origin._guard = stop
+        status = self.choose()
+        self.assertEqual(probes, [True] * 3 + ([EventResult.ACCEPTED] if deliver else []))
+        self.assertNotEqual(status, 'accepted')
+        self.assertEqual(self.case.source.recorded, (fixture.FILE,))
+        self.assertEqual(self.choose(), 'unavailable')
+
+    def test_stop_captured_in_last_guard_blocks_successor(self):
+        self._stop_at_final_guard(False)
+
+    def test_stop_delivered_in_last_guard_blocks_successor(self):
+        self._stop_at_final_guard(True)
