@@ -67,6 +67,28 @@ class WidgetResumeTests(WidgetDirectoryFixture, TestCase):
     def decide(self):
         return resume_local(self.menu, self.handle, started_ns=0, as_of=NOW, read=self.read, prompt=self.prompt)
 
+    def test_cancellation_in_last_view_check_prevents_progress_read(self):
+        self.check_cancel(self.read)
+
+    def test_cancellation_in_last_view_check_prevents_resume_prompt(self):
+        self.check_cancel(self.prompt)
+
+    def check_cancel(self, boundary):
+        self.start()
+        guard = Mock(wraps=self.origin._guard)
+        self.origin._guard = guard
+        entered = []
+        boundary.side_effect = lambda *_: entered.append(guard.call_count) or (
+            self.view if boundary is self.read else 0)
+        self.assertEqual(self.decide(), ('resume', 2400))
+        self.start()
+        guard.reset_mock()
+        boundary.reset_mock()
+        self.menu._cancelled = lambda: guard.call_count >= entered[0]
+        self.assertEqual(self.decide(), STALE)
+        self.assertTrue(self.menu._cancelled())
+        boundary.assert_not_called()
+
     def test_movie_newer_trakt_rewind_after_measured_stop_needs_separate_landing(self):
         self.replay()
         self.assertEqual(self.decide(), ('resume', 2400))

@@ -125,7 +125,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
         def visible():
             # The last owner probe can withdraw the saved row. Finish with
             # the original local view before exposing progress or a prompt.
-            if source._return is not binding or not binding[1].valid():
+            if source._return is not binding or not binding[1].valid() or source._stopped():
                 return False
             item = FixtureRecorder.getPlayingFile(player)
             return (source._return is binding and _bound(source, account)
