@@ -93,6 +93,25 @@ class SkinListTests(TestCase):
         self.assertEqual(self.actions.check(), 'idle')
         self.record.assert_called_once()
 
+    def test_retry_dialog_error_cannot_hide_an_account_switch(self):
+        self.record.side_effect = TimeoutError()
+        self.assertEqual(self.prompt(), 'pending')
+        self.reopen()
+
+        def switch_and_fail(_):
+            self.scope = ('replacement', 4)
+            raise RuntimeError()
+
+        self.assertEqual(self.actions.retry(switch_and_fail), 'cancelled')
+        self.scope = ('viewer', 4)
+        self.read.reset_mock()
+        self.assertEqual(self.actions.check(), 'stale')
+        self.read.assert_not_called()
+        self.record.assert_called_once()
+        self.reopen()
+        self.assertEqual(self.actions.check(), 'unchanged')
+        self.record.assert_called_once()
+
     def test_explicit_retry_requires_fresh_owned_destination_and_new_consent(self):
         self.record.side_effect = [TimeoutError(), ActionResult('confirmed', 'added')]
         self.assertEqual(self.prompt(), 'pending')

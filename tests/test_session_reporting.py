@@ -119,3 +119,31 @@ class SessionReportingTests(unittest.TestCase):
         self.assertEqual(nested, ['busy'])
         self.assertEqual(self.report(), 'pending')
         self.record.assert_called_once()
+
+    def test_resume_queued_before_pause_report_preserves_recording(self):
+        self._resume_during_pause_report(False)
+
+    def test_resume_queued_by_exclusivity_check_preserves_recording(self):
+        self._resume_during_pause_report(True)
+
+    def _resume_during_pause_report(self, during_guard):
+        self.deliver('onAVStarted')
+        self.assertEqual(self.report(), 'recorded')
+        self.deliver('onPlayBackPaused')
+        queued = []
+        def resume():
+            queued.append(self.session.callbacks.callback('onPlayBackResumed'))
+            self.file = None
+            return True
+        if during_guard:
+            self.exclusive.side_effect = resume
+        else:
+            resume()
+        self.assertEqual(self.report(), 'stale')
+        self.record.assert_called_once()
+        self.file = FIXTURE
+        self.exclusive.side_effect = None
+        self.assertEqual(queued[0](), EventResult.ACCEPTED)
+        self.assertEqual(self.report(), 'duplicate')
+        self.deliver('onPlayBackPaused')
+        self.assertEqual(self.report(), 'recorded')
