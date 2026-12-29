@@ -63,13 +63,17 @@ first. The following work can proceed independently where indicated.
 
 At the same synthetic 80% stop, [completion review](../tools/completion_review.py)
 treats a simulated scrobble as watched, a pause as resumable and an unknown
-reply as pending. The fixture must attest actual viewing independently of
-seeks. Verify that evidence on Kodi before enabling reporting.
+reply as pending. [Viewing evidence](../tools/viewing_evidence.py) tracks uninterrupted
+normal-speed coverage from zero. A tagged seek leaves a gap and pauses
+earn no time. This conservative rehearsal cannot credit a previous
+session or establish actual playback speed on Kodi. Keep unverified
+stops out of history until device evidence is available.
 
 [Resume choice](../tools/resume_choice.py) compares verified observations
 without changing either source. The rehearsal requires matching edition and
-duration for a direct suggestion. Before applying a choice, recheck the
-account, file and title. On TV, verify that a deliberate rewind wins when
+duration for a direct suggestion. The [one-shot prompt](../tools/resume_prompt.py)
+rechecks the account, file and title and reads fresh activity before
+returning an offset. It never calls seek. On TV, verify that a deliberate rewind wins when
 newer, that ambiguous positions show no default, and that Cancel leaves
 both records intact.
 

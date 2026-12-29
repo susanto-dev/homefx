@@ -50,7 +50,9 @@ consent and rights clearance remain separate from passing automated tests.
   replay an uncertain mark. Reporting state still lives in memory.
 - **R8B and R9C** — [Recorded stops](../tests/test_completion_review.py) at
   identical progress follow the simulated Trakt reply. [Resume choices](../tests/test_resume_choice.py)
-  cover rewinds, clock conflicts and later completion. Verify Trakt’s exact
+  cover rewinds, clock conflicts and later completion. The [prompt](../tests/test_resume_prompt.py)
+  discards changed positions. [Played time](../tests/test_viewing_evidence.py)
+  excludes tagged seek gaps and pauses. Verify Trakt’s exact
   boundary and the cross-device prompt before live use.
 - **R7** — All 108 retained packages use MIT. Verify historical notices
   independently of future licence text before considering relicensing.
