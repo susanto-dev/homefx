@@ -1,13 +1,14 @@
 """One synthetic resume offer from a guarded Video widget. No seek or write."""
 from dataclasses import dataclass, replace
 from datetime import datetime
+from inspect import getattr_static
 
 from tools.direct_selection import _title
 from tools.native_playback import _playback_interruption
 from tools.resume_choice import Activity, _utc, recommend
 from tools.resume_prompt import ResumeView
 from tools.source_grants import FixtureRecorder
-from tools.widget_source import WidgetSource
+from tools.widget_source import WidgetSource, _READ_FILE
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -109,6 +110,26 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             return source._media if route == 'direct' else source._sink
 
         player = recorder()
+        session = menu._resume_session(callbacks, provider)
+        cloud = source._cloud
+
+        def attached():
+            # The last saved-row probe can replace only the menu side of
+            # the binding. Matching filenames alone cannot transfer a sample.
+            if (session is None or source._menu is not menu or recorder() is not player
+                    or getattr_static(player, 'getPlayingFile', None) is not _READ_FILE
+                    or menu._resume_session(callbacks, provider) is not session
+                    or session.current is not selection):
+                return False
+            if not provider:
+                return session._player is player
+            if route == 'direct':
+                return menu._media_player is player
+            return (cloud is not None and menu._cloud_fixture is source._cloud is cloud
+                    and cloud.player is player)
+
+        if not attached():
+            return stale
         recorded = FixtureRecorder.getPlayingFile(player)
         if type(recorded) is not str or not recorded:
             return stale
@@ -131,7 +152,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
                 return False
             item = FixtureRecorder.getPlayingFile(player)
             return (source._return is binding and _bound(source, account)
-                    and recorder() is player and type(item) is str
+                    and attached() and type(item) is str
                     and item == recorded
                     and not callbacks.terminal_captured and selection._sequence == callbacks.sequence
                     and (not startup or not selection._resume_closed and selection._sequence == 1))

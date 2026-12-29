@@ -42,7 +42,7 @@ track selection on supplied media and Cloud. Withdrawal before search
 or track selection blocks the dialog or setter.
 Keep search local and verify [provider controls](playback-plan.md#manual-tracks-on-supplied-media-and-cloud)
 without an extra provider request. R9C now rehearses [Trakt resume](playback-plan.md#resume-on-supplied-media-and-cloud)
-on both routes. Recheck saved rows before reads, prompts and landing.
+on both routes. Recheck saved rows and recorder identity before reads, prompts and landing.
 Keep local bookmarks local. Verify landing, subtitles, focus and
 cancellation separately on Android.
 P04 and P05 also cover [a measured local stop across a simulated restart](playback-plan.md#reopen-a-local-recording-after-restart).
