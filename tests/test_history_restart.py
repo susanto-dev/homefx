@@ -73,6 +73,41 @@ class HistoryRestartTests(unittest.TestCase):
         self.assertEqual(self.confirm.call_count, 1)
         self.assertEqual(self.record.call_count, 1)
 
+    def test_malformed_reply_keeps_exact_correction_pending_until_readback(self):
+        for operation, before, after, options, reason, observed in (
+                ('mark_watched', BEFORE, TITLE, dict(watched_at=NOW), 'added', 'observed'),
+                ('undo_latest', TITLE, BEFORE, {}, 'removed', 'still_watched')):
+            for reply in (ActionResult('failed', 'invalid_response'),
+                          ActionResult('not_found', 'forbidden'),
+                          ActionResult('confirmed', reason, retry_after=60)):
+                with self.subTest(operation=operation, reply=reply):
+                    self.read.return_value = before
+                    self.record.reset_mock()
+                    self.confirm.reset_mock()
+                    self.record.side_effect = [reply]
+                    self.assertEqual(self.open().choose(before, operation, self.confirm, **options), 'pending')
+                    self.assertEqual(self.open().choose(before, operation, self.confirm, **options), 'pending')
+                    self.assertEqual(self.open().check(), 'unchanged')
+                    self.read.return_value = after
+                    self.assertEqual(self.open().check(), observed)
+                    self.assertEqual(self.open().check(), 'idle')
+                    self.record.assert_called_once()
+                    self.confirm.assert_called_once()
+
+    def test_definitive_history_replies_release_checkpoint_without_readback(self):
+        for operation, view, options, reply, outcome in (
+                ('mark_watched', BEFORE, dict(watched_at=NOW), ActionResult('confirmed', 'added'), 'confirmed'),
+                ('mark_watched', BEFORE, dict(watched_at=NOW), ActionResult('not_found', 'item_not_found'), 'not_found'),
+                ('undo_latest', TITLE, {}, ActionResult('failed', 'forbidden'), 'failed'),
+                ('undo_latest', TITLE, {}, ActionResult('confirmed', 'removed'), 'still_watched')):
+            with self.subTest(operation=operation, reply=reply):
+                self.read.return_value = view
+                self.record.side_effect = [reply]
+                self.assertEqual(self.open().choose(view, operation, self.confirm, **options), outcome)
+                self.read.reset_mock()
+                self.assertEqual(self.open().check(), 'idle')
+                self.read.assert_not_called()
+
     def test_verified_removal_cannot_be_retried_after_a_stale_second_read(self):
         self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
         self.read.reset_mock()

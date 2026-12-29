@@ -96,6 +96,8 @@ R2 and R3 now share [saved Video actions](playback-plan.md#account-actions-from-
 with the offline recovery checks. Select a whole show directly from a list
 for R2. For R3, recheck the original viewing before offering a manual
 removal retry. A missing acknowledgment for Mark watched never permits replay.
+Inconsistent replies keep [list changes](../tests/test_list_restart.py) and
+[history corrections](../tests/test_history_restart.py) pending across restart.
 Test real focus and cancellation with Arctic when device checks resume.
 
 [Home card actions](skin-plan.md#check-a-list-or-viewing-change-from-home) now rehearse R2 and R3

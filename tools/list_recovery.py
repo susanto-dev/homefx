@@ -9,6 +9,8 @@ from pathlib import Path
 import sys
 from threading import Lock
 
+from tools.action_reply import definitive_rejection
+
 _ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
 if _ADDON not in sys.path:
     sys.path.insert(0, _ADDON)
@@ -130,14 +132,15 @@ class ListRecovery:
             result = self._record(change)
         except Exception:
             return 'pending'
-        if not self._same_account(change) or type(result) is not ActionResult:
+        if (not self._same_account(change) or type(result) is not ActionResult
+                or type(result.outcome) is not str or type(result.reason) is not str):
             return 'pending'
         expected = 'added' if change.operation == 'add' else 'removed'
         if result == ActionResult('confirmed', expected) or (
                 change.operation == 'add' and result == ActionResult('already_present', 'already_in_list')):
             self._pending = None
             return result.outcome
-        if result.outcome in ('failed', 'not_found'):
+        if definitive_rejection(result):
             # A rejected retry says nothing about the first missing reply.
             self._pending = previous
             return 'pending' if previous else result.outcome
