@@ -28,7 +28,7 @@ Keep the existing Video and recovery work moving alongside this track.
 |---|---|---|
 | S01 | Original four-tab layout, independent | [Home.xml](../skin/1080i/Home.xml) and [focus tests](../tests/test_skin_home.py) cover the static 1080p sample. Check Kodi rendering, Back, safe areas and focus on TV later. |
 | S02 | Playlist discovery and preview, independent | [Catalogue](../tools/skin_playlists.py) and [tests](../tests/test_skin_playlists.py) cover synthetic owner, public, foreign private and revoked lists. Verify real Trakt identifiers, permissions, pagination and limits separately. |
-| S03 | Local row controls, after S02 | [Row model](../tools/skin_home.py) and [tests](../tests/test_skin_rows.py) cover preview, pin, order, hide, restore and remove in memory. Verify durable per-profile preferences and recovery before persistence. |
+| S03 | Local row controls, after S02 | [Row model](../tools/skin_home.py) and [tests](../tests/test_skin_rows.py) cover preview, pin, order, hide, restore and remove in memory. [Restart checks](#reopen-a-saved-home) use private temporary profiles. Verify actual device storage separately. |
 | S04 | Connect S01–S03 with an offline Video adapter | [Focus adapter](../tools/skin_view.py) and [journeys](../tests/test_skin_view.py) map XML controls to safe headers and restore reordered rows by ID. Next, connect actual Video folders and test loading, denial and revocation on Kodi. |
 | S05 | Public list discovery and personal list refresh, after S02 and S04 | [Reference previews](../tools/skin_reference.py) and [refresh tests](../tests/test_skin_rows.py) exercise creator, visibility and revocation changes. Verify real URL formats and permission responses separately. Keep online access gated. |
 | S06 | Home performance and artwork, after S04 | [Visible row checks](../tests/test_skin_window.py) bound the local work. Measure cold and warm startup, time to first usable row, request counts and peak memory. Check account isolation before any cache reuse. Use original placeholders until artwork rights are verified. |
@@ -115,7 +115,7 @@ loss of access. Never restore a neighbouring title when the row disappears.
 
 All paths are fabricated. The recorder saves the chosen fixture in memory
 without opening a file. This exercise covers neither online discovery nor
-Kodi rendering. TV navigation, persistent preferences and real timing
+Kodi rendering. TV navigation, Kodi profile storage and real timing
 remain unverified.
 
 ## Resume and subtitles on the same recording
@@ -135,3 +135,46 @@ The [combined rehearsal](../tests/test_skin_controls.py) checks that the
 dialogs cannot overlap. A captured stop closes both controls immediately.
 Only delivery of the matching terminal event allows a return to Home.
 Check timing, actual service messages and remote focus on Kodi separately.
+
+## Reopen a saved Home
+
+The [offline editor](../tools/skin_restart.py) uses a separate trusted
+temporary POSIX directory per synthetic account generation. Start with a
+fresh, complete catalogue. A network error, a search result or a partial
+page cannot establish that a pin has been withdrawn. Do not pass those
+to the editor. There is no connection to a real profile or Trakt.
+
+Save local edits explicitly. The [layout](../tools/skin_layout.py) records
+ordered matching keys and whether each row is visible. It omits titles,
+raw creator names, account and list IDs, and credentials. Matching keys
+are derived from the profile, account generation, list ID, creator and
+public or private status. They are sensitive and provide no encryption.
+
+Reopening looks up current labels and prunes pins without an exact match.
+Even a later grant then requires a new pin. A stale editor cannot overwrite
+a newer [checkpoint](../tools/skin_store.py). On a failed or uncertain save,
+discard the editor and reopen before editing again. Do not retry automatically.
+[Restart tests](../tests/test_skin_restart.py) cover these transitions.
+Real storage, disconnect cleanup and device recovery still need verification.
+
+## Search a title and preview its lists
+
+In the [offline Search adapter](../tools/skin_search.py), use the same
+All, Movies and Series controls for playlist names, creators and title
+queries. Title search checks accessible local entries only. It matches
+literal text without case sensitivity, combines duplicate media IDs within
+each kind and returns up to 20 titles per page. When names differ, display
+the first matching name and include every accessible list for that title.
+A movie and a series can have the same numeric ID.
+
+Select a title to see its containing lists. Choose one to preview that
+list in its own order with the active filter. My List also opens
+[previews](../tools/skin_list_preview.py) directly. Show creator and
+visibility before a separate local pin action. Neither route follows or
+edits a Trakt list. On a lost result or account change, discard the old
+screen. Never substitute a nearby title or a new creator at the old ID.
+
+[Offline journeys](../tests/test_skin_search.py) include an unpinned
+private list, saving the layout and reopening Home. The [catalogue tests](../tests/test_skin_title_search.py)
+cover the 10,000-entry limit. Kodi text input, rendering and online search
+remain outside this rehearsal.

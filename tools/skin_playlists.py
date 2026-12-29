@@ -147,6 +147,42 @@ class PlaylistCatalogue:
         return self._read(lambda: tuple(row for row, _ in self._rows.values()
                                         if needle in row.name.casefold() or needle in row.creator.casefold()))
 
+    def search_titles(self, query, kind='all', *, page=1):
+        """Return up to 20 unique titles with their accessible playlists.
+
+        Keep the first appearance of each identity as its sort key. If lists
+        use different names for one title, display the first matching name.
+        """
+        if (type(query) is not str or not 1 <= len(query) <= 128 or not query.isprintable()
+                or not query.strip() or type(kind) is not str or kind not in ('all', 'movie', 'show')
+                or type(page) is not int or not 1 <= page <= 500):
+            raise PlaylistError('invalid_search')
+        needle = query.strip().casefold()
+
+        def project():
+            titles = {}
+            for _, items in self._rows.values():
+                for item in items:
+                    if kind != 'all' and kind != item.kind:
+                        continue
+                    key = (item.kind, item.id)
+                    if titles.setdefault(key, None) is None and needle in item.title.casefold():
+                        titles[key] = item
+            matched = (key for key, item in titles.items() if item is not None)
+            # Collect memberships only for this page, including earlier
+            # aliases. Never retain an index across revocations.
+            members = {key: [] for key in islice(matched, (page - 1) * 20, page * 20)}
+            if not members:
+                return ()
+            for summary, items in self._rows.values():
+                for item in items:
+                    key = (item.kind, item.id)
+                    if key in members:
+                        members[key].append(summary)
+            return tuple((titles[key], tuple(lists)) for key, lists in members.items())
+
+        return self._read(project)
+
     def get(self, id):
         if not _identifier(id):
             raise PlaylistError('invalid_identifier')
