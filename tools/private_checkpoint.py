@@ -1,0 +1,75 @@
+"""Atomic private checkpoint for offline list and history rehearsals only."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import sqlite3
+import stat
+import sys
+
+_ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
+if _ADDON not in sys.path:
+    sys.path.insert(0, _ADDON)
+from resources.lib.state import _check_existing_target, _check_parent_chain, _locked, _lock_path, _save
+from resources.lib.trakt_preferences import _account_key, PreferencesError
+
+
+class PrivateCheckpoint:
+    """Serialize read, reconciliation and replacement within a profile lock.
+
+    Use a fixed journal filename under a trusted private fixture directory.
+    The lock file marks prior initialization. A missing checkpoint after that
+    point cannot establish that the previous change was acknowledged.
+    """
+
+    def __init__(self, profile, filename, current):
+        self._path = Path(profile).absolute() / filename
+        self._current = current
+
+    def _identity(self):
+        try:
+            account, generation = self._current()
+            if type(account) is str and type(generation) is int and 0 <= generation < 2 ** 63:
+                key = _account_key(account)
+                # Namespace only. The directory is private, not tamper-proof.
+                return hashlib.sha256(os.fsencode(self._path) + key.encode('ascii')).hexdigest(), generation
+        except Exception:
+            return None
+        return None
+
+    def _save(self, row):
+        _save(self._path, row)
+        directory = os.open(self._path.parent, os.O_DIRECTORY | os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+    def _read_row(self):
+        if not _check_existing_target(self._path) or self._path.stat().st_mode & 0o077:
+            raise ValueError
+        with self._path.open('rb') as stream:
+            raw = stream.read(513)
+        if len(raw) > 512:
+            raise ValueError
+        return json.loads(raw.decode('ascii'))
+
+    def _transaction(self, action):
+        try:
+            if os.name != 'posix' or _check_parent_chain(self._path):
+                return 'unavailable'
+            info = self._path.parent.stat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077:
+                return 'unavailable'
+            first = not _check_existing_target(_lock_path(self._path))
+            with _locked(self._path):
+                if first and not _check_existing_target(self._path):
+                    self._save(['v1'])
+                identity = self._identity()
+                if identity is None:
+                    return 'stale'
+                return action(identity, self._read_row())
+        except PreferencesError:
+            return 'stale'
+        except (OSError, ValueError, RecursionError, sqlite3.Error):
+            return 'unavailable'

@@ -1,0 +1,100 @@
+"""Timed source reads for a recording-only menu, using bounded fixture callbacks."""
+from threading import Lock
+from time import monotonic_ns
+
+from tools.direct_selection import _title
+from tools.native_playback import _blocked_owner
+from tools.personal_sources import _group
+from tools.source_handoff import SourceHandoff
+from resources.lib.playback_events import _integer
+
+
+class SourceDiscovery(SourceHandoff):
+    """Use one instance per synthetic profile in place of a snapshot-only handoff.
+
+    Readers take a title copy and return at most 20 fabricated observations.
+    Return [] for confirmed absence or an inapplicable group, None for unknown.
+    local_only means the viewer explicitly opened local files. It never broadens
+    the search, even when the file disappeared. The picker must still select it.
+    """
+
+    def __init__(self, generation, cancelled, current_generation, *, clock=monotonic_ns, **recorders):
+        super().__init__(generation, cancelled, current_generation, **recorders)
+        if not _integer(generation, 1):
+            raise ValueError('invalid_generation')
+        self._menu = Lock()
+        self._clock = clock
+        self.waits_ns = {}
+
+    def play_host(self, ticket, identity):
+        if not self._menu.acquire(blocking=False):
+            return 'busy'
+        try:
+            return super().play_host(ticket, identity)
+        finally:
+            self._menu.release()
+
+    def _blocked(self):
+        if self._interruption is None:
+            self._interruption = _blocked_owner(self._cancelled, self._current, self._generation)
+        return self._interruption
+
+    def _read(self, origin, reader, title):
+        # Time callbacks only, excluding user decisions. An invalid timer
+        # cannot turn an unknown result into permission to search elsewhere.
+        self.waits_ns[origin] = None
+        try:
+            start = self._clock()
+            if type(start) is not int or start < 0 or self._blocked() is not None:
+                return None
+            try:
+                rows = reader(title.copy())
+                choices = _group(origin, rows, title, self._generation)
+            finally:
+                end = self._clock()
+                if type(end) is int and end >= start:
+                    self.waits_ns[origin] = end - start
+            # Don't retain references to a reader's mutable response while
+            # another reader runs. Only validated fixtures can reach the menu.
+            return [dict(identity=title.copy(), generation=self._generation,
+                         authorized=True, fixture=fixture) for _, _, fixture in choices]
+        except Exception:
+            return None
+
+    def choose(self, identity, *, local, supplied, cloud, picker, local_only=False,
+               confirm=None, search=None, reviewed=False, configured=False, enabled=False):
+        if not self._menu.acquire(blocking=False):
+            return 'busy', None
+        try:
+            self._interruption = None
+            self._pending = None
+            self.waits_ns = {}
+            if any(handle is not None and not handle.terminal_accepted for handle in
+                   (self.local_callbacks, self.media_callbacks, self.host_callbacks)):
+                return 'busy', None
+            title = _title(identity)
+            if title is None or type(local_only) is not bool or not callable(picker):
+                return 'invalid', None
+            snapshots = dict(local=[], supplied=[], cloud=[])
+            readers = [('local', local)]
+            if not local_only:
+                readers.extend([('supplied', supplied), ('cloud', cloud)])
+            for origin, reader in readers:
+                snapshots[origin] = self._read(origin, reader, title)
+                blocked = self._blocked()
+                if blocked is not None:
+                    return blocked.value, None
+
+            def external(request):
+                return self._read('external', search, request)
+
+            def guarded_picker(*args):
+                return -1 if self._interruption is not None else picker(*args)
+
+            result = super().choose(
+                title, **snapshots, picker=guarded_picker, confirm=confirm,
+                search=external if callable(search) and not local_only else None,
+                reviewed=reviewed, configured=configured, enabled=enabled)
+            return (self._interruption.value, None) if self._interruption is not None else result
+        finally:
+            self._menu.release()

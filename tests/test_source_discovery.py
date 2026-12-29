@@ -1,0 +1,114 @@
+"""Synthetic reader waits, personal-source priority and handoff isolation."""
+import unittest
+from unittest.mock import Mock
+
+from tools.source_discovery import SourceDiscovery
+
+TITLE = dict(kind='movie', trakt_id=42)
+FILE = '/homefx-rehearsal/personal.mkv'
+
+
+def row(fixture=FILE):
+    return dict(identity=TITLE.copy(), generation=7, authorized=True, fixture=fixture)
+
+
+class DiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.now, self.owner, self.cancel = 0, 7, False
+        self.player = Mock()
+        self.player.play.return_value = None
+        self.menu = SourceDiscovery(7, lambda: self.cancel, lambda: self.owner,
+                                    clock=lambda: self.now, local_player=self.player)
+        self.picker = Mock(return_value=0)
+        self.calls = []
+
+    def reader(self, name, wait, rows):
+        def read(title):
+            self.calls.append(name)
+            self.now += wait
+            title.clear()
+            if isinstance(rows, Exception):
+                raise rows
+            return rows
+        return read
+
+    def choose(self, **updates):
+        options = dict(local=self.reader('local', 3, []), supplied=self.reader('supplied', 5, []),
+                       cloud=self.reader('cloud', 100, []), picker=self.picker, enabled=True,
+                       configured=True, reviewed=True,
+                       search=self.reader('external', 700, [row('cloud:extra')]))
+        options.update(updates)
+        return self.menu.choose(TITLE.copy(), **options)[0]
+
+    def test_explicit_local_selection_skips_cloud_and_external_waits(self):
+        self.assertEqual(self.choose(local_only=True, local=self.reader('local', 3, [row()])), 'accepted')
+        self.assertEqual(self.calls, ['local'])
+        self.assertEqual(self.menu.waits_ns, {'local': 3})
+        self.picker.assert_called_once_with((('local', 'local', 0),), (), False)
+        self.player.play.assert_called_once_with(item=FILE)
+        self.assertEqual(self.choose(), 'busy')
+        self.assertEqual(self.calls, ['local'])
+
+    def test_missing_local_choice_never_broadens_search(self):
+        self.assertEqual(self.choose(local_only=True), 'empty')
+        self.assertEqual(self.calls, ['local'])
+        self.picker.assert_not_called()
+
+    def test_confirmed_absence_issues_one_search_and_records_each_wait(self):
+        self.picker.return_value = -1
+        self.assertEqual(self.choose(), 'cancelled')
+        self.assertEqual(self.calls, ['local', 'supplied', 'cloud', 'external'])
+        self.assertEqual(self.menu.waits_ns, dict(local=3, supplied=5, cloud=100, external=700))
+        self.picker.assert_called_once_with((('external', 'cloud', 0),), (), False)
+
+    def test_uncertain_cloud_never_triggers_automatic_search(self):
+        for response in (None, TimeoutError(), [row('cloud:file')] * 21, [row()]):
+            with self.subTest(response=type(response)):
+                self.picker.return_value = -1
+                self.assertEqual(self.choose(cloud=self.reader('cloud', 500, response)), 'cancelled')
+                self.picker.assert_called_with((), ('cloud',), True)
+                self.assertNotIn('external', self.calls)
+                self.assertEqual(self.menu.waits_ns['cloud'], 500)
+
+    def test_manual_alternatives_do_not_repeat_personal_reads_or_time_the_dialog(self):
+        def select(labels, unknown, can_search):
+            self.now += 3000
+            return 'search' if can_search else -1
+        self.assertEqual(self.choose(cloud=lambda _: None, picker=select), 'cancelled')
+        self.assertEqual(self.calls, ['local', 'supplied', 'external'])
+        self.assertEqual(self.menu.waits_ns['external'], 700)
+
+    def test_earlier_results_are_frozen_before_later_reads(self):
+        originals = [row()]
+
+        def cloud(_):
+            originals[0]['fixture'] = '/homefx-rehearsal/other.mkv'
+            return []
+        self.assertEqual(self.choose(local=lambda _: originals, cloud=cloud), 'accepted')
+        self.player.play.assert_called_once_with(item=FILE)
+        self.assertNotIn('external', self.calls)
+
+    def test_owner_change_or_cancel_stops_reads_and_discards_responses(self):
+        def changed(_):
+            self.owner = 8
+            return [row()]
+        self.assertEqual(self.choose(local=changed), 'session_changed')
+        self.owner = 7
+
+        def cancelled(_):
+            self.cancel = True
+            raise TimeoutError
+        self.assertEqual(self.choose(local=cancelled), 'cancelled')
+        self.assertEqual(self.calls, [])
+        self.picker.assert_not_called()
+        self.player.play.assert_not_called()
+
+    def test_discovery_cannot_be_reentered_by_a_reader(self):
+        outcomes = []
+
+        def nested(_):
+            outcomes.append(self.choose())
+            return []
+        self.assertEqual(self.choose(local=nested, enabled=False), 'empty')
+        self.assertEqual(outcomes, ['busy'])
+        self.assertEqual(self.calls, ['supplied', 'cloud'])

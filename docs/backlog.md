@@ -30,7 +30,11 @@ consent and rights clearance remain separate from passing automated tests.
 
 - **R5** — [Source menu scenarios](../tests/test_personal_sources.py) cover
   completed personal checks. A match or an unknown cloud result avoids
-  automatic external search. [Supplied media](../tests/test_direct_media.py)
+  automatic external search. [Reader timings](../tests/test_source_discovery.py)
+  separate each simulated wait. An explicit local-only choice skips all
+  other readers. [Cloud selection](../tests/test_cloud_selection.py) checks
+  the same download before and after title and rights confirmation.
+  [Supplied media](../tests/test_direct_media.py)
   goes directly to a recording player for the supported synthetic HTTPS
   fixtures. Host links still require separate confirmation. Cloud playback
   stays disabled. Measure end-to-end latency separately on TV.
@@ -41,7 +45,9 @@ consent and rights clearance remain separate from passing automated tests.
   account isolation on the device before enabling writes.
 - **R1 and R3** — [Reporting](../tests/test_session_reporting.py) guards
   file identity and [corrections](../tests/test_history_correction.py)
-  preserve earlier plays. These two simulations still rely on memory.
+  preserve earlier plays. [History recovery](../tests/test_history_restart.py)
+  checks a private checkpoint against fresh history after restart. Never
+  replay an uncertain mark. Reporting state still lives in memory.
 - **R7** — All 108 retained packages use MIT. Verify historical notices
   independently of future licence text before considering relicensing.
 
