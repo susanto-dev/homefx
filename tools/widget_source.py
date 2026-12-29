@@ -3,6 +3,7 @@ from dataclasses import replace
 from inspect import getattr_static
 from threading import Lock
 from time import monotonic_ns
+from types import MethodType
 
 from tools.cloud_handoff import CloudFixture
 from tools.direct_readiness import recheck
@@ -204,6 +205,40 @@ class WidgetSource:
                     and not callbacks.terminal_captured)
         except Exception:
             return False
+
+    def _recording_guard(self, menu, callbacks, selection, player):
+        """Pin both ends of one local, direct or Cloud recording through a dialog."""
+        provider = callbacks is not menu.local_callbacks
+        direct = callbacks is menu.media_callbacks
+        session = menu._resume_session(callbacks, provider)
+        cloud = self._cloud
+        adapter = selection._player
+        probe = selection._playing_file
+        reader = getattr_static(adapter, '_read_file', None) if direct else probe
+
+        def attached():
+            # The last saved-row probe can replace only the menu side of
+            # the binding. Matching filenames alone cannot transfer a sample.
+            if (session is None or self._menu is not menu or callbacks._selection is not selection
+                    or getattr_static(player, 'getPlayingFile', None) is not _READ_FILE
+                    or menu._resume_session(callbacks, provider) is not session
+                    or session.current is not selection or selection._player is not adapter
+                    or session._player is not adapter or selection._playing_file is not probe
+                    or session._playing_file is not probe or type(probe) is not MethodType
+                    or probe.__self__ is not adapter):
+                return False
+            if provider and not direct:
+                return (cloud is not None and menu._cloud_fixture is self._cloud is cloud
+                        and cloud.player is player is self._sink
+                        and getattr_static(adapter, '_player', None) is player)
+            if type(reader) is not MethodType or reader.__self__ is not player or reader.__func__ is not _READ_FILE:
+                return False
+            if not provider:
+                return session._player is player is self._local
+            return (menu._media_player is player is self._media
+                    and getattr_static(adapter, '_read_file', None) is reader)
+
+        return attached
 
     def track_player(self, callbacks):
         """Return the current embedded-track recorder under the dialog reservation.
