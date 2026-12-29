@@ -52,10 +52,11 @@ class WidgetCompletion:
         if binding is None or source._return is not binding:
             return False
         callbacks, origin = binding
-        # Check the pure owner flags after the local view guard, which can
-        # process a profile switch or accept a delayed event.
-        return (origin.valid() and source._owned() and source._return is binding
-                and callbacks is source.local_callbacks
+        # The view guard can switch profiles and the generation probe can
+        # withdraw the saved row. Recheck the row before the pure flags.
+        return (origin.valid() and source._owned() and origin.valid() and not source._stopped()
+                and source._same_account()
+                and source._return is binding and callbacks is source.local_callbacks
                 and (not callbacks.terminal_captured or callbacks.terminal_accepted)
                 and type(source._account) is str and source._account == self._account
                 and self._exclusive() is True and (self._restart is None

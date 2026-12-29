@@ -102,6 +102,72 @@ class WidgetCompletionTests(TestCase):
         self.outcome.assert_not_called()
         self.read.assert_not_called()
 
+    def test_withdrawal_on_final_owner_probe_prevents_stop_submission(self):
+        self.check_withdrawal(self.outcome)
+        self.outcome.assert_not_called()
+        self.read.assert_not_called()
+
+    def test_withdrawal_on_final_owner_probe_hides_next_prompt(self):
+        self.check_withdrawal(self.prompt)
+        self.outcome.assert_called_once()
+        self.read.assert_called_once_with(22)
+
+    def test_cancellation_in_final_row_check_prevents_report(self):
+        self.check_cancel(self.outcome)
+
+    def test_cancellation_in_final_row_check_hides_next(self):
+        self.check_cancel(self.prompt)
+        self.outcome.assert_called_once()
+
+    def check_cancel(self, boundary):
+        self.finish()
+        guard = Mock(wraps=self.origin._guard)
+        self.origin._guard = guard
+        entered = []
+        boundary.side_effect = lambda *_: entered.append(guard.call_count) or boundary.return_value
+        self.assertEqual(self.report(), ('watched', True))
+        boundary.side_effect = None
+        self.prompt.reset_mock()
+        self.outcome.reset_mock()
+        self.finish()
+        guard.reset_mock()
+        self.source._cancelled = lambda: guard.call_count >= entered[0]
+        self.assertFalse(self.report()[1])
+        self.assertTrue(self.source._cancelled())
+        boundary.assert_not_called()
+
+    def check_withdrawal(self, boundary):
+        # Calibrate the last generation probe before the chosen boundary.
+        probe = Mock(return_value=4)
+        entered = []
+
+        def prepare():
+            self.finish()
+            self.source._current = probe
+            probe.reset_mock()
+
+        prepare()
+        boundary.side_effect = lambda *_: entered.append(probe.call_count) or boundary.return_value
+        self.assertEqual(self.report(), ('watched', True))
+        boundary.side_effect = None
+        self.prompt.reset_mock()
+        self.read.reset_mock()
+        self.outcome.reset_mock()
+
+        def withdraw():
+            if probe.call_count == entered[0]:
+                self.data.library.select_lists([])
+            return 4
+
+        prepare()
+        probe.side_effect = withdraw
+        result = self.report()
+        self.assertFalse(self.origin.valid())
+        self.prompt.assert_not_called()
+        self.assertEqual(result, ('unverified' if boundary is self.outcome else 'watched', False))
+        self.assertEqual(self.report(), ('duplicate', False))
+        self.assertFalse(self.data.calls)
+
     def test_deselection_during_outcome_invalidates_positive_answer(self):
         self.finish()
 
