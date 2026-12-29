@@ -120,6 +120,29 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
         self.assertIsNone(menu.take_focus(handle, route, fresh))
         self.assertEqual(data.calls, [])
 
+    def test_withdrawal_during_final_generation_probe_hides_source_choices(self):
+        # Locate the last probe without assuming a fixed number of guard calls.
+        probe = Mock(return_value=4)
+        self.source_menu = WidgetSource(4, lambda: self.abort, probe, clock=lambda: self.now)
+        opened = []
+        self.assertEqual(self.discover(picker=lambda *_: opened.append(probe.call_count) or -1),
+                         'cancelled')
+
+        def withdraw():
+            if probe.call_count == opened[0]:
+                self.preferences.save('synthetic-a', [])
+            return 4
+
+        self.now = 0
+        probe.reset_mock()
+        probe.side_effect = withdraw
+        self.source_menu = WidgetSource(4, lambda: self.abort, probe, clock=lambda: self.now)
+        self.assertEqual(self.discover(), 'cancelled')
+        self.assertFalse(self.movie.valid())
+        self.picker.assert_not_called()
+        self.assertEqual(self.source_menu.timing, DiscoveryTiming(first_match_ns=3, total_ns=100))
+        self.assert_no_recording()
+
     def test_withdrawn_view_on_last_reader_tick_never_counts_as_selectable(self):
         def clock():
             if self.now == 100:
@@ -184,6 +207,61 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
 
         self.assertNotEqual(self.discover(local=replace), 'accepted')
         self.assertEqual(self.reads, [('local', self.movie.identity)])
+        self.picker.assert_not_called()
+        self.assert_no_recording()
+
+    def test_deselection_in_final_owner_probe_prevents_each_personal_read(self):
+        probe = Mock(return_value=4)
+        entered = []
+
+        def read(_):
+            entered.append(probe.call_count)
+            return []
+
+        def discover(origin):
+            self.source_menu = WidgetSource(4, lambda: self.abort, probe, clock=lambda: self.now)
+            return self.discover(origin, local=read, supplied=read, cloud=read)
+
+        # Calibrate each boundary without prescribing the internal guard count.
+        self.assertEqual(discover(self.movie), 'empty')
+        checkpoints = entered.copy()
+        self.assertEqual(len(checkpoints), 3)
+        for index, group in enumerate(('local', 'supplied', 'cloud')):
+            with self.subTest(group=group):
+                self.preferences.save('synthetic-a', ['trakt-list:1'])
+                movie = ListOrigin(self.ref, self.reopen().widget_list(self.ref), 0)
+                self.calls.clear()
+                entered.clear()
+                probe.reset_mock()
+
+                def withdraw():
+                    if probe.call_count == checkpoints[index]:
+                        self.preferences.save('synthetic-a', [])
+                    return 4
+
+                probe.side_effect = withdraw
+                self.assertEqual(discover(movie), 'cancelled')
+                self.assertEqual(entered, checkpoints[:index])
+                self.assertFalse(movie.valid())
+                self.assertEqual(self.calls, [])
+                self.picker.assert_not_called()
+                self.assert_no_recording()
+
+    def test_next_policy_cannot_withdraw_successor_view_and_still_read_local_sources(self):
+        data, _, origin = self.episode_view()
+        menu = self.source_menu
+
+        def withdraw():
+            data.library.select_lists([])
+            return True
+
+        with menu._lock:
+            status = menu._discover(origin, requested=True, scope='local', picker=self.picker,
+                                    local=self.reader('local', 3, FILE), supplied=None, cloud=None,
+                                    next_guard=withdraw)
+        self.assertEqual(status, 'cancelled')
+        self.assertFalse(origin.valid())
+        self.assertEqual(self.reads, [])
         self.picker.assert_not_called()
         self.assert_no_recording()
 

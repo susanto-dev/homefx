@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import Mock
 
-from tools.source_discovery import SourceDiscovery
+from tools.source_discovery import DiscoveryTiming, SourceDiscovery
 
 TITLE = dict(kind='movie', trakt_id=42)
 FILE = '/homefx-rehearsal/personal.mkv'
@@ -87,6 +87,48 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(self.choose(before_picker=True), 'invalid')
         self.assertEqual(self.calls, [])
         self.picker.assert_not_called()
+
+    def test_view_check_can_lose_ownership_before_a_personal_match_becomes_selectable(self):
+        def switch():
+            self.owner = 8
+            return True
+
+        def restore(*_):
+            self.owner = 7
+            return 0
+
+        self.picker.side_effect = restore
+        self.assertEqual(self.choose(local=self.reader('local', 3, [row()]), before_picker=switch),
+                         'session_changed')
+        self.picker.assert_not_called()
+        self.player.play.assert_not_called()
+        self.assertEqual(self.calls, ['local', 'supplied', 'cloud'])
+        self.assertEqual(self.menu.timing, DiscoveryTiming(first_match_ns=3, total_ns=108))
+
+    def test_cancel_during_view_check_hides_manual_search_after_an_unknown_read(self):
+        def cancel():
+            self.cancel = True
+            return True
+
+        self.picker.return_value = 'search'
+        self.assertEqual(self.choose(cloud=self.reader('cloud', 100, TimeoutError()),
+                                     before_picker=cancel), 'cancelled')
+        self.picker.assert_not_called()
+        self.assertEqual(self.calls, ['local', 'supplied', 'cloud'])
+        self.assertEqual(self.menu.timing, DiscoveryTiming(total_ns=108))
+
+    def test_lost_owner_before_manual_results_keeps_reader_cost_without_exposing_results(self):
+        def revalidate():
+            if 'external' in self.calls:
+                self.owner += 1
+            return True
+
+        self.picker.side_effect = ['search', -1]
+        self.assertEqual(self.choose(cloud=self.reader('cloud', 100, None), before_picker=revalidate),
+                         'session_changed')
+        self.picker.assert_called_once_with((), ('cloud',), True)
+        self.assertEqual(self.calls, ['local', 'supplied', 'cloud', 'external'])
+        self.assertEqual(self.menu.timing, DiscoveryTiming(total_ns=808, manual_calls=1))
 
     def test_missing_local_choice_never_broadens_search(self):
         self.assertEqual(self.choose(local_only=True), 'empty')
