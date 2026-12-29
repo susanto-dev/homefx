@@ -30,6 +30,10 @@ class ReportingRestart(PrivateCheckpoint):
             return 'unavailable'
         return 'pending' if tuple(row[2:]) == identity else 'stale'
 
+    def matches(self, account, generation):
+        """Require the exact synthetic profile even if two accounts share a generation."""
+        return self.owns(generation) and self._owner == self._checkpoint_identity(account, generation)
+
     def owns(self, generation):
         """Local identity check only, suitable for a final recorder guard."""
         return (self._owner is not None and type(generation) is int

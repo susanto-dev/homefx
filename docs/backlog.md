@@ -17,6 +17,9 @@ to both Video routes offline. Actual Kodi dispatch and provider access remain di
 P04 and P05 now exercise [local Video controls](playback-plan.md#local-video-controls-after-av-start)
 on saved movies and selected episodes. Confirm real seek timing, subtitle
 visibility, focus and cancellation on the Android device separately.
+P06 now rehearses [completion from a saved Video row](playback-plan.md#completion-from-a-saved-video-row)
+through the Next prompt. Connect a separate source choice only after
+rechecking the successor and the original profile. Keep autoplay disabled.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.

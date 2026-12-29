@@ -554,6 +554,25 @@ menu and return lookup. Starting a manual subtitle interaction closes
 the startup resume window. These controls cannot seek, call a subtitle
 service or activate Kodi playback. Direct links remain outside this path.
 
+### Completion from a saved Video row
+
+Use one [completion reviewer](../tools/widget_completion.py) for the local
+recorder. Deliver AV start and the terminal event to the same callback
+handle and review each before consuming the return target. Require
+independent evidence of time played and an unchanged history entry.
+A simulated pause preserves resume eligibility. A lost reply with a
+[private checkpoint](../tests/test_widget_reporting_restart.py) blocks
+another submission even after restarting the recorder. Bind the checkpoint
+to the same synthetic account and generation. No real history is written.
+
+Only a confirmed synthetic scrobble on a tagged episode end can lead to
+a [Next prompt](../tools/widget_next.py). Supply a known successor and
+complete series evidence. A filtered widget can omit watched episodes.
+Check both Trakt episode IDs, watched state and air dates again after
+acceptance. Discard the approval before returning control to the widget.
+No automatic selection, source lookup or dispatch follows. A separate
+source choice and another series check remain for a later handoff.
+
 ### Return to Continue
 
 The [offline return journey](../tests/test_native_return_journey.py) starts

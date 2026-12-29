@@ -1,0 +1,136 @@
+"""Check a known successor of one saved Video episode. No media or dispatch."""
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from threading import Lock
+from typing import Callable
+
+from tools.episode_origin import EpisodeOrigin
+from tools.native_next import next_identity
+from tools.native_series import reconcile_snapshot
+from resources.lib.playback_events import _integer
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class WidgetSeries:
+    """Trusted complete, unfiltered synthetic series for the originating profile.
+
+    guard() must be a pure local profile and revision flag check. Return
+    None on success with no I/O or event processing. No filtered widget
+    page can establish complete series membership.
+    """
+    generation: int
+    as_of: datetime
+    rows: list
+    guard: Callable
+
+
+_FIELDS = ('kind', 'show_id', 'season', 'episode', 'trakt_id', 'release_at', 'release_status',
+           'watched', 'aired_unwatched', 'progress', 'last_played', 'id')
+
+
+def _detach(snapshot, show_id):
+    """Retain only immutable fields consumed by native reconciliation."""
+    if (type(snapshot.as_of) is not datetime or snapshot.as_of.tzinfo is not timezone.utc
+            or type(snapshot.rows) is not list or len(snapshot.rows) > 5000):
+        return None
+    result = []
+    for row in snapshot.rows:
+        if type(row) is not dict or row.get('playable', False) is not False:
+            return None
+        release = row.get('release_at')
+        parent = row.get('show_trakt_id', show_id)
+        pause = row.get('last_played')
+        if (not _integer(parent, 1) or parent != show_id or row.get('show_id') != show_id
+                or type(release) is not datetime or release.tzinfo is not timezone.utc
+                or row.get('release_status') != ('aired' if release <= snapshot.as_of else 'upcoming')
+                or pause is not None and (type(pause) is not datetime or pause.tzinfo is not timezone.utc
+                                           or pause > snapshot.as_of)):
+            return None
+        result.append({key: row[key] for key in _FIELDS if key in row})
+    return result
+
+
+class WidgetNext:
+    """A proposal only. Re-read after the prompt, even for the same coordinates."""
+
+    def __init__(self, origin, generation, successor, successor_id, read):
+        if (type(origin) is not EpisodeOrigin or not _integer(generation, 1)
+                or type(successor) is not dict or type(successor.get('kind')) is not str
+                or not _integer(successor_id, 1) or successor_id == origin._item[-1] or not callable(read)):
+            raise ValueError('invalid_successor')
+        completed = origin.identity
+        pair = dict(generation=generation, completed=completed, next=successor, aired=True, watched=False)
+        following = next_identity(completed, pair, generation)
+        if following is None:
+            raise ValueError('invalid_successor')
+        self._origin, self._generation = origin, generation
+        self._ids = origin._item[-1], successor_id
+        self._completed, self._successor = completed, following
+        self._read, self._lock = read, Lock()
+        self._latest = None
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_next')
+
+    @property
+    def origin(self):
+        return self._origin
+
+    @property
+    def generation(self):
+        return self._generation
+
+    @property
+    def successor(self):
+        return dict(self._successor)
+
+    def _checked(self, snapshot):
+        if snapshot.guard() is not None:
+            raise ValueError
+        rows = _detach(snapshot, self._completed['show_trakt_id'])
+        pair = reconcile_snapshot(self._completed, self._successor, self._generation, rows)
+        if pair is None or pair[1] != self._ids:
+            raise ValueError
+        return rows
+
+    def retained(self):
+        """Veto a late revision or row change without another series or origin read.
+
+        Call only after the surrounding adapter has checked ownership. This
+        cannot replace a fresh series read after the viewer decides.
+        """
+        if not self._lock.acquire(blocking=False):
+            return False
+        try:
+            if self._latest is None:
+                return False
+            self._checked(self._latest)
+            return True
+        except Exception:
+            self._read = self._latest = None
+            return False
+        finally:
+            self._lock.release()
+
+    def rows(self, show_id):
+        """Supply fresh evidence to the native offer. A failed read retires the proposal."""
+        if not self._lock.acquire(blocking=False):
+            return None
+        try:
+            if (self._read is None or not _integer(show_id, 1) or show_id != self._completed['show_trakt_id']
+                    or not self._origin.valid()):
+                raise ValueError
+            snapshot = self._read(show_id)
+            if (type(snapshot) is not WidgetSeries or not _integer(snapshot.generation, 1)
+                    or snapshot.generation != self._generation or not self._origin.valid()):
+                raise ValueError
+            # The origin guard may process a revision or row change.
+            # Sample the pure revision flag after that interaction.
+            rows = self._checked(snapshot)
+            self._latest = snapshot
+            return rows
+        except Exception:
+            self._read = self._latest = None
+            return None
+        finally:
+            self._lock.release()
