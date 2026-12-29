@@ -71,7 +71,8 @@ class Membership:
 
 
 class ListRecovery:
-    def __init__(self, current_generation, record, read_membership):
+    def __init__(self, current_generation, record, read_membership, *, verify_dialog=False):
+        self._verify_dialog = verify_dialog
         self._current = current_generation
         self._record = record
         self._read = read_membership
@@ -111,6 +112,17 @@ class ListRecovery:
             return 'cancelled'
         if not self._same_account(change):
             return 'stale'
+        if self._verify_dialog:
+            # A positive answer is only valid for what the viewer saw.
+            try:
+                fresh = self._read(change)
+            except Exception:
+                return 'blocked'
+            if not self._same_account(change):
+                return 'stale'
+            if (type(fresh) is not Membership or not fresh.matches(change)
+                    or fresh.destination != change.destination or fresh.present == (change.operation == 'add')):
+                return 'blocked'
         previous = self._pending
         self._pending = change
         try:

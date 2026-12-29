@@ -72,7 +72,9 @@ consent and rights clearance remain separate from passing automated tests.
   uncertain host request after restart. Live cloud playback remains off.
   Reconciliation still needs reliable provider evidence. Measure end-to-end latency separately on TV.
 - **R2** — [List recovery](../tests/test_list_recovery.py) covers explicit
-  movie and show changes. Fresh membership must match both the media
+  movie and show changes. The [destination picker](../tests/test_list_prompt.py)
+  excludes followed lists and shows owned IDs to distinguish duplicate names.
+  Fresh membership must match both the media
   type and Trakt ID before manual retry. The
   [restart rehearsal](../tests/test_list_restart.py) checks pending changes
   in a private fixture without resending them. Verify durable storage and
@@ -91,7 +93,8 @@ consent and rights clearance remain separate from passing automated tests.
   keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
   excludes tagged seek gaps and pauses. Verify Trakt’s exact
   boundary and the cross-device prompt before live use.
-- **R7** — All 109 published packages use MIT. Verify historical notices
+- **R7** — All 109 published packages use MIT. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
+  covers all 32 locked names, including separate terms for bundled data. Verify historical notices
   independently of future licence text before considering relicensing.
 
 ## Source checkpoint after PR #234

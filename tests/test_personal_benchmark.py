@@ -10,6 +10,10 @@ class PersonalTimingTests(unittest.TestCase):
         # Times in ms. An empty picker with a search option isn't a source.
         for name, match, personal, selectable, total, automatic, manual in (
                 ('local_only', 4, 4, 4, 4, 0, 0),
+                ('supplied_only', 6, 6, 6, 6, 0, 0),
+                ('supplied_full', 10, 100, 100, 100, 0, 0),
+                ('cloud_only', 90, 90, 90, 90, 0, 0),
+                ('cloud_full', 100, 100, 100, 100, 0, 0),
                 ('personal', 4, 100, 100, 100, 0, 0),
                 ('alternatives', 4, 100, 100, 800, 0, 1),
                 ('absent', None, None, 800, 800, 1, 0),

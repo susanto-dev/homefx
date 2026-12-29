@@ -137,11 +137,14 @@ HTTP requests. These are simulated costs, not TV latency.
 | Fixture | First personal match | First selectable choice | Total reader time | External calls |
 |---|---:|---:|---:|---|
 | Local only | 4 ms | 4 ms | 4 ms | 0 |
+| Supplied link only | 6 ms | 6 ms | 6 ms | 0 |
+| Cloud only | 90 ms | 90 ms | 90 ms | 0 |
 | Full menu, then request alternatives | 4 ms | 100 ms | 800 ms | 1 manual |
 | Confirmed absence with external results | None | 800 ms | 800 ms | 1 automatic |
 | Cloud timeout, no alternative requested | None | None | 510 ms | 0 |
 
-The full menu waits for the other personal readers even when local
+An explicit source scope reads only that group. An empty or unknown
+result never broadens that request. The full menu waits for the other personal readers even when local
 media matches early. On TV, measure that delay separately from provider
 resolution and playback startup.
 

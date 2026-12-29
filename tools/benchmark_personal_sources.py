@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.source_discovery import SourceDiscovery
 
 
-def _run(*, local=False, local_only=False, unknown=False, alternatives=False):
+def _run(*, match=None, scope=None, unknown=False, alternatives=False):
     now = 0
     menu = SourceDiscovery(7, lambda: False, lambda: 7, clock=lambda: now)
 
@@ -27,10 +27,12 @@ def _run(*, local=False, local_only=False, unknown=False, alternatives=False):
         return 'search' if alternatives and can_search else -1
 
     # Exercise the per-group bound, including a full set of external results.
-    files = [f'/homefx-rehearsal/item{i}.mkv' for i in range(20)] if local else []
-    status, _ = menu.choose(dict(kind='movie', trakt_id=42), local_only=local_only,
-                            local=reader(4, files), supplied=reader(6, []),
-                            cloud=reader(500 if unknown else 90, None if unknown else []),
+    files = [f'/homefx-rehearsal/item{i}.mkv' for i in range(20)] if match == 'local' else []
+    links = ['https://media.example/item.mp4'] if match == 'supplied' else []
+    downloads = ['cloud:42'] if match == 'cloud' else []
+    status, _ = menu.choose(dict(kind='movie', trakt_id=42), scope=scope,
+                            local=reader(4, files), supplied=reader(6, links),
+                            cloud=reader(500 if unknown else 90, None if unknown else downloads),
                             search=reader(700, [f'cloud:result{i}' for i in range(20)]),
                             reviewed=True, configured=True, enabled=True, picker=picker)
     if status != 'cancelled':
@@ -39,8 +41,10 @@ def _run(*, local=False, local_only=False, unknown=False, alternatives=False):
 
 
 def measure():
-    return dict(local_only=_run(local=True, local_only=True), personal=_run(local=True),
-                alternatives=_run(local=True, alternatives=True), absent=_run(),
+    return dict(local_only=_run(match='local', scope='local'), personal=_run(match='local'),
+                supplied_only=_run(match='supplied', scope='supplied'), supplied_full=_run(match='supplied'),
+                cloud_only=_run(match='cloud', scope='cloud'), cloud_full=_run(match='cloud'),
+                alternatives=_run(match='local', alternatives=True), absent=_run(),
                 cloud_timeout=_run(unknown=True), timeout_manual=_run(unknown=True, alternatives=True))
 
 
