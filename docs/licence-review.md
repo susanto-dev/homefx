@@ -59,14 +59,31 @@ Keep all published bytes and prior grants intact. Review the MIT checks in
 both builders and the MIT wording in the [site](../tools/build_site.py)
 and [guides](../tools/guide_page.py) against the approved scope.
 
-## Tool metadata sample
+## Tool metadata and release hashes
 
-Local distribution metadata matched 14 of the 32 locked tool versions.
-In addition to the four tools covered by the tooling evidence, the metadata
-declared MIT for PyYAML, urllib3, charset-normalizer and rich, Apache-2.0 for
-requests, bandit and stevedore, BSD-3-Clause for idna, BSD-2-Clause for
-Pygments and MPL-2.0 for certifi. Check the other 18 and inspect actual
-notices and bundled components before relying on these declarations.
+On 2026-12-29, 14 installed distributions matched locked versions. To
+cover all 32 distinct pins, the review also queried the [PyPI release
+JSON endpoint](https://docs.pypi.org/api/json/#get-a-release) for each
+name and version in the [build](../tools/build-requirements.txt),
+[quality](../tools/quality-requirements.txt) and [security](../tools/security-requirements.txt)
+locks. All 473 distinct pinned SHA-256 values appeared in the corresponding
+release file lists. This compares metadata without installing packages or
+independently authenticating their publishers.
+
+| Declared licence or classifier | Tools and transitive dependencies |
+|---|---|
+| MIT | PyYAML, charset-normalizer, filelock, markdown-it-py, mdurl, packageurl-python, pip-requirements-parser, platformdirs, pyparsing, rich, ruff, tomli, tomli_w, urllib3 |
+| Apache 2.0 | CacheControl, bandit, cyclonedx-python-lib, license-expression, msgpack, py-serializable, requests, sortedcontainers, stevedore |
+| Apache family, version to confirm | pip_api, pip_audit |
+| Apache-2.0 OR BSD-2-Clause | packaging |
+| BSD-2-Clause | Pygments, boolean.py |
+| BSD-3-Clause | idna |
+| MPL-2.0 | certifi |
+| PSFL or PSF-2.0 | defusedxml, typing_extensions |
+
+These declarations describe tooling. Check actual notices, bundled
+components and any redistributed output before relying on them for
+licence compatibility. Recheck changed pins and hashes after upgrades.
 
 ## Evidence still required
 
