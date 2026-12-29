@@ -10,6 +10,7 @@ class SkinHistory:
     read(account, generation, kind, trakt_id) supplies a complete HistoryView.
     record(account, intent) is an offline recorder. The private checkpoint is
     shared with other history and reporting rehearsals in the same profile.
+    sole_reporter must be a pure, synchronous flag read. No callbacks or I/O.
     """
 
     def __init__(self, profile, target, *, sole_reporter, read, record):
@@ -22,19 +23,31 @@ class SkinHistory:
         account, generation = scope
         self._key = generation, target.kind, target.trakt_id
         self._target = target
-        self._sole = target.guard(sole_reporter)
+
+        def current():
+            # Profile and series reads can withdraw reporter ownership.
+            # Sample the flag last, including when accepting a receipt.
+            identity = target.current()
+            return identity if identity is not None and sole_reporter() is True else None
+
+        self._sole = lambda: current() is not None
         self._lock = target.dialog_lock
 
         def scoped_read(version, kind, title):
             # A pending checkpoint may belong to a different card. Never
             # read that history or expose its result from this selection.
-            if (version, kind, title) != self._key:
+            if (version, kind, title) != self._key or sole_reporter() is not True:
                 return None
             return read(account, version, kind, title)
 
+        def scoped_record(intent):
+            if sole_reporter() is True:
+                return record(account, intent)
+            return None
+
         self._read = target.guard(scoped_read)
-        self._history = HistoryRestart(profile, target.current, self._sole, self._read,
-                                       target.guard(lambda intent: record(account, intent)))
+        self._history = HistoryRestart(profile, current, self._sole, self._read,
+                                       target.guard(scoped_record))
 
     def prompt(self, pick, confirm, *, watched_at):
         """Take an account-bound baseline. The checkpoint rechecks it before each prompt."""

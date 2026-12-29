@@ -152,3 +152,48 @@ class SkinHistoryTests(TestCase):
         self.read.return_value = replace(WATCHED, plays=PLAYS[:1])
         self.assertEqual(self.history(self.show, self.choice).check(), 'still_watched')
         self.record.assert_called_once()
+
+    def test_final_probe_can_withdraw_episode_or_reporter_even_after_confirmation(self):
+        self.read.return_value = WATCHED
+        self.pick.return_value = 1
+        counts = {}
+        stop = None
+
+        def probe():
+            counts['probe'] += 1
+            if counts['probe'] == stop:
+                self.series.series[0]['trakt_id'] = 72
+            return self.scope
+
+        def series():
+            counts['series'] += 1
+            if counts['series'] == loss:
+                self.sole.return_value = False
+            return self.series
+
+        def record(*_):
+            counts['dispatch'] = counts['series']
+            counts['last_probe'] = counts['probe']
+            return ActionResult('confirmed', 'removed')
+
+        def run():
+            self.home('viewer')
+            counts.update(probe=0, series=0)
+            self.catalogue._probe = probe
+            self.choice._read = series
+            self.record.side_effect = record
+            self.sole.return_value = True
+            return self.prompt(self.show, self.choice)
+
+        loss = None
+        self.assertEqual(run(), 'still_watched')
+        before, after, last_probe = counts['dispatch'], counts['series'], counts['last_probe']
+        for loss, stop in ((before, None), (None, last_probe), (after, None)):
+            self.record.reset_mock()
+            self.assertEqual(run(), 'pending')
+            self.assertEqual(self.record.call_count, int(loss == after))
+            self.home('viewer')
+            self.sole.return_value = True
+            self.read.return_value = replace(WATCHED, plays=PLAYS[:1])
+            self.assertEqual(self.history(self.show, self.choice).check(), 'still_watched')
+            self.read.return_value = WATCHED

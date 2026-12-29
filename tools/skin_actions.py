@@ -53,7 +53,8 @@ class CardTarget:
                 if (self._episode.identity(self._rows, self._details) is None
                         or self._episode._episode[2] != self._id):
                     raise PlaylistError('stale')
-            self._details.card(self._rows)
+            else:
+                self._details.card(self._rows)
             if self._rows._snapshot()._scope != self._scope:
                 raise PlaylistError('stale')
             return self._scope
