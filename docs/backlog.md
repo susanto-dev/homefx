@@ -93,7 +93,9 @@ with private restart checkpoints. Verify real service and device behavior separa
   the action or readback. Verify the exact remaining plays after restart
   with exclusive reporting restored.
 - R4 checks for a pending resolution during account lookup and confirmation.
-  A blocked choice cannot authorize a second submission.
+  A blocked choice cannot authorize a second submission. A second picker
+  [checks the durable marker](../tests/test_direct_overlap.py) during the
+  simulated response without waiting on the first request's journal lock.
 
 See the [recovery checks](playback-plan.md#recovery-during-confirmation).
 G01 also has [updated package evidence](licence-review.md#offline-development-package-check)
