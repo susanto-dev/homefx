@@ -19,8 +19,8 @@ subtitle events, and cancellation before resolution.
 | Work remaining | Items | Next evidence |
 |---|---:|---|
 | Device and browsing checks | 18 | Restore one saved row, compare lists and history with consent, then test Preview upgrades on a disposable profile. |
-| Native playback and provider sessions | 10 | Connect the selected source to one simulated handoff. Verify local media on TV before trying an authorized provider link. |
-| Lists, corrections and reporting | 4 | Rehearse two plays of one title, preserve the earlier play during correction and suppress duplicate reports. |
+| Native playback and provider sessions | 10 | Check callback identity across local, supplied and provider routes. Verify local media on TV before trying an authorized provider link. |
+| Lists, corrections and reporting | 4 | Verify corrections and reporting across restarts without replaying uncertain actions. |
 | Access, optional adapters and rights | 4 | Complete the [licence review](licence-review.md). Keep Trakt private and Umbrella optional. |
 | Release and security safeguards | 5 | Maintain dependency audits and rollback checks. Verify private findings when available. |
 
@@ -30,10 +30,26 @@ consent and rights clearance remain separate from passing automated tests.
 
 - **R5** — [Source menu scenarios](../tests/test_personal_sources.py) cover
   completed personal checks. A match or an unknown cloud result avoids
-  automatic external search. Measure end-to-end latency separately on TV.
+  automatic external search. [Reader timings](../tests/test_source_discovery.py)
+  separate each simulated wait. An explicit local-only choice skips all
+  other readers. [Cloud selection](../tests/test_cloud_selection.py) checks
+  the same download before and after title and rights confirmation.
+  [Supplied media](../tests/test_direct_media.py)
+  goes directly to a recording player for the supported synthetic HTTPS
+  fixtures. Host links still require separate confirmation. Cloud playback
+  stays disabled. Measure end-to-end latency separately on TV.
 - **R2** — [List recovery](../tests/test_list_recovery.py) covers explicit
-  movie changes and fresh membership checks before manual retry. Pending
-  state is in memory. Verify restart recovery before enabling writes.
+  movie changes and fresh membership checks before manual retry. The
+  [restart rehearsal](../tests/test_list_restart.py) checks pending changes
+  in a private fixture without resending them. Verify durable storage and
+  account isolation on the device before enabling writes.
+- **R1 and R3** — [Reporting](../tests/test_session_reporting.py) guards
+  file identity and [corrections](../tests/test_history_correction.py)
+  preserve earlier plays. [History recovery](../tests/test_history_restart.py)
+  checks a private checkpoint against fresh history after restart. Never
+  replay an uncertain mark. Reporting state still lives in memory.
+- **R7** — All 108 retained packages use MIT. Verify historical notices
+  independently of future licence text before considering relicensing.
 
 ## Source checkpoint after PR #234
 

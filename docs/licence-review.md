@@ -26,16 +26,71 @@ for byte. Both manifests declare MIT and both notices match [LICENSE](../LICENSE
   distributions were present in these ZIPs. [Tooling evidence](tooling-licenses.md)
   covers defusedxml, markdown-it-py, mdurl and Ruff. Verify remaining tool
   terms for applicable uses and any generated material before redistribution.
-- The two Development manifests also declare MIT. Review their generated
-  packages, guides and site separately. Preserve all 108 retained archives
-  and existing MIT grants. Only the two current ZIPs were compared above.
+
+## Offline Development package check
+
+At `3730443`, the add-ons, archive inventory, licence and Development builder
+matched the #240 snapshot. Built both 0.1.0 ZIPs in temporary directories with
+[the fabricated configuration](../tests/test_development_download.py) and
+[the offline builder](../tools/build_development_test.py). Both SHA-256
+sidecars and CRC checks passed. Deployment configuration can change these ZIPs.
+
+| Package | Members matching source and root MIT notice byte for byte | Generated members checked separately |
+|---|---|---|
+| Development program | 38 (35 Python files, icon, manifest and licence) | One configuration JSON |
+| Development video | 41 (36 Python files, three PNGs, manifest and licence) | Configuration JSON and build JSON |
+
+Both manifests declare MIT. Both configurations matched the fixture. The
+video build record identified 0.17.94 and matched an independent calculation
+of the runtime fingerprint from the sorted, length-prefixed paths and bytes.
+
+## Release compatibility blocker
+
+All 108 retained archives had one licence file matching the current root
+notice and an MIT manifest declaration. [Repository generation](../tools/repository.py)
+and [verification](../tools/verify_repository.py) compare historical notices
+with the root file. The retained manifest check also requires MIT. Replacing
+the root text alone would reject historical packages and break rollback.
+
+Before any transition, test a mixed inventory against explicit licence and
+notice expectations per release. Accept each unchanged historical ZIP and
+reject substituted notices, mismatched declarations and altered hashes.
+Keep all published bytes and prior grants intact. Review the MIT checks in
+both builders and the MIT wording in the [site](../tools/build_site.py)
+and [guides](../tools/guide_page.py) against the approved scope.
+
+## Tool metadata and release hashes
+
+On 2026-12-29, 14 installed distributions matched locked versions. To
+cover all 32 distinct pins, the review also queried the [PyPI release
+JSON endpoint](https://docs.pypi.org/api/json/#get-a-release) for each
+name and version in the [build](../tools/build-requirements.txt),
+[quality](../tools/quality-requirements.txt) and [security](../tools/security-requirements.txt)
+locks. All 473 distinct pinned SHA-256 values appeared in the corresponding
+release file lists. This compares metadata without installing packages or
+independently authenticating their publishers.
+
+| Declared licence or classifier | Tools and transitive dependencies |
+|---|---|
+| MIT | PyYAML, charset-normalizer, filelock, markdown-it-py, mdurl, packageurl-python, pip-requirements-parser, platformdirs, pyparsing, rich, ruff, tomli, tomli_w, urllib3 |
+| Apache 2.0 | CacheControl, bandit, cyclonedx-python-lib, license-expression, msgpack, py-serializable, requests, sortedcontainers, stevedore |
+| Apache family, version to confirm | pip_api, pip_audit |
+| Apache-2.0 OR BSD-2-Clause | packaging |
+| BSD-2-Clause | Pygments, boolean.py |
+| BSD-3-Clause | idna |
+| MPL-2.0 | certifi |
+| PSFL or PSF-2.0 | defusedxml, typing_extensions |
+
+These declarations describe tooling. Check actual notices, bundled
+components and any redistributed output before relying on them for
+licence compatibility. Recheck changed pins and hashes after upgrades.
 
 ## Evidence still required
 
 | Area | Evidence and next check |
 |---|---|
 | Rights | Full Git history through f0044c2 has 327 non-merge commits with one author name, Susanto Budi Nugroho, and two author addresses. No Co-authored-by trailers were found. Confirm the rights of the named copyright holder, susanto-dev, including any contributions, employer claims or imported material. Git attribution alone cannot establish those rights. |
-| Artwork | The README describes original placeholders. Check creation records and reuse rights for icon.png, poster.png and fanart.png against the artwork history at c4286e1 and cff39d2. Keep separate evidence for logo and name rights. |
+| Artwork | The README describes original placeholders. The poster and fanart date to `c4286e1`. Only the icon changed in `cff39d2`. Verify creation records and reuse rights for each image. Keep separate evidence for logo and name rights. |
 | Kodi and services | Review current Kodi branding and distribution rules for the intended channel. The [checker evaluation](tooling-licenses.md) is incomplete. Confirm [Trakt access](trakt-authentication.md), [Real-Debrid terms](playback-plan.md#security-terms-and-costs), [subtitle service conditions](subtitle-feasibility.md), applicable privacy rules and attribution before expanding use. No service permission follows from a code licence. |
 | Distribution | Review proposed origin and modification notices and trademark reservations against [GPLv3 section 7](https://opensource.org/license/gpl-3-0). Check corresponding source delivery and distinguish official releases from forks. SHA-256 alone cannot authenticate a publisher. Verify signing, official IDs and reporting instructions separately. |
 

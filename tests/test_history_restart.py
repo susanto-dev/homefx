@@ -1,0 +1,137 @@
+"""Fabricated viewing history across process loss and explicit readback."""
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+from tools.history_restart import HistoryRestart, HistoryView
+from resources.lib.trakt_actions import ActionResult
+
+
+NOW = datetime(2026, 12, 29, tzinfo=timezone.utc)
+PREVIOUS = (41, NOW - timedelta(days=5))
+LATEST = (17, NOW)
+TITLE = HistoryView(3, 'episode', 52, (PREVIOUS, LATEST), True)
+BEFORE = replace(TITLE, plays=(PREVIOUS,))
+
+
+class HistoryRestartTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.profile = Path(folder.name)
+        self.account = ('example_account', 3)
+        self.exclusive = True
+        self.read = Mock(return_value=TITLE)
+        self.record = Mock(side_effect=TimeoutError())
+        self.confirm = Mock(return_value=True)
+
+    def open(self):
+        return HistoryRestart(self.profile, lambda: self.account, lambda: self.exclusive,
+                              self.read, self.record)
+
+    def test_interrupted_mark_never_replays_even_with_retry_consent(self):
+        self.read.return_value = BEFORE
+        self.record.side_effect = SystemExit()
+        with self.assertRaises(SystemExit):
+            self.open().choose(BEFORE, 'mark_watched', self.confirm, watched_at=NOW)
+        self.assertEqual(self.open().choose(BEFORE, 'mark_watched', self.confirm, watched_at=NOW), 'pending')
+        self.assertEqual(self.open().check(retry_removal=self.confirm), 'unchanged')
+        self.read.return_value = replace(TITLE, plays=(PREVIOUS, LATEST, (2, NOW)))
+        self.assertEqual(self.open().check(), 'pending')
+        self.read.return_value = TITLE
+        self.assertEqual(self.open().check(), 'observed')
+        self.assertEqual(self.open().check(), 'idle')
+        self.assertEqual(self.confirm.call_count, 1)
+        self.assertEqual(self.record.call_count, 1)
+
+    def test_verified_removal_cannot_be_retried_after_a_stale_second_read(self):
+        self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
+        self.read.reset_mock()
+        self.read.side_effect = [BEFORE, TITLE, TITLE]
+        self.assertEqual(self.open().check(retry_removal=self.confirm), 'still_watched')
+        self.assertEqual(self.read.call_count, 1)
+        self.assertEqual(self.record.call_count, 1)
+        self.assertEqual(self.confirm.call_count, 1)
+        self.assertEqual(self.open().check(), 'idle')
+
+    def test_retry_rechecks_history_after_confirmation(self):
+        self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
+        self.read.side_effect = [TITLE, BEFORE]
+        self.assertEqual(self.open().check(retry_removal=self.confirm), 'blocked')
+        self.assertEqual(self.record.call_count, 1)
+        self.assertEqual(self.confirm.call_count, 2)
+
+    def test_uncertain_undo_requires_exact_remaining_history(self):
+        self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
+        for unknown in (replace(BEFORE, complete=False), replace(BEFORE, kind='movie'),
+                        replace(BEFORE, trakt_id=53), replace(BEFORE, generation=4),
+                        replace(BEFORE, plays=()), replace(BEFORE, plays=((42, PREVIOUS[1]),))):
+            self.read.return_value = unknown
+            self.assertEqual(self.open().check(retry_removal=self.confirm), 'pending')
+        self.read.return_value = BEFORE
+        self.assertEqual(self.open().check(), 'still_watched')
+        self.assertEqual(self.open().check(), 'idle')
+        self.assertEqual(self.record.call_count, 1)
+
+    def test_selected_removal_retry_rechecks_choice_and_reporter(self):
+        self.assertEqual(self.open().choose(TITLE, 'remove_selected', self.confirm, viewing_id=41), 'pending')
+        self.assertEqual(self.open().check(), 'unchanged')
+        self.assertEqual(self.open().check(retry_removal=lambda _: False), 'cancelled')
+        self.exclusive = False
+        self.assertEqual(self.open().check(retry_removal=self.confirm), 'blocked')
+        self.exclusive = True
+        self.record.side_effect = [ActionResult('confirmed', 'removed')]
+        self.assertEqual(self.open().check(retry_removal=self.confirm), 'still_watched')
+        self.assertEqual([call.args[0].viewing_id for call in self.record.call_args_list], [41, 41])
+        self.assertEqual(self.open().check(), 'idle')
+
+    def test_private_profile_and_account_binding(self):
+        self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
+        path = self.open()._path
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        for text in (self.account[0], PREVIOUS[1].isoformat()):
+            self.assertNotIn(text, path.read_text())
+        for account in (('another', 3), ('example_account', 4)):
+            self.account = account
+            self.assertEqual(self.open().check(), 'stale')
+        self.account = ('example_account', 3)
+        with TemporaryDirectory() as other:
+            self.profile = Path(other)
+            self.open()._path.touch(mode=0o600)
+            self.open()._path.write_bytes(path.read_bytes())
+            self.assertEqual(self.open().check(), 'stale')
+        self.assertEqual(self.read.call_count, 1)
+
+    def test_checkpoint_failure_and_missing_or_corrupt_state_block_dispatch(self):
+        self.assertEqual(self.open().check(), 'idle')
+        flow = self.open()
+        with patch.object(flow, '_save', side_effect=OSError()):
+            self.assertEqual(flow.choose(TITLE, 'undo_latest', self.confirm), 'unavailable')
+        for raw in ('null', '[1]', 'x' * 513):
+            flow._path.write_text(raw)
+            self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'unavailable')
+        flow._path.unlink()
+        self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'unavailable')
+        self.record.assert_not_called()
+
+    def test_identity_changes_after_loading_journal_blocks_readback(self):
+        self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
+        self.read.reset_mock()
+        flow = self.open()
+        flow._current = Mock(side_effect=[self.account, ('another', 3)])
+        self.assertEqual(flow.check(), 'stale')
+        self.read.assert_not_called()
+
+    def test_account_switch_during_checkpoint_cannot_record(self):
+        self.assertEqual(self.open().check(), 'idle')
+        flow = self.open()
+        def switch(row):
+            self.open()._save(row)
+            self.account = ('another', 3)
+        with patch.object(flow, '_save', side_effect=switch):
+            self.assertEqual(flow.choose(TITLE, 'undo_latest', self.confirm), 'pending')
+        self.assertEqual(self.open().check(), 'stale')
+        self.record.assert_not_called()

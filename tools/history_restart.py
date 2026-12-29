@@ -1,0 +1,122 @@
+"""Private offline checkpoint for one synthetic viewing correction.
+
+The trusted harness owns the profile and callbacks. Persist a fingerprint of
+the starting plays instead of a history dump. Only explicit check() reads
+back an uncertain result. No transport, unattended dispatch or user data.
+"""
+from dataclasses import replace
+from datetime import datetime
+import hashlib
+import json
+from tools.history_correction import HistoryCorrection, HistoryView, _id, _plan, _utc
+from tools.private_checkpoint import PrivateCheckpoint
+
+
+def _fingerprint(fields, plays):
+    rows = [(key, value.isoformat()) for key, value in sorted(plays.items())]
+    return hashlib.sha256(json.dumps([fields, rows]).encode('ascii')).hexdigest()
+
+
+class HistoryRestart(PrivateCheckpoint):
+    """One private POSIX profile. A verified account probe returns (UUID, generation)."""
+
+    def __init__(self, profile, current, sole_reporter, read, record):
+        super().__init__(profile, 'simulated-history.json', current)
+        self._sole = sole_reporter
+        self._read, self._record = read, record
+
+    def choose(self, view, operation, confirm, *, viewing_id=None, watched_at=None):
+        def start(session):
+            return session.choose(operation, confirm, viewing_id=viewing_id, watched_at=watched_at)
+        return self._run(view, start)
+
+    def check(self, *, retry_removal=None):
+        return self._run(None, None, retry_removal)
+
+    def _run(self, view, start, retry=None):
+        return self._transaction(lambda identity, row: self._resume(identity, row, view, start, retry))
+
+    def _resume(self, identity, row, view, start, retry):
+        def generation():
+            return identity[1] if self._identity() == identity else None
+
+        failed = False
+
+        def record(intent):
+            nonlocal failed
+            if start:
+                fields = ['v1', *identity, intent.kind, intent.trakt_id, intent.operation,
+                          intent.viewing_id, intent.watched_at.isoformat()]
+                try:
+                    self._save([*fields, _fingerprint(fields, session._plays)])
+                except OSError:
+                    failed = True
+                    return None
+            if self._sole() is not True or generation() != intent.generation:
+                return None
+            return self._record(intent)
+
+        if row == ['v1']:
+            if not start:
+                return 'idle'
+            session = HistoryCorrection(view, generation, self._sole, self._read, record)
+            result = start(session)
+        else:
+            if type(row) is not list or len(row) != 9 or row[0] != 'v1':
+                return 'unavailable'
+            _, account, version, kind, title, operation, target, stamp, digest = row
+            if type(version) is not int or (account, version) != identity:
+                return 'stale'
+            if (kind not in ('movie', 'episode') or not _id(title) or type(stamp) is not str
+                    or operation not in ('undo_latest', 'remove_selected', 'mark_watched')
+                    or (target is not None if operation == 'mark_watched' else not _id(target))):
+                return 'unavailable'
+            when = datetime.fromisoformat(stamp)
+            if not _utc(when):
+                return 'unavailable'
+            if start:
+                return 'pending'
+            if generation() != version:
+                return 'stale'
+            try:
+                fresh = self._read(version, kind, title)
+            except Exception:
+                return 'pending'
+            if (generation() != version or type(fresh) is not HistoryView
+                    or (fresh.generation, fresh.kind, fresh.trakt_id) != (version, kind, title)):
+                return 'pending'
+            plays = fresh.index()
+            if plays is None:
+                return 'pending'
+            # Undo only the expected delta in memory to reconstruct the baseline.
+            if target is not None:
+                plays.setdefault(target, when)
+            else:
+                matching = [key for key, value in plays.items() if value == when]
+                if len(matching) == 1:
+                    del plays[matching[0]]
+            if _fingerprint(row[:-1], plays) != digest:
+                return 'pending'
+            baseline = replace(fresh, plays=tuple(plays.items()))
+            intent = _plan(baseline, plays, operation, target if operation == 'remove_selected' else None,
+                           when if target is None else None)
+            if intent is None or (intent.viewing_id, intent.watched_at) != (target, when):
+                return 'unavailable'
+
+            # Reconcile against the exact observation used to rebuild the
+            # baseline. A retry after confirmation still needs a new read.
+            first_read = True
+
+            def read_history(*args):
+                nonlocal first_read
+                if first_read:
+                    first_read = False
+                    return fresh
+                return self._read(*args)
+
+            session = HistoryCorrection(baseline, generation, self._sole, read_history, record)
+            session._pending = intent
+            result = session.check(retry_removal=retry)
+        if session._closed:
+            self._save(['v1'])
+        return 'unavailable' if failed else result
