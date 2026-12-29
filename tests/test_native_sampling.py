@@ -16,7 +16,8 @@ class PositionSamplerTests(unittest.TestCase):
         self.player.getTime = Mock(return_value=30.5)
         self.player.getTotalTime = Mock(return_value=100)
         self.generation = 4
-        self.session = RecordingSession(self.player, 4, lambda: False, lambda: self.generation,
+        self.owner = Mock(side_effect=lambda: self.generation)
+        self.session = RecordingSession(self.player, 4, lambda: False, self.owner,
                                         playing_file=self.player.getPlayingFile)
         self.choose()
         self.sampler = PositionSampler(self.session.callbacks)
@@ -97,6 +98,40 @@ class PositionSamplerTests(unittest.TestCase):
         self.player.getPlayingFile.side_effect = None
         self.assertEqual(pause(), EventResult.ACCEPTED)
         self.assertEqual(self.sampler.sample(), EventResult.ACCEPTED)
+
+    def _pause_in_snapshot(self, after_reads):
+        self.deliver('onAVStarted')
+        self.player.getPlayingFile.reset_mock()
+        pending = []
+
+        def owner():
+            reads = self.player.getTime.call_count + self.player.getTotalTime.call_count
+            if reads == after_reads and not pending:
+                pending.append(self.session.callbacks.callback('onPlayBackPaused'))
+                self.player.getPlayingFile.side_effect = RuntimeError('file temporarily unavailable')
+            return self.generation
+
+        self.owner.side_effect = owner
+        self.assertEqual(self.sampler.sample(), EventResult.STALE)
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(self.player.getPlayingFile.call_count, after_reads)
+        self.assertEqual(self.player.getTime.call_count + self.player.getTotalTime.call_count, after_reads)
+        self.assertIsNone(self.session.current.snapshot().position)
+        self.player.getPlayingFile.side_effect = None
+        self.assertEqual(pending[0](), EventResult.ACCEPTED)
+        self.player.getTime.return_value = 12
+        self.assertEqual(self.sampler.sample(), EventResult.ACCEPTED)
+        self.deliver('onPlayBackStopped')
+        self.assertEqual(self.session.current.stopped_bookmark()['position'], 12)
+
+    def test_pause_in_initial_snapshot_blocks_first_file_probe(self):
+        self._pause_in_snapshot(0)
+
+    def test_pause_in_snapshot_between_timer_reads_preserves_recording(self):
+        self._pause_in_snapshot(1)
+
+    def test_pause_in_final_snapshot_discards_pair_without_losing_file(self):
+        self._pause_in_snapshot(2)
 
     def test_stop_during_duration_read_vetoes_sample_until_replay(self):
         self.deliver('onAVStarted')
