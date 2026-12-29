@@ -176,41 +176,61 @@ class SkinDiscoveryTests(TestCase):
         self.picker.assert_not_called()
         self.assert_no_dispatch()
 
-    def test_cancellation_at_the_last_profile_read_blocks_both_boundaries(self):
-        # Measure the last profile probe before each side effect on an
-        # uninterrupted rehearsal, then cancel precisely on that probe.
+    def test_cancel_and_revoke_at_the_final_probes_block_both_boundaries(self):
+        # Calibrate the last profile and cancellation probes before each UI
+        # action, then interrupt the same journey precisely at those points.
         for scope in ('local', 'supplied'):
-            probes = 0
-            boundaries = []
+            for revoke in (False, True):
+                with self.subTest(scope=scope, revoke=revoke):
+                    self.check_boundaries(scope, revoke)
+
+    def check_boundaries(self, scope, revoke):
+        boundaries = []
+        checks = 0
+
+        class Sink(list):
+            def append(self, value):
+                boundaries.append(checks)
+                super().append(value)
+
+        def picker(*_):
+            boundaries.append(checks)
+            return 0
+
+        def run(limit):
+            nonlocal checks
+            boundaries.clear()
 
             def profile():
-                nonlocal probes
-                probes += 1
+                nonlocal checks
+                if not revoke:
+                    checks += 1
                 return self.owner
 
-            class Sink(list):
-                def append(self, value):
-                    boundaries.append(probes)
-                    super().append(value)
+            def cancelled():
+                nonlocal checks
+                if not revoke:
+                    return limit is not None and checks >= limit
+                checks += 1
+                if checks == limit:
+                    catalogue.revoke(5)
+                return False
 
-            def pick(*_):
-                boundaries.append(probes)
-                return 0
+            listing = Playlist(5, 'Private', 'viewer', True, (Title('movie', 8, 'Selected'),))
+            catalogue = PlaylistCatalogue('viewer', 4, [listing], profile)
+            self.rows = HomeRows(catalogue)
+            self.rows.pin(5)
+            self.selection = open_details(self.rows, home_window(self.rows, 202), 5, 'movie', 8)
+            self.source = SkinSource(self.rows, cancelled)
+            self.source._recorder.items = Sink()
+            self.source._media.items = Sink()
+            checks = 0
+            return self.discover(scope=scope, picker=picker)
 
-            def run(limit):
-                nonlocal probes
-                self.source = SkinSource(self.rows, lambda: probes >= limit)
-                self.source._recorder.items = Sink()
-                self.source._media.items = Sink()
-                probes = 0
-                boundaries.clear()
-                return self.discover(scope=scope, picker=pick)
-
-            self.catalogue._probe = profile
-            self.assertEqual(run(float('inf')), 'accepted')
-            before_pick, before_record = boundaries
-            self.assertNotEqual(run(before_pick), 'accepted')
-            self.assertEqual(boundaries, [])
-            self.assertNotEqual(run(before_record), 'accepted')
-            self.assertEqual(boundaries, [before_pick])
-            self.assert_no_dispatch()
+        self.assertEqual(run(None), 'accepted')
+        before_pick, before_record = boundaries
+        self.assertNotEqual(run(before_pick), 'accepted')
+        self.assertEqual(boundaries, [])
+        self.assertNotEqual(run(before_record), 'accepted')
+        self.assertEqual(boundaries, [before_pick])
+        self.assert_no_dispatch()

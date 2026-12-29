@@ -153,6 +153,7 @@ class SkinSource:
             def granted():
                 # No callback after the final cancellation probe.
                 return (self._rows.revision is selection._revision
+                        and self._rows._snapshot()._retains(selection._row_id)
                         and (type(identity) is EpisodeChoice or _title(identity) == title)
                         and grants.current())
 
