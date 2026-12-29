@@ -148,6 +148,22 @@ class LocalRestartTests(WidgetDirectoryFixture, TestCase):
         self.assertEqual(nested, [False, None, False, None])
         self.assertEqual(self.load().position, 3000)
 
+    def test_cancellation_in_last_row_guard_vetoes_save(self):
+        self.start()
+        self.stop()
+        guard = self.movie._guard
+        checks = []
+
+        def observe():
+            checks.append(True)
+            return guard()
+
+        self.movie._guard = observe
+        self.menu._cancelled = lambda: len(checks) >= 2
+        self.assertFalse(self.save())
+        self.assertTrue(self.menu._cancelled())
+        self.assertIsNone(self.load())
+
     def test_withdrawn_list_cannot_overwrite_previous_stop_during_owner_check(self):
         self.start()
         self.stop()
