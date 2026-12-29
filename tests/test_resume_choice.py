@@ -20,6 +20,19 @@ def choose(local=TV, trakt=REMOTE, **changes):
 
 
 class ResumeChoiceTests(unittest.TestCase):
+    def test_reusing_title_input_cannot_transfer_progress_or_completion(self):
+        for original in (TV, FINISHED):
+            title = TITLE.copy()
+            saved = replace(original, identity=title)
+            title['trakt_id'] = 45
+            self.assertEqual(choose(saved, None, identity=title), ResumeChoice('unavailable'))
+            self.assertEqual(choose(saved, None), choose(original, None))
+
+    def test_saved_identity_is_read_only(self):
+        saved = replace(TV, identity=TITLE.copy())
+        with self.assertRaises(TypeError):
+            saved.identity['trakt_id'] = 45
+
     def test_later_rewind_wins_in_either_direction(self):
         self.assertEqual(choose(), ResumeChoice('suggest', (('trakt', 2400),)))
         self.assertEqual(choose(REMOTE, TV), ResumeChoice('suggest', (('local', 2400),)))

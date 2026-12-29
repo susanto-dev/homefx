@@ -1,6 +1,7 @@
 """R9 offline suggestions for a single verified profile. Never seek or sync."""
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from types import MappingProxyType
 
 from tools.direct_selection import _title
 from resources.lib.playback_events import _integer, _seconds, MAX_SECONDS
@@ -12,13 +13,20 @@ class Activity:
     """Trusted fixtures must omit unreliable timestamps and separately verify completion."""
     account: str
     generation: int
-    identity: dict
+    identity: dict | MappingProxyType
     edition: str
     duration: float
     at: datetime | None
     position: float | None
     verified: bool
     completed: bool = False
+
+    def __post_init__(self):
+        # Copy even a read-only view: its caller may retain the backing dict.
+        value = self.identity
+        if type(value) is MappingProxyType:
+            value = dict(value)
+        object.__setattr__(self, 'identity', MappingProxyType(_title(value) or {}))
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -62,7 +70,7 @@ def recommend(identity, account, generation, edition, duration, *, as_of, local=
         if (type(item) is not Activity or item.verified is not True
                 or type(item.account) is not str or item.account != account
                 or not _integer(item.generation, 1) or item.generation != generation
-                or _title(item.identity) != title or type(item.completed) is not bool
+                or item.identity != title or type(item.completed) is not bool
                 or not _edition(item.edition) or not _seconds(item.duration, MAX_SECONDS)
                 or not item.duration):
             return invalid
