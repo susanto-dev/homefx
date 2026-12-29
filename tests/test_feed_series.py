@@ -228,6 +228,61 @@ class FeedSeriesTests(unittest.TestCase):
             row, = self.reopen().widget_feed_episode_details('continue', ref, item, 1, 1)['items']
             self.assertEqual(row['release_status'], 'aired')
 
+    def test_continue_expiry_rechecks_source_before_season_counts_filters_and_details(self):
+        ref, item = self.source('continue')
+        original = deepcopy(self.session.responses)
+        for change, method, args in (
+                ('removed', 'widget_feed_seasons', ()),
+                ('watched', 'widget_feed_episodes', (1, 'aired_unwatched')),
+                ('reset', 'widget_feed_episode_details', (1, 2)),
+                ('upcoming', 'widget_feed_episode_details', (1, 1))):
+            with self.subTest(change=change):
+                responses = self.session.responses = deepcopy(original)
+                self.session.calls.clear()
+                clock = [0]
+                library = Library(self.session, preferences=self.preferences, cache=MemoryCache(clock=lambda: clock[0]))
+
+                def expire(key):
+                    if key != ('season_episodes', 20, 1):
+                        return
+                    clock[0] = 31
+                    if change == 'removed':
+                        responses[('paused',)] = []
+                    elif change == 'watched':
+                        progress = responses[('show_progress', 20, False)]['progress']
+                        progress['seasons'][0]['episodes'][0]['completed'] = True
+                    elif change == 'reset':
+                        responses[('paused',)][0]['progress'] = 0
+                    else:
+                        responses[key]['episodes'][0]['first_aired'] = '2027-01-01T00:00:00Z'
+
+                self.session.hook = expire
+                with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+                    getattr(library, method)('continue', ref, item, *args)
+                self.assertEqual(self.session.calls.count(('paused',)), 2)
+                self.assertEqual(self.session.calls.count(('show_progress', 20, False)), 2)
+
+    def test_episode_only_continue_checks_new_pause_even_when_browsing_another_season(self):
+        feed = 'continue_episodes'
+        ref = next(row['ref'] for row in self.library.widget_continue_sources()['items'] if row.get('feed') == feed)
+        item = self.library.widget_continue(ref, feed)['items'][0]['item_ref']
+        responses = self.session.responses
+        responses[('show_seasons', 20)]['seasons'].append({'number': 2, 'ids': {'trakt': 2002}, 'episode_count': 1})
+        responses[('season_episodes', 20, 2)] = {'show_id': 20, 'episodes': [
+            dict(self.episodes[0], season=2, ids={'trakt': 301})]}
+
+        def update_pause(key):
+            if key == ('season_episodes', 20, 2):
+                responses[('paused',)][0]['progress'] = progress
+
+        self.session.hook = update_pause
+        progress = 45
+        row, = self.reopen().widget_feed_episodes(feed, ref, item, 2)['items']
+        self.assertEqual(row['trakt_id'], 301)
+        progress = 100
+        with self.assertRaisesRegex(ApiError, 'unavailable_selection'):
+            self.reopen().widget_feed_episodes(feed, ref, item, 2)
+
     def test_calendar_reopen_rejects_replaced_or_moved_episode_before_history(self):
         ref, item = self.source('calendar')
         future = self.episodes[2]

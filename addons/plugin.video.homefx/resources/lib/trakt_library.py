@@ -1092,7 +1092,7 @@ class Library:
         self._widget_reference(item_ref)
         if type(feed) is not str:
             raise ApiError('invalid_feed')
-        source_episodes = trakt_views._EpisodeIdentities()
+        source_episodes = trakt_views._FeedEpisodes()
         if feed in ('continue', 'continue_episodes'):
             result = self._continue_feed(ref, feed, item_ref, source_episodes, now=now)
         elif feed in CALENDAR_KINDS:
@@ -1102,6 +1102,8 @@ class Library:
         row = result['items'][0]
         if row['kind'] != 'episode':
             raise ApiError('unavailable_selection')
+        if feed in ('continue', 'continue_episodes'):
+            source_episodes.continue_id = row['trakt_id']
         show = {'trakt_id': metadata_id(row.get('show_trakt_id'))}
         # Continue Watching may know the show ID without its title. Do not use the
         # episode title as the show's name or fetch an unrelated metadata source.
@@ -1592,7 +1594,7 @@ class Library:
             self._check_source_episodes(_source_episodes, show_id, entries)
             progress = read("show_progress", show_id, season == 0)
             pauses = read("paused")
-            rows = trakt_views.episodes(metadata, progress, pauses, now)
+            rows = trakt_views.episodes(metadata, progress, pauses, now, _feed=_source_episodes)
             if episode_filter == "aired_unwatched":
                 rows = [row for row in rows if row["aired_unwatched"]]
             self._assert_view(generation, revision)
@@ -1681,7 +1683,7 @@ class Library:
             progress = read("show_progress", show_id, include_specials)
             pauses = read("paused") if _pauses is None else _pauses
             rows = trakt_views.episodes({"show_id": show_id, "episodes": episodes},
-                                        progress, pauses, now)
+                                        progress, pauses, now, _feed=_source_episodes)
             # episodes() already returns narrative order.
             if episode_filter != 'all':
                 rows = trakt_views.episode_filter(rows, episode_filter)

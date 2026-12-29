@@ -86,6 +86,23 @@ class _EpisodeIdentities:
             raise ApiError("mismatched_show")
 
 
+class _FeedEpisodes(_EpisodeIdentities):
+    """Evidence carried from a source feed into a nested season read."""
+    continue_id = None
+
+    def check_continue(self, show_id, watched, pauses, by_number):
+        # Season loading can outlast the original history cache. A second
+        # snapshot must still support the pause, even in another season.
+        ident = self.continue_id
+        if ident is None:
+            return
+        key = self.positions[ident]
+        source = by_number.get(key)
+        if (not pauses.match(show_id, ident, key) or watched.get(key) is True
+                or (source is not None and source["release_status"] != "aired")):
+            raise ApiError("unavailable_selection")
+
+
 class _EpisodePauses(_EpisodeIdentities):
     """Keep supplied episode coordinates even when a newer event lacks them."""
 
@@ -250,7 +267,7 @@ def browse_list(items, now=None, *, only_kind=None, window=None, compact=False):
     return result
 
 
-def episodes(metadata, watched_snapshot, paused=(), now=None):
+def episodes(metadata, watched_snapshot, paused=(), now=None, *, _feed=None):
     """Return season/episode order; watched progress uses show+season+number.
 
     Pauses join by episode Trakt ID and parent show ID. Supplied coordinates
@@ -261,7 +278,7 @@ def episodes(metadata, watched_snapshot, paused=(), now=None):
         raise ApiError("invalid_metadata")
     show_id = metadata.get("show_id")
     watched = _episode_progress(show_id, watched_snapshot)
-    return _episode_rows(show_id, metadata.get("episodes"), watched, paused, now)
+    return _episode_rows(show_id, metadata.get("episodes"), watched, paused, now, _feed=_feed)
 
 
 def _episode_progress(show_id, watched_snapshot):
@@ -295,7 +312,7 @@ def _episode_progress(show_id, watched_snapshot):
     return watched
 
 
-def _episode_rows(show_id, source, watched, paused, now):
+def _episode_rows(show_id, source, watched, paused, now, *, _feed=None):
     if not isinstance(source, list):
         raise ApiError("invalid_metadata")
     if isinstance(paused, _EpisodePauses):
@@ -324,6 +341,8 @@ def _episode_rows(show_id, source, watched, paused, now):
             row["title_unknown"] = True
         row.update(show_id=show_id, season=key[0], episode=key[1])
         by_number[key] = row
+    if _feed is not None:
+        _feed.check_continue(show_id, watched, pauses, by_number)
     return [by_number[key] for key in sorted(by_number)]
 
 
