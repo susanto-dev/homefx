@@ -228,7 +228,7 @@ class UnwatchedTests(DevelopmentVideoTests):
         self.assertTrue(ok)
         _, page, matches, detail, back, _ = selections(screen)
         label = 'Show 1 — (HD)Twin — S1E2 — Synthetic episode 202'
-        self.assertEqual(matches[1:], ('Matching episodes — page 1', (label,), 0))
+        self.assertEqual(matches[1:], ('Matching episodes — page 1', (label, 'Change search…'), 0))
         self.assertEqual(detail, matches)
         self.assertEqual(screen.details[0][1].splitlines()[0], label)
         self.assertEqual(back[1:], (page[1], page[2], 2))
@@ -242,13 +242,13 @@ class UnwatchedTests(DevelopmentVideoTests):
         self.unwatched_seasons_fixture(first=1)
         # Both Chapter episodes belong to the individual show but neither is Next.
         ok, screen = self.invoke('?action=unwatched_by_show', search_text='CHAPTER',
-                                 search_answers=[1, 2, -1, 4, 4, -1, -1, -1])
+                                 search_answers=[1, 2, 0, -1, 4, 4, -1, -1, -1])
         self.assertTrue(ok)
-        groups, next_page, retry, _, show, matches, back, restored = selections(screen)
-        self.assertIn('No matching episodes in this group', screen.details[0][1])
+        groups, next_page, miss, retry, _, show, matches, back, restored = selections(screen)
+        self.assertIn('No matching episodes in this group', miss[2][0])
         self.assertEqual(retry[1:], (next_page[1], next_page[2], 2))
         self.assertEqual(matches[2], ('Synthetic show 30 — S4E3 — Chapter 3',
-                                      'Synthetic show 30 — S4E4 — Chapter 4'))
+                                      'Synthetic show 30 — S4E4 — Chapter 4', 'Change search…'))
         self.assertEqual(back[1:], (show[1], show[2], 4))
         self.assertEqual(restored[2:], (groups[2], 4))
         self.assertEqual(len(self.service.requests), 14)
@@ -262,4 +262,38 @@ class UnwatchedTests(DevelopmentVideoTests):
                 self.assertFalse(ok)
                 self.assertEqual([e[0] for e in screen.events if e[0] in ('input', 'search_select')],
                                  ['search_select', 'search_select', 'input'])
+                self.assert_interrupted(screen, change)
+
+    def test_change_search_switches_between_raw_show_names_without_another_read(self):
+        self.escaped_shows_fixture()
+        start = len(self.service.requests)
+
+        def replace_input(screen):
+            screen.input = lambda heading: '(HD)TWIN'
+
+        ok, screen = self.invoke('?action=unwatched_by_show', search_text='[HD]TWIN',
+                                 search_answers=[0, 2, 1, 0, -1, -1, -1], on_search_input=replace_input)
+        self.assertTrue(ok)
+        _, parent, first, second, _, restored, _ = selections(screen)
+        self.assertIn('Show 1 — (HD)Twin', first[2][0])
+        self.assertIn('Show 2 — (HD)Twin', second[2][0])
+        self.assertIn(second[2][0], screen.details[0][1])
+        self.assertEqual(restored[1:], (parent[1], parent[2], 2))
+        self.assertEqual(len(self.service.requests) - start, 12)
+
+    def test_interrupted_change_after_miss_cannot_redisplay_private_titles(self):
+        self.next_fixture()
+        for change in ('abort', 'choose', 'disconnect'):
+            with self.subTest(change=change):
+                def replace_input(screen):
+                    def changed(heading):
+                        self.interrupt(screen, change)
+                        return 'episode'
+                    screen.input = changed
+
+                ok, screen = self.invoke('?action=unwatched_by_show', search_text='private absent',
+                                         search_answers=[0, 2, 1], on_search_input=replace_input)
+                self.assertFalse(ok)
+                self.assertEqual(len(selections(screen)), 3)
+                self.assertNotIn('Synthetic episode', repr(screen.details))
                 self.assert_interrupted(screen, change)

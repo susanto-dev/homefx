@@ -59,10 +59,35 @@ class ResumePromptTests(unittest.TestCase):
 
         self.assertEqual(self.dialog.call_args.args[2], (('local', None), ('trakt', NOW)))
 
-    def test_replaced_edition_with_matching_file_and_duration_needs_review(self):
+    def test_replaced_edition_with_matching_file_and_duration_rejects_plain_selection(self):
         self.view = replace(self.view, stopped_edition='other cut')
-        self.assertEqual(self.offer(), ('review_media', None))
-        self.dialog.assert_not_called()
+        self.assertEqual(self.offer(), ('stale', None))
+        choice, actions, times = self.dialog.call_args.args
+        self.assertEqual(choice.state, 'review_media')
+        self.assertEqual(choice.media, (('current', 'current', 7200), ('local', 'different', 7200),
+                                        ('trakt', 'same', 7200)))
+        self.assertNotIn('cut', repr((choice.media, choice.options, actions, times)))
+        self.assertEqual(choice.options, (('local', 3900), ('trakt', 2400)))
+        self.assertEqual(times, (('local', self.view.stopped_at), ('trakt', NOW)))
+        self.assertEqual(actions, ('beginning', 'cancel'))
+        self.assertEqual(self.offer(), ('stale', None))
+        self.dialog.assert_called_once()
+
+    def test_local_offline_cut_requires_explicit_confirmation_and_never_seeks(self):
+        self.view = replace(self.view, trakt=None, stopped_edition='other cut')
+        self.dialog.return_value = ('confirm', 0)
+        self.assertEqual(self.offer(), ('resume', 3900))
+        self.assertIsNone(self.selection.snapshot().position)
+
+    def test_duration_change_during_review_discards_confirmation(self):
+        self.view = replace(self.view, duration=4500)
+
+        def replace_cut(*_):
+            self.view = replace(self.view, duration=4501)
+            return ('confirm', 0)
+
+        self.dialog.side_effect = replace_cut
+        self.assertEqual(self.offer(), ('stale', None))
 
     def test_unverified_previous_edition_never_inherits_current_edition(self):
         self.view = replace(self.view, stopped_edition=None)

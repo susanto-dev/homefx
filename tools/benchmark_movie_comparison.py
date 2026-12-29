@@ -40,10 +40,15 @@ def measure():
         reads, answers = [], []
         for index, count in enumerate(_COUNTS):
             answers.extend([index, 21, (count - 1) // 20, (count - 1) % 20, -1])
-        # From the last page of Undated unwatched, find 180 matches across
-        # the entire group. Walk all nine pages and open the final detail.
-        answers[-1:] = [22, 20] + [21] * 7 + [19, -1, -1]
-        ok, screen = client.invoke('?action=compare_movies', search_text='  MoViE 10  ', search_answers=answers + [-1],
+        # Recover from a miss on the last page of Undated unwatched.
+        # Walk all nine pages of the new search and open the final detail.
+        answers[-1:] = [22, 1, 20] + [21] * 7 + [19, -1, -1]
+
+        def change_input(screen):
+            screen.input = lambda heading: '  MoViE 10  '
+
+        ok, screen = client.invoke('?action=compare_movies', search_text='Absent', search_answers=answers + [-1],
+                                   on_search_input=change_input,
                                    on_search_select=lambda _: reads.append(len(service.requests)))
         paths = catalogue.ACCOUNT + catalogue.PAGES + [_PAUSES, _WATCHED]
         client.assertEqual(service.requests, [('api.trakt.tv', 'GET', path, None) for path in paths])
@@ -68,14 +73,16 @@ def measure():
             if index + 1 < len(filters):
                 client.assertEqual(picks[5 * index + 5][3], index)
 
-        pages = picks[5 * len(filters):-3]
+        miss, *pages = picks[5 * len(filters):-3]
+        client.assertIn('No matching movies', miss[2][0])
+        client.assertEqual(miss[2][1], 'Change search…')
         resumed, restored, menu_back = picks[-3:]
         client.assertEqual(len(pages), 9)
         matches = [title for page in pages for title in page[2] if title.startswith('Synthetic movie ')]
         client.assertEqual(len(matches), 180)
         for number, page in enumerate(pages, 1):
             client.assertEqual(page[1], f'Matching movies — page {number}')
-            client.assertNotIn('Find in this group…', page[2])
+            client.assertEqual(page[2][-1], 'Change search…')
         client.assertEqual(resumed[1:], (pages[-1][1], pages[-1][2], 19))
         client.assertIn(pages[-1][2][19], screen.details[-1][1])
         client.assertEqual(restored[1:], (back[1], back[2], len(back[2]) - 1))

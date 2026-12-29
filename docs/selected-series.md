@@ -70,6 +70,10 @@ across every page of the selected group. The search ignores case and
 keeps the group's order. HomeFX keeps the query local. Press **Back**
 from the matches to return to **Find in this group…** on your original page.
 
+Choose **Change search…** below the matches or the no-results message.
+A new query searches the entire episode group again without contacting Trakt.
+Cancel the keyboard to keep your current results and page.
+
 If a show has qualifying episodes in more than one season, choose **Go to
 season…** below the episodes. Each season shows its count of aired unwatched
 episodes. Pick a season to move to its first qualifying episode, even if

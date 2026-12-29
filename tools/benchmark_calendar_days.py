@@ -70,7 +70,7 @@ def _run(client, size):
     client.assertEqual(earlier[-1], results)
     client.assertEqual(menu[2:], (days[2], 7))
     episodes = [label for page in pages for label in page[2][:20]]
-    client.assertEqual(last[2][12:], ('Previous page', 'Go to page…'))
+    client.assertEqual(last[2][12:], ('Previous page', 'Go to page…', 'Change search…'))
     matches = [label for page in reversed(earlier) for label in page[2][:20]] + list(last[2][:12])
     needle = _QUERY.strip().casefold()
     client.assertEqual(matches, ['2026-12-31 ' + label for label in episodes if needle in label.casefold()])

@@ -1,9 +1,10 @@
 """Kodi callback names and tagged readings against a real offline observer."""
 import unittest
+from unittest.mock import Mock
 
 from test_native_playback import FIXTURE, MOVIE, RecordingPlayer
 from tools.native_callbacks import NativeCallbacks
-from tools.native_playback import EventResult, NativePlayback, PlaybackResult
+from tools.native_playback import EventResult, LocalSelection, NativePlayback, PlaybackResult
 
 
 def tags(sequence):
@@ -80,3 +81,19 @@ class NativeCallbackTests(unittest.TestCase):
         self.assertEqual(self.bridge.callback('onPlayBackEnded', **tags(3)), EventResult.TERMINAL)
         observed = self.playback.snapshot()
         self.assertEqual((observed.state, observed.position, observed.watched), ('session_changed', None, None))
+
+    def test_invalid_sample_never_probes_or_retires_the_selected_file(self):
+        file = Mock(return_value=FIXTURE)
+        selection = LocalSelection(RecordingPlayer(), 8, 4, lambda: False, lambda: 4,
+                                   confirmed=MOVIE, playing_file=file,
+                                   candidates=[dict(identity=MOVIE, fixture=FIXTURE, authorized=True)])
+        self.assertEqual(selection.choose(lambda _: 0), PlaybackResult.ACCEPTED)
+        bridge = NativeCallbacks(selection)
+        self.assertEqual(bridge.callback('onAVStarted', **tags(1)), EventResult.ACCEPTED)
+        file.reset_mock()
+        file.return_value = None
+        self.assertEqual(bridge.sample(80, 60, **tags(2)), EventResult.INVALID)
+        file.assert_not_called()
+        file.return_value = FIXTURE
+        self.assertEqual(bridge.sample(30, 60, **tags(2)), EventResult.ACCEPTED)
+        self.assertEqual(selection.snapshot().progress, 50)

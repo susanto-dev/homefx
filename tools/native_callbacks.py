@@ -1,5 +1,5 @@
 """Translate simulated Kodi player notifications into offline observations."""
-from tools.native_playback import EventResult
+from tools.native_playback import EventResult, PlaybackEvents
 
 
 # onPlayBackStarted alone cannot establish that audio or video has started.
@@ -32,6 +32,10 @@ class NativeCallbacks:
 
     def sample(self, position, duration=None, *, attempt_id=None, generation=None, sequence=None):
         """Forward a separate position reading in seconds, including seeks."""
+        # Match the capture handle's validation before a LocalSelection can
+        # consult (and permanently retire) the recording file.
+        if not PlaybackEvents._sample(position, duration):
+            return EventResult.INVALID
         return self._forward(attempt_id, generation, sequence, 'sample', position, duration)
 
     def _forward(self, attempt_id, generation, sequence, event, position=None, duration=None):
