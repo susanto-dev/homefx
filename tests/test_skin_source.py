@@ -146,3 +146,30 @@ class SkinSourceTests(TestCase):
                          'start_uncertain')
         self.assertEqual(self.source.recorded, ())
         self.assertEqual(self.choose(), 'busy')
+
+    def test_cancel_during_episode_read_before_menu_or_record(self):
+        for stop_at in (2, 4):
+            with self.subTest(stop_at=stop_at):
+                self.stop = False
+                self.picker.reset_mock()
+                view = SeriesSnapshot('viewer', 4, datetime(2026, 12, 1, tzinfo=timezone.utc),
+                                      [row(EPISODE, False, 44)])
+                calls = 0
+
+                def read():
+                    nonlocal calls
+                    calls += 1
+                    if armed and calls == stop_at:
+                        self.stop = True
+                    return view
+
+                armed = False
+                choice = choose_episode(self.rows, self.show, read, lambda _: 0)
+                armed = True
+                calls = 0
+                self.stop = False
+                result = self.choose(selection=self.show, identity=choice, local=[local(EPISODE)])
+                self.assertNotEqual(result, 'accepted')
+                self.assertTrue(self.stop)
+                self.assertEqual(self.picker.call_count, int(stop_at == 4))
+                self.assertEqual(self.source.recorded, ())

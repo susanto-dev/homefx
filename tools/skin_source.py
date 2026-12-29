@@ -106,8 +106,10 @@ class SkinSource:
                         and _group('local', local, title, generation) == choices)
 
             def confirmed():
+                # The series reader can process cancellation while rebuilding
+                # its snapshot. Recheck the card and grant after it returns.
                 return (not self._stopped() and self._identity(selection, identity) == title
-                        and _group('local', local, title, generation) == choices)
+                        and current() and self._cancelled() is False)
 
             def pick(*args):
                 if not confirmed():
