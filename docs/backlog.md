@@ -2,6 +2,10 @@
 
 ## Owner rulings and next work
 
+**Video first.** Keep [existing Arctic widgets](widgets.md) on Android as the
+first acceptance path. Check [platform compatibility](development.md#platform-verification)
+under B10 and Q04. Optional skin work must not delay the plugin.
+
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.
 [Local Search](skin-plan.md#search-a-title-and-preview-its-lists) can now find a movie or series,
