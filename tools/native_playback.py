@@ -320,11 +320,13 @@ class LocalSelection:
     def _file_and_owner_active(self):
         if not self._attached() or self._terminal_captured or self._check_file() is not None:
             return False
+        return (self._control_owner() and not self._finished and not self._terminal_captured
+                and self._verified_observation('playing', 'paused'))
+
+    def _verified_observation(self, *states):
         # An ownership probe can start a callback still checking a changed
         # file before the observer sees the event. Never wait or act on it.
-        return (self._control_owner()
-                and not self._finished and not self._terminal_captured
-                and self._selected._still_observed('playing', 'paused')
+        return (self._selected._still_observed(*states)
                 and not self._file_lock.locked() and not self._file_lost)
 
     def _subtitle_active(self):
@@ -389,8 +391,7 @@ class LocalSelection:
             return False
         if not self._control_owner():
             return False
-        return (not self._file_lost and (state == 'ended' or not self._resume_closed)
-                and self._selected._still_observed(state))
+        return (state == 'ended' or not self._resume_closed) and self._verified_observation(state)
 
     def _offer(self, state, ask, accept):
         # Never wait on or nest dialogs. The prompt may pump player events.

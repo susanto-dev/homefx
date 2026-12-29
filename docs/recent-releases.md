@@ -604,3 +604,11 @@ the episode selected in Continue watching still has an unfinished pause
 and has not been marked watched. The offline recorder blocks subtitle
 changes while it verifies a possible file switch. Preview stays synthetic
 and Development stays read-only.
+
+## Consistent Continue watching checks (0.17.93 candidate)
+
+Development checks all refreshed pauses before narrowing the list to
+one show. Season folders and direct episode details now use the same
+limits and identity checks. The offline recorder blocks resume seeks
+while it verifies a possible file change. Preview stays synthetic and
+Development stays read-only.
