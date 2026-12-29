@@ -57,8 +57,9 @@ For R9C, [completion checks](../tests/test_widget_retirement.py) now reopen
 the local profile after a verified completion, pause or ambiguous result.
 Verify storage failures and the actual resume prompt separately on device.
 P06 now rehearses [completion from a saved Video row](playback-plan.md#completion-from-a-saved-video-row)
-through the Next prompt and a separate local source choice. Recheck the
-successor after the picker. Verify cancellation and return focus on TV
+through the Next prompt and a separate local source choice. A callback
+during the last view check must stop a stale completion report before
+dispatch. Recheck the successor after the picker. Verify cancellation and return focus on TV
 before enabling any real handoff. Keep autoplay disabled.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
