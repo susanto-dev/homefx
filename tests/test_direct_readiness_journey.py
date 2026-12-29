@@ -2,6 +2,7 @@
 import unittest
 from unittest.mock import Mock
 
+from test_account_assembly_workflows import response
 from test_debrid_readiness import ACCOUNT, THROTTLED, DebridFixture, grant
 from test_direct_journey import EPISODE, MEDIA, RESOLVED, SOURCE
 from resources.lib.playback import PlaybackResult
@@ -64,6 +65,28 @@ class DirectReadinessJourneyTests(DebridFixture, unittest.TestCase):
         self.assertEqual(self.requests_since(before + 1), [b'GET /rest/1.0/user'])
         self.confirm.assert_called_once_with(EPISODE)
         self.player.assert_not_called()
+
+    def test_cancelled_account_get_keeps_throttle_on_reopen(self):
+        self.check_cancelled_account_get(THROTTLED, 'throttled')
+        self.assertEqual(self.snapshot().tokens, self.initial.tokens)
+
+    def test_cancelled_account_get_keeps_disconnect_on_reopen(self):
+        self.check_cancelled_account_get(response({}, 401), 'disconnected')
+        self.assertIsNone(self.snapshot().tokens)
+
+    def check_cancelled_account_get(self, reply, recovery):
+        before = len(self.network.calls)
+        self.network.responses.append(reply)
+        # Shutdown starts only once the synthetic account request is in flight.
+        recording = DirectRecordingSession(self.open().session, self.player,
+                                           lambda: len(self.network.calls) > before)
+        interrupted = recording.prepare(EPISODE, SOURCE, self.confirm)
+        self.assertEqual(self.requests_since(before), [b'GET /rest/1.0/user'])
+        self.assertEqual(self.recording().prepare(EPISODE, SOURCE, self.confirm), (recovery, None, None))
+        self.assertEqual(self.requests_since(before), [b'GET /rest/1.0/user'])
+        self.confirm.assert_not_called()
+        self.player.assert_not_called()
+        self.assertEqual(interrupted, ('cancelled', None, None))
 
     def assert_failed_refresh_requires_login(self, response):
         self.fixture.tick[0] = 3550

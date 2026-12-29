@@ -895,6 +895,8 @@ explicit request before reading the new account. A refresh also changes
 the generation and requires a fresh check. Replacing the account during
 confirmation discards the answer.
 
+Leaving during a failed account read hides the recovery message.
+A fresh request still respects the cooldown or disconnect.
 A simulated account GET that returns 429 with a 120-second wait
 still blocks a reopened session at 119 seconds. A separate request at 120
 seconds can reach the account again. A local cooldown before refresh keeps

@@ -128,6 +128,22 @@ class DirectReadinessTests(unittest.TestCase):
                 self.assertEqual(self.check(), (expected, None))
                 self.session.account.assert_called_once_with(expected_generation=3)
 
+    def test_failed_read_does_not_offer_recovery_after_shutdown_or_a_broken_probe(self):
+        for failure in (RefreshDeferred('rate_limited'), AuthError('reauthentication_required'),
+                        DebridError('reauthenticate', 401), DebridError('rate_limit', 429)):
+            for stop, result in ((True, 'cancelled'), (None, 'unavailable'), (RuntimeError('private'), 'unavailable')):
+                with self.subTest(failure=type(failure), result=result):
+                    cancelled = Mock(return_value=False)
+
+                    def fail(*, expected_generation):
+                        cancelled.side_effect = [stop]
+                        raise failure
+
+                    self.session.account.reset_mock()
+                    self.session.account.side_effect = fail
+                    self.assertEqual(check_account(self.session, cancelled), (result, None))
+                    self.session.account.assert_called_once_with(expected_generation=3)
+
     def test_fixed_failures_do_not_retry_or_return_error_text(self):
         for failure, result in ((DebridError('rate_limit', 429), 'throttled'),
                                 (DebridError('reauthenticate', 401), 'reauth'),
