@@ -472,6 +472,30 @@ A real adapter still needs evidence that each callback belongs to its
 selection. Never assign an ambiguous callback to the latest selection.
 TV focus, subtitle behavior and playback remain unverified.
 
+### Return to a selected list
+
+The [saved movie rehearsal](../tests/test_native_widget_return.py) pairs the
+trusted Development Video list reference with its matching unfiltered result.
+The same recording session handles a full widget or one directory page.
+The movie requires a separate authorized fixture and an explicit source
+choice. A show cannot supply an episode implicitly.
+
+After a correlated terminal event, supply a fresh result from the same
+route. The session suggests a title index once. It checks the original
+and refreshed profile guards and matches the opaque title reference and
+movie identity after a reorder. A missing movie, different page or loss
+of access leaves focus unset. The harness never fetches another page to
+find a match. As with Continue, these checks cannot lock both stores.
+
+Run `python3 -m tools.benchmark_widget_startup` to compare opening and
+reopening the same saved list through two synthetic Video routes. Each
+invocation uses a fresh runtime. The full widget submits 101 titles and
+the first browse page submits 20 plus a continuation. Both read five
+simulated GETs including two item pages for complete validation. Timing
+ends at directory completion. A separate pass traces incremental Python
+allocations. Neither pass measures profile setup, process startup,
+network latency or rendering on the Android TV.
+
 ### Return to Continue
 
 The [offline return journey](../tests/test_native_return_journey.py) starts

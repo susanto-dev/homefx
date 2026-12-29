@@ -8,6 +8,7 @@ from tools.native_controls import PlaybackControls
 from tools.native_followup import NextOffer
 from tools.native_next import next_identity
 from tools.native_origin import ContinueOrigin
+from tools.list_origin import ListOrigin
 from tools.native_playback import LocalSelection, PlaybackResult, _blocked_owner
 from tools.native_series import reconcile_snapshot
 from resources.lib.playback_events import MAX_ID, EventError
@@ -192,11 +193,12 @@ class RecordingSession:
             # alternatives the viewer did not pick. Reject a conflicting batch.
             if offer is not None and not set(previous._files).isdisjoint(selection._files):
                 return PlaybackResult.INVALID_INPUT
-            if origin is not None and (type(origin) is not ContinueOrigin or origin.identity != selection._identity):
+            if origin is not None and (type(origin) not in (ContinueOrigin, ListOrigin)
+                                       or origin.identity != selection._identity):
                 return PlaybackResult.INVALID_INPUT
 
             def pick(labels):
-                # The Continue view guard can pump shutdown or an account
+                # The originating view guard can pump shutdown or an account
                 # change before the viewer gets control of the source picker.
                 if origin is not None and (not origin.valid() or
                         _blocked_owner(self._cancelled, self._owner, self._generation) is not None):
