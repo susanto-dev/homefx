@@ -66,13 +66,22 @@ class FixtureRecorder:
     def __init__(self):
         self.items = []
         self.confirm = None
+        self.current_handle = None
 
     def play(self, *, item):
         # One last selection check after the native generation probes. An
         # interrupted call is uncertain and must not be replayed.
+        current = self.current_handle
+        handle = current() if current is not None else None
         if self.confirm is None or not self.confirm():
             raise ValueError('selection_lost')
-        self.items.append(item)
+        if current is None:
+            self.items.append(item)
+            return
+        # A view or rights probe can deliver a terminal event. Only the
+        # in-memory append shares the capture lock, never a probe or dialog.
+        if handle is None or current() is not handle or not handle._record_fixture(self.items, item):
+            raise ValueError('selection_lost')
 
     def getPlayingFile(self):
         return self.items[-1] if self.items else ''

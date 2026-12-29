@@ -185,3 +185,40 @@ class WidgetHostTests(DebridFixture, TestCase):
         self.assertEqual(self.choose(), 'declined')
         self.assertIsNone(self.source.host_ticket)
         self.assertEqual(self.requests(), [b'GET /rest/1.0/user'])
+
+    def _terminal_before_record(self, deliver):
+        ticket = self.prepare()
+        self.network.responses.append(RESOLVED)
+        status = self.provider.status
+        captured = []
+
+        def interrupt():
+            result = status()
+            handle = self.source.host_callbacks
+            if handle is not None and not captured:
+                stop = handle.callback('onPlayBackStopped')
+                captured.append(stop)
+                if deliver:
+                    stop()
+            return result
+
+        self.provider.status = interrupt
+        result = self.play(ticket)
+        self.assertEqual(len(captured), 1)
+        self.assertEqual(self.source.host_recorded, ())
+        self.assertEqual(result, 'start_uncertain')
+        self.assertEqual(self.play(ticket), 'unavailable')
+        handle = self.source.host_callbacks
+        if not deliver:
+            self.assertEqual(self.choose(), 'busy')
+            captured[0]()
+        self.assertTrue(handle.terminal_accepted)
+        self.assertIsNone(self.source.take_focus(handle, self.ref, self.view))
+        self.assertEqual(self.choose(picker=lambda *_: -1), 'cancelled')
+        self.assertEqual(self.requests(), [b'GET /rest/1.0/user', b'POST /rest/1.0/unrestrict/link'])
+
+    def test_queued_stop_during_final_host_probe_prevents_recording(self):
+        self._terminal_before_record(deliver=False)
+
+    def test_delivered_stop_during_final_host_probe_prevents_recording(self):
+        self._terminal_before_record(deliver=True)

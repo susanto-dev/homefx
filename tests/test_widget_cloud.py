@@ -11,6 +11,7 @@ from tools.cloud_handoff import CloudFixture
 from tools.direct_restart import DirectRestart
 from tools.episode_origin import EpisodeOrigin
 from tools.list_origin import ListOrigin
+from tools.native_playback import EventResult
 from tools.source_grants import FixtureRecorder
 from tools.widget_source import WidgetSource
 
@@ -188,3 +189,30 @@ class WidgetCloudTests(DebridFixture, TestCase):
         self.assertFalse(self.movie.valid())
         self.assertEqual(self.source.cloud_recorded, ())
         self.assertEqual(len(self.network.calls) - self.before, 3)
+
+    def test_error_at_cloud_recorder_guard_prevents_dispatch_without_new_reads(self):
+        guard = self.movie._guard
+        for deliver in (False, True):
+            with self.subTest(deliver=deliver):
+                self.cloud = CloudFixture(FixtureRecorder(), self.owner, lambda: self.owner, self.rights)
+                self.source = self.build(self.provider, self.cloud)
+                self.load()
+                events = []
+                before = len(self.network.calls)
+
+                def fail():
+                    guard()
+                    handle = self.source.cloud_callbacks
+                    # Preparation also polls this view. Wait for the recorder.
+                    if self.source._preparing is None and handle is not None and not events:
+                        event = handle.callback('onPlayBackError')
+                        events.append(event() if deliver else handle.terminal_captured)
+
+                self.movie._guard = fail
+                status = self.discover()
+                self.assertEqual(events, [EventResult.ACCEPTED if deliver else True])
+                self.assertEqual(self.source.cloud_recorded, ())
+                self.assertNotEqual(status, 'accepted')
+                self.assertEqual(len(self.network.calls) - before, 3)
+                self.assertEqual(self.provider.recovery(), 'idle')
+        self.assertEqual(self.data.calls, [])

@@ -58,6 +58,11 @@ class WidgetSource:
                                      provider=provider.for_host(lambda: not self._owned()) if provider else None,
                                      host_player=self._record_host if provider else None)
 
+        self._local.current_handle = lambda: self.local_callbacks
+        self._media.current_handle = lambda: self.media_callbacks
+        if self._sink is not None:
+            self._sink.current_handle = lambda: self.cloud_callbacks
+
     def __reduce__(self):
         raise TypeError('noncopyable_widget_source')
 
@@ -110,11 +115,13 @@ class WidgetSource:
     def _record_host(self, _url, title, resume):
         # Never retain the resolved fixture URL. The original source grants
         # and Video guard remain live through this final readiness check.
+        handle = self.host_callbacks
         if (self._preparing is None or title != self._preparing.identity or resume != 0
-                or not self._host_ready()):
+                or handle is None or not self._host_ready() or self.host_callbacks is not handle):
+            return False
+        if not handle._record_fixture(self._host_titles, title.copy()):
             return False
         self._preparing = None
-        self._host_titles.append(title.copy())
         return True
 
     def play_host(self, ticket, origin, *, requested):

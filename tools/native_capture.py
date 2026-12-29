@@ -85,6 +85,20 @@ class CapturedCallbacks:
         with self._lock:
             return self._terminal_accepted
 
+    def _record_fixture(self, items, item):
+        """Serialize one in-memory append with capture. Never run a probe under this lock."""
+        if type(items) is not list or not self._lock.acquire(blocking=False):
+            return False
+        try:
+            if self._closed or self._terminal_captured:
+                return False
+            if self._selection is not None and not self._selection._selected._still_observed('waiting'):
+                return False
+            items.append(item)
+            return True
+        finally:
+            self._lock.release()
+
     def close_if_unused(self):
         """Retire a rejected dispatch only if no notification is in flight or delivered."""
         with self._lock:

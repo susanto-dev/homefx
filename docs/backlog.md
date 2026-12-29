@@ -33,7 +33,9 @@ to both Video routes offline. R4 and R5 also cover an
 through explicit confirmation and return focus. A [supplied host link](playback-plan.md#supplied-host-link-from-video)
 now requires a separate one-use action. A lost synthetic resolution
 reply blocks another submission across restart.
-Actual Kodi dispatch and provider access remain disabled.
+P03 now checks stops and errors captured during the final Video guard
+across all four recording routes. Actual Kodi dispatch and provider
+access remain disabled.
 P04 and P05 now exercise [local Video controls](playback-plan.md#local-video-controls-after-av-start)
 on saved movies and selected episodes. P05 also covers manual embedded
 track selection on supplied media and existing Cloud recordings offline.

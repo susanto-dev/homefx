@@ -6,6 +6,7 @@ import test_trakt_episode_filter as episodes
 from widget_fixtures import WidgetDirectoryFixture
 from tools.episode_origin import EpisodeOrigin
 from tools.list_origin import ListOrigin
+from tools.native_playback import EventResult
 from tools.source_discovery import DiscoveryTiming
 from tools.widget_source import WidgetSource
 from resources.lib.trakt_auth import TokenSet
@@ -232,3 +233,27 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
         handle.callback('onPlayBackStopped')()
         self.assertIsNone(self.source_menu.take_focus(handle, self.ref, self.reopen().widget_list(self.ref)))
         self.assertIsNone(self.source_menu.take_focus(handle, self.ref, page))
+
+    def test_terminal_event_during_final_view_check_prevents_local_or_supplied_recording(self):
+        guard = self.movie._guard
+        for scope in ('local', 'supplied'):
+            for deliver in (False, True):
+                with self.subTest(scope=scope, deliver=deliver):
+                    self.source_menu = menu = WidgetSource(4, lambda: False, lambda: 4)
+                    events = []
+
+                    def stop():
+                        guard()
+                        handle = menu.local_callbacks if scope == 'local' else menu.media_callbacks
+                        if handle is not None and not events:
+                            event = handle.callback('onPlayBackStopped')
+                            events.append(event() if deliver else handle.terminal_captured)
+
+                    self.movie._guard = stop
+                    status = self.discover(scope=scope)
+                    self.assertEqual(events, [EventResult.ACCEPTED if deliver else True])
+                    self.assert_no_recording()
+                    self.assertNotEqual(status, 'accepted')
+        self.assertEqual(len(self.reads), 4)
+        self.assertEqual(self.picker.call_count, 4)
+        self.assertEqual(self.calls, [])
