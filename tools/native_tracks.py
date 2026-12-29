@@ -13,8 +13,8 @@ def _snapshot(values):
     return tuple(values)
 
 
-def _read_streams(read, active):
-    values = read()
+def _read_streams(player, active):
+    values = player.getAvailableSubtitleStreams()
     snapshot = _snapshot(values)
     # The ownership probe can pump a callback that edits a shared stream list.
     if active() is not True or _snapshot(values) != snapshot:
@@ -22,11 +22,11 @@ def _read_streams(read, active):
     return snapshot
 
 
-def _streams(read, active):
+def _streams(player, active):
     # A detached list cannot reveal changes to the player during the first
     # ownership check. Take one more guarded sample, never poll or retry.
-    streams = _read_streams(read, active)
-    if streams and _read_streams(read, active) != streams:
+    streams = _read_streams(player, active)
+    if streams and _read_streams(player, active) != streams:
         return None
     return streams
 
@@ -72,20 +72,26 @@ def pick_track(player, picker, active, preferred=None):
         select = player.setSubtitleStream
         if not callable(select):
             return 'unavailable'
-        read = player.getAvailableSubtitleStreams
-        if not callable(read):
-            return 'unavailable'
+        # A proxy may expose a reader only via __getattr__. Keep comparing
+        # that callable too, while still obtaining fresh streams each time.
+        if getter is None:
+            read = player.getAvailableSubtitleStreams
+            if not callable(read):
+                return 'unavailable'
 
         def current():
             # Even a final ownership probe may replace the stream reader
             # with one returning old labels for a different track order.
+            if getter is None and (getattr_static(player, 'getAvailableSubtitleStreams', None) is not None
+                                   or not _same_control(read, player.getAvailableSubtitleStreams)):
+                return False
             return (active() is True
                     and getattr_static(player, 'setSubtitleStream', None) is setter
                     and getattr_static(player, 'getAvailableSubtitleStreams', None) is getter)
 
         if not current():
             return 'stale'
-        streams = _streams(read, current)
+        streams = _streams(player, current)
         if streams is None:
             return 'stale'
         if not streams:
@@ -103,7 +109,7 @@ def pick_track(player, picker, active, preferred=None):
         control = player.setSubtitleStream
         if not callable(control):
             return 'unavailable'
-        if not _same_control(select, control) or not current() or _streams(read, current) != streams:
+        if not _same_control(select, control) or not current() or _streams(player, current) != streams:
             return 'stale'
     except Exception:  # noqa: BLE001 - never expose player or picker exception text
         return 'unavailable'
@@ -112,7 +118,7 @@ def pick_track(player, picker, active, preferred=None):
         if select(choice) is not None or active() is not True:
             return 'uncertain'
         # The stream at this index can change during the void setter.
-        if _same_control(select, player.setSubtitleStream) and current() and _streams(read, current) == streams:
+        if _same_control(select, player.setSubtitleStream) and current() and _streams(player, current) == streams:
             return 'selected'
     except Exception:  # noqa: BLE001 - the setter may already have applied the change
         return 'uncertain'

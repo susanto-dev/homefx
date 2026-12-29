@@ -161,6 +161,25 @@ class ManualTrackTests(unittest.TestCase):
                 self.assertEqual(picker.call_count, int(stage != 'picker'))
                 replacement.assert_not_called()
 
+    def test_proxy_cannot_redirect_stream_reads_to_another_recorder(self):
+        class Proxy:
+            def __getattr__(self, name):
+                return getattr(self.recorder, name)
+
+        proxy = Proxy()
+        proxy.recorder = self.player
+        proxy.setSubtitleStream = self.select
+        replacement = Mock()
+        replacement.getAvailableSubtitleStreams.return_value = ['eng']
+
+        def redirect(_):
+            proxy.recorder = replacement
+            return 0
+
+        self.assertEqual(pick_track(proxy, redirect, lambda: True), 'stale')
+        replacement.getAvailableSubtitleStreams.assert_not_called()
+        self.select.assert_not_called()
+
     def test_dynamic_stream_property_cannot_establish_a_stable_reader(self):
         getter = PropertyMock(return_value=self.read)
         type(self.player).getAvailableSubtitleStreams = getter
