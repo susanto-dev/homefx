@@ -128,7 +128,9 @@ title after the account probe and before invoking each reader, including
 a manual search. A skipped search contributes no external call.
 
 [Embedded subtitle selection](../tests/test_native_tracks.py) checks
-that the recorder still exposes the same setter. A replacement before
+that the recorder still exposes the same setter. Dynamic descriptors such
+as properties cannot establish stable ownership and are rejected before
+selection. A replacement before
 dispatch cancels the choice. A replacement during dispatch leaves its
 outcome uncertain. An unchanged proxy or identical language list cannot
 prove track identity. Verify the visible track on the device.

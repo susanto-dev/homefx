@@ -192,3 +192,24 @@ class ManualTrackTests(unittest.TestCase):
         self.assertEqual(self.pick(lambda _: 0), 'stale')
         self.select.assert_not_called()
         replacement.assert_not_called()
+
+    def test_dynamic_setter_may_redirect_during_last_stream_read(self):
+        original, replacement = Mock(return_value=None), Mock(return_value=None)
+
+        class Recorder:
+            control = original
+            reads = 0
+
+            @property
+            def setSubtitleStream(self):
+                return self.control
+
+            def getAvailableSubtitleStreams(self):
+                self.reads += 1
+                if self.reads == 4:
+                    self.control = replacement
+                return ['eng']
+
+        self.assertEqual(pick_track(Recorder(), lambda _: 0, lambda: True), 'stale')
+        original.assert_not_called()
+        replacement.assert_not_called()

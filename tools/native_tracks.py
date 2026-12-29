@@ -2,7 +2,7 @@
 
 import re
 from inspect import getattr_static
-from types import MethodType
+from types import FunctionType, MethodType
 
 
 def _snapshot(values):
@@ -66,6 +66,10 @@ def pick_track(player, picker, active, preferred=None):
         if not callable(select):
             return 'unavailable'
         binding = getattr_static(player, 'setSubtitleStream', None)
+        # A dynamic descriptor can redirect to another recorder during the
+        # last stream read without changing the descriptor itself.
+        if type(binding) is not FunctionType and getattr_static(type(binding), "__get__", None) is not None:
+            return "stale"
 
         def current():
             # Even the final ownership probe may replace the recorder control.
