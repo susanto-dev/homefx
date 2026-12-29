@@ -227,6 +227,39 @@ Review any proposed logos against the [visual identity guidelines](https://kodi.
 and refer ambiguous uses to the XBMC Foundation. This review establishes
 no trademark rights in the HomeFX name or artwork.
 
+## Future release notices and source access
+
+On 29 December 2026, compared the four manifests and the
+[download page builder](../tools/build_site.py) at `0ce97e2` with the
+[GPLv3 text](https://opensource.org/license/gpl-3-0). This is a review
+of the conditional R7 target. MIT still applies.
+
+- **Origin and marks.** Sections 7(b)–(e) allow certain additional terms
+  for material added with the rights holders’ authorization. Review the
+  exact credits to retain, a reasonable way to identify modified versions,
+  limits on using author names in publicity and any reservation of rights
+  in specified marks. Identify affected files and put the terms or a pointer
+  in those files. A reservation cannot establish ownership of the name or
+  artwork. Sections 4 and 10 rule out using this process to ban resale or
+  require approval to redistribute covered code.
+- **Package notices.** For any eligible future source distribution, check
+  sections 4 and 5 for the licence copy, copyright and warranty notices,
+  prominent dated modification notices, applicable additional terms and
+  licensing of the whole covered work. Check the interactive notice rule
+  and its exception against each interface. Keep prior MIT notices intact.
+- **Download evidence.** All four manifest source URLs and the page footer
+  point to the project root. They do not identify the revision used for
+  each download. Section 1 turns on the preferred form for modification,
+  so inspect the Python, generated files and artwork separately. For any
+  object code using section 6(d), verify equivalent access to corresponding
+  source at no extra charge. If hosted elsewhere, provide clear directions
+  beside the download and maintain availability. Rehearse retrieval from a
+  fresh profile, including required build and installation scripts. Compare
+  against the exact release and account for any regenerated files.
+
+No additional terms are proposed for adoption here. The owner still needs
+rights evidence and qualified review of exact wording and release contents.
+
 ## Evidence still required
 
 | Area | Evidence and next check |
@@ -234,7 +267,7 @@ no trademark rights in the HomeFX name or artwork.
 | Rights | Full Git history through 01b4323 has 408 non-merge commits with one author name, Susanto Budi Nugroho, and two author addresses. No Co-authored-by trailers were found. Confirm the rights of the named copyright holder, susanto-dev, including any contributions, employer claims or imported material. Git attribution alone cannot establish those rights. |
 | Artwork | The README describes original placeholders. The poster and fanart date to `c4286e1`. Only the icon changed in `cff39d2`. Verify creation records and reuse rights for each image. Keep separate evidence for logo and name rights. |
 | Kodi and services | Recheck Kodi branding for channel or artwork changes. The [checker evaluation](tooling-licenses.md) is incomplete. Confirm [Trakt access](trakt-authentication.md), [Real-Debrid terms](playback-plan.md#security-terms-and-costs), [subtitle service conditions](subtitle-feasibility.md), applicable privacy rules and attribution before expanding use. No service permission follows from a code licence. |
-| Distribution | Review proposed origin and modification notices and trademark reservations against [GPLv3 section 7](https://opensource.org/license/gpl-3-0). Check corresponding source delivery and distinguish official releases from forks. SHA-256 alone cannot authenticate a publisher. Verify signing, official IDs and reporting instructions separately. |
+| Distribution | Apply the [notice and source checks](#future-release-notices-and-source-access) to the exact proposal and distinguish official releases from forks. SHA-256 alone cannot authenticate a publisher. Verify signing, official IDs and reporting instructions separately. |
 
 For each open item, record the applicable version and terms, evidence,
 required notices, reviewer and disposition. Refer unresolved legal questions

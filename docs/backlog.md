@@ -136,6 +136,9 @@ for both Development builds. MIT remains in force.
   [Video timing tests](../tests/test_widget_discovery.py)
   retain the first match and failed reader wait after withdrawal. A busy
   request preserves the active selection’s measurements.
+- P03 and P04 [discard a timer sample](../tests/test_native_sampling.py)
+  when a pause is queued during a playback check. Verify pause delivery
+  and the next measured bookmark on device before claiming support.
 - P04 keeps the embedded subtitle choice tied to the recorder control
   shown at selection. A profile or saved view change cancels the choice
   before dispatch, even with the same generation. A replacement during dispatch leaves the outcome
@@ -279,6 +282,9 @@ consent and rights clearance remain separate from passing automated tests.
   covers add-on names and publisher identification. HomeFX rights remain open. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
   covers all 32 locked names, including separate terms for bundled data. Verify historical notices
   independently of future licence text before considering relicensing.
+  The [distribution review](licence-review.md#future-release-notices-and-source-access)
+  found project-level links. Check exact release source access and mark
+  permissions before any transition.
 
 ## Source checkpoint after PR #234
 
