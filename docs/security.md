@@ -377,8 +377,10 @@ affect tests, offline tools and plans only.
   service names, inline images, SVG, embedded fonts and long encoded
   strings. Six uses of a branded layout label appeared across five guides.
   Public checks found two in `install.html` and one in `widgets.html`.
-  Describe the vertical multi-widget layout generically at the same URLs.
-  After normal publication, recheck both pages. The skin version, provider
+  After [#285 deployed](https://github.com/susanto-dev/homefx/actions/runs/52605674218),
+  both public URLs returned HTTP 200. The two install references and one
+  widget reference now say “vertical multi-widget”. Neither page contained
+  the former label. The skin version, provider
   setup names and optional dependency in the Umbrella review are factual
   compatibility references. No endorsement is intended.
 - Grouped binary content by SHA-256 and visually inspected all four distinct
@@ -401,6 +403,16 @@ affect tests, offline tools and plans only.
   Reserve one revert record per
   changed add-on and check byte limits before grouping reviewed changes
   into a Preview milestone. These guide edits consume no package slot.
+
+On 29 December at `1da4270`, a repeat check of 654 tracked paths and
+the contents of all 112 archives found no matches for the former label,
+five other streaming service names, inline image URLs or embedded CSS
+font declarations. Files containing null bytes outside ZIP containers
+and within their members yielded the same four distinct PNGs. This
+bounded text and binary check cannot detect every visual imitation.
+The ZIPs used 30,888,791 bytes, with a maximum of 334,718. The preceding
+deployment verified 466 public files totalling 63,407,670 bytes.
+Keep one of the 16 remaining records available per changed add-on.
 
 Keep earlier grants, hashes, URLs and history intact. If retained content
 is disputed, document the affected versions and seek a rights decision

@@ -164,6 +164,15 @@ class LocalRestart(PrivateCheckpoint):
         except Exception:
             return False
 
+    def _revision(self):
+        # Atomic saves replace the file. Detect a concurrent stop even
+        # when a late view check runs after the last validated read.
+        try:
+            info = self._path.lstat()
+            return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+        except OSError:
+            return None
+
     def read(self, account, generation, identity, fixture, edition, *, episode_id=None):
         """Rebuild only the exact local observation, without guessing a different cut."""
         if not self._owns(account, generation):

@@ -59,6 +59,65 @@ class WidgetLocalRestartTests(TestCase):
     def land(self):
         return observe_landing(self.case.menu, self.case.handle, 1)
 
+    def check_withdrawal(self, boundary):
+        self.reopen()
+        generation = Mock(return_value=4)
+        self.case.menu._current = generation
+        probes = []
+        read = self.open_checkpoint().read
+
+        def observe(*args, **kwargs):
+            probes.append(generation.call_count)
+            return read(*args, **kwargs)
+
+        self.restart.read.side_effect = observe
+        self.case.prompt.side_effect = lambda *_: probes.append(generation.call_count) or 0
+        self.assertEqual(self.decide(), ('resume', 3700))
+        probes.append(generation.call_count)
+        target = probes[boundary]
+        probes.clear()
+        self.reopen()
+        generation.reset_mock()
+
+        def withdraw():
+            if generation.call_count == target:
+                self.case.preferences.save(fixture.ACCOUNT, [])
+            return 4
+
+        generation.side_effect = withdraw
+        self.case.menu._current = generation
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.assertLessEqual(len(probes), boundary)
+
+    def test_withdrawal_before_second_checkpoint(self):
+        self.check_withdrawal(1)
+
+    def test_withdrawal_before_restart_prompt(self):
+        self.check_withdrawal(2)
+
+    def test_withdrawal_before_final_checkpoint(self):
+        self.check_withdrawal(4)
+
+    def test_withdrawal_before_restart_decision(self):
+        self.check_withdrawal(5)
+
+    def test_final_view_probe_cannot_replace_verified_stop(self):
+        other = fixture.WidgetResumeTests()
+        self.addCleanup(other.doCleanups)
+        other.setUp()
+        self.reopen()
+        guard = self.case.origin._guard
+
+        def rewind():
+            guard()
+            if self.restart.read.call_count == 2:
+                self.case.origin._guard = guard
+                self.save(3200, origin=other.origin)
+
+        self.case.origin._guard = rewind
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.case.prompt.assert_not_called()
+
     def test_reopened_position_needs_consent_and_independent_matching_sample(self):
         self.reopen()
         self.assertEqual(self.decide(), ('resume', 3700))

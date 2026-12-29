@@ -14,7 +14,7 @@ to the existing items. No new implementation batch is open for downloads.
   cancellation before and after a change. Preserve freshness, account
   boundaries and test coverage. Keep audits off the startup path.
 - **G02, G03, Q01, Q02, R02, R03** — Follow the [brand and release review](security.md#brand-and-release-review).
-  Recheck public guide wording after deployment. Keep artwork rights,
+  Public guide wording verified after #285. Keep artwork rights,
   third-party terms and the R7 licence decision open.
 
 **Video first.** Keep [existing Arctic widgets](widgets.md) on Android as the
@@ -41,9 +41,9 @@ on saved movies and selected episodes. P05 also covers manual embedded
 track selection on supplied media and existing Cloud recordings offline.
 Keep search local and verify [provider controls](playback-plan.md#manual-tracks-on-supplied-media-and-cloud)
 without an extra provider request. R9C now rehearses [Trakt resume](playback-plan.md#resume-on-supplied-media-and-cloud)
-on both routes with separate evidence of the landing position. Local
-bookmarks stay on the local route. Confirm real seek timing, subtitle
-visibility, focus and cancellation on the Android device separately.
+on both routes. Recheck saved rows before reads, prompts and landing.
+Keep local bookmarks local. Verify landing, subtitles, focus and
+cancellation separately on Android.
 P04 and P05 also cover [a measured local stop across a simulated restart](playback-plan.md#reopen-a-local-recording-after-restart).
 Withdrawal blocks a stop save, report or Next prompt. A newer stop
 cancels stale resume prompts. Verify offline resume on the Galaxy S23

@@ -67,6 +67,63 @@ class WidgetResumeTests(WidgetDirectoryFixture, TestCase):
     def decide(self):
         return resume_local(self.menu, self.handle, started_ns=0, as_of=NOW, read=self.read, prompt=self.prompt)
 
+    def test_cancellation_in_last_view_check_prevents_progress_read(self):
+        self.check_cancel(self.read)
+
+    def test_cancellation_in_last_view_check_prevents_resume_prompt(self):
+        self.check_cancel(self.prompt)
+
+    def check_cancel(self, boundary):
+        self.start()
+        guard = Mock(wraps=self.origin._guard)
+        self.origin._guard = guard
+        entered = []
+        boundary.side_effect = lambda *_: entered.append(guard.call_count) or (
+            self.view if boundary is self.read else 0)
+        self.assertEqual(self.decide(), ('resume', 2400))
+        self.start()
+        guard.reset_mock()
+        boundary.reset_mock()
+        self.menu._cancelled = lambda: guard.call_count >= entered[0]
+        self.assertEqual(self.decide(), STALE)
+        self.assertTrue(self.menu._cancelled())
+        boundary.assert_not_called()
+
+    def test_failed_cancellation_probe_at_final_decision_is_stale(self):
+        self.check_failed_probe(landing=False)
+
+    def test_failed_cancellation_probe_consumes_landing_check(self):
+        self.check_failed_probe(landing=True)
+
+    def check_failed_probe(self, *, landing):
+        guard = Mock(wraps=self.origin._guard)
+        self.origin._guard = guard
+
+        def prepare():
+            self.start()
+            if landing:
+                self.assertEqual(self.decide(), ('resume', 2400))
+                self.sample(2400)
+            guard.reset_mock()
+
+        def verify():
+            return observe_landing(self.menu, self.handle, 1) if landing else self.decide()
+
+        prepare()
+        self.assertEqual(verify(), True if landing else ('resume', 2400))
+        target = guard.call_count
+        prepare()
+
+        def unavailable():
+            if guard.call_count == target:
+                raise RuntimeError
+            return False
+
+        self.menu._cancelled = unavailable
+        self.assertEqual(verify(), False if landing else STALE)
+        self.menu._cancelled = lambda: False
+        self.assertFalse(observe_landing(self.menu, self.handle, 2))
+
     def test_movie_newer_trakt_rewind_after_measured_stop_needs_separate_landing(self):
         self.replay()
         self.assertEqual(self.decide(), ('resume', 2400))
@@ -190,6 +247,43 @@ class WidgetResumeTests(WidgetDirectoryFixture, TestCase):
         self.assertFalse(observe_landing(self.menu, self.handle, 2))
         self.assertEqual(self.decide(), STALE)
         self.prompt.assert_called_once()
+
+    def test_withdrawal_in_last_generation_check_blocks_private_read_and_prompt(self):
+        self.start()
+        probe = Mock(return_value=4)
+        self.menu._current = probe
+        boundaries = {}
+
+        def read():
+            boundaries.setdefault('read', probe.call_count)
+            return self.view
+
+        def prompt(*_):
+            boundaries.setdefault('prompt', probe.call_count)
+            return 0
+
+        self.read.side_effect = read
+        self.prompt.side_effect = prompt
+        self.assertEqual(self.decide(), ('resume', 2400))
+        for name in ('read', 'prompt'):
+            with self.subTest(boundary=name):
+                self.preferences.save(ACCOUNT, ['trakt-list:1'])
+                self.origin = ListOrigin(self.ref, self.reopen().widget_list(self.ref), 0)
+                self.start()
+                self.read.reset_mock()
+                self.prompt.reset_mock()
+                probe.reset_mock()
+
+                def withdraw():
+                    if probe.call_count == boundaries[name]:
+                        self.preferences.save(ACCOUNT, [])
+                    return 4
+
+                probe.side_effect = withdraw
+                self.menu._current = probe
+                self.assertEqual(self.decide(), STALE)
+                self.assertEqual(self.read.call_count, int(name == 'prompt'))
+                self.prompt.assert_not_called()
 
     def test_sample_captured_during_final_guard_vetoes_read_or_prompt(self):
         for boundary in ('read', 'prompt'):
