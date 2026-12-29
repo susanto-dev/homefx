@@ -72,6 +72,9 @@ class CardTarget:
             try:
                 result = callback(*args, **kwargs)
             except Exception:
+                # A failed interaction can still have lost access. Retire the
+                # selection before the original account can reappear.
+                self.current()
                 raise PlaylistError('unavailable') from None
             if self.current() is None:
                 raise PlaylistError('stale')

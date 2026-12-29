@@ -150,6 +150,10 @@ For R4 and R5, [source handoff](../tests/test_source_handoff.py) must keep
 the same title and provider profile from selection through resolution.
 These are offline checks. Live list changes and playback remain disabled.
 
+B05 and P05 offline checks retire stale list selections after a failed
+read across accounts and discard interrupted pause reports without losing
+the recording. Verify focus and callback order on device before activation.
+
 ### Resume and Next follow-up
 
 The [offline review](playback-plan.md#completion-and-resume-evidence)

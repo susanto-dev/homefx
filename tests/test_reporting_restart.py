@@ -121,3 +121,24 @@ class ReportingRestartTests(unittest.TestCase):
             self.assertEqual(self.report(), 'stale')
         self.assertEqual(self.checkpoint.recovery(), 'idle')
         self.sink.assert_not_called()
+
+    def test_resume_queued_while_reserving_pause_clears_only_unsent_report(self):
+        self.assertEqual(self.report(), 'recorded')
+        self.deliver('onPlayBackPaused')
+        save = self.checkpoint._save
+        queued = []
+
+        def reserve(row):
+            save(row)
+            if len(row) > 1:
+                queued.append(self.session.callbacks.callback('onPlayBackResumed'))
+
+        with patch.object(self.session.current, '_playing_file', lambda: None if queued else FIXTURE), \
+                patch.object(self.checkpoint, '_save', reserve):
+            self.assertEqual(self.report(), 'stale')
+        self.assertEqual(self.checkpoint.recovery(), 'idle')
+        self.sink.assert_called_once()
+        self.assertEqual(queued[0](), EventResult.ACCEPTED)
+        self.deliver('onPlayBackStopped')
+        self.assertEqual(self.report(), 'recorded')
+        self.assertEqual(self.sink.call_count, 2)

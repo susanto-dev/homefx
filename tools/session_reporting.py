@@ -61,22 +61,25 @@ class SessionReporting:
                 return 'ignored'
             if selection is self._last and state == self._state:
                 return 'duplicate'
-            if state in ('playing', 'paused'):
-                try:
-                    if not selection._recording_active():
-                        return 'stale'
-                except EventError:
-                    return 'unavailable'
+            def current_sample():
+                return sequence == selection._sequence == selection._selected._events._sequence
+
+            # A queued transition may temporarily hide the playing file.
+            # Probing it now would permanently invalidate the recording.
+            if state in ('playing', 'paused') and (
+                    not current_sample() or not selection._file_and_owner_active()):
+                return 'stale'
 
             def ready():
-                if not self._owned(selection) or not selection._verified_observation(state):
+                if (not self._owned(selection) or not current_sample()
+                        or not selection._verified_observation(state)):
                     return False
                 # Exclusivity checks can switch files without delivering a stop.
                 # Terminal reports no longer have a playing file to inspect.
                 if state in ('playing', 'paused') and not selection._file_and_owner_active():
                     return False
                 # Captured callbacks can supersede this snapshot inside a probe.
-                if sequence != selection._sequence or sequence != selection._selected._events._sequence:
+                if not current_sample():
                     return False
                 if state in ('playing', 'paused') and selection._terminal_captured:
                     return False
