@@ -78,6 +78,12 @@ a local sample alone cannot clear uncertainty. Only a confirmed pause
 or scrobble for the unchanged account and viewing can clear the marker.
 Recheck recovery before offering Next and again through source selection.
 
+In the same private profile, reporting and manual history changes
+share a lock when reserving an action. A pending correction blocks a
+completion report and Next until the correction is reconciled. A lost
+report acknowledgement blocks manual changes even after restarting.
+Damaged records require review. Neither path resets the other.
+
 ### Completion and resume evidence
 
 At the same synthetic 80% stop, [completion review](../tools/completion_review.py)
@@ -95,6 +101,12 @@ rechecks the account, file and title and reads fresh activity before
 returning an offset. It never calls seek. On TV, verify that a deliberate rewind wins when
 newer, that ambiguous positions show no default, and that Cancel leaves
 both records intact.
+
+The [local source menu](../tests/test_source_resume_local.py) binds
+resume to the original callback handle after AV start. Use a separate
+coordinator per profile and a recorder that reports the active file.
+An intervening dispatch on another route breaks local continuity.
+The rehearsal returns a decision without seeking or changing history.
 
 The [resume handoff](../tools/resume_handoff.py) compares an accepted
 choice with the very next recorded sample and a fresh view of the account

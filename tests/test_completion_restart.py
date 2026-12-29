@@ -1,15 +1,18 @@
 """Synthetic completion responses across process loss, account switches and corrections."""
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
+from test_history_restart import TITLE
 from test_native_next import NEXT
 from test_native_playback import EPISODE, FIXTURE, RecordingPlayer
 from test_native_selection import SECOND, source
 from test_native_series_offer import rows
 from tools.completion_next import review_and_offer
 from tools.completion_review import CompletionReview
+from tools.history_restart import HistoryRestart
 from tools.native_playback import EventResult, PlaybackResult
 from tools.native_session import RecordingSession
 from tools.reporting_restart import ReportingRestart
@@ -26,7 +29,18 @@ class CompletionRestartTests(unittest.TestCase):
         self.unchanged = Mock(return_value=True)
         self.read = Mock(return_value=rows())
         self.prompt = Mock(return_value=True)
+        self.history = replace(TITLE, generation=4)
+        self.read_history = Mock(return_value=self.history)
+        self.confirm = Mock(return_value=True)
+        self.manual = Mock(side_effect=TimeoutError())
         self.restart()
+
+    def corrections(self):
+        return HistoryRestart(self.path, lambda: (self.account, 4), lambda: True,
+                              self.read_history, self.manual)
+
+    def undo(self):
+        return self.corrections().choose(self.history, 'undo_latest', self.confirm)
 
     def restart(self):
         self.checkpoint = ReportingRestart(self.path, lambda: (self.account, 4))
@@ -121,3 +135,103 @@ class CompletionRestartTests(unittest.TestCase):
         result = self.session.choose_next(self.session.current, [source(SECOND, NEXT)], lambda _: 0)
         self.assertEqual(result, PlaybackResult.CANCELLED)
         self.assertNotIn(SECOND, self.player.items)
+
+    def test_inflight_and_unacknowledged_stop_exclude_manual_actions_across_restart(self):
+        nested = []
+
+        def lost(*_):
+            nested.append(self.undo())
+            return 'unknown'
+
+        self.outcome.side_effect = lost
+        self.assertEqual(self.report(), ('pending', False))
+        self.assertEqual(nested, ['blocked'])
+        self.restart()
+        self.assertEqual(self.undo(), 'blocked')
+        self.assertEqual(self.corrections().check(retry_removal=self.confirm), 'blocked')
+        self.account = 'other'
+        self.assertEqual(self.undo(), 'stale')
+        self.confirm.assert_not_called()
+        self.read_history.assert_not_called()
+        self.manual.assert_not_called()
+
+    def test_manual_dialog_excludes_a_stop_before_the_correction_has_a_marker(self):
+        nested = []
+
+        def decline(_):
+            nested.append(self.report())
+            return False
+
+        self.confirm.side_effect = decline
+        self.assertEqual(self.undo(), 'cancelled')
+        self.assertEqual(nested, [('pending', False)])
+        self.assertEqual(self.checkpoint.recovery(), 'idle')
+        self.manual.assert_not_called()
+        self.outcome.assert_not_called()
+        self.prompt.assert_not_called()
+
+    def test_uncertain_correction_blocks_reporting_until_exact_readback(self):
+        self.assertEqual(self.undo(), 'pending')
+        self.restart()
+        self.assertEqual(self.checkpoint.recovery(), 'pending')
+        self.assertEqual(self.report(), ('pending', False))
+        self.outcome.assert_not_called()
+        self.assertEqual(self.corrections().check(), 'unchanged')
+        self.assertEqual(self.checkpoint.recovery(), 'pending')
+        self.read_history.return_value = replace(self.history, plays=self.history.plays[:1])
+        self.assertEqual(self.corrections().check(), 'still_watched')
+        self.assertEqual(self.checkpoint.recovery(), 'idle')
+        self.manual.assert_called_once()
+        # Resolving the marker cannot replay the blocked observation.
+        self.assertEqual(self.report(), ('duplicate', False))
+        self.outcome.assert_not_called()
+        self.restart()
+        self.outcome.return_value = 'pause'
+        self.assertEqual(self.report(), ('resume', False))
+        self.outcome.assert_called_once()
+
+    def test_new_pending_correction_during_series_read_suppresses_next(self):
+        nested = []
+
+        def read(*_):
+            nested.append(self.undo())
+            return rows()
+
+        self.read.side_effect = read
+        self.assertEqual(self.report(), ('watched', False))
+        self.assertEqual(nested, ['pending'])
+        self.assertEqual(self.checkpoint.recovery(), 'pending')
+        self.prompt.assert_not_called()
+        self.manual.assert_called_once()
+
+    def test_missing_peer_checkpoint_cannot_be_reinitialized_as_idle(self):
+        self.assertEqual(self.checkpoint.recovery(), 'idle')
+        self.corrections()._path.unlink()
+        self.assertEqual(self.report(), ('pending', False))
+        self.outcome.assert_not_called()
+        self.prompt.assert_not_called()
+
+    def test_damaged_reporting_marker_prevents_a_manual_prompt(self):
+        self.outcome.side_effect = TimeoutError()
+        self.assertEqual(self.report(), ('pending', False))
+        self.checkpoint._path.write_text('["v1", "pending"]')
+        self.assertEqual(self.undo(), 'unavailable')
+        self.confirm.assert_not_called()
+        self.manual.assert_not_called()
+
+    def test_uncertain_correction_in_last_owner_probe_blocks_approved_successor(self):
+        self.assertEqual(self.report(), ('watched', True))
+        nested = []
+
+        def owner():
+            if self.read.call_count >= 3 and not self.manual.called:
+                nested.append(self.undo())
+            return 4
+
+        self.session._owner = owner
+        result = self.session.choose_next(self.session.current, [source(SECOND, NEXT)], lambda _: 0)
+        self.assertEqual(nested, ['pending'])
+        self.assertEqual(self.read.call_count, 3)
+        self.assertEqual(result, PlaybackResult.CANCELLED)
+        self.assertNotIn(SECOND, self.player.items)
+        self.assertEqual(self.checkpoint.recovery(), 'pending')

@@ -85,7 +85,8 @@ consent and rights clearance remain separate from passing automated tests.
   checks a private checkpoint against fresh history after restart. Never
   replay an uncertain mark. The optional [reporting checkpoint](../tools/reporting_restart.py)
   blocks further reports across a restart after an uncertain acknowledgement.
-  It keeps no media details. Manual review remains necessary.
+  It keeps no media details. [Conflicting changes](../tests/test_completion_restart.py)
+  stay blocked across restarts. Manual review remains necessary.
 - **R8B and R9C** — [Recorded stops](../tests/test_completion_review.py) at
   identical progress follow the simulated Trakt reply. [Resume choices](../tests/test_resume_choice.py)
   cover rewinds, clock conflicts and later completion. The [prompt](../tests/test_resume_prompt.py)
@@ -93,7 +94,8 @@ consent and rights clearance remain separate from passing automated tests.
   keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
   excludes tagged seek gaps and pauses. Verify Trakt’s exact
   boundary and the cross-device prompt before live use.
-- **R7** — All 109 published packages use MIT. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
+- **R7** — All 109 published packages use MIT. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
+  covers add-on names and publisher identification. HomeFX rights remain open. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
   covers all 32 locked names, including separate terms for bundled data. Verify historical notices
   independently of future licence text before considering relicensing.
 

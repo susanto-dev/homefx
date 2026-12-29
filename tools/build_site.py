@@ -103,6 +103,10 @@ footer{font-size:.95rem}
 </style></head><body>
 <header>Kodi 21.2 · Android TV and Google TV
 <h1>HomeFX downloads</h1>
+<p>HomeFX is an independent add-on by susanto-dev. It has no official affiliation
+with or endorsement from Team Kodi, the XBMC Foundation or Trakt.
+<a href="https://kodi.tv/download/">Get Kodi free from its official site</a>.
+Kodi works without HomeFX.</p>
 <nav aria-label="Installation choices">
 <a href="#preview"><strong>Preview repository</strong>Demo lists · No account</a>
 {{VIDEO_LINK}}
@@ -114,6 +118,10 @@ footer{font-size:.95rem}
 <p>On the TV, open <strong>Settings → File manager → Add source</strong>.
 Enter this address including the final slash and name it <strong>HomeFX</strong>.</p>
 <code class="source">https://susanto-dev.github.io/homefx/</code>
+<p>Check the full address against the
+<a href="https://github.com/susanto-dev/homefx">HomeFX project</a>.
+A matching name, icon or checksum on a copied page cannot identify the publisher.
+If the address differs, stop before installing.</p>
 <p>Before installing a ZIP, review Kodi’s Unknown sources warning. Continue only if you trust the source and its code.</p>
 </section>
 <section id="preview" tabindex="-1">

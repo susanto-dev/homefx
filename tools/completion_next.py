@@ -53,5 +53,11 @@ def review_and_offer(review, selection, successor, read_rows, prompt):
     def confirm(identity):
         return current() and policy() and prompt(identity) is True
 
+    def dispatch_policy():
+        # The last owner probe can finish a manual correction after the
+        # third series read. Recheck both local journals under their common
+        # reservation before dispatch. Never fetch another series snapshot.
+        return policy() and (restart is None or restart.recovery() == 'idle')
+
     session = review._reporter._session
-    return status, session.offer_from_series(selection, following, series, confirm, local_policy=policy)
+    return status, session.offer_from_series(selection, following, series, confirm, local_policy=dispatch_policy)

@@ -80,6 +80,11 @@ class SiteBoundaryTests(PreviewSiteTests):
             self.assertIn('No Trakt login', page)
             self.assertIn('Experimental repository', page)
             self.assertIn('https://susanto-dev.github.io/homefx/', page)
+            source = page.index('Install from repository')
+            for notice in ('independent add-on by susanto-dev', 'XBMC Foundation or Trakt',
+                           'href="https://kodi.tv/download/"', 'href="https://github.com/susanto-dev/homefx"',
+                           'If the address differs, stop before installing.'):
+                self.assertIn(notice, page[:source])
             self.assertIn('Install from repository', page)
             self.assertIn('href="' + bootstrap + '"', page)
             self.assertIn('does not include or redistribute a skin', page)

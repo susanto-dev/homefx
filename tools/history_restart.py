@@ -11,6 +11,7 @@ import json
 from tools.history_correction import HistoryCorrection, HistoryView, _id, _plan, _utc
 from tools.history_prompt import choose_correction, describe
 from tools.private_checkpoint import PrivateCheckpoint
+from tools.reporting_restart import HISTORY_FILE, ReportingRestart
 
 
 def _fingerprint(fields, plays):
@@ -22,7 +23,7 @@ class HistoryRestart(PrivateCheckpoint):
     """One private POSIX profile. A verified account probe returns (UUID, generation)."""
 
     def __init__(self, profile, current, sole_reporter, read, record):
-        super().__init__(profile, 'simulated-history.json', current)
+        super().__init__(profile, HISTORY_FILE, current)
         self._sole = sole_reporter
         self._read, self._record = read, record
 
@@ -48,6 +49,18 @@ class HistoryRestart(PrivateCheckpoint):
     def _resume(self, identity, row, view, start, retry):
         def generation():
             return identity[1] if self._identity() == identity else None
+
+        # This transaction already holds the history lock. A reporter
+        # cannot reserve until we finish. Never attribute another pending
+        # sink's observation to this correction, even on readback.
+        if generation() is None:
+            return 'stale'
+        reporting = ReportingRestart(self._path.parent, self._current)
+        status = reporting._transaction(reporting._state)  # We already hold the history lock.
+        if generation() is None:
+            return 'stale'
+        if status != 'idle':
+            return 'blocked' if status == 'pending' else status
 
         failed = False
 

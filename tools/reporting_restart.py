@@ -2,6 +2,12 @@
 from tools.private_checkpoint import PrivateCheckpoint
 
 
+# Acquire the history lock first on both paths. HistoryRestart holds it
+# through its readback and any manual submission. A reporter releases
+# both locks once its own durable pending marker excludes corrections.
+HISTORY_FILE = 'simulated-history.json'
+
+
 class ReportingRestart(PrivateCheckpoint):
     """Bind to the recorder's original account and generation before dispatch.
 
@@ -29,8 +35,18 @@ class ReportingRestart(PrivateCheckpoint):
         return (self._owner is not None and type(generation) is int
                 and self._owner[1] == generation and self._identity() == self._owner)
 
+    def _with_history_lock(self, action):
+        def if_idle(_, row):
+            # A missing, malformed or pending history journal cannot
+            # authorize a stop, even for another title in this profile.
+            return self._transaction(action) if row == ['v1'] else 'pending'
+
+        history = PrivateCheckpoint(self._path.parent, HISTORY_FILE, self._current)
+        return history._transaction(if_idle)
+
     def recovery(self):
-        return self._transaction(self._state)
+        """Fresh status for both journals, including before a Next offer."""
+        return self._with_history_lock(self._state)
 
     def _deliver(self, generation, ready, record, owned):
         def reserve(identity, row):
@@ -45,9 +61,7 @@ class ReportingRestart(PrivateCheckpoint):
             self._save(['v1'])
             return True
 
-        # Release the profile lock before any recorder callback. Competing
-        # reporters can only observe the marker, never take it over.
-        if self._transaction(reserve) is not True:
+        if self._with_history_lock(reserve) is not True:
             return 'pending'
         if not ready() or self._identity() != self._owner:
             # A queued callback superseded the sample before the sink ran.
