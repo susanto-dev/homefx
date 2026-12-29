@@ -136,8 +136,13 @@ class ListRecovery:
                 or type(result.outcome) is not str or type(result.reason) is not str):
             return 'pending'
         expected = 'added' if change.operation == 'add' else 'removed'
-        if result == ActionResult('confirmed', expected) or (
-                change.operation == 'add' and result == ActionResult('already_present', 'already_in_list')):
+        # A success cannot carry a retry delay. Comparing the entire
+        # reply would let an unvalidated field decide whether to clear
+        # the checkpoint, including on a retry of an uncertain action.
+        confirmed = result.outcome == 'confirmed' and result.reason == expected
+        existing = (change.operation == 'add' and result.outcome == 'already_present'
+                    and result.reason == 'already_in_list')
+        if result.retry_after is None and (confirmed or existing):
             self._pending = None
             return result.outcome
         if definitive_rejection(result):

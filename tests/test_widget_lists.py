@@ -96,6 +96,22 @@ class WidgetListTests(WidgetDirectoryFixture, TestCase):
         self.assertEqual(self.actions.check(), 'idle')
         self.record.assert_called_once()
 
+    def test_unusable_retry_field_keeps_ambiguous_add_pending_across_reopen(self):
+        class MalformedDelay:
+            def __eq__(self, other):
+                raise ValueError('unusable delay')
+
+        self.record.return_value = ActionResult('confirmed', 'added', MalformedDelay())
+        self.assertEqual(self.prompt(), 'pending')
+        self.actions = self.open_movie(paged=True)
+        self.assertEqual(self.prompt(), 'pending')
+        self.assertEqual(self.actions.check(), 'unchanged')
+        self.read.return_value = replace(ABSENT, present=True)
+        self.assertEqual(self.actions.check(), 'observed')
+        self.assertEqual(self.actions.check(), 'idle')
+        self.record.assert_called_once()
+        self.confirm.assert_called_once()
+
     def test_failed_readback_after_account_change_requires_a_new_selection(self):
         self.record.side_effect = TimeoutError()
         self.assertEqual(self.prompt(), 'pending')
