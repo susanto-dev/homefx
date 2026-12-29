@@ -135,9 +135,10 @@ class SourceDiscovery(SourceHandoff):
                 nonlocal manual
                 if self._interruption is not None or _title(identity) != title:
                     return -1
-                # A saved view can disappear during the last read. Count
-                # access only once the view permits opening the real picker.
-                if before_picker is not None and (before_picker() is not True or _title(identity) != title):
+                # Revalidating a saved view can itself process cancellation or
+                # an account change. Check the title last, after the owner probe.
+                if before_picker is not None and (before_picker() is not True or self._blocked() is not None
+                                                  or _title(identity) != title):
                     return -1
                 if labels and self.timing.first_selectable_ns is None:
                     personal = any(origin != 'external' for origin, _, _ in labels)
