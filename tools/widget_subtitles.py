@@ -105,7 +105,7 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
             # row. A second view check can itself pump a stop or reorder
             # the streams again. Reject changes on either side of it.
             return (attached() and resolve() is player and unchanged()
-                    and binding[1].valid() and unchanged())
+                    and binding[1].valid() and not source._stopped() and unchanged())
 
         def show(*args):
             nonlocal vetoed

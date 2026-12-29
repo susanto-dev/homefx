@@ -168,12 +168,18 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
         self.assertFalse(self.movie.valid())
 
     def test_last_row_check_cannot_replace_player_before_search(self):
-        self.check_replacement(search=True)
+        self.check_last_row(search=True)
 
     def test_last_row_check_cannot_replace_player_before_setter(self):
-        self.check_replacement(search=False)
+        self.check_last_row(search=False)
 
-    def check_replacement(self, *, search):
+    def test_shutdown_in_last_row_check_blocks_search(self):
+        self.check_last_row(search=True, shutdown=True)
+
+    def test_shutdown_in_last_row_check_blocks_setter(self):
+        self.check_last_row(search=False, shutdown=True)
+
+    def check_last_row(self, *, search, shutdown=False):
         handle = self.start()
         player = self.source._local
         guard = self.movie._guard
@@ -197,19 +203,26 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
         target = stops[0] if search else before_setter[-1]
         probes.reset_mock()
 
-        def swap():
+        def interrupt():
             if probes.call_count == target:
-                self.source._local = TrackRecorder(self.tracks)
+                if shutdown:
+                    self.source._cancelled = lambda: True
+                else:
+                    self.source._local = TrackRecorder(self.tracks)
             return guard()
 
-        probes.side_effect = swap
+        probes.side_effect = interrupt
         choice = Mock(return_value=2)
-        self.assertEqual(action(self.source, handle, choice, requested=True), 'stale')
-        self.assertIsNot(self.source._local, player)
+        result = action(self.source, handle, choice, requested=True)
+        if shutdown:
+            self.assertTrue(self.source._cancelled())
+        else:
+            self.assertIsNot(self.source._local, player)
         if search:
             choice.assert_not_called()
         else:
             self.assertEqual(player.selected, [1])
+        self.assertEqual(result, 'stale')
 
     def test_profile_change_in_last_view_probe_blocks_local_search(self):
         handle = self.start()
