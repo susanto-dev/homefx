@@ -5,11 +5,12 @@ from tools.cloud_handoff import CloudFixture, prepare_cloud
 from tools.direct_media import media_session, play_supplied
 from tools.direct_selection import _title
 from tools.direct_session import DirectRecordingSession
-from tools.native_playback import _blocked_owner
+from tools.native_playback import EventError, _blocked_owner
 from tools.native_session import RecordingSession
 from tools.native_tracks import pick_track
 from tools.personal_sources import choose_source
 from tools.resume_handoff import record_resume
+from tools.resume_prompt import ResumeView
 from tools.viewing_evidence import ViewingEvidence
 
 
@@ -97,36 +98,91 @@ class SourceHandoff:
         Bind resume_account at construction. Replace the coordinator on profile
         changes. The fixture supplies the original AV start time in nanoseconds.
         """
+        return self._resume(callbacks, started_ns, as_of, read, prompt, provider=False)
+
+    def resume_provider(self, callbacks, *, started_ns, as_of, read, prompt):
+        """Review verified Trakt progress for direct media or an existing download.
+
+        Supply the native fixture key for the current route. A previous file
+        in the recorder is never evidence of a provider bookmark.
+        """
+        return self._resume(callbacks, started_ns, as_of, read, prompt, provider=True)
+
+    def _resume_session(self, callbacks, provider):
+        if callbacks is None:
+            return None
+        if not provider:
+            return self._local if callbacks is self.local_callbacks else None
+        if callbacks is self.media_callbacks:
+            return self._media
+        if callbacks is self.cloud_callbacks:
+            return self._cloud
+        return None
+
+    def _resume(self, callbacks, started_ns, as_of, read, prompt, *, provider):
         if not self._lock.acquire(blocking=False):
             return 'busy', None
         try:
-            if (callbacks is None or callbacks is not self.local_callbacks or callbacks.terminal_captured
-                    or self._landing is not None or type(self._resume_account) is not str):
+            session = self._resume_session(callbacks, provider)
+            account = self._resume_account
+            if (session is None or callbacks.terminal_captured
+                    or self._landing is not None or type(account) is not str):
                 return 'stale', None
-            selection = self._local.current
-            evidence = ViewingEvidence(self._local)
+            selection = session.current
+            evidence = ViewingEvidence(session)
             if not evidence.observe(selection, 'start', started_ns):
                 return 'stale', None
-            decision, landing = record_resume(self._local, selection, account=self._resume_account,
-                                              as_of=as_of, read=read, prompt=prompt)
+            if provider:
+                # Media sessions can survive a replay of the same fixture.
+                # Sever that link even when the prior selection is still live.
+                with selection._lock:
+                    selection._resume_source = None
+
+            def remote():
+                if self._resume_account != account:
+                    return None
+                view = read()
+                if (type(view) is not ResumeView or view.trakt is None or view.stopped_at is not None
+                        or view.stopped_edition is not None or self._resume_account != account):
+                    return None
+                return view
+
+            decision, landing = record_resume(session, selection, account=account, as_of=as_of,
+                                              read=remote if provider else read, prompt=prompt)
+            if provider and (not selection._recording_active() or self._resume_account != account
+                             or callbacks.terminal_captured or callbacks.sequence != 1):
+                return 'stale', None
             self._previous_local = None
             if landing is not None:
                 self._landing = callbacks, evidence, landing
             return decision
+        except EventError:
+            return 'stale', None
         finally:
             self._lock.release()
 
     def observe_local_landing(self, callbacks, at_ns):
         """Consume the next separately delivered sample, never manufacture it."""
+        return self._observe_landing(callbacks, at_ns, provider=False)
+
+    def observe_provider_landing(self, callbacks, at_ns):
+        """Check one independent sample for the exact direct or Cloud recording."""
+        return self._observe_landing(callbacks, at_ns, provider=True)
+
+    def _observe_landing(self, callbacks, at_ns, *, provider):
         if not self._lock.acquire(blocking=False):
             return False
         try:
-            if self._landing is None or callbacks is not self._landing[0]:
+            session = self._resume_session(callbacks, provider)
+            if session is None or self._landing is None or callbacks is not self._landing[0]:
                 return False
             _, evidence, landing = self._landing
             self._landing = None
-            return (callbacks is self.local_callbacks and not callbacks.terminal_captured
+            return (session is evidence._session and not callbacks.terminal_captured
+                    and (not provider or session.current._recording_active())
                     and landing.observe(evidence, at_ns))
+        except EventError:
+            return False
         finally:
             self._lock.release()
 

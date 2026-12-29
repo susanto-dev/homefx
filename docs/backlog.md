@@ -23,7 +23,9 @@ P04 and P05 now exercise [local Video controls](playback-plan.md#local-video-con
 on saved movies and selected episodes. P05 also covers manual embedded
 track selection on supplied media and existing Cloud recordings offline.
 Keep search local and verify [provider controls](playback-plan.md#manual-tracks-on-supplied-media-and-cloud)
-without an extra provider request. Confirm real seek timing, subtitle
+without an extra provider request. R9C now rehearses [Trakt resume](playback-plan.md#resume-on-supplied-media-and-cloud)
+on both routes with separate evidence of the landing position. Local
+bookmarks stay on the local route. Confirm real seek timing, subtitle
 visibility, focus and cancellation on the Android device separately.
 P06 now rehearses [completion from a saved Video row](playback-plan.md#completion-from-a-saved-video-row)
 through the Next prompt and a separate local source choice. Recheck the

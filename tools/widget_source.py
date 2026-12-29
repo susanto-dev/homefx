@@ -196,6 +196,19 @@ class WidgetSource:
                     and player is self._local is self._menu._local._player):
                 return player
             return None
+        active = self._provider_recording(callbacks)
+        return active[1] if active and type(active[1]) is TrackRecorder else None
+
+    def provider_active(self, callbacks):
+        """Require a tagged start and the original file, even without embedded tracks."""
+        active = self._provider_recording(callbacks)
+        return active[0] if active else None
+
+    def _provider_recording(self, callbacks):
+        binding = self._return
+        if (callbacks is None or binding is None or callbacks is not binding[0]
+                or callbacks.terminal_captured):
+            return None
         if callbacks is self.media_callbacks:
             session, player = self._menu._media, self._media
 
@@ -212,7 +225,7 @@ class WidgetSource:
         def bound():
             return attached() and getattr_static(player, 'getPlayingFile') is _READ_FILE
 
-        if type(player) is not TrackRecorder:
+        if type(player) not in (FixtureRecorder, TrackRecorder):
             return None
         try:
             current = session.current
@@ -220,7 +233,7 @@ class WidgetSource:
                     and bound() and current._subtitle_active() and self._owned()
                     and session.current is current and callbacks is session.callbacks
                     and binding is self._return and not callbacks.terminal_captured and bound()):
-                return player
+                return current, player
         except Exception:
             return None
         return None

@@ -14,6 +14,8 @@ class WidgetProgress:
 
     A local observation also requires the prior recorder's measured stop.
     Display progress, percentages and a Kodi label cannot supply that evidence.
+    Use route None for local, 'direct' or 'cloud' for supplied media and
+    existing downloads. The opaque translated fixture alone can coincide.
     """
     account: str
     generation: int
@@ -24,11 +26,14 @@ class WidgetProgress:
     as_of: datetime
     local: Activity | None = None
     trakt: Activity | None = None
+    route: str | None = None
 
 
-def _view(progress, source, selection, previous, as_of):
+def _view(progress, source, selection, previous, as_of, route):
     identity = selection._identity
     if (type(progress) is not WidgetProgress or type(progress.account) is not str
+            or type(progress.route) is not type(route) or progress.route != route
+            or route is not None and (progress.local is not None or progress.trakt is None)
             or progress.account != source._account or type(progress.generation) is not int
             or progress.generation != source._generation or _title(progress.identity) != identity
             or type(progress.fixture) is not str or progress.fixture != selection._selected._fixture
@@ -50,27 +55,53 @@ def _view(progress, source, selection, previous, as_of):
 
 def resume_local(source, callbacks, *, started_ns, as_of, read, prompt):
     """Offer R9C after AV start. Recheck access around progress reads and the dialog."""
+    return _resume(source, callbacks, started_ns, as_of, read, prompt, provider=False)
+
+
+def resume_provider(source, callbacks, *, started_ns, as_of, read, prompt):
+    """Offer only verified Trakt activity for the selected direct or cloud fixture."""
+    return _resume(source, callbacks, started_ns, as_of, read, prompt, provider=True)
+
+
+def _bound(source, account):
+    return (type(source._account) is str and type(source._menu._resume_account) is str
+            and source._account == source._menu._resume_account == account)
+
+
+def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider):
     stale = ('stale', None)
     if (type(source) is not WidgetSource or type(source._account) is not str or not _utc(as_of)
             or not callable(read) or not callable(prompt) or not source._lock.acquire(blocking=False)):
         return stale
     try:
-        if not source.active(callbacks):
-            return stale
         menu = source._menu
-        selection = menu._local.current
-        if selection._resume_closed:
+        account = source._account
+        if provider:
+            selection = source.provider_active(callbacks)
+            route = 'direct' if callbacks is source.media_callbacks else 'cloud'
+            previous = None
+            offer = menu.resume_provider
+        else:
+            if not source.active(callbacks):
+                return stale
+            selection = menu._local.current
+            route = None
+            previous = menu._previous_local
+            offer = menu.resume_local
+        if selection is None or selection._resume_closed:
             return stale
-        previous = menu._previous_local
         withdrawn = False
         startup = True
+
+        def active():
+            current = source.provider_active(callbacks) is selection if provider else source.active(callbacks)
+            return current and _bound(source, account)
 
         def eligible():
             # The origin guard can capture an event during active(). Poll
             # only local flags after it. Landing requires a later sample.
-            return (source.active(callbacks) and
-                    (not startup or (not selection._resume_closed
-                                     and selection._sequence == callbacks.sequence == 1)))
+            return (active() and selection._sequence == callbacks.sequence
+                    and (not startup or not selection._resume_closed and selection._sequence == 1))
 
         def fresh():
             if withdrawn or not eligible():
@@ -78,16 +109,15 @@ def resume_local(source, callbacks, *, started_ns, as_of, read, prompt):
             progress = read()
             if not eligible():
                 return None
-            return _view(progress, source, selection, previous, as_of)
+            return _view(progress, source, selection, previous, as_of, route)
 
         def guarded_prompt(*args):
             return prompt(*args) if eligible() else None
 
-        decision = menu.resume_local(callbacks, started_ns=started_ns, as_of=as_of,
-                                     read=fresh, prompt=guarded_prompt)
+        decision = offer(callbacks, started_ns=started_ns, as_of=as_of, read=fresh, prompt=guarded_prompt)
         startup = False
         # A late veto also retires the one-shot verifier's captured read.
-        withdrawn = not source.active(callbacks)
+        withdrawn = not active() or callbacks.sequence != 1
         return stale if withdrawn else decision
     finally:
         source._lock.release()
@@ -98,6 +128,12 @@ def observe_landing(source, callbacks, at_ns):
     if type(source) is not WidgetSource or not source._lock.acquire(blocking=False):
         return False
     try:
-        return source._menu.observe_local_landing(callbacks, at_ns) and source.active(callbacks)
+        menu = source._menu
+        account = menu._resume_account
+        if callbacks is source.local_callbacks:
+            valid = menu.observe_local_landing(callbacks, at_ns) and source.active(callbacks)
+        else:
+            valid = menu.observe_provider_landing(callbacks, at_ns) and source.provider_active(callbacks) is not None
+        return valid and _bound(source, account) and callbacks.sequence == 2
     finally:
         source._lock.release()

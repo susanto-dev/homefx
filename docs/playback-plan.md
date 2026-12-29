@@ -602,11 +602,26 @@ download can offer embedded tracks through the same picker. Only the
 original recorder can accept the index. Recheck the saved selection,
 file, session and rights across the dialog. A changed stream list or
 captured terminal event cancels selection. Cloud checks use local state
-without repeating provider reads. Search and resume stay local. A host
+without repeating provider reads. Subtitle search stays local. A host
 resolution ticket alone has no playing file and cannot offer tracks.
 
 [Provider scenarios](../tests/test_widget_provider_tracks.py) exercise
 these boundaries with fabricated streams and a recording player.
+
+### Resume on supplied media and Cloud
+
+After a tagged AV start, [Video resume](../tools/widget_resume.py) can
+offer a verified synthetic Trakt position on the original supplied media
+or Cloud recording. The same opaque file key can occur on both routes.
+Require the route, account, generation, title and file to match before
+showing a position. Never transfer a local bookmark to either route.
+A host ticket alone cannot supply playback evidence.
+
+Recheck the saved row, owner and file through the prompt and again for
+the next independent position sample. A stop or change of rights vetoes
+the decision. [Resume scenarios](../tests/test_widget_provider_resume.py)
+use a recording player. No seek, provider lookup or progress write follows
+from accepting the suggestion.
 
 ### Account actions from saved Video rows
 
