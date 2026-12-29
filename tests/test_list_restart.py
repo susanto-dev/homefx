@@ -105,10 +105,37 @@ class RestartTests(unittest.TestCase):
         self.record.assert_called_once_with(show)
         self.confirm.assert_called_once_with(show)
 
+    def test_corrupted_pending_fields_block_reads_retries_and_replacement(self):
+        self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
+        path = self.start()._path
+        pending = json.loads(path.read_text())
+        for index, value in ((3, 43), (4, 'show'), (5, 13), (6, 'remove'), (7, '')):
+            with self.subTest(index=index):
+                damaged = pending.copy()
+                damaged[index] = value
+                raw = json.dumps(damaged)
+                path.write_text(raw)
+                self.assertEqual(self.start().check(), 'unavailable')
+                self.assertEqual(self.start().request_retry(self.confirm), 'unavailable')
+                self.assertEqual(self.start().choose(ADD, self.confirm), 'unavailable')
+                self.assertEqual(path.read_text(), raw)
+        self.read.assert_not_called()
+        self.record.assert_called_once_with(ADD)
+        self.confirm.assert_called_once_with(ADD)
+
+    def test_v2_show_reconciles_without_replay_or_inference_from_movie(self):
+        self.assertEqual(self.start().choose(replace(ADD, kind='show'), self.confirm), 'pending')
+        path = self.start()._path
+        path.write_text(json.dumps(['v2', *json.loads(path.read_text())[1:-1]]))
+        self.assertEqual(self.start().check(), 'pending')
+        self.read.return_value = replace(SAVED, kind='show')
+        self.assertEqual(self.start().check(), 'observed')
+        self.record.assert_called_once_with(replace(ADD, kind='show'))
+
     def test_legacy_checkpoint_is_movie_only_and_malformed_new_kind_never_defaults(self):
         self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
         path = self.start()._path
-        _, key, generation, destination, kind, title, action = json.loads(path.read_text())
+        _, key, generation, destination, kind, title, action, _ = json.loads(path.read_text())
         self.assertEqual(kind, 'movie')
         for fields in ([], ['episode'], [True]):
             path.write_text(json.dumps(['v2', key, generation, destination, *fields, title, action]))
