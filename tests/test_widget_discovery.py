@@ -120,6 +120,35 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
         self.assertIsNone(menu.take_focus(handle, route, fresh))
         self.assertEqual(data.calls, [])
 
+    def test_withdrawn_view_on_last_reader_tick_never_counts_as_selectable(self):
+        def clock():
+            if self.now == 100:
+                self.preferences.save('synthetic-a', [])
+            return self.now
+
+        self.source_menu = WidgetSource(4, lambda: self.abort, lambda: self.generation, clock=clock)
+        self.assertEqual(self.discover(), 'cancelled')
+        self.assertFalse(self.movie.valid())
+        self.picker.assert_not_called()
+        self.assertEqual(self.source_menu.timing, DiscoveryTiming(first_match_ns=3, total_ns=100))
+        self.assert_no_recording()
+
+    def test_picker_withdrawal_preserves_offer_and_failed_reader_wait(self):
+        def timeout(_):
+            self.now += 90
+            raise TimeoutError
+
+        def withdraw(*_):
+            self.now += 5000
+            self.preferences.save('synthetic-a', [])
+            return 0
+
+        self.picker.side_effect = withdraw
+        self.assertEqual(self.discover(cloud=timeout), 'cancelled')
+        self.picker.assert_called_once_with((('local', 'local', 0), ('supplied', 'direct', 1)), ('cloud',), False)
+        self.assertEqual(self.source_menu.timing, DiscoveryTiming(3, 100, 100, 100))
+        self.assert_no_recording()
+
     def test_missing_episode_never_selects_a_neighbour_or_reuses_old_results(self):
         data, route, origin = self.episode_view()
         menu = self.source_menu
