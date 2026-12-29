@@ -72,12 +72,12 @@ def _check_show(client, picks, menu, details):
     client.assertEqual(jump[2][-1], 'Page 5 — 81–96')
     client.assertEqual(back[2:], (last[2], 15))
     client.assertEqual(back[2][-1], _FIND)
-    client.assertEqual(matches[1:], ('Matching episodes — page 1', first[2][8:18], 0))
+    client.assertEqual(matches[1:], ('Matching episodes — page 1', first[2][8:18] + ('Change search…',), 0))
     client.assertEqual(restored[1:], (last[1], last[2], 19))
     client.assertEqual(returned[2:], (menu, 12))
     client.assertEqual(len(details), 4)
     client.assertIn(landing[2][9], details[2][1])
-    return len(matches[2])
+    return len(matches[2][:-1])
 
 
 def _sample(client):

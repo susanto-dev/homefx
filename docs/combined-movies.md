@@ -67,6 +67,10 @@ Choose **Find in this group…** below the movies to search every page of
 the current group. For example, open **Unfinished released movies** and
 type part of a title to look for a movie you paused. Matching ignores
 letter case and surrounding spaces. Results keep the group's order.
+Choose **Change search…** below the matches or the no-results message.
+A new query searches the entire movie group again without contacting Trakt.
+Cancel the keyboard to keep your current results and page.
+
 Press **Back** from the matches to return to the original page with
 **Find in this group…** selected. HomeFX neither saves the query nor
 sends it to Trakt. Reopen the comparison to refresh the snapshot.

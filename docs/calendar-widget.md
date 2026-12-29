@@ -58,6 +58,10 @@ HomeFX ignores letter case and surrounding spaces and treats punctuation
 literally. Results include the UTC date and time. The search stays within
 the chosen calendar scope. HomeFX does not send or save the query.
 
+Choose **Change search…** below the matches or the no-results message.
+A new query searches the entire week again without contacting Trakt.
+Cancel the keyboard to keep your current results and page.
+
 Day lists and search results show up to 20 episodes per page. Use
 **Next page** or **Previous page** to move through the list. With over 60
 episodes, **Go to page…** lets you jump directly to a range. Press **Back**

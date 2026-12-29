@@ -63,6 +63,18 @@ class ResumeChoiceTests(unittest.TestCase):
             for change in (dict(edition='extended'), dict(duration=7300)):
                 self.assertEqual(choose(trakt=replace(item, **change)), ResumeChoice('review_media'))
 
+    def test_explicit_review_keeps_only_offsets_inside_both_timelines(self):
+        self.assertEqual(choose(duration=3900, review=True).options, (('trakt', 2400),))
+        self.assertEqual(choose(duration=2399, review=True).options, ())
+        self.assertEqual(choose(trakt=replace(TV, edition='extended'), review=True).options,
+                         (('both', 3900),))
+
+    def test_explicit_review_never_revives_a_pause_before_verified_completion(self):
+        finished = replace(FINISHED, edition='other')
+        self.assertEqual(choose(trakt=finished, review=True).options, ())
+        self.assertEqual(choose(trakt=replace(finished, at=None), review=True).options, (('local', 3900),))
+        self.assertEqual(choose(finished, TV, review=True).options, ())
+
     def test_foreign_profile_or_episode_never_contributes_options(self):
         episode = dict(kind='episode', show_trakt_id=44, season=2, episode=1)
         for change in (dict(account='profile_B'), dict(generation=4), dict(identity=episode)):

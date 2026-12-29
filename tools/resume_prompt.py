@@ -33,6 +33,8 @@ def prompt_resume(session, selection, *, account, as_of, read, prompt):
     Bind the original dispatch before any callbacks. The read probe supplies
     fresh media and account evidence. Only its predecessor can supply a local
     position. The picker returns an integer option index or an explicit action.
+    For review_media, show relative editions and require ('confirm', index)
+    instead of a plain index. Never preselect an offset across different cuts.
     """
     return _prompt_resume(session, selection, account=account, as_of=as_of, read=read, prompt=prompt)
 
@@ -64,7 +66,7 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
             local = Activity(account, selection._generation, selection._identity, view.stopped_edition,
                              bookmark['duration'], view.stopped_at, bookmark['position'], True)
         choice = recommend(selection._identity, account, selection._generation,
-                           view.edition, view.duration, as_of=as_of, local=local, trakt=view.trakt)
+                           view.edition, view.duration, as_of=as_of, local=local, trakt=view.trakt, review=True)
         return (view, local, choice) if active() else None
 
     result = stale
@@ -79,7 +81,8 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
         if snapshot is None:
             return False
         choice = snapshot[2]
-        if choice.state not in ('suggest', 'ask'):
+        review = choice.state == 'review_media' and bool(choice.media)
+        if not review and choice.state not in ('suggest', 'ask'):
             result = (choice.state, None)
             return False
         view, local, _ = snapshot
@@ -95,10 +98,15 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
             return False
         if type(answer) is str and answer == 'beginning':
             result = ('beginning', None)
-        elif type(answer) is int and 0 <= answer < len(choice.options):
-            result = ('resume', choice.options[answer][1])
         else:
-            return False
+            if review:
+                if (type(answer) is not tuple or len(answer) != 2
+                        or type(answer[0]) is not str or answer[0] != 'confirm'):
+                    return False
+                answer = answer[1]
+            if type(answer) is not int or not 0 <= answer < len(choice.options):
+                return False
+            result = ('resume', choice.options[answer][1])
         confirmed = snapshot
         return True
 

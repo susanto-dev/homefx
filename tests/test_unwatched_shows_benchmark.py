@@ -35,7 +35,7 @@ class UnwatchedShowWorkloadTests(unittest.TestCase):
                          [f'Synthetic series {i:02} — S1E{n} — Synthetic episode {n}'
                           for n in range(19, 9, -1) for i in range(1, 11)])
         self.assertEqual(matches[-1], tuple(f'Synthetic series 10 — S1E{n} — Synthetic episode {n}'
-                                            for n in range(10, 20)))
+                                            for n in range(10, 20)) + ('Change search…',))
 
     def assert_season_navigation(self, pages, details):
         first, landing, resumed, last, back, restored = pages

@@ -356,7 +356,8 @@ class MovieFindTests(MovieFixture):
                                  search_answers=[1, 4, 1, 0, -1, -1, -1])
         self.assertTrue(ok)
         groups, page, matches, second, first, back, restored = self.assert_single_snapshot(screen, start)
-        self.assertEqual(matches[1:], ('Matching movies — page 1', ('Straße (CR) + 1', 'Straße (CR) + 2'), 0))
+        labels = ('Straße (CR) + 1', 'Straße (CR) + 2', 'Change search…')
+        self.assertEqual(matches[1:], ('Matching movies — page 1', labels, 0))
         self.assertEqual(second[2:], (matches[2], 1))
         self.assertEqual(first, matches)
         self.assertEqual(back[1:], (page[1], page[2], 4))
@@ -381,9 +382,9 @@ class MovieFindTests(MovieFixture):
         self.assertTrue(ok)
         _, first, second, results, jump, last, detail, back, _ = self.assert_single_snapshot(screen, start, pages=2)
         self.assertEqual(second[2][-1], FIND)
-        self.assertEqual(results[2], first[2][:-1])
+        self.assertEqual(results[2], first[2][:-1] + ('Change search…',))
         self.assertEqual(jump[2][-1], 'Page 5 — 81–100')
-        self.assertEqual(last[2][19:], ('Paged synthetic 100', 'Previous page', 'Go to page…'))
+        self.assertEqual(last[2][19:], ('Paged synthetic 100', 'Previous page', 'Go to page…', 'Change search…'))
         self.assertEqual(detail[2:], (last[2], 19))
         self.assertIn(last[2][19], screen.details[0][1])
         self.assertEqual(back[1:], (second[1], second[2], 23))
@@ -394,7 +395,7 @@ class MovieFindTests(MovieFixture):
         for query in ('', '  ', '.*', '2021', 'private\ntext', 'x' * 129):
             with self.subTest(query=query):
                 start = len(self.service.requests)
-                ok, screen = self.invoke('?action=compare_movies', search_text=query, search_answers=[0, 5, -1, -1])
+                ok, screen = self.invoke('?action=compare_movies', search_text=query, search_answers=[0, 5, -1, -1, -1])
                 picks = self.assert_single_snapshot(screen, start)
                 prompt, = [e[1] for e in screen.events if e[0] == 'input']
                 self.assertIn('local', prompt)
@@ -404,12 +405,14 @@ class MovieFindTests(MovieFixture):
                     self.assertNotIn(query, repr(screen.details))
                     continue
                 self.assertTrue(ok)
-                _, page, back, _ = picks
+                _, page, *miss, back, _ = picks
                 self.assertEqual(back[1:], (page[1], page[2], 5))
+                self.assertEqual(screen.details, [])
                 if query.strip():
-                    self.assertIn('No matching movies', screen.details[0][1])
+                    self.assertIn('No matching movies', miss[0][2][0])
+                    self.assertEqual(miss[0][2][1], 'Change search…')
                 else:
-                    self.assertEqual(screen.details, [])
+                    self.assertEqual(miss, [])
 
     def test_find_interrupted_keyboard_never_shows_matches(self):
         self.connect_and_choose_lists()
@@ -431,3 +434,35 @@ class MovieFindTests(MovieFixture):
                     self.assertEqual(screen.details, [])
                 else:
                     self.assertIn('changed', screen.details[0][1])
+
+    def test_change_search_after_miss_and_later_page_reuses_full_group(self):
+        self.service = PagedFramedService(self)
+        self.connect_and_choose_lists()
+        start = len(self.service.requests)
+        replacements = iter(('PaGeD', '  ', 'sYnThEtIc 00'))
+
+        def replace_input(screen):
+            screen.input = lambda heading: next(replacements)
+
+        # Original group page 2, miss, 100 matches, last page, cancel a
+        # change, then find across the whole group and inspect one title.
+        ok, screen = self.invoke('?action=compare_movies', search_text='Private absent title',
+                                 search_answers=[0, 20, 23, 1, 21, 4, 22, 22, 0, -1, -1, -1],
+                                 on_search_input=replace_input)
+        self.assertTrue(ok)
+        picks = self.assert_single_snapshot(screen, start, pages=2)
+        _, _, parent, miss, _, _, last, cancelled, fresh, detail, back, _ = picks
+        self.assertIn('No matching movies', miss[2][0])
+        self.assertEqual(cancelled[1:], (last[1], last[2], 22))
+        self.assertEqual(cancelled[2][-1], 'Change search…')
+        self.assertEqual(fresh[1], 'Matching movies — page 1')
+        self.assertEqual(fresh[3], 0)
+        self.assertIn('Paged synthetic 001', fresh[2])
+        self.assertEqual(fresh, detail)
+        self.assertIn(fresh[2][0], screen.details[0][1])
+        self.assertEqual(back[1:], (parent[1], parent[2], 23))
+        for query in ('Private absent title', 'PaGeD', 'sYnThEtIc 00'):
+            self.assertNotIn(query, repr((screen.events, screen.details)))
+            for path in self.profile.rglob('*'):
+                if path.is_file():
+                    self.assertNotIn(query.encode(), path.read_bytes())

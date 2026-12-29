@@ -24,13 +24,14 @@ class EvidenceTests(unittest.TestCase):
     def event(self, name):
         self.assertEqual(self.session.callbacks.callback(name)(), EventResult.ACCEPTED)
 
-    def start(self):
+    def start(self, *, initial_sample=True):
         self.assertEqual(self.session.choose(MOVIE, [source()], lambda _: 0), PlaybackResult.ACCEPTED)
         self.selection = self.session.current
         self.event('onAVStarted')
         self.assertTrue(self.evidence.observe(self.selection, 'start', 0))
         self.assertEqual(self.review.report(self.selection), 'recorded')
-        self.assertTrue(self.measure(0, 0))
+        if initial_sample:
+            self.assertTrue(self.measure(0, 0))
 
     def measure(self, position, seconds, event='sample', duration=100):
         self.assertEqual(self.session.callbacks.sample(position, duration)(), EventResult.ACCEPTED)
@@ -110,3 +111,25 @@ class EvidenceTests(unittest.TestCase):
         self.assertTrue(self.measure(95, 1, 'seek'))
         self.assertEqual(self.stop(), 'unverified')
         self.reply.assert_called_once()
+
+    def test_pause_before_first_position_allows_playback_measured_from_zero(self):
+        self.start(initial_sample=False)
+        self.event('onPlayBackPaused')
+        self.assertTrue(self.evidence.observe(self.selection, 'pause', 0))
+        self.event('onPlayBackResumed')
+        self.assertTrue(self.evidence.observe(self.selection, 'resume', 100 * 10**9))
+        self.assertTrue(self.measure(0, 100))
+        self.assertTrue(self.measure(90, 190))
+        self.assertEqual(self.stop(), 'watched')
+        self.reply.assert_called_once()
+
+    def test_first_sample_while_paused_cannot_claim_prior_time(self):
+        self.start(initial_sample=False)
+        self.event('onPlayBackPaused')
+        self.assertTrue(self.evidence.observe(self.selection, 'pause', 0))
+        self.assertTrue(self.measure(0, 10))
+        self.event('onPlayBackResumed')
+        self.assertTrue(self.evidence.observe(self.selection, 'resume', 100 * 10**9))
+        self.assertFalse(self.measure(90, 101))
+        self.assertEqual(self.stop(), 'unverified')
+        self.reply.assert_not_called()
