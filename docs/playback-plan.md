@@ -201,6 +201,18 @@ acknowledgement after a known resolution is a separate uncertainty.
 
 ### Measuring discovery waits
 
+The [grant checks](../tests/test_source_grants.py) exercise 50 polls of
+three groups of 20 sources. The grant tracker classifies each group once
+and compares exact fixture strings on later polls. It still checks order,
+title, generation and authorization for every row. A changed observation
+invalidates the menu even if a subsequent read would restore it.
+
+In a local timing sample, a full poll fell from about 302 to 156 microseconds
+(median of five runs of 500 calls to `SourceGrants.current` with 20 local
+movie files, 20 supplied host links and 20 Cloud references). This measures
+only the offline guard. Use the operation count for regression checks and
+measure device latency separately.
+
 Run `python3 tools/benchmark_personal_sources.py` with the build
 dependencies available. The fixture adds reader durations only, excluding
 time spent in the picker. It counts calls to the external reader, not
