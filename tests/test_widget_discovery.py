@@ -120,6 +120,58 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
         self.assertIsNone(menu.take_focus(handle, route, fresh))
         self.assertEqual(data.calls, [])
 
+    def test_last_view_check_cannot_revoke_a_source_and_still_offer_it(self):
+        self.check_final_view('revoke')
+
+    def test_last_view_check_cannot_open_the_picker_during_shutdown(self):
+        self.check_final_view('shutdown')
+
+    def test_last_view_check_cannot_begin_a_reader_during_shutdown(self):
+        self.check_final_view('reader')
+
+    def check_final_view(self, change):
+        guard = self.movie._guard
+        checks = Mock(wraps=guard)
+        self.movie._guard = checks
+        counts = []
+        rows = []
+
+        def read(title):
+            counts.append(checks.call_count)
+            rows[:] = self.reader('local', 3, FILE)(title)
+            return rows
+
+        def pick(*args):
+            counts.append(checks.call_count)
+            return -1
+
+        self.assertEqual(self.discover(local=read, picker=pick), 'cancelled')
+        self.assertEqual(len(counts), 2)
+        target = counts[0 if change == 'reader' else 1]
+        checks.reset_mock()
+        self.reads.clear()
+
+        def interrupt():
+            if checks.call_count == target:
+                if change == 'revoke':
+                    rows[0]['authorized'] = False
+                else:
+                    self.abort = True
+
+            return guard()
+
+        checks.side_effect = interrupt
+        self.discover(local=read)
+        if change == 'revoke':
+            self.assertFalse(rows[0]['authorized'])
+        else:
+            self.assertTrue(self.abort)
+        self.picker.assert_not_called()
+        if change == 'reader':
+            self.assertEqual(self.reads, [])
+        self.assertIsNone(self.source_menu.timing.first_selectable_ns)
+        self.assert_no_recording()
+
     def test_withdrawal_during_final_generation_probe_hides_source_choices(self):
         # Locate the last probe without assuming a fixed number of guard calls.
         probe = Mock(return_value=4)

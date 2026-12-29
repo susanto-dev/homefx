@@ -134,8 +134,8 @@ for both Development builds. MIT remains in force.
   wait time separate from discovery.
 - P01 and Q04 count a source as selectable only when the saved view
   remains valid and the account and cancellation checks still pass.
-  Recheck the saved view after ownership and Next checks before sharing
-  a title with each personal reader.
+  After the final view check, veto shutdown or revoked grants before
+  sharing a title or showing choices.
   [Video timing tests](../tests/test_widget_discovery.py)
   retain the first match and failed reader wait after withdrawal. A busy
   request preserves the active selection’s measurements.
