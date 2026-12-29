@@ -111,14 +111,19 @@ class WidgetRetryTests(WidgetDirectoryFixture, TestCase):
         self.assertEqual(history.retry(self.confirm), 'blocked')
 
         def withdraw(*_):
-            if self.read.call_count == 4:
-                self.sole.return_value = False
+            self.sole.return_value = False
             return BASELINE
 
-        self.read.side_effect = withdraw
+        def approve(_):
+            self.read.side_effect = withdraw
+            return True
+
+        self.read.side_effect = None
+        self.confirm.side_effect = approve
         self.assertEqual(history.retry(self.confirm), 'blocked')
         self.assertEqual(self.confirm.call_count, 2)
         self.assertEqual(self.read.call_count, 4)
         self.record.assert_called_once()
+        self.read.side_effect = None
         self.sole.return_value = True
         self.assertEqual(history.check(), 'unchanged')
