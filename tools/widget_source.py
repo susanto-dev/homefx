@@ -170,7 +170,9 @@ class WidgetSource:
                     self._preparing = None
                     return (confirmed()
                             and recheck(self._provider, self._stopped, self._generation) == 'ready'
-                            and self._owned() and self._cloud.current_owner() is self._cloud.owner
+                            and confirmed()
+                            and _blocked_owner(self._stopped, self._provider.current_generation, self._generation) is None
+                            and self._cloud.current_owner() is self._cloud.owner
                             and self._cloud.authorized(title.copy(), reference) is True)
 
                 self._sink.confirm = record

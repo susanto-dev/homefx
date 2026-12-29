@@ -173,3 +173,18 @@ class WidgetCloudTests(DebridFixture, TestCase):
         self.assertNotEqual(self.discover(confirm_cloud=None), 'accepted')
         self.assertEqual(len(self.network.sockets), self.before)
         self.assertEqual(self.source.cloud_recorded, ())
+
+    def test_final_provider_status_can_withdraw_the_saved_video_selection(self):
+        self.load()
+        status = self.provider.status
+
+        def withdraw():
+            if len(self.network.calls) - self.before == 3:
+                self.data.reopen().select_lists([])
+            return status()
+
+        self.provider.status = withdraw
+        self.assertEqual(self.discover(), 'start_uncertain')
+        self.assertFalse(self.movie.valid())
+        self.assertEqual(self.source.cloud_recorded, ())
+        self.assertEqual(len(self.network.calls) - self.before, 3)
