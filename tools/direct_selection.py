@@ -24,9 +24,13 @@ def _title(identity):
         return None
 
 
+def _fixture_link(link):
+    return type(link) is str and bool(re.fullmatch(r'https://host\.example/[A-Za-z0-9_-]{1,64}', link))
+
+
 def selection_title(identity, link):
     """Snapshot the intended title and reject non-fixtures before account preparation."""
-    if type(link) is not str or not re.fullmatch(r'https://host\.example/[A-Za-z0-9_-]{1,64}', link):
+    if not _fixture_link(link):
         return None
     return _title(identity)
 

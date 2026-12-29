@@ -14,8 +14,9 @@ search and library modules changed in Preview. No new imports or artwork.
 All 42 members and both Repository members match source, and both licence
 files still match MIT. Preview ZIP SHA-256 is
 `e49db8976cf7b5323e1e5a6d11576f9f56d7732b50c2a71fbff191549fc77ad5`.
-Development Video also changed. Repeat its configured archive review
-before any licence proposal.
+Development Video also changed. The offline comparison below uses a
+fabricated configuration. Repeat with the actual proposed release before
+any licence change.
 
 ## What ships
 
@@ -40,8 +41,7 @@ for byte. Both manifests declare MIT and both notices match [LICENSE](../LICENSE
 
 ## Offline Development package check
 
-At `3730443`, the add-ons, archive inventory, licence and Development builder
-matched the #240 snapshot. Built both 0.1.0 ZIPs in temporary directories with
+At `791fbb2`, built both 0.1.0 ZIPs in temporary directories with
 [the fabricated configuration](../tests/test_development_download.py) and
 [the offline builder](../tools/build_development_test.py). Both SHA-256
 sidecars and CRC checks passed. Deployment configuration can change these ZIPs.
@@ -52,13 +52,14 @@ sidecars and CRC checks passed. Deployment configuration can change these ZIPs.
 | Development video | 41 (36 Python files, three PNGs, manifest and licence) | Configuration JSON and build JSON |
 
 Both manifests declare MIT. Both configurations matched the fixture. The
-video build record identified 0.17.94 and matched an independent calculation
+video build record identified 0.17.95 and matched an independent calculation
 of the runtime fingerprint from the sorted, length-prefixed paths and bytes.
 
 ## Release compatibility blocker
 
-All 108 retained archives had one licence file matching the current root
-notice and an MIT manifest declaration. [Repository generation](../tools/repository.py)
+All 109 archives in the 0.17.95 candidate matched their inventory hashes.
+Each had one licence file matching the current root notice and an MIT
+manifest declaration. [Repository generation](../tools/repository.py)
 and [verification](../tools/verify_repository.py) compare historical notices
 with the root file. The retained manifest check also requires MIT. Replacing
 the root text alone would reject historical packages and break rollback.

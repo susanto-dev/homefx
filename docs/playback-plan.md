@@ -87,6 +87,24 @@ a newly confirmed simulated scrobble on a tagged episode end. A fresh
 series read must agree. Recheck sole reporting and manual corrections
 through the separate source choice. A pending outcome never opens Next.
 
+### Provider handoff rehearsals
+
+The [source menu](../tools/source_handoff.py) accepts an optional
+[cloud recorder](../tools/cloud_handoff.py) for an existing fabricated
+download. A supplied cloud reference takes the same route as a cloud row.
+Check the account and compare complete download snapshots around explicit
+title and rights confirmation. A new profile must supply a fresh owner
+token even if the generation number repeats. No resolution request, new
+download or fallback is needed for this playable fixture.
+
+For supported host links the [restart wrapper](../tools/direct_restart.py)
+records a pending marker before the simulated resolution request. Use one
+private directory for each provider store. An interrupted request can leave
+a marker even before dispatch. Block further submissions after reopening
+until the outcome can be established. Neither a new login nor a download
+listing proves the result. There is no automatic reset. A lost player
+acknowledgement after a known resolution is a separate uncertainty.
+
 ### Source selection scenarios
 
 1. Show local media, Enter a link and RD Cloud in Source Selection. Let the

@@ -56,8 +56,11 @@ consent and rights clearance remain separate from passing automated tests.
   the same download before and after title and rights confirmation.
   [Supplied media](../tests/test_direct_media.py)
   goes directly to a recording player for the supported synthetic HTTPS
-  fixtures. Host links still require separate confirmation. Cloud playback
-  stays disabled. Measure end-to-end latency separately on TV.
+  fixtures. Host links still require separate confirmation.
+  [Provider rehearsals](playback-plan.md#provider-handoff-rehearsals)
+  check existing cloud media in a recorder and block replay of an
+  uncertain host request after restart. Live cloud playback remains off.
+  Reconciliation still needs reliable provider evidence. Measure end-to-end latency separately on TV.
 - **R2** — [List recovery](../tests/test_list_recovery.py) covers explicit
   movie changes and fresh membership checks before manual retry. The
   [restart rehearsal](../tests/test_list_restart.py) checks pending changes
