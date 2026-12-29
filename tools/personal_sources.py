@@ -1,0 +1,114 @@
+"""Offline source menu. Only fabricated observations and injected callbacks.
+
+Each group is a completed snapshot for the current title and profile. An empty
+list means the check established absence (or was inapplicable). None, a failed
+read, or an invalid batch cannot establish absence. The caller must discard
+snapshots on profile changes and supply Enter-a-link input before this pass.
+"""
+import re
+
+from tools.direct_selection import _title, selection_title
+from tools.native_playback import _blocked_owner, _candidate_files
+from resources.lib.playback_events import _integer
+
+
+def _group(origin, rows, title, generation):
+    """Validate the whole group, separating discovery origin from resolution."""
+    if type(rows) not in (tuple, list) or len(rows) > 20:
+        raise ValueError
+    choices = []
+    for row in tuple(rows):
+        if type(row) is not dict:
+            raise ValueError
+        item = row.copy()
+        if (any(type(key) is not str for key in item)
+                or set(item) != {'identity', 'fixture', 'authorized', 'generation'}
+                or _title(item['identity']) != title or item['authorized'] is not True
+                or type(item['generation']) is not int or item['generation'] != generation
+                or type(item['fixture']) is not str):
+            raise ValueError
+        fixture = item['fixture']
+        if origin == 'local':
+            del item['generation']
+            _candidate_files([item], title)
+            route = 'local'
+        elif re.fullmatch(r'cloud:[A-Za-z0-9_-]{1,64}', fixture):
+            route = 'cloud'
+        elif origin == 'cloud':
+            raise ValueError
+        elif selection_title(title, fixture) is not None:
+            route = 'host'
+        elif re.fullmatch(r'https://media\.example/[A-Za-z0-9_-]{1,64}\.(mp4|mkv)', fixture):
+            route = 'direct'
+        else:
+            raise ValueError
+        choices.append((origin, route, fixture))
+    return choices
+
+
+def choose_source(identity, generation, *, local, supplied, cloud, picker, selected,
+                  cancelled, current_generation, search=None, reviewed=False,
+                  configured=False, enabled=False):
+    """Rehearse one menu, at most one external query and one explicit choice.
+
+    picker(labels, unavailable_groups, can_search) returns a zero-based index,
+    -1 for Back or 'search' for manual alternatives. selected receives only
+    the chosen fixture for further checks. It must recheck the session and
+    confirm rights/host support before any simulated resolution or dispatch.
+    """
+    title = _title(identity)
+    if (title is None or not _integer(generation, 1)
+            or not callable(picker) or not callable(selected)):
+        return 'invalid'
+    choices, unavailable, seen = [], [], set()
+
+    def append(origin, rows):
+        try:
+            group = _group(origin, rows, title, generation)
+        except ValueError:
+            unavailable.append(origin)
+            return
+        for choice in group:
+            # A supplied link may already identify a personal cloud item.
+            if choice[2] not in seen:
+                choices.append(choice)
+                seen.add(choice[2])
+
+    append('local', local)
+    append('supplied', supplied)
+    append('cloud', cloud)
+    can_search = reviewed is True and configured is True and enabled is True and callable(search)
+    discover = can_search and not choices and not unavailable
+    while True:
+        blocked = _blocked_owner(cancelled, current_generation, generation)
+        if blocked is not None:
+            return blocked.value
+        if discover:
+            can_search = discover = False
+            try:
+                results = search(title.copy())
+            except Exception:
+                results = None
+            append('external', results)
+            continue
+
+        if not choices and not unavailable:
+            return 'empty'
+        labels = tuple((origin, route, i) for i, (origin, route, _) in enumerate(choices))
+        try:
+            answer = picker(labels, tuple(unavailable), can_search)
+        except Exception:
+            return 'unavailable'
+        if can_search and type(answer) is str and answer == 'search':
+            discover = True
+            continue
+        if type(answer) is not int or not 0 <= answer < len(choices):
+            return 'cancelled' if type(answer) is int and answer == -1 else 'invalid'
+        blocked = _blocked_owner(cancelled, current_generation, generation)
+        if blocked is not None:
+            return blocked.value
+        try:
+            selected(title.copy(), generation, *choices[answer])
+        except Exception:
+            return 'uncertain'
+        return 'selected'

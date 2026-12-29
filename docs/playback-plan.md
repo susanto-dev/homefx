@@ -166,8 +166,9 @@ That reference is current development documentation, not a device test of Kodi 2
 
 The inactive [playback event observer](playback-events.md) distinguishes a dispatched
 request from AV start, pause/resume and terminal callbacks. It supplies observations
-only: completion thresholds, scrobbling ownership and the real Kodi adapter remain
-open. An ended event is not a successful watched-state update.
+only. R1 assigns reporting to HomeFX for its verified sessions. Before live
+reporting, settle when a partial play counts as watched and how to handle
+conflicting resume positions. An ended event alone cannot confirm a history update.
 
 The [offline attempt](../tests/test_playback.py) checks cancellation before and
 after reading account generation and time. Cancellation during these checks
