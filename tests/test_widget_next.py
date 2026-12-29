@@ -122,6 +122,25 @@ class WidgetNextTests(TestCase):
         self.guard.assert_not_called()
         self.assertEqual(self.series_guard.call_count, 2)
 
+    def test_retained_checks_the_last_row_even_after_finding_both_episodes(self):
+        rows = self.snapshot.rows
+        rows.extend(row(dict(NEXT, season=4, episode=n), False, 100 + n) for n in range(1, 4999))
+        last = rows[-1]
+        for change in (dict(trakt_id=rows[-2]['trakt_id']), dict(episode=rows[-2]['episode']),
+                       dict(show_trakt_id=SHOW + 1), dict(release_at=NOW.replace(year=2027)),
+                       dict(progress=float('nan'))):
+            with self.subTest(change=change):
+                rows[-1] = last
+                read = Mock(return_value=self.snapshot)
+                proposal = WidgetNext(self.origin, 4, NEXT, 32, read)
+                self.assertEqual(len(proposal.rows(SHOW)), 5000)
+                self.assertTrue(proposal.retained())
+                rows[-1] = dict(last, **change)
+                self.assertFalse(proposal.retained())
+                rows[-1] = last
+                self.assertFalse(proposal.retained())
+                read.assert_called_once_with(SHOW)
+
     def test_revision_loss_without_row_changes_retires_the_proposal(self):
         self.assertTrue(self.proposal.rows(SHOW))
         self.series_guard.return_value = False

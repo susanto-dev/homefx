@@ -28,12 +28,12 @@ _FIELDS = ('kind', 'show_id', 'season', 'episode', 'trakt_id', 'release_at', 're
            'watched', 'aired_unwatched', 'progress', 'last_played', 'id')
 
 
-def _detach(snapshot, show_id):
-    """Retain only immutable fields consumed by native reconciliation."""
+def _series_rows(snapshot, show_id, *, detach):
+    """Validate every row. Only outgoing evidence needs a detached projection."""
     if (type(snapshot.as_of) is not datetime or snapshot.as_of.tzinfo is not timezone.utc
             or type(snapshot.rows) is not list or len(snapshot.rows) > 5000):
         return None
-    result = []
+    result = [] if detach else snapshot.rows
     for row in snapshot.rows:
         if type(row) is not dict or row.get('playable', False) is not False:
             return None
@@ -46,7 +46,8 @@ def _detach(snapshot, show_id):
                 or pause is not None and (type(pause) is not datetime or pause.tzinfo is not timezone.utc
                                            or pause > snapshot.as_of)):
             return None
-        result.append({key: row[key] for key in _FIELDS if key in row})
+        if detach:
+            result.append({key: row[key] for key in _FIELDS if key in row})
     return result
 
 
@@ -84,14 +85,15 @@ class WidgetNext:
     def successor(self):
         return dict(self._successor)
 
-    def _checked(self, snapshot):
+    def _checked(self, snapshot, *, detach=False):
         if snapshot.guard() is not None:
             raise ValueError
-        rows = _detach(snapshot, self._completed['show_trakt_id'])
+        rows = _series_rows(snapshot, self._completed['show_trakt_id'], detach=detach)
         pair = reconcile_snapshot(self._completed, self._successor, self._generation, rows)
         if pair is None or pair[1] != self._ids:
             raise ValueError
-        return rows
+        # Never expose or cache the original rows on a veto-only pass.
+        return rows if detach else None
 
     def retained(self):
         """Veto a late revision or row change without another series or origin read.
@@ -165,12 +167,12 @@ class WidgetNext:
         finally:
             self._lock.release()
 
-    def _retain(self, snapshot):
+    def _retain(self, snapshot, *, detach=False):
         # A refresh or view probe can invalidate the evidence the viewer saw.
         # Check it before replacement, scanning a shared snapshot only once.
         if self._latest is not None and self._latest is not snapshot:
             self._checked(self._latest)
-        rows = self._checked(snapshot)
+        rows = self._checked(snapshot, detach=detach)
         self._latest = snapshot
         return rows
 
@@ -197,7 +199,7 @@ class WidgetNext:
             if (self._read is None or not _integer(show_id, 1) or show_id != self._completed['show_trakt_id']
                     or check_origin is not None and not check_origin()):
                 raise ValueError
-            return self._retain(self._fresh(show_id))
+            return self._retain(self._fresh(show_id), detach=True)
         except Exception:
             self._read = self._latest = None
             return None
