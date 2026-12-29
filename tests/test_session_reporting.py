@@ -3,7 +3,7 @@ from copy import copy
 import unittest
 from unittest.mock import Mock
 
-from test_native_playback import MOVIE, RecordingPlayer
+from test_native_playback import FIXTURE, MOVIE, RecordingPlayer
 from test_native_selection import source
 from tools.native_playback import EventResult, PlaybackResult
 from tools.native_session import RecordingSession
@@ -13,7 +13,9 @@ from tools.session_reporting import SessionReporting
 class SessionReportingTests(unittest.TestCase):
     def setUp(self):
         self.generation = 2
-        self.session = RecordingSession(RecordingPlayer(), 2, lambda: False, lambda: self.generation)
+        self.file = FIXTURE
+        self.session = RecordingSession(RecordingPlayer(), 2, lambda: False, lambda: self.generation,
+                                        playing_file=lambda: self.file)
         self.exclusive = Mock(return_value=True)
         self.record = Mock(return_value=True)
         self.reporter = SessionReporting(self.session, self.exclusive, self.record)
@@ -53,6 +55,7 @@ class SessionReportingTests(unittest.TestCase):
         self.assertEqual(self.reporter.report(old), 'stale')
         self.record.assert_not_called()
         self.assertEqual(self.report(), 'recorded')
+        self.file = None  # Stopped recorders no longer expose the selected path.
         self.deliver('onPlayBackStopped')
         self.assertEqual(self.report(), 'recorded')
         self.assertEqual(self.record.call_args.args[2], 2)
@@ -67,6 +70,20 @@ class SessionReportingTests(unittest.TestCase):
             self.exclusive.return_value = status
             self.assertEqual(self.report(), 'stale')
         self.record.assert_not_called()
+
+    def test_file_replaced_during_start_probe_blocks_recording(self):
+        self.deliver('onAVStarted')
+        self.exclusive.side_effect = lambda: setattr(self, 'file', '/homefx-rehearsal/other.mp4') or True
+        self.assertEqual(self.report(), 'stale')
+        self.record.assert_not_called()
+
+    def test_file_replaced_during_pause_probe_blocks_recording(self):
+        self.deliver('onAVStarted')
+        self.assertEqual(self.report(), 'recorded')
+        self.deliver('onPlayBackPaused')
+        self.exclusive.side_effect = lambda: setattr(self, 'file', '/homefx-rehearsal/other.mp4') or True
+        self.assertEqual(self.report(), 'stale')
+        self.record.assert_called_once()
 
     def test_account_switch_during_probe_blocks_recording(self):
         self.deliver('onAVStarted')

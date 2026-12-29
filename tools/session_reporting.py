@@ -65,6 +65,10 @@ class SessionReporting:
                     return 'unavailable'
             if not self._owned(selection) or not selection._verified_observation(state):
                 return 'stale'
+            # Exclusivity checks can switch files without delivering a stop.
+            # Terminal reports no longer have a playing file to inspect.
+            if state in ('playing', 'paused') and not selection._file_and_owner_active():
+                return 'stale'
             # Captured callbacks can supersede this snapshot inside a probe.
             if sequence != selection._sequence or sequence != selection._selected._events._sequence:
                 return 'stale'
