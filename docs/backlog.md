@@ -9,7 +9,11 @@ under B10 and Q04. Optional skin work must not delay the plugin.
 B10, P04 and Q04 now cover a [selected movie return](playback-plan.md#return-to-a-selected-list)
 and a first-open versus reopen comparison for saved widgets and paged
 directories. Check actual focus, Back, memory and timing on Android with
-Arctic before claiming device acceptance.
+Arctic before claiming device acceptance. The [episode journey](playback-plan.md#return-to-a-selected-episode)
+also checks changing progress, filtered return and disconnected saved links.
+Compare the cost of opening seasons and episodes separately on TV.
+P01 and P03 now connect [personal source selection](playback-plan.md#personal-sources-from-a-saved-video-row)
+to both Video routes offline. Actual Kodi dispatch and provider access remain disabled.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.
@@ -118,7 +122,9 @@ alone never triggers external search.
 
 ### Package capacity
 
-Preview 0.17.96 is published. The 110 packages leave 18 of 128 slots
+The [0.17.97 candidate](recent-releases.md#season-folder-memory-01797-candidate)
+reduces temporary season folder allocations for B10 and Q04. Verify Android
+memory and focus separately. Its 111 packages leave 17 of 128 slots
 for releases and rollback. [Pages for #251](https://github.com/susanto-dev/homefx/actions/runs/52466818380)
 verified 458 public files (62,066,546 bytes). The [skin inventory check](licence-review.md#skin-prototype-and-published-archives)
 confirms that these archives do not include the prototype layout or fonts.

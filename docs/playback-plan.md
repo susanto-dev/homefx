@@ -496,6 +496,45 @@ ends at directory completion. A separate pass traces incremental Python
 allocations. Neither pass measures profile setup, process startup,
 network latency or rendering on the Android TV.
 
+### Return to a selected episode
+
+The [episode rehearsal](../tests/test_native_episode_return.py) uses the
+same recorder after an explicit episode choice. Pair the trusted list
+and show references, season and filter with their own guarded result.
+After a correlated stop, match the show, season, episode number and
+Trakt episode ID in a fresh result from that route. An unfinished title
+can change position as progress changes. A completed title that leaves
+Aired unwatched has no return target. Never switch to All or focus a
+neighbour automatically. This does not write history or move Kodi focus.
+
+Run `python3 -m tools.benchmark_episode_startup` for a separate measurement
+of two simulated seasons with 24 episodes each. The saved show and season
+links reopen with updated watch history. Each season index uses ten GETs
+and each episode directory uses eight, including five membership and two
+history checks per directory. After a synthetic disconnect both links
+must yield no rows and no requests. Measure incremental Python allocation
+peaks separately from timing. Exclude parent widget setup, process startup,
+real network and TV rendering from these figures.
+
+### Personal sources from a saved Video row
+
+The [offline Video adapter](../tools/widget_source.py) accepts an explicit
+movie or episode from the two routes above without a skin dependency.
+A directory open never triggers discovery. A separate request can limit
+the search to one personal group or combine Local, Supplied and Cloud.
+The [fixture tests](../tests/test_widget_discovery.py) inject waits of
+3, 7 and 90 ns. A supplied-only menu waits 7 ns and the combined menu
+waits 100 ns before selection. These are synthetic costs, excluding
+viewer deliberation and any actual TV or service latency.
+
+Only an authorized local fixture or directly playable fabricated link
+can reach the recorder. Failed reads stay unknown. Host and cloud choices
+cannot fall through to another source. The reader, picker and recorder
+boundaries check the saved selection and mutable grants. The harness
+must use pure synchronous owner and cancellation probes. Preserve the
+callback handle from dispatch and supply fresh rows after terminal
+delivery. A new choice supersedes an unclaimed return.
+
 ### Return to Continue
 
 The [offline return journey](../tests/test_native_return_journey.py) starts

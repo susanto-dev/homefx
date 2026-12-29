@@ -2,30 +2,12 @@
 from time import monotonic_ns
 
 from tools.direct_selection import _title
-from tools.skin_readers import SourceGrants
+from tools.source_grants import FixtureRecorder, SourceGrants
 from tools.skin_details import CardDetails
 from tools.skin_episodes import EpisodeChoice
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
 from tools.source_discovery import SourceDiscovery
-
-
-class _Recorder:
-    """Only fabricated paths reach this sink. No player or file access."""
-
-    def __init__(self):
-        self.items = []
-        self.confirm = None
-
-    def play(self, *, item):
-        # One last series check after the native generation probes. An
-        # interrupted call is uncertain and must not be replayed.
-        if self.confirm is None or not self.confirm():
-            raise PlaylistError('selection_lost')
-        self.items.append(item)
-
-    def getPlayingFile(self):
-        return self.items[-1] if self.items else ''
 
 
 class SkinSource:
@@ -39,8 +21,8 @@ class SkinSource:
         self._scope = rows._snapshot()._scope
         self._lock = rows._dialog_lock
         self._return = None
-        self._recorder = _Recorder()
-        self._media = _Recorder()
+        self._recorder = FixtureRecorder()
+        self._media = FixtureRecorder()
         self._check = None
         self._menu = SourceDiscovery(self._scope[1], self._stopped, self._generation, clock=clock,
                                      local_player=self._recorder, media_player=self._media,

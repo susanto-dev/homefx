@@ -639,3 +639,18 @@ Development Video can search loaded list names and titles again after
 a miss or from the results. The same list scope stays selected.
 Queries stay local. The picker holds more display fields for narrow
 searches until it closes. Preview remains synthetic.
+
+## Season folder memory (0.17.97 candidate)
+
+Development Video counts episodes while validating a selected or discovered
+show. It no longer keeps every episode display row to build those season
+folders. History, pause, identity, list and profile checks still apply.
+Feed joins that need individual rows retain them. The shared code also
+changes the Preview ZIP. Preview stays synthetic.
+
+The [offline comparison](../tests/test_season_summary_cost.py) uses 50
+seasons of 100 fabricated episodes in reverse order. One host run measured
+3,826,900 versus 907,961 peak incremental Python bytes for full projection
+and direct counting. Median join times over ten runs were 35.24 and 25.69 ms.
+This excludes network, Kodi rendering and Android startup. Request counts
+are unchanged. Device results remain open.
