@@ -97,6 +97,24 @@ These declarations describe tooling. Check actual notices, bundled
 components and any redistributed output before relying on them for
 licence compatibility. Recheck changed pins and hashes after upgrades.
 
+## Installed audit tool notices
+
+On 2026-12-29, inspection of the installed distribution licence files
+supplemented the [build and quality tool review](tooling-licenses.md).
+These ten additional locked versions are local tooling. No permission
+to redistribute their contents is inferred from the HomeFX licence.
+
+| Installed versions | Files and review points if redistributed |
+|---|---|
+| Bandit 1.9.4, stevedore 5.10.0, requests 2.34.2 | Apache 2.0 texts. Requests also ships a separate NOTICE. Preserve applicable attribution, licence and change notices. |
+| Pygments 2.21.0, idna 3.20 | Pygments references AUTHORS in its two-clause BSD text. Preserve the applicable copyright, conditions and disclaimer. The idna three-clause text also restricts endorsement. |
+| PyYAML 6.0.3, rich 15.0.0, charset-normalizer 3.5.2, urllib3 2.8.0 | MIT texts. Preserve the copyright and permission notices for included copies or substantial portions. |
+| certifi 2026.10.23 | The licence file identifies a modified Mozilla CA bundle and MPL 2.0. Check covered files, notices and source availability before bundling it. |
+
+Together with the four build and quality tools this leaves 18 of 32
+pins outside this installed-file review. Metadata checks alone do not
+cover those notices, other platforms' wheels or bundled components.
+
 ## Evidence still required
 
 | Area | Evidence and next check |

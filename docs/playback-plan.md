@@ -127,6 +127,24 @@ until the outcome can be established. Neither a new login nor a download
 listing proves the result. There is no automatic reset. A lost player
 acknowledgement after a known resolution is a separate uncertainty.
 
+### Measuring discovery waits
+
+Run `python3 tools/benchmark_personal_sources.py` with the build
+dependencies available. The fixture adds reader durations only, excluding
+time spent in the picker. It counts calls to the external reader, not
+HTTP requests. These are simulated costs, not TV latency.
+
+| Fixture | First personal match | First selectable choice | Total reader time | External calls |
+|---|---:|---:|---:|---|
+| Local only | 4 ms | 4 ms | 4 ms | 0 |
+| Full menu, then request alternatives | 4 ms | 100 ms | 800 ms | 1 manual |
+| Confirmed absence with external results | None | 800 ms | 800 ms | 1 automatic |
+| Cloud timeout, no alternative requested | None | None | 510 ms | 0 |
+
+The full menu waits for the other personal readers even when local
+media matches early. On TV, measure that delay separately from provider
+resolution and playback startup.
+
 ### Source selection scenarios
 
 1. Show local media, Enter a link and RD Cloud in Source Selection. Let the

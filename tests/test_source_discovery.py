@@ -132,3 +132,33 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(self.calls, ['local'])
         self.player.setSubtitleStream.assert_not_called()
         self.assertEqual(self.choose(local_only=True), 'empty')
+
+    def test_reader_failure_counts_an_actual_external_attempt_and_resets_on_next_menu(self):
+        self.picker.return_value = -1
+        self.assertEqual(self.choose(search=self.reader('external', 900, TimeoutError('private'))), 'cancelled')
+        self.assertEqual(self.menu.timing.automatic_calls, 1)
+        self.assertIsNone(self.menu.timing.first_selectable_ns)
+        self.assertEqual(self.menu.timing.total_ns, 1008)
+        self.assertNotIn('private', repr(self.menu.timing))
+        self.assertEqual(self.choose(local_only=True), 'empty')
+        self.assertEqual(self.menu.timing.automatic_calls, 0)
+        self.assertEqual(self.menu.timing.total_ns, 3)
+
+    def test_manual_request_cancelled_before_reader_does_not_count(self):
+        def cancel(*_):
+            self.cancel = True
+            return 'search'
+
+        self.assertEqual(self.choose(local=self.reader('local', 3, [row()]), picker=cancel), 'cancelled')
+        self.assertEqual(self.menu.timing.manual_calls, 0)
+        self.assertEqual(self.menu.timing.total_ns, 108)
+        self.assertNotIn('external', self.calls)
+
+    def test_missing_or_overflowed_time_is_not_reported_as_zero_wait(self):
+        for invalid in (True, -1, 2**63):
+            with self.subTest(invalid=invalid):
+                self.menu._clock = Mock(side_effect=[5, invalid])
+                self.picker.return_value = -1
+                self.assertEqual(self.choose(local_only=True, local=lambda _: [row()]), 'cancelled')
+                self.assertIsNone(self.menu.timing.total_ns)
+                self.assertIsNone(self.menu.timing.first_personal_ns)

@@ -21,10 +21,20 @@ scope and focus. In [combined search](selected-catalogue.md), compare
 Lists at search time with a fresh containing-lists folder. Check Back
 from details before opening the folder, which ends the search.
 
+### Viewing corrections and source timing
+
+The [offline history picker](../tests/test_history_prompt.py) distinguishes
+viewings by ID when the latest timestamps tie. Confirmation explains
+whether another play keeps the title watched. No automatic retry follows
+a lost response. The [discovery benchmark](playback-plan.md#measuring-discovery-waits)
+separates the first match from the first selectable choice. A timeout
+alone never triggers external search.
+
 ### Package capacity
 
-[PR #243](https://github.com/susanto-dev/homefx/pull/243) retained 108
-records. Preview 0.17.95 adds one, leaving 19 of 128 slots for future
+[PR #245](https://github.com/susanto-dev/homefx/pull/245) published Preview
+0.17.95. [Pages](https://github.com/susanto-dev/homefx/actions/runs/52444017532)
+verified all 454 public files. The 109 packages leave 19 of 128 slots for future
 releases and rollback. See the [candidate comparison](licence-review.md#candidate-comparison)
 for source and notice checks.
 
@@ -81,7 +91,7 @@ consent and rights clearance remain separate from passing automated tests.
   keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
   excludes tagged seek gaps and pauses. Verify Trakt’s exact
   boundary and the cross-device prompt before live use.
-- **R7** — All 109 candidate packages use MIT. Verify historical notices
+- **R7** — All 109 published packages use MIT. Verify historical notices
   independently of future licence text before considering relicensing.
 
 ## Source checkpoint after PR #234
