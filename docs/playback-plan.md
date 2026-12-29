@@ -593,7 +593,20 @@ zero-argument fixture dialog only on request. A captured stop vetoes
 controls before delivery. The dialogs share a reservation with the source
 menu and return lookup. Starting a manual subtitle interaction closes
 the startup resume window. These controls cannot seek, call a subtitle
-service or activate Kodi playback. Direct links remain outside this path.
+service or activate Kodi playback.
+
+### Manual tracks on supplied media and Cloud
+
+After AV start, a directly playable supplied fixture or an existing Cloud
+download can offer embedded tracks through the same picker. Only the
+original recorder can accept the index. Recheck the saved selection,
+file, session and rights across the dialog. A changed stream list or
+captured terminal event cancels selection. Cloud checks use local state
+without repeating provider reads. Search and resume stay local. A host
+resolution ticket alone has no playing file and cannot offer tracks.
+
+[Provider scenarios](../tests/test_widget_provider_tracks.py) exercise
+these boundaries with fabricated streams and a recording player.
 
 ### Account actions from saved Video rows
 

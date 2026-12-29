@@ -1,5 +1,6 @@
 """Offline personal discovery from a selected Video widget or directory."""
 from dataclasses import replace
+from inspect import getattr_static
 from threading import Lock
 from time import monotonic_ns
 
@@ -12,7 +13,11 @@ from tools.list_origin import ListOrigin
 from tools.native_playback import _blocked_owner
 from tools.source_discovery import SourceDiscovery
 from tools.source_grants import FixtureRecorder, SourceGrants
+from tools.widget_subtitles import TrackRecorder
 from resources.lib.playback_events import _integer
+
+
+_READ_FILE = FixtureRecorder.getPlayingFile
 
 
 class WidgetSource:
@@ -24,17 +29,17 @@ class WidgetSource:
     """
 
     def __init__(self, generation, cancelled, current_generation, *, clock=monotonic_ns, account=None, tracks=None,
-                 provider=None, cloud_fixture=None):
+                 provider=None, cloud_fixture=None, media_tracks=None, cloud_tracks=None):
         if not _integer(generation, 1) or not all(map(callable, (cancelled, current_generation, clock))):
             raise ValueError('invalid_widget_session')
         self._sink = None
-        if provider is not None or cloud_fixture is not None:
+        if provider is not None or cloud_fixture is not None or cloud_tracks is not None:
             if (type(provider) is not DirectRestart or type(cloud_fixture) is not CloudFixture
                     or type(cloud_fixture.player) is not FixtureRecorder):
                 raise ValueError('invalid_widget_cloud')
             # Own the veto privately. A fixture callback must not replace it
             # by mutating the supplied recorder during the second traversal.
-            self._sink = FixtureRecorder()
+            self._sink = FixtureRecorder() if cloud_tracks is None else TrackRecorder(cloud_tracks)
             self._sink.items = cloud_fixture.player.items
             cloud_fixture = replace(cloud_fixture, player=self._sink)
         self._provider, self._cloud = provider, cloud_fixture
@@ -45,12 +50,8 @@ class WidgetSource:
         self._lock = Lock()
         self._return = self._grants = None
         self._lost = False
-        if tracks is None:
-            self._local = FixtureRecorder()
-        else:
-            from tools.widget_subtitles import TrackRecorder
-            self._local = TrackRecorder(tracks)
-        self._media = FixtureRecorder()
+        self._local = FixtureRecorder() if tracks is None else TrackRecorder(tracks)
+        self._media = FixtureRecorder() if media_tracks is None else TrackRecorder(media_tracks)
         self._menu = SourceDiscovery(generation, self._stopped, current_generation, clock=clock,
                                      local_player=self._local, media_player=self._media,
                                      resume_account=account, cloud_fixture=cloud_fixture,
@@ -178,6 +179,51 @@ class WidgetSource:
                     and not callbacks.terminal_captured)
         except Exception:
             return False
+
+    def track_player(self, callbacks):
+        """Return the current embedded-track recorder under the dialog reservation.
+
+        Native file adapters bind each route to its original opaque fixture.
+        Cloud ownership and authorization use the session's local probes only.
+        """
+        binding = self._return
+        if (callbacks is None or binding is None or callbacks is not binding[0]
+                or callbacks.terminal_captured):
+            return None
+        if callbacks is self.local_callbacks:
+            player = self._local
+            if (type(player) is TrackRecorder and self.active(callbacks)
+                    and player is self._local is self._menu._local._player):
+                return player
+            return None
+        if callbacks is self.media_callbacks:
+            session, player = self._menu._media, self._media
+
+            def attached():
+                return player is self._media is self._menu._media_player
+        elif callbacks is self.cloud_callbacks:
+            session, player = self._menu._cloud, self._sink
+
+            def attached():
+                return player is self._sink is self._menu._cloud_fixture.player
+        else:
+            return None
+
+        def bound():
+            return attached() and getattr_static(player, 'getPlayingFile') is _READ_FILE
+
+        if type(player) is not TrackRecorder:
+            return None
+        try:
+            current = session.current
+            if (bound() and current._subtitle_active() and binding[1].valid()
+                    and bound() and current._subtitle_active() and self._owned()
+                    and session.current is current and callbacks is session.callbacks
+                    and binding is self._return and not callbacks.terminal_captured and bound()):
+                return player
+        except Exception:
+            return None
+        return None
 
     def discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
                  confirm_cloud=None, confirm_host=None):
