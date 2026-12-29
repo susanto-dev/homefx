@@ -46,6 +46,8 @@ class SeriesEvidenceTests(unittest.TestCase):
                 (0, dict(watched=True, aired_unwatched=False)),
                 (0, dict(release_status='upcoming', aired_unwatched=False)),
                 (0, dict(watched=0)), (1, dict(watched=1)), (0, dict(episode=True)),
+                (0, dict(show_trakt_id=NEXT["show_trakt_id"] + 1)),
+                (1, dict(show_trakt_id=True)),
                 (1, dict(trakt_id=True)), (0, dict(trakt_id=2**63)),
                 (0, dict(aired_unwatched=False)), (1, dict(progress=10**400))):
             with self.subTest(index=index, changes=changes):

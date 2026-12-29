@@ -160,6 +160,11 @@ These are offline checks. Live list changes and playback remain disabled.
 
 ### Resume and Next follow-up
 
+P06 checks the [episode ID](../tests/test_native_return.py) from Continue,
+a selected episode or an approved series handoff before prompting. A
+conflicting show ID blocks the offer. After return to the list, verify on
+device that a delayed Next request cannot reopen the prompt.
+
 The [offline review](playback-plan.md#completion-and-resume-evidence)
 now covers different cuts and durations, early pauses and malformed
 position readings. P05 still needs device evidence for timing, focus

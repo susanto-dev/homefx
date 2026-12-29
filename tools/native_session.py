@@ -34,7 +34,7 @@ class RecordingSession:
         self._last_dispatch = None
         self._offered = False
         self._pending = None
-        self._origin = None
+        self._origin = self._episode_id = None
         self._current = self._callbacks = self._controls = None
 
     def __reduce__(self):
@@ -65,7 +65,7 @@ class RecordingSession:
 
     def offer_next(self, previous, candidate, prompt, recheck):
         """Bind one approval to the session's exact completed selection."""
-        return self._offer_next(previous, prompt, lambda: (candidate, recheck))
+        return self._offer_next(previous, prompt, lambda: (candidate, recheck, None))
 
     def offer_from_series(self, previous, successor, read_rows, prompt, *, local_policy=None):
         """Check a supplied successor against fresh synthetic series rows at each decision."""
@@ -77,7 +77,7 @@ class RecordingSession:
                             aired=True, watched=False)
             following = next_identity(completed, proposal, self._generation)
             if following is None or not previous._eligible('ended'):
-                return None, None
+                return None, None, None
 
             def read_snapshot():
                 rows = read_rows(completed['show_trakt_id'])
@@ -85,14 +85,17 @@ class RecordingSession:
 
             initial = read_snapshot()
             if initial is None:
-                return None, None
+                return None, None, None
             candidate, episode_ids = initial
+            # Coordinates alone cannot prove this is the recorded episode.
+            if self._episode_id is not None and episode_ids[0] != self._episode_id:
+                return None, None, None
 
             def recheck():
                 latest = read_snapshot()
                 return latest[0] if latest is not None and latest[1] == episode_ids else None
 
-            return candidate, recheck
+            return candidate, recheck, episode_ids[1]
 
         return self._offer_next(previous, prompt, prepare, local_policy=local_policy)
 
@@ -106,7 +109,7 @@ class RecordingSession:
             # A series read may itself pump events. Reserve before reading,
             # without holding the session lock across any caller code.
             try:
-                candidate, recheck = prepare()
+                candidate, recheck, episode_id = prepare()
             except Exception:
                 return False
             if not callable(recheck):
@@ -116,7 +119,7 @@ class RecordingSession:
                 return False
             # The episode guard runs after the approval read and can
             # process a correction. Don't publish a superseded offer.
-            offer = NextOffer(previous, identity, recheck, local_policy=local_policy)
+            offer = NextOffer(previous, identity, recheck, local_policy=local_policy, episode_id=episode_id)
             if not offer.permitted():
                 return False
             with self._lock:
@@ -138,7 +141,8 @@ class RecordingSession:
             if (self._origin is None or previous is not self._current
                     or self._pending is not None or not self._available()):
                 return None
-            self._choosing = True
+            # Consuming the return target also retires any delayed Next request.
+            self._choosing = self._offered = True
             origin, self._origin = self._origin, None
         try:
             if not self._returnable(previous):
@@ -175,7 +179,7 @@ class RecordingSession:
                 confirmed = offer.identity
             # Even a cancelled intervening choice supersedes the prior offer.
             self._pending = None
-            self._origin = None
+            self._origin = self._episode_id = None
             self._offered = False
             self._choosing = True
             self._last_id += 1
@@ -197,6 +201,12 @@ class RecordingSession:
             if origin is not None and (type(origin) not in (ContinueOrigin, ListOrigin, EpisodeOrigin)
                                        or origin.identity != selection._identity):
                 return PlaybackResult.INVALID_INPUT
+
+            episode_id = offer.episode_id if offer is not None else None
+            if type(origin) is EpisodeOrigin:
+                episode_id = origin._item[-1]
+            elif type(origin) is ContinueOrigin and selection._identity['kind'] == 'episode':
+                episode_id = origin._item[1]
 
             def pick(labels):
                 # The originating view guard can pump shutdown or an account
@@ -226,7 +236,7 @@ class RecordingSession:
                     # A cancelled picker spends an attempt ID but never replaces
                     # the prior dispatch. Keep identity without retaining history.
                     self._last_dispatch = weakref.ref(selection)
-                    self._origin = origin
+                    self._origin, self._episode_id = origin, episode_id
                 else:
                     self._current = self._callbacks = self._controls = None
             return result
