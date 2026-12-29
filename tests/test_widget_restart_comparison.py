@@ -5,6 +5,7 @@ from unittest import TestCase
 from unittest.mock import Mock
 
 import test_widget_local_restart as fixture
+import test_widget_resume as resume_fixture
 from test_widget_resume import ACCOUNT, NOW, STALE
 from tools.resume_choice import Activity
 from tools.widget_resume import resume_local
@@ -72,7 +73,64 @@ class RestartComparisonTests(TestCase):
         self.remote = replace(self.remote, completed=True, position=None)
         self.assertEqual(self.decide(), ('completed', None))
         self.case.prompt.assert_not_called()
-        self.read_trakt.assert_called_once_with()
+        self.assertEqual(self.read_trakt.call_count, 2)
+
+    def test_newer_stop_during_origin_check_withdraws_completed_result(self):
+        other = resume_fixture.WidgetResumeTests()
+        self.addCleanup(other.doCleanups)
+        other.setUp()
+        self.remote = replace(self.remote, completed=True, position=None,
+                              at=fixture.STOP + timedelta(milliseconds=500))
+        guard = self.case.origin._guard
+        changed = []
+
+        def rewind():
+            guard()
+            if self.replay.restart.read.called and not changed:
+                self.replay.save(3200, origin=other.origin)
+                changed.append(True)
+
+        self.case.origin._guard = rewind
+        self.assertEqual(self.decide(), STALE)
+        self.assertEqual(changed, [True])
+        self.case.prompt.assert_not_called()
+        self.replay.reopen()
+        self.assertEqual(self.decide(), ('resume', 3200))
+
+    def _complete_during_check(self, number):
+        read = self.replay.open_checkpoint().read
+
+        def check(*args, **kwargs):
+            observation = read(*args, **kwargs)
+            if self.replay.restart.read.call_count == number:
+                self.remote = replace(self.remote, completed=True, position=None)
+            return observation
+
+        self.replay.restart.read.side_effect = check
+
+    def test_completion_during_last_checkpoint_check_hides_position(self):
+        self._complete_during_check(2)
+        self.assertEqual(self.decide(), STALE)
+        self.assertTrue(self.remote.completed)
+        self.case.prompt.assert_not_called()
+
+    def test_completion_after_consent_during_checkpoint_check_vetoes_resume(self):
+        self._complete_during_check(4)
+        self.assertEqual(self.decide(), STALE)
+        self.assertTrue(self.remote.completed)
+        self.case.prompt.assert_called_once()
+        self.case.sample(1200)
+        self.assertFalse(self.replay.land())
+
+    def test_completion_during_last_checkpoint_check_vetoes_landing_once(self):
+        initial = self.remote
+        self._complete_during_check(6)
+        self.assertEqual(self.decide(), ('resume', 1200))
+        self.case.sample(1200)
+        self.assertFalse(self.replay.land())
+        self.assertTrue(self.remote.completed)
+        self.remote = initial
+        self.assertFalse(self.replay.land())
 
     def test_absent_remote_activity_leaves_verified_local_option(self):
         self.remote = None

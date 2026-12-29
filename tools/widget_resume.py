@@ -181,11 +181,11 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             return observation if eligible() else None
 
         def unchanged():
-            # Origin probes can pump a replacement even after the landing
-            # verifier. Only the pure owner probe and private read come last.
-            return (observation is not None and compared(view) == view
-                    and checkpoint() == observation
-                    and owns_progress())
+            # A view probe can replace a stop. The independent Trakt
+            # observation can also change while the private read waits.
+            # Finish with a pure local comparison, never a fetch.
+            return (observation is not None and checkpoint() == observation
+                    and compared(view) == view and owns_progress())
 
         def guarded_prompt(*args):
             # The final view probe may have replaced a local-only stop too.
@@ -204,7 +204,10 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
         accepted = decision[0] in ('resume', 'beginning')
         if accepted and not provider:
             source._restart_check = (callbacks, unchanged) if restart is not None else None
-        withdrawn = (not active() or (accepted and restart is not None and not unchanged())
+        # Completion suppresses the offer without a prompt, so it still
+        # needs a final comparison against any newer measured rewind.
+        verify = restart is not None and (accepted or decision[0] == 'completed')
+        withdrawn = (not active() or (verify and not unchanged())
                      or callbacks.sequence != 1)
         return stale if withdrawn else decision
     finally:

@@ -49,8 +49,10 @@ A new stop saved during the last view check cancels the outdated resume
 prompt even when offline. Verify a restart and local resume on the Galaxy S23 after
 device approval. Managed copies remain deferred.
 R9C also [compares a reopened stop](../tests/test_widget_restart_comparison.py)
-with a separate synthetic Trakt observation when available. Verify actual
-device timing and cross-device freshness separately.
+with a separate synthetic Trakt observation when available. A newer local
+rewind can invalidate a completion. A changed activity during a private
+read cancels the pending choice or landing. Verify actual device timing
+and cross-device freshness separately.
 For R9C, [completion checks](../tests/test_widget_retirement.py) now reopen
 the local profile after a verified completion, pause or ambiguous result.
 Verify storage failures and the actual resume prompt separately on device.
