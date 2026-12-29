@@ -44,6 +44,8 @@ class CalendarDayWorkloadTests(unittest.TestCase):
                 if start + 20 < len(titles):
                     expected.append('Next page')
                 expected.append('Go to page…')
+                if heading == 'Matching episodes':
+                    expected.append('Change search…')
                 self.assertTrue(labels, page)
                 for shown in labels:
                     self.assertEqual(shown, tuple(expected), page)
