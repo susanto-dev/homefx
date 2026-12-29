@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from tools.direct_selection import _title
+from tools.native_playback import _playback_interruption
 from tools.resume_choice import Activity, _utc, recommend
 from tools.resume_prompt import ResumeView
 from tools.source_grants import FixtureRecorder
@@ -125,7 +126,8 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
         def visible():
             # The last owner probe can withdraw the saved row. Finish with
             # the original local view before exposing progress or a prompt.
-            if source._return is not binding or not binding[1].valid() or source._stopped():
+            if (source._return is not binding or not binding[1].valid()
+                    or _playback_interruption(source._stopped) is not None):
                 return False
             item = FixtureRecorder.getPlayingFile(player)
             return (source._return is binding and _bound(source, account)

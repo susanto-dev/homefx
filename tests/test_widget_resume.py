@@ -89,6 +89,41 @@ class WidgetResumeTests(WidgetDirectoryFixture, TestCase):
         self.assertTrue(self.menu._cancelled())
         boundary.assert_not_called()
 
+    def test_failed_cancellation_probe_at_final_decision_is_stale(self):
+        self.check_failed_probe(landing=False)
+
+    def test_failed_cancellation_probe_consumes_landing_check(self):
+        self.check_failed_probe(landing=True)
+
+    def check_failed_probe(self, *, landing):
+        guard = Mock(wraps=self.origin._guard)
+        self.origin._guard = guard
+
+        def prepare():
+            self.start()
+            if landing:
+                self.assertEqual(self.decide(), ('resume', 2400))
+                self.sample(2400)
+            guard.reset_mock()
+
+        def verify():
+            return observe_landing(self.menu, self.handle, 1) if landing else self.decide()
+
+        prepare()
+        self.assertEqual(verify(), True if landing else ('resume', 2400))
+        target = guard.call_count
+        prepare()
+
+        def unavailable():
+            if guard.call_count == target:
+                raise RuntimeError
+            return False
+
+        self.menu._cancelled = unavailable
+        self.assertEqual(verify(), False if landing else STALE)
+        self.menu._cancelled = lambda: False
+        self.assertFalse(observe_landing(self.menu, self.handle, 2))
+
     def test_movie_newer_trakt_rewind_after_measured_stop_needs_separate_landing(self):
         self.replay()
         self.assertEqual(self.decide(), ('resume', 2400))
