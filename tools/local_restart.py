@@ -137,8 +137,7 @@ class LocalRestart(PrivateCheckpoint):
                         return False
                     if retire and (old[3] != target or old[6] != sample.duration):
                         return False
-                # Revalidate after waiting for the checkpoint lock. A view
-                # probe may pump an account or file switch or queue an event.
+                # Recheck the measured state after waiting for the lock.
                 if not origin.valid():
                     return False
                 if retire:
@@ -146,12 +145,16 @@ class LocalRestart(PrivateCheckpoint):
                         return False
                 elif selection.stopped_bookmark() != bookmark:
                     return False
-                if (not self._owns(source._account, source._generation) or not source._owned()
+                # Bookmark and generation probes can withdraw the saved row.
+                # The last view check can itself pump a delayed event.
+                if (not source._owned() or not origin.valid()
+                        or not self._owns(source._account, source._generation) or not source._same_account()
+                        or retire and current() is not True
                         or source._return is not binding or selection is not source._menu._local.current
                         or callbacks is not source.local_callbacks or not callbacks.terminal_accepted
                         or FixtureRecorder.getPlayingFile(source._local) != fixture
                         or callbacks.sequence != selection._selected._events._sequence
-                        or retire and current() is not True):
+                        or source._local is not source._menu._local._player):
                     return False
                 if old != row:
                     self._save(row)

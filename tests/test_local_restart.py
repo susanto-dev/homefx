@@ -145,8 +145,25 @@ class LocalRestartTests(WidgetDirectoryFixture, TestCase):
 
         self.movie._guard = enter
         self.assertTrue(self.save(NOW + timedelta(seconds=1)))
-        self.assertEqual(nested, [False, None])
+        self.assertEqual(nested, [False, None, False, None])
         self.assertEqual(self.load().position, 3000)
+
+    def test_withdrawn_list_cannot_overwrite_previous_stop_during_owner_check(self):
+        self.start()
+        self.stop()
+        self.assertTrue(self.save())
+        self.start(position=3100)
+        self.stop()
+
+        def withdraw():
+            self.preferences.save(ACCOUNT, [])
+            return 4
+
+        self.menu._current = withdraw
+        self.assertFalse(self.save(NOW + timedelta(seconds=1)))
+        self.assertFalse(self.movie.valid())
+        self.assertEqual(self.load().position, 2700)
+        self.assertEqual(self.calls, [])
 
     def test_lost_access_in_final_view_probe_prevents_replacement(self):
         self.start()

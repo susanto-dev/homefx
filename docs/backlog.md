@@ -45,9 +45,9 @@ on both routes with separate evidence of the landing position. Local
 bookmarks stay on the local route. Confirm real seek timing, subtitle
 visibility, focus and cancellation on the Android device separately.
 P04 and P05 also cover [a measured local stop across a simulated restart](playback-plan.md#reopen-a-local-recording-after-restart).
-A new stop saved during the last view check cancels the outdated resume
-prompt even when offline. Verify a restart and local resume on the Galaxy S23 after
-device approval. Managed copies remain deferred.
+Withdrawal blocks a stop save, report or Next prompt. A newer stop
+cancels stale resume prompts. Verify offline resume on the Galaxy S23
+after approval. Managed copies remain deferred.
 R9C also [compares a reopened stop](../tests/test_widget_restart_comparison.py)
 with a separate synthetic Trakt observation when available. A newer local
 rewind can invalidate a completion. A changed activity during a private
