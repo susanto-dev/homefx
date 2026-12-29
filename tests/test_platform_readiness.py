@@ -35,11 +35,23 @@ class PlatformReadinessTests(TestCase):
             self.assertEqual(platform.manifests(root), platform.manifests())
             for path in root.glob('*/addon.xml'):
                 original = path.read_bytes()
-                for old, new in (
+                changes = [
+                    (b'</platform>', b'<unexpected/></platform>'),
                     (b'<platform>all', b'<platform>linux'),
                     (b'</addon>', b'<requires><import addon="skin.example"/></requires></addon>'),
                     (b'</addon>', b'<extension point="xbmc.service"/></addon>'),
-                ):
+                ]
+                if path.parent.name == 'repository.homefx':
+                    changes.append((b'</dir>', b'</dir><unexpected/>'))
+                else:
+                    changes.extend([
+                        (b'library="default.py"', b'library="default.py" library_linux="other.py"'),
+                        (b'</provides>', b'<unexpected/></provides>'),
+                        (b'</provides>', b'</provides><provides>audio</provides>'),
+                        (b'version="3.0.1"/>', b'version="3.0.1"><unexpected/></import>'),
+                    ])
+                for old, new in changes:
+                    self.assertIn(old, original)
                     path.write_bytes(original.replace(old, new))
                     with self.subTest(addon=path.parent.name, change=new), self.assertRaises(ValueError):
                         platform.manifests(root)

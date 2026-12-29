@@ -88,6 +88,13 @@ def validate_icon(data):
     require(all(pixels[row * (1 + 512 * 3)] <= 4 for row in range(512)))
 
 
+def valid_python_entry(entry, point, provides):
+    """Require one portable entry point for current HomeFX Python add-ons."""
+    return (entry is not None and entry.attrib == {"point": point, "library": "default.py"}
+            and len(entry) == 1 and entry[0].tag == "provides" and not entry[0].attrib
+            and entry[0].text == provides and not len(entry[0]))
+
+
 def validate(source=ADDON):
     source = Path(source).absolute()
     _no_symlinks(source)
@@ -120,8 +127,7 @@ def validate(source=ADDON):
             "xbmc.python.pluginsource", "xbmc.addon.metadata"}):
         raise ValueError("Expected one plugin and one metadata extension")
     plugin = manifest.find("./extension[@point='xbmc.python.pluginsource']")
-    if (plugin.get("library") != "default.py" or len(plugin) != 1
-            or plugin[0].tag != "provides" or plugin[0].text != "video" or len(plugin[0])):
+    if not valid_python_entry(plugin, "xbmc.python.pluginsource", "video"):
         raise ValueError("Invalid plugin entry point")
     metadata = manifest.find("./extension[@point='xbmc.addon.metadata']")
     for name, expected in (("license", "MIT"), ("platform", "all")):

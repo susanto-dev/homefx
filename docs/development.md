@@ -334,7 +334,9 @@ delete files from a user's live profile to enforce the package inventory.
 ## Platform verification
 
 Run `python3 -m tools.platform_readiness` from the checkout for offline
-manifest and simulated capability checks. An all-platform declaration
+manifest and simulated capability checks. The audit and current Python
+builds require a single default.py entry with one matching provides
+declaration. Platform-specific library overrides fail both checks. An all-platform declaration
 describes install eligibility only. Kodi's Python API version and the
 embedded Python interpreter version are separate requirements.
 

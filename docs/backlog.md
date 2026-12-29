@@ -18,8 +18,8 @@ to the existing items. No new implementation batch is open for downloads.
   third-party terms and the R7 licence decision open.
 
 **Video first.** Keep [existing Arctic widgets](widgets.md) on Android as the
-first acceptance path. Check [platform compatibility](development.md#platform-verification)
-under B10 and Q04. Optional skin work must not delay the plugin.
+first acceptance path. B10 and Q04 [platform checks](development.md#platform-verification)
+reject alternate entry points. Device verification remains open. Optional skin work must not delay the plugin.
 
 B10, P04 and Q04 now cover a [selected movie return](playback-plan.md#return-to-a-selected-list)
 and a first-open versus reopen comparison for saved widgets and paged
