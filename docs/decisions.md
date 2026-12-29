@@ -476,3 +476,32 @@ which position to use. Require confirmation for different editions or
 incompatible durations. Identify the source and time of each usable choice,
 and offer Start from beginning and Cancel. Do not apply an invalid offset.
 A suggestion never seeks automatically or overwrites remote progress.
+
+## 2026-12-29 — HomeFX Skin
+
+The owner approved the following direction for [B10 and the skin batches](skin-plan.md).
+
+### R10 — Four tabs
+
+Build an original, optional HomeFX skin with exactly **Home**, **My List**,
+**Search** and **Settings** in that order. Mix movies and series by default.
+Offer All, Movies and Series within the relevant views. A remote user can
+move between tabs without going through a media-type screen.
+
+This expands the earlier existing-skin scope. Keep HomeFX Video usable
+independently and preserve existing widget URLs and user layouts. Keep the
+installed skin in place during development. No third-party skin code or
+assets are included. R7 still governs licensing and branding.
+
+### R11 — Public and private Trakt playlists
+
+Include public Trakt playlists alongside the signed-in viewer's accessible
+personal lists, including private ones. Show the creator and visibility
+before pinning. Public visibility does not imply ownership. A local Home
+pin must not like, edit or follow a list on Trakt. R2 still limits account
+changes. R6 still limits who can connect to the application.
+
+Keep account access and data checks in HomeFX Video. Recheck the active
+profile and permissions before showing rows or opening a previous selection.
+Discard withdrawn lists and never show another profile's private choices.
+Use fabricated data until the separate service and device checks pass.

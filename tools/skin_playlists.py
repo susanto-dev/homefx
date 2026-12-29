@@ -1,0 +1,168 @@
+"""Synthetic Trakt playlist discovery for an offline skin rehearsal only."""
+from dataclasses import dataclass
+from itertools import islice
+import re
+from threading import Lock
+
+
+class PlaylistError(ValueError):
+    """Fixed diagnostics without names, account identifiers or query text."""
+
+
+def _identifier(value):
+    return type(value) is int and 1 <= value < 2 ** 63
+
+
+def _account(value):
+    return type(value) is str and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value) is not None
+
+
+def _scope(account, generation):
+    return _account(account) and type(generation) is int and 0 <= generation < 2 ** 63
+
+
+def _name(value):
+    return type(value) is str and 1 <= len(value) <= 256 and value.isprintable() and bool(value.strip())
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class Title:
+    kind: str
+    id: int
+    title: str
+
+    def __post_init__(self):
+        if (type(self.kind) is not str or self.kind not in ('movie', 'show')
+                or not _identifier(self.id) or not _name(self.title)):
+            raise PlaylistError('invalid_title')
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class Playlist:
+    id: int
+    name: str
+    creator: str
+    private: bool
+    items: tuple
+
+    def __post_init__(self):
+        if (not _identifier(self.id) or not _name(self.name) or not _account(self.creator)
+                or type(self.private) is not bool or type(self.items) is not tuple
+                or len(self.items) > 2000 or any(type(item) is not Title for item in self.items)
+                or len({(item.kind, item.id) for item in self.items}) != len(self.items)):
+            raise PlaylistError('invalid_playlist')
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class Summary:
+    id: int
+    name: str
+    creator: str
+    private: bool
+    owned: bool
+    movies: int
+    shows: int
+
+
+class PlaylistCatalogue:
+    """One bounded, memory-only snapshot. Supply (account, generation) on each probe.
+
+    Creator is a fabricated account identifier, never a display-name ownership
+    guess. A foreign private list is absent even from the stored snapshot.
+    Revocation removes an entry for this snapshot. Rebuild from fresh fixtures
+    after a profile switch or to restore access. Previously displayed values
+    cannot confer access, so look up each pin again when opening it.
+    """
+
+    def __init__(self, account, generation, playlists, current):
+        if (not _scope(account, generation) or not callable(current)
+                or type(playlists) not in (tuple, list) or len(playlists) > 100):
+            raise PlaylistError('invalid_catalogue')
+        self._scope = (account, generation)
+        self._probe = current
+        self._lock = Lock()
+        self._rows = {}
+        self._expired = False
+        seen, total = set(), 0
+        for row in tuple(playlists):
+            if type(row) is not Playlist or row.id in seen:
+                raise PlaylistError('invalid_catalogue')
+            seen.add(row.id)
+            total += len(row.items)
+            if total > 10000:
+                raise PlaylistError('invalid_catalogue')
+            owned = row.creator == account
+            if owned or not row.private:
+                movies = sum(item.kind == 'movie' for item in row.items)
+                summary = Summary(row.id, row.name, row.creator, row.private, owned,
+                                  movies, len(row.items) - movies)
+                self._rows[row.id] = summary, row.items
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_catalogue')
+
+    def current(self):
+        try:
+            scope = self._probe()
+            valid = type(scope) is tuple and len(scope) == 2 and _scope(*scope) and scope == self._scope
+        except Exception:
+            valid = False
+        with self._lock:
+            if not valid:
+                self._expired = True
+                self._rows.clear()
+            return not self._expired
+
+    def belongs_to(self, account, generation):
+        return _scope(account, generation) and (account, generation) == self._scope and self.current()
+
+    def revoke(self, id):
+        """Simulate withdrawal, revealing neither prior membership nor ownership."""
+        if not _identifier(id):
+            raise PlaylistError('invalid_identifier')
+        with self._lock:
+            self._rows.pop(id, None)
+
+    def _read(self, project):
+        # Never hold a lock across the account probe. A callback may revoke
+        # access while a page is being prepared. Discard that snapshot.
+        if not self.current():
+            raise PlaylistError('stale')
+        with self._lock:
+            count = len(self._rows)
+            result = project()
+        if not self.current():
+            raise PlaylistError('stale')
+        with self._lock:
+            if self._expired:
+                raise PlaylistError('stale')
+            # Rows can only disappear. Re-project locally, never fetch again.
+            return project() if count != len(self._rows) else result
+
+    def find(self, query=''):
+        """Literal name or creator search in the fixture's original order."""
+        if type(query) is not str or len(query) > 128 or not query.isprintable() or (query and not query.strip()):
+            raise PlaylistError('invalid_query')
+        needle = query.strip().casefold()
+        return self._read(lambda: tuple(row for row, _ in self._rows.values()
+                                        if needle in row.name.casefold() or needle in row.creator.casefold()))
+
+    def get(self, id):
+        if not _identifier(id):
+            raise PlaylistError('invalid_identifier')
+        return self._read(lambda: self._rows[id][0] if id in self._rows else None)
+
+    def preview(self, id, kind='all', *, page=1):
+        """Return up to 20 titles after filtering. None means no accessible list."""
+        if (not _identifier(id) or type(kind) is not str or kind not in ('all', 'movie', 'show')
+                or type(page) is not int or not 1 <= page <= 100):
+            raise PlaylistError('invalid_preview')
+
+        def project():
+            if id not in self._rows:
+                return None
+            items = self._rows[id][1]
+            matches = (item for item in items if kind == 'all' or item.kind == kind)
+            return tuple(islice(matches, (page - 1) * 20, page * 20))
+
+        return self._read(project)
