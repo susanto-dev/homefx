@@ -1,0 +1,116 @@
+"""Synthetic list mutations survive interruption without automatic replay."""
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+from tools.list_restart import RestartRecovery
+from tools.list_recovery import ListChange, ListRef, Membership, WATCHLIST
+from resources.lib.trakt_actions import ActionResult
+
+
+LIST = ListRef(42, 'me', 'Private synthetic name', True)
+ADD = ListChange(3, LIST, 12, 'add')
+SAVED = Membership(3, LIST, 12, True, True)
+
+
+class RestartTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.profile = Path(folder.name)
+        self.account = ('example_account', 3)
+        self.read = Mock(return_value=SAVED)
+        self.record = Mock(side_effect=TimeoutError())
+        self.confirm = Mock(return_value=True)
+
+    def start(self):
+        return RestartRecovery(self.profile, lambda: self.account, self.record, self.read)
+
+    def test_process_interrupted_inside_recorder_requires_read_only_reconciliation(self):
+        self.record.side_effect = SystemExit()
+        with self.assertRaises(SystemExit):
+            self.start().choose(ADD, self.confirm)
+        self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
+        self.read.assert_not_called()
+        self.assertEqual(self.start().check(), 'observed')
+        self.assertEqual(self.start().check(), 'idle')
+        self.record.assert_called_once_with(ADD)
+        self.confirm.assert_called_once_with(ADD)
+
+    def test_restart_preserves_unknown_outcomes_and_rechecks_renamed_list(self):
+        self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
+        renamed = replace(LIST, name='Now renamed')
+        self.read.side_effect = [TimeoutError(), replace(SAVED, complete=False),
+                                 replace(SAVED, present=False), replace(SAVED, present=False, destination=renamed)]
+        for result in ('pending', 'pending', 'unchanged'):
+            self.assertEqual(self.start().check(), result)
+        self.record.assert_called_once_with(ADD)
+        self.record.side_effect = [ActionResult('confirmed', 'added')]
+        self.assertEqual(self.start().request_retry(self.confirm), 'confirmed')
+        self.confirm.assert_called_with(replace(ADD, destination=renamed))
+        self.assertEqual(self.start().check(), 'idle')
+
+    def test_watchlist_removal_needs_fresh_consent_after_restart(self):
+        remove = ListChange(3, WATCHLIST, 12, 'remove')
+        self.assertEqual(self.start().choose(remove, self.confirm), 'pending')
+        self.read.return_value = replace(SAVED, destination=WATCHLIST)
+        self.assertEqual(self.start().request_retry(lambda _: False), 'cancelled')
+        self.record.assert_called_once_with(remove)
+        self.read.return_value = replace(self.read.return_value, present=False)
+        self.assertEqual(self.start().check(), 'observed')
+
+    def test_account_switch_and_generation_change_cannot_resume(self):
+        self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
+        for account in [('other', 3), ('example_account', 4), ('', 3)]:
+            self.account = account
+            self.assertEqual(self.start().request_retry(self.confirm), 'stale')
+            self.assertEqual(self.start().choose(ADD, self.confirm), 'stale')
+        self.record.assert_called_once_with(ADD)
+        self.read.assert_not_called()
+
+    def test_store_is_private_and_profile_bound(self):
+        self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
+        path = self.start()._path
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        for value in (LIST.name, self.account[0]):
+            self.assertNotIn(value, path.read_text())
+        with TemporaryDirectory() as profile:
+            self.profile = Path(profile)
+            self.start()._path.touch(mode=0o600)
+            self.start()._path.write_bytes(path.read_bytes())
+            self.assertEqual(self.start().check(), 'stale')
+        self.read.assert_not_called()
+
+    def test_missing_or_invalid_journal_blocks_new_changes(self):
+        self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
+        path = self.start()._path
+        for corrupt in ('[]', 'null', 'x' * 513, '[1,'):
+            path.write_text(corrupt)
+            self.assertEqual(self.start().choose(ADD, self.confirm), 'unavailable')
+        path.unlink()
+        self.assertEqual(self.start().choose(ADD, self.confirm), 'unavailable')
+        self.record.assert_called_once_with(ADD)
+
+    def test_not_sent_when_checkpoint_fails_or_account_changes_during_save(self):
+        self.assertEqual(self.start().check(), 'idle')
+        session = self.start()
+        with patch.object(session, '_save', side_effect=OSError()):
+            self.assertEqual(session.choose(ADD, self.confirm), 'unavailable')
+
+        def switch(row):
+            self.start()._save(row)
+            self.account = ('other', 3)
+
+        with patch.object(session, '_save', side_effect=switch):
+            self.assertEqual(session.choose(ADD, self.confirm), 'pending')
+        self.record.assert_not_called()
+        self.assertEqual(self.start().check(), 'stale')
+
+    def test_concurrent_session_cannot_record_during_confirmation(self):
+        def confirm(change):
+            self.assertEqual(self.start().choose(change, self.confirm), 'unavailable')
+            return True
+        self.assertEqual(self.start().choose(ADD, confirm), 'pending')
+        self.record.assert_called_once_with(ADD)

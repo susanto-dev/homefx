@@ -26,16 +26,54 @@ for byte. Both manifests declare MIT and both notices match [LICENSE](../LICENSE
   distributions were present in these ZIPs. [Tooling evidence](tooling-licenses.md)
   covers defusedxml, markdown-it-py, mdurl and Ruff. Verify remaining tool
   terms for applicable uses and any generated material before redistribution.
-- The two Development manifests also declare MIT. Review their generated
-  packages, guides and site separately. Preserve all 108 retained archives
-  and existing MIT grants. Only the two current ZIPs were compared above.
+
+## Offline Development package check
+
+At `3730443`, the add-ons, archive inventory, licence and Development builder
+matched the #240 snapshot. Built both 0.1.0 ZIPs in temporary directories with
+[the fabricated configuration](../tests/test_development_download.py) and
+[the offline builder](../tools/build_development_test.py). Both SHA-256
+sidecars and CRC checks passed. Deployment configuration can change these ZIPs.
+
+| Package | Members matching source and root MIT notice byte for byte | Generated members checked separately |
+|---|---|---|
+| Development program | 38 (35 Python files, icon, manifest and licence) | One configuration JSON |
+| Development video | 41 (36 Python files, three PNGs, manifest and licence) | Configuration JSON and build JSON |
+
+Both manifests declare MIT. Both configurations matched the fixture. The
+video build record identified 0.17.94 and matched an independent calculation
+of the runtime fingerprint from the sorted, length-prefixed paths and bytes.
+
+## Release compatibility blocker
+
+All 108 retained archives had one licence file matching the current root
+notice and an MIT manifest declaration. [Repository generation](../tools/repository.py)
+and [verification](../tools/verify_repository.py) compare historical notices
+with the root file. The retained manifest check also requires MIT. Replacing
+the root text alone would reject historical packages and break rollback.
+
+Before any transition, test a mixed inventory against explicit licence and
+notice expectations per release. Accept each unchanged historical ZIP and
+reject substituted notices, mismatched declarations and altered hashes.
+Keep all published bytes and prior grants intact. Review the MIT checks in
+both builders and the MIT wording in the [site](../tools/build_site.py)
+and [guides](../tools/guide_page.py) against the approved scope.
+
+## Tool metadata sample
+
+Local distribution metadata matched 14 of the 32 locked tool versions.
+In addition to the four tools covered by the tooling evidence, the metadata
+declared MIT for PyYAML, urllib3, charset-normalizer and rich, Apache-2.0 for
+requests, bandit and stevedore, BSD-3-Clause for idna, BSD-2-Clause for
+Pygments and MPL-2.0 for certifi. Check the other 18 and inspect actual
+notices and bundled components before relying on these declarations.
 
 ## Evidence still required
 
 | Area | Evidence and next check |
 |---|---|
 | Rights | Full Git history through f0044c2 has 327 non-merge commits with one author name, Susanto Budi Nugroho, and two author addresses. No Co-authored-by trailers were found. Confirm the rights of the named copyright holder, susanto-dev, including any contributions, employer claims or imported material. Git attribution alone cannot establish those rights. |
-| Artwork | The README describes original placeholders. Check creation records and reuse rights for icon.png, poster.png and fanart.png against the artwork history at c4286e1 and cff39d2. Keep separate evidence for logo and name rights. |
+| Artwork | The README describes original placeholders. The poster and fanart date to `c4286e1`. Only the icon changed in `cff39d2`. Verify creation records and reuse rights for each image. Keep separate evidence for logo and name rights. |
 | Kodi and services | Review current Kodi branding and distribution rules for the intended channel. The [checker evaluation](tooling-licenses.md) is incomplete. Confirm [Trakt access](trakt-authentication.md), [Real-Debrid terms](playback-plan.md#security-terms-and-costs), [subtitle service conditions](subtitle-feasibility.md), applicable privacy rules and attribution before expanding use. No service permission follows from a code licence. |
 | Distribution | Review proposed origin and modification notices and trademark reservations against [GPLv3 section 7](https://opensource.org/license/gpl-3-0). Check corresponding source delivery and distinguish official releases from forks. SHA-256 alone cannot authenticate a publisher. Verify signing, official IDs and reporting instructions separately. |
 

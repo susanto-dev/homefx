@@ -1,6 +1,7 @@
 """Route one synthetic menu choice to a profile's offline recording sessions."""
 from threading import Lock
 
+from tools.direct_media import media_session, play_supplied
 from tools.direct_session import DirectRecordingSession
 from tools.native_playback import _blocked_owner
 from tools.native_session import RecordingSession
@@ -10,14 +11,15 @@ from tools.personal_sources import choose_source
 class SourceHandoff:
     """Use one coordinator per rehearsal profile, with fabricated account responses.
 
-    The local recorder receives play(item=...), the host recorder receives
+    Local and direct media recorders receive play(item=...). Direct media
+    also requires getPlayingFile() to check identity. The host recorder receives
     (url, title, resume). Capture each route's callback handle during dispatch.
-    Both routes use the same generation in this fixture. The profile guard
+    All routes use the same generation in this fixture. The profile guard
     must work offline, including when there is no provider.
     """
 
     def __init__(self, generation, cancelled, current_generation, *, local_player=None,
-                 provider=None, host_player=None):
+                 provider=None, host_player=None, media_player=None):
         self._generation = generation
         self._cancelled = cancelled
         self._current = current_generation
@@ -25,6 +27,7 @@ class SourceHandoff:
         self._pending = None
         self._local = RecordingSession(local_player, generation, cancelled, current_generation)
         self._has_local = callable(getattr(local_player, 'play', None))
+        self._media = media_session(media_player, generation, cancelled, current_generation)
         self._host = None
         if provider is not None and callable(host_player):
             def stop_host():
@@ -42,6 +45,10 @@ class SourceHandoff:
         return self._local.callbacks
 
     @property
+    def media_callbacks(self):
+        return self._media.callbacks if self._media else None
+
+    @property
     def host_callbacks(self):
         return self._host.callbacks if self._host else None
 
@@ -50,14 +57,14 @@ class SourceHandoff:
         """A fresh menu supersedes a prior host confirmation, even on Back.
 
         Return (status, opaque ticket). Only a supplied supported host can
-        produce a ticket. Cloud, externally discovered and playable URL
-        rehearsals have no approved recipient here.
+        produce a ticket. Cloud and externally discovered sources remain
+        unavailable. An explicitly supplied playable fixture bypasses RD.
         """
         if not self._lock.acquire(blocking=False):
             return 'busy', None
         try:
             self._pending = None
-            for handle in (self.local_callbacks, self.host_callbacks):
+            for handle in (self.local_callbacks, self.media_callbacks, self.host_callbacks):
                 if handle is not None and not handle.terminal_accepted:
                     return 'busy', None
 
@@ -70,6 +77,8 @@ class SourceHandoff:
                     # The validated menu supplied exactly the viewer's choice.
                     candidate = dict(identity=title, fixture=fixture, authorized=True)
                     status = self._local.choose(title, [candidate], lambda _: 0).value
+                elif origin == 'supplied' and route == 'direct' and self._media:
+                    status = play_supplied(self._media, title, fixture)
                 elif origin == 'supplied' and route == 'host' and self._host and callable(confirm):
                     status, choice, owner = self._host.prepare(title, fixture, confirm)
                     if status == 'ready':
