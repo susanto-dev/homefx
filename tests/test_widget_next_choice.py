@@ -145,6 +145,56 @@ class WidgetNextChoiceTests(TestCase):
         self.assertEqual(self.choose(), 'unavailable')
         self.assertEqual(self.case.source.recorded, (fixture.FILE,))
 
+    def test_successor_refresh_can_withdraw_original_view_before_series_read(self):
+        self.approve()
+        following = self.case.following
+        matches = following.matches
+
+        def finish(origin, *, policy):
+            guard = origin._guard
+
+            def refresh():
+                result = guard()
+                self.case.origin._guard = lambda: False
+                return result
+
+            origin._guard = refresh
+            return matches(origin, policy=policy)
+
+        following.matches = Mock(side_effect=finish)
+        self.assertNotEqual(self.choose(), 'accepted')
+        following.matches.assert_called_once()
+        self.assertEqual(self.case.read.call_count, 2)
+        self.assertEqual(self.choose(), 'unavailable')
+        self.assertEqual(self.case.source.recorded, (fixture.FILE,))
+
+    def test_last_original_view_probe_can_revoke_series_before_read(self):
+        revision = Mock(return_value=None)
+        self.case.read.return_value = replace(self.case.read.return_value, guard=revision)
+        self.approve()
+        following = self.case.following
+        matches = following.matches
+
+        def finish(origin, *, policy):
+            guard = self.case.origin._guard
+            probes = []
+
+            def refresh():
+                probes.append(True)
+                if len(probes) == 2:
+                    revision.return_value = False
+                return guard()
+
+            self.case.origin._guard = refresh
+            return matches(origin, policy=policy)
+
+        following.matches = finish
+        self.assertNotEqual(self.choose(), 'accepted')
+        self.assertIs(revision.return_value, False)
+        self.assertEqual(self.case.read.call_count, 2)
+        self.assertEqual(self.choose(), 'unavailable')
+        self.assertEqual(self.case.source.recorded, (fixture.FILE,))
+
     def test_account_switch_during_picker_stops_before_private_read(self):
         self.approve()
         self.picker.side_effect = lambda *_: setattr(self.case.source, '_account', 'synthetic-b') or 0

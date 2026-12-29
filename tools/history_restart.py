@@ -62,10 +62,10 @@ class HistoryRestart(PrivateCheckpoint):
         if status != 'idle':
             return 'blocked' if status == 'pending' else status
 
-        failed = False
+        failed = unsent = False
 
         def record(intent):
-            nonlocal failed
+            nonlocal failed, unsent
             if start:
                 fields = ['v1', *identity, intent.kind, intent.trakt_id, intent.operation,
                           intent.viewing_id, intent.watched_at.isoformat()]
@@ -74,7 +74,16 @@ class HistoryRestart(PrivateCheckpoint):
                 except OSError:
                     failed = True
                     return None
-            if self._sole() is not True or generation() != intent.generation:
+            # Only this first reservation can be known to be unsent.
+            # A removal retry still has an earlier, uncertain delivery.
+            try:
+                exclusive = self._sole() is True
+            except Exception:
+                exclusive = False
+            if not exclusive:
+                unsent = start is not None
+                return None
+            if generation() != intent.generation:
                 return None
             return self._record(intent)
 
@@ -145,6 +154,9 @@ class HistoryRestart(PrivateCheckpoint):
             session = HistoryCorrection(baseline, generation, self._sole, read_history, record)
             session._pending = intent
             result = session.check(retry_removal=retry)
+        if unsent and generation() == identity[1]:
+            self._save(['v1'])
+            return 'blocked'
         if session._closed:
             self._save(['v1'])
         return 'unavailable' if failed else result

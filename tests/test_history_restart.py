@@ -197,3 +197,59 @@ class HistoryRestartTests(unittest.TestCase):
             self.assertEqual(flow.choose(TITLE, 'undo_latest', self.confirm), 'pending')
         self.assertEqual(self.open().check(), 'stale')
         self.record.assert_not_called()
+
+    def test_unsent_mark_does_not_block_reporting_after_ownership_loss(self):
+        self.read.return_value = BEFORE
+        reporter = ReportingRestart(self.profile, lambda: self.account)
+        for veto in (False, TimeoutError()):
+            with self.subTest(veto=type(veto).__name__):
+                flow = self.open()
+                saved = flow._save
+
+                def save(row):
+                    saved(row)
+                    if row != ['v1']:
+                        flow._sole = Mock(side_effect=[veto, False])
+
+                with patch.object(flow, '_save', side_effect=save):
+                    outcome = flow.choose(BEFORE, 'mark_watched', self.confirm, watched_at=NOW)
+                self.record.assert_not_called()
+                self.assertEqual(outcome, 'blocked')
+                self.assertEqual(self.open().check(), 'idle')
+                self.assertEqual(reporter.recovery(), 'idle')
+
+    def test_vetoed_removal_retry_preserves_original_lost_reply(self):
+        self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
+        flow = self.open()
+        original = flow._path.read_bytes()
+        flow._sole = Mock(return_value=True)
+
+        def retry(_):
+            flow._sole.side_effect = [True, False, False]
+            return True
+
+        self.assertEqual(flow.check(retry_removal=retry), 'pending')
+        self.assertEqual(flow._path.read_bytes(), original)
+        self.record.assert_called_once()
+        self.read.return_value = BEFORE
+        self.assertEqual(self.open().check(), 'still_watched')
+
+    def test_unsent_cleanup_failure_keeps_durable_block_without_replay(self):
+        self.assertEqual(self.open().check(), 'idle')
+        flow = self.open()
+        saved = flow._save
+        self.read.return_value = BEFORE
+
+        def save(row):
+            if row == ['v1']:
+                raise OSError()
+            saved(row)
+            self.exclusive = False
+
+        with patch.object(flow, '_save', side_effect=save):
+            result = flow.choose(BEFORE, 'mark_watched', self.confirm, watched_at=NOW)
+        self.assertEqual(result, 'unavailable')
+        self.exclusive = True
+        self.assertEqual(self.open().choose(BEFORE, 'mark_watched', self.confirm, watched_at=NOW), 'pending')
+        self.record.assert_not_called()
+        self.confirm.assert_called_once()

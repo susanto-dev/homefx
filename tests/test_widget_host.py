@@ -145,6 +145,16 @@ class WidgetHostTests(DebridFixture, TestCase):
         self.assertEqual(self.play(ticket), 'unavailable')
         self.assertEqual(self.requests(), [b'GET /rest/1.0/user'] * 3)
 
+    def test_pending_ticket_cannot_follow_a_same_generation_profile_change(self):
+        ticket = self.prepare()
+        self.source._account = 'synthetic-b'
+        self.assertEqual(self.play(ticket), 'unavailable')
+        self.source._account = None
+        self.assertEqual(self.play(ticket), 'unavailable')
+        self.assertIsNone(self.source.host_ticket)
+        self.assertEqual(self.requests(), [b'GET /rest/1.0/user'])
+        self.assertEqual(self.source.host_recorded, ())
+
     def test_origin_loss_during_status_probe_vetoes_resolution(self):
         ticket = self.prepare()
         status = self.provider.status

@@ -155,6 +155,19 @@ class WidgetCloudTests(DebridFixture, TestCase):
         finally:
             self.cloud.player.confirm = None
 
+    def test_last_authorization_cannot_switch_video_account_before_recording(self):
+        self.load()
+
+        def switch(*_):
+            if self.source.cloud_callbacks is not None and self.source._preparing is None:
+                self.source._account = 'synthetic-b'
+            return True
+
+        self.rights.side_effect = switch
+        self.assertNotEqual(self.discover(), 'accepted')
+        self.assertEqual(self.source._account, 'synthetic-b')
+        self.assertEqual(self.source.cloud_recorded, ())
+
     def test_owner_change_after_stop_prevents_focus(self):
         self.load()
         self.assertEqual(self.discover(), 'accepted')

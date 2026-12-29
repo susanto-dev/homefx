@@ -103,7 +103,10 @@ with private restart checkpoints. Verify real service and device behavior separa
 
 - R3 keeps a correction pending when a competing reporter appears during
   the action or readback. Verify the exact remaining plays after restart
-  with exclusive reporting restored.
+  with exclusive reporting restored. If the last reporter check fails
+  before the first submission, release the unsent reservation only for
+  the same profile. A vetoed retry retains the original uncertain result.
+  [Restart tests](../tests/test_history_restart.py) also cover failed cleanup.
 - R4 checks for a pending resolution during account lookup and confirmation.
   [Cancellation checks](../tests/test_direct_restart.py) cover a shutdown
   during the journal read and account replacement during the last poll.
@@ -123,12 +126,19 @@ for both Development builds. MIT remains in force.
   without repeating path and link parsing on every poll. Measure the full
   interaction separately on Android before drawing device conclusions.
 - P01 stops a personal or external read when the selected title changes
-  during the account check. No extra external wait counts toward discovery.
+  during the account check. A profile change also stops further personal
+  reads, cancels a pending host choice and prevents restoring the previous
+  profile’s focus or reading resume data for its callback, even when both
+  profiles share a generation. Keep external
+  wait time separate from discovery.
 - P04 keeps the embedded subtitle choice tied to the recorder control
-  shown at selection. A replacement during dispatch leaves the outcome
+  shown at selection. A profile or saved view change cancels the choice
+  before dispatch, even with the same generation. A replacement during dispatch leaves the outcome
   uncertain. Do not retry automatically.
 - P06 rechecks the completion decision before approving Next and before
-  opening its source picker. Losing reporting ownership ends the offer.
+  opening its source picker. If refreshing the successor invalidates the
+  original list, stop before reading series progress again. Losing reporting
+  ownership ends the offer.
 
 See the [offline checks](playback-plan.md#offline-selection-checks).
 Device checks remain open.

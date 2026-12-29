@@ -100,6 +100,54 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
         self.assertEqual(select_subtitle(self.source, handle, withdraw, requested=True), 'stale')
         self.assertEqual(self.source._local.selected, [])
 
+    def test_same_generation_profile_switch_in_picker_vetoes_local_and_supplied(self):
+        for scope in ('local', 'supplied'):
+            with self.subTest(scope=scope):
+                self.source = WidgetSource(4, lambda: False, lambda: 4, account='synthetic-a',
+                                           tracks=self.tracks, media_tracks=self.tracks)
+                handle = self.choose(scope)
+                handle.callback('onAVStarted')()
+                player = self.source.track_player(handle)
+
+                def switch(_):
+                    self.source._account = 'synthetic-b'
+                    return 1
+
+                picker = Mock(side_effect=switch)
+                self.assertEqual(select_subtitle(self.source, handle, picker, requested=True), 'stale')
+                self.assertEqual(select_subtitle(self.source, handle, picker, requested=True), 'stale')
+                picker.assert_called_once()
+                self.assertEqual(player.selected, [])
+                with self.assertRaises(ValueError):
+                    player.setSubtitleStream(1)
+
+    def test_same_callback_with_replaced_saved_view_cannot_authorize_a_choice(self):
+        handle = self.start()
+        replacement = ListOrigin(self.ref, self.library.widget_list(self.ref), 0)
+
+        def redirect(_):
+            self.source._return = handle, replacement
+            return 1
+
+        self.assertEqual(select_subtitle(self.source, handle, redirect, requested=True), 'stale')
+        self.assertEqual(self.source._local.selected, [])
+
+    def test_profile_change_in_last_view_probe_blocks_local_search(self):
+        handle = self.start()
+        guard = self.movie._guard
+        probes = []
+
+        def switch():
+            guard()
+            probes.append(True)
+            if len(probes) == 2:
+                self.source._menu._resume_account = 'synthetic-b'
+
+        self.movie._guard = switch
+        dialog = Mock(return_value='selected')
+        self.assertEqual(search_subtitles(self.source, handle, dialog, requested=True), 'stale')
+        dialog.assert_not_called()
+
     def test_final_origin_probe_cannot_retarget_a_track(self):
         handle = self.start()
         guard = self.movie._guard
