@@ -136,11 +136,19 @@ def check_account(session, cancelled):
             return guard, None
         return ('ready', generation) if state == 'ready' else ('changed', None)
     except DebridError as error:
+        # The session has already applied any cooldown or disconnect.
+        # Do not surface recovery advice to a viewer who left during GET.
+        blocked = _interruption(cancelled)
+        if blocked:
+            return blocked, None
         if error.kind == 'rate_limit':
             return 'throttled', None
         if error.kind == 'reauthenticate':
             return 'reauth', None
     except AuthError as error:
+        blocked = _interruption(cancelled)
+        if blocked:
+            return blocked, None
         if error.args == ('rate_limited',):
             return 'throttled', None
         if error.args == ('reauthentication_required',):
