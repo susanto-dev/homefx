@@ -96,7 +96,9 @@ with private restart checkpoints. Verify real service and device behavior separa
   the action or readback. Verify the exact remaining plays after restart
   with exclusive reporting restored.
 - R4 checks for a pending resolution during account lookup and confirmation.
-  A blocked choice cannot authorize a second submission.
+  A blocked choice cannot authorize a second submission. A second picker
+  [checks the durable marker](../tests/test_direct_overlap.py) during the
+  simulated response without waiting on the first request's journal lock.
 
 See the [recovery checks](playback-plan.md#recovery-during-confirmation).
 G01 also has [updated package evidence](licence-review.md#offline-development-package-check)
@@ -104,6 +106,9 @@ for both Development builds. MIT remains in force.
 
 ### Offline selection checks
 
+- P01 and Q04 [check mutable grants](playback-plan.md#measuring-discovery-waits)
+  without repeating path and link parsing on every poll. Measure the full
+  interaction separately on Android before drawing device conclusions.
 - P01 stops a personal or external read when the selected title changes
   during the account check. No extra external wait counts toward discovery.
 - P04 keeps the embedded subtitle choice tied to the recorder control

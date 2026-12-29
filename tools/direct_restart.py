@@ -1,4 +1,6 @@
 """One private, synthetic provider profile. Never persist a link or replay a POST."""
+from secrets import token_hex
+
 from tools.direct_selection import _fixture_link
 from tools.cloud_selection import CloudReads
 from tools.private_checkpoint import PrivateCheckpoint
@@ -53,10 +55,16 @@ class DirectRestart(PrivateCheckpoint):
     def _state(identity, row):
         if row == ['v1']:
             return 'idle'
-        if (type(row) is not list or len(row) != 4 or row[:2] != ['v1', 'pending']
+        if (type(row) is not list or len(row) not in (4, 5) or row[1] != 'pending'
                 or type(row[2]) is not str or not _integer(row[3], 1)):
             return 'unavailable'
-        return 'uncertain' if tuple(row[2:]) == identity else 'stale'
+        if len(row) == 4:
+            if row[0] != 'v1':
+                return 'unavailable'
+        elif (row[0] != 'v2' or type(row[4]) is not str or len(row[4]) != 32
+              or any(c not in '0123456789abcdef' for c in row[4])):
+            return 'unavailable'
+        return 'uncertain' if tuple(row[2:4]) == identity else 'stale'
 
     def recovery(self, *, expected_generation=None):
         """Check the journal and optional grant together without a provider read."""
@@ -72,36 +80,53 @@ class DirectRestart(PrivateCheckpoint):
         """Spend a confirmed synthetic request through the original grant guards."""
         if not _fixture_link(link):
             raise AuthError('invalid_fixture')
-        submitted = False
+        # Commit before dispatch, then release the SQLite reservation. Another
+        # picker can observe the marker even while the provider is busy.
+        marker = None
 
-        def resolve(identity, row):
-            nonlocal submitted
+        def reserve(identity, row):
+            nonlocal marker
             if self._state(identity, row) != 'idle':
-                return 'blocked'
+                return False
             if not _integer(expected_generation, 1) or expected_generation != identity[1]:
                 raise AuthError('session_changed')
-            self._save(['v1', 'pending', *identity])
-            submitted = True
-            try:
-                result = self._session.unrestrict(link, expected_generation=expected_generation,
-                                                  cancelled=cancelled)
-            except AuthError:
-                # The provider session translates post-dispatch grant loss
-                # to uncertain. An AuthError here is a local refusal.
-                self._save(['v1'])
-                raise
-            except DebridError as error:
-                if error.kind in ('service', 'rate_limit', 'permission', 'reauthenticate'):
-                    self._save(['v1'])
-                raise
-            if type(result) is not Download:
-                raise DebridError('uncertain')
-            self._save(['v1'])
-            return result
+            marker = ['v2', 'pending', *identity, token_hex(16)]
+            self._save(marker)
+            return True
 
-        result = self._transaction(resolve)
-        if type(result) is Download:
-            return result
-        if submitted:
+        if self._transaction(reserve) is not True:
+            raise AuthError('resolution_unavailable')
+
+        def clear(identity, row):
+            # A definitive refusal can disconnect the original grant. Compare
+            # the whole reservation, including its unique attempt, before
+            # clearing. A successful download also needs the original owner.
+            if (self._state(identity, row) not in ('uncertain', 'stale') or row != marker
+                    or (success and tuple(marker[2:4]) != identity)):
+                return False
+            self._save(['v1'])
+            return True
+
+        success = False
+        try:
+            result = self._session.unrestrict(link, expected_generation=expected_generation,
+                                              cancelled=cancelled)
+        except AuthError:
+            # The session maps grant loss after dispatch to uncertain.
+            if self._transaction(clear) is not True:
+                raise DebridError('uncertain') from None
+            raise
+        except DebridError as error:
+            if (error.kind in ('service', 'rate_limit', 'permission', 'reauthenticate')
+                    and self._transaction(clear) is not True):
+                raise DebridError('uncertain') from None
+            raise
+        except Exception:
+            # No unclassified failure proves that the provider did nothing.
+            raise DebridError('uncertain') from None
+        if type(result) is not Download:
             raise DebridError('uncertain')
-        raise AuthError('resolution_unavailable')
+        success = True
+        if self._transaction(clear) is not True:
+            raise DebridError('uncertain')
+        return result
