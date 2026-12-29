@@ -74,6 +74,30 @@ class PagedTitleUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertFalse(any('pages' in label or label in {'First page', 'Last page'}
                              for _, item, _ in self.rows for label, _ in item.actions))
 
+    def test_widget_builds_list_shortcuts_once_per_render_and_keeps_title_links_distinct(self):
+        ref = self.library.widget_sources()['items'][0]['ref']
+        full = routes.url('trakt_list', ref=ref)
+        page = routes.url('trakt_list_page', ref=ref, page=1)
+        for _ in range(2):
+            self.library = self.reopen()
+            self.calls.clear()
+            with patch.object(self.ui, '_url', wraps=self.ui._url) as issue:
+                self.assertEqual(self.render(full, widget=True).state, 'ready')
+            issued = [entry.args[0] for entry in issue.call_args_list]
+            self.assertEqual(issued.count('trakt_list'), 1)
+            self.assertEqual(issued.count('trakt_list_page'), 1)
+            self.assertEqual(sum('/items?' in path for path in self.calls), 2)
+            self.assertEqual(len(self.rows), 101)
+            self.assertEqual(len({target for target, _, _ in self.rows}), 101)
+            for target, item, folder in self.rows:
+                route, scope = routes.parse(urlsplit(target).query)
+                self.assertEqual(route, 'trakt_seasons' if folder else 'trakt_details')
+                actions = dict(item.actions)
+                self.assertEqual(actions['Open paged list'], 'Container.Update(' + page + ')')
+                self.assertEqual(actions['Open full list'], 'Container.Update(' + full + ')')
+                search = routes.url('trakt_discovery_page', **scope, mode='search', page=1)
+                self.assertEqual(actions['Search this title (Trakt)'], 'Container.Update(' + search + ')')
+
     def test_long_filtered_list_shortcuts_preserve_filter_and_do_not_prefetch(self):
         self.items = [{'type': 'movie', 'movie': {'ids': {'trakt': 1000 + i},
                        'title': 'Movie ' + str(i)}} for i in range(261)]
@@ -92,6 +116,11 @@ class PagedTitleUITests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertEqual(self.render(page(7)).state, 'ready')
         self.assertEqual(self.calls.count('/users/me/watched/movies'), 1)
         self.assertEqual(len(self.rows), 22)
+        full = routes.url('trakt_list', ref=ref)
+        for _, item, _ in self.rows[1:-1]:
+            actions = dict(item.actions)
+            self.assertEqual(actions['Open paged list'], 'Container.Update(' + page(1) + ')')
+            self.assertEqual(actions['Open full list'], 'Container.Update(' + full + ')')
         previous, following = self.rows[0][1], self.rows[-1][1]
         self.assertEqual(previous.actions, [('Back 5 pages', 'Container.Update(' + page(2) + ')'),
                                             ('First page', 'Container.Update(' + page(1) + ')')])
