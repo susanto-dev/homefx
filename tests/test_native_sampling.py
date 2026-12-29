@@ -1,6 +1,6 @@
 """Explicit position reads from a recording player bound to one local attempt."""
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from test_native_playback import FIXTURE, MOVIE, RecordingPlayer
 from test_native_selection import SECOND, source
@@ -145,6 +145,46 @@ class PositionSamplerTests(unittest.TestCase):
         self.assertEqual(self.sampler.sample(), EventResult.STALE)
         self.assertEqual(pending[0](), EventResult.ACCEPTED)
         self.assertIsNone(self.session.current.stopped_bookmark())
+
+    def test_class_timer_methods_keep_the_original_recording_receiver(self):
+        self.deliver('onAVStarted')
+        del self.player.getTime, self.player.getTotalTime
+        self.player.elapsed, self.player.length = 15, 90
+        with patch.object(RecordingPlayer, 'getTime', lambda player: player.elapsed, create=True), \
+                patch.object(RecordingPlayer, 'getTotalTime', lambda player: player.length, create=True):
+            self.assertEqual(self.sampler.sample(), EventResult.ACCEPTED)
+        self.assertEqual(self.session.current.snapshot().position, 15)
+
+    def test_position_read_cannot_redirect_duration_to_another_recording(self):
+        self.deliver('onAVStarted')
+        original = self.player.getTotalTime
+        replacement = Mock(return_value=80)
+
+        def position():
+            self.player.getTotalTime = replacement
+            return 30
+
+        self.player.getTime.side_effect = position
+        self.assertEqual(self.sampler.sample(), EventResult.STALE)
+        original.assert_not_called()
+        replacement.assert_not_called()
+        self.assertIsNone(self.session.current.snapshot().position)
+
+    def test_duration_probe_cannot_replace_position_and_overwrite_last_sample(self):
+        self.deliver('onAVStarted')
+        self.assertEqual(self.sampler.sample(), EventResult.ACCEPTED)
+        self.player.getTime.return_value = 65
+        replacement = Mock(return_value=3)
+
+        def duration():
+            self.player.getTime = replacement
+            return 100
+
+        self.player.getTotalTime.side_effect = duration
+        self.assertEqual(self.sampler.sample(), EventResult.STALE)
+        replacement.assert_not_called()
+        self.deliver('onPlayBackStopped')
+        self.assertEqual(self.session.current.snapshot().position, 30.5)
 
     def test_file_switch_during_duration_read_vetoes_position(self):
         self.deliver('onAVStarted')
