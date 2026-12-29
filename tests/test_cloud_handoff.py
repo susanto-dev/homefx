@@ -10,6 +10,7 @@ from tools.cloud_handoff import CloudFixture
 from tools.cloud_selection import CloudReads
 from tools.direct_restart import DirectRestart
 from tools.native_playback import EventResult
+from tools.source_discovery import SourceDiscovery
 from tools.source_handoff import SourceHandoff
 
 URL = 'https://cdn.example/private/42'
@@ -31,9 +32,9 @@ class CloudHandoffTests(DebridFixture, unittest.TestCase):
         self.install(self.provider)
         self.before = len(self.network.sockets)
 
-    def install(self, provider):
+    def install(self, provider, menu_type=SourceHandoff):
         fixture = CloudFixture(self.player, self.owner, lambda: self.owner, self.rights)
-        self.menu = SourceHandoff(self.generation, lambda: self.cancelled, lambda: self.generation,
+        self.menu = menu_type(self.generation, lambda: self.cancelled, lambda: self.generation,
                                   provider=provider, local_player=self.local, cloud_fixture=fixture)
 
     def choose(self, picker=lambda *_: 0, origin='cloud'):
@@ -51,6 +52,36 @@ class CloudHandoffTests(DebridFixture, unittest.TestCase):
 
     def load(self):
         self.network.responses.extend([ACCOUNT, download_page([1, 42], 2), download_page([42, 1], 2)])
+
+    def test_timed_menu_uses_cloud_confirmation_and_blocks_reads_while_active(self):
+        self.install(self.provider, SourceDiscovery)
+        self.load()
+        rows = Mock(return_value=[dict(identity=TITLE.copy(), fixture=REFERENCE,
+                                       generation=self.generation, authorized=True)])
+        empty = Mock(return_value=[])
+        options = dict(local=empty, supplied=empty, cloud=rows, picker=lambda *_: 0,
+                       confirm_cloud=self.confirm, search=self.search,
+                       reviewed=True, configured=True, enabled=True)
+        self.assertEqual(self.menu.choose(self.title, **options), ('accepted', None))
+        self.assertEqual(set(self.menu.waits_ns), {'local', 'supplied', 'cloud'})
+        self.assertEqual(self.menu.choose(self.title, **options), ('busy', None))
+        self.assertEqual(empty.call_count, 2)
+        rows.assert_called_once_with(TITLE)
+        self.player.play.assert_called_once_with(item=URL)
+
+    def test_timed_menu_rejects_title_replacement_during_cloud_confirmation(self):
+        self.install(self.provider, SourceDiscovery)
+        self.network.responses.extend([ACCOUNT, download_page([1, 42], 2)])
+
+        def replace(*args):
+            self.title.clear()
+            return True, True
+
+        row = dict(identity=TITLE.copy(), fixture=REFERENCE, generation=self.generation, authorized=True)
+        result = self.menu.choose(self.title, local=lambda _: [], supplied=lambda _: [row],
+                                  cloud=lambda _: [], picker=lambda *_: 0, confirm_cloud=replace)
+        self.assertEqual(result, ('unavailable', None))
+        self.player.play.assert_not_called()
 
     def test_existing_download_needs_only_three_gets_and_owns_callback_during_dispatch(self):
         self.load()

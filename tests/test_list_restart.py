@@ -1,5 +1,6 @@
 """Synthetic list mutations survive interruption without automatic replay."""
 from dataclasses import replace
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -11,8 +12,8 @@ from resources.lib.trakt_actions import ActionResult
 
 
 LIST = ListRef(42, 'me', 'Private synthetic name', True)
-ADD = ListChange(3, LIST, 12, 'add')
-SAVED = Membership(3, LIST, 12, True, True)
+ADD = ListChange(3, LIST, 12, 'add', 'movie')
+SAVED = Membership(3, LIST, 12, True, True, 'movie')
 
 
 class RestartTests(unittest.TestCase):
@@ -53,13 +54,56 @@ class RestartTests(unittest.TestCase):
         self.assertEqual(self.start().check(), 'idle')
 
     def test_watchlist_removal_needs_fresh_consent_after_restart(self):
-        remove = ListChange(3, WATCHLIST, 12, 'remove')
+        remove = ListChange(3, WATCHLIST, 12, 'remove', 'movie')
         self.assertEqual(self.start().choose(remove, self.confirm), 'pending')
         self.read.return_value = replace(SAVED, destination=WATCHLIST)
         self.assertEqual(self.start().request_retry(lambda _: False), 'cancelled')
         self.record.assert_called_once_with(remove)
         self.read.return_value = replace(self.read.return_value, present=False)
         self.assertEqual(self.start().check(), 'observed')
+
+    def test_show_removal_survives_restart_and_reconfirms_the_renamed_owned_list(self):
+        remove = replace(ADD, kind='show', operation='remove')
+        self.assertEqual(self.start().choose(remove, self.confirm), 'pending')
+        renamed = replace(LIST, name='Fresh title')
+        self.read.return_value = replace(SAVED, present=False)
+        self.assertEqual(self.start().check(), 'pending')
+        self.assertEqual(self.read.call_args.args[0].kind, 'show')
+        self.read.return_value = replace(SAVED, destination=renamed, kind='show')
+        self.assertEqual(self.start().request_retry(lambda _: False), 'cancelled')
+        self.record.assert_called_once_with(remove)
+        self.record.side_effect = [ActionResult('confirmed', 'removed')]
+        self.assertEqual(self.start().request_retry(self.confirm), 'confirmed')
+        current = replace(remove, destination=renamed)
+        self.confirm.assert_called_with(current)
+        self.record.assert_called_with(current)
+        self.assertEqual(self.start().check(), 'idle')
+
+    def test_watchlist_show_add_cannot_be_recovered_from_a_movie_with_the_same_id(self):
+        show = replace(ADD, kind='show', destination=WATCHLIST)
+        self.assertEqual(self.start().choose(show, self.confirm), 'pending')
+        self.read.return_value = replace(SAVED, destination=WATCHLIST, present=False)
+        self.assertEqual(self.start().request_retry(self.confirm), 'pending')
+        self.read.return_value = replace(SAVED, destination=WATCHLIST, kind='show')
+        self.assertEqual(self.start().check(), 'observed')
+        self.record.assert_called_once_with(show)
+        self.confirm.assert_called_once_with(show)
+
+    def test_legacy_checkpoint_is_movie_only_and_malformed_new_kind_never_defaults(self):
+        self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
+        path = self.start()._path
+        _, key, generation, destination, kind, title, action = json.loads(path.read_text())
+        self.assertEqual(kind, 'movie')
+        for fields in ([], ['episode'], [True]):
+            path.write_text(json.dumps(['v2', key, generation, destination, *fields, title, action]))
+            self.assertEqual(self.start().request_retry(self.confirm), 'unavailable')
+        self.read.assert_not_called()
+        path.write_text(json.dumps(['v1', key, generation, destination, title, action]))
+        self.read.return_value = replace(SAVED, kind='show')
+        self.assertEqual(self.start().check(), 'pending')
+        self.read.return_value = SAVED
+        self.assertEqual(self.start().check(), 'observed')
+        self.record.assert_called_once_with(ADD)
 
     def test_account_switch_and_generation_change_cannot_resume(self):
         self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')

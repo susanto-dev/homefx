@@ -2,6 +2,7 @@
 from threading import Lock
 
 from tools.native_session import RecordingSession
+from tools.reporting_restart import ReportingRestart
 from tools.native_playback import EventError
 
 
@@ -13,7 +14,10 @@ class SessionReporting:
     An unacknowledged observation suspends this session until manual review.
     """
 
-    def __init__(self, session, exclusive, record):
+    def __init__(self, session, exclusive, record, *, restart=None):
+        if restart is not None and type(restart) is not ReportingRestart:
+            raise ValueError('invalid_reporting_checkpoint')
+        self._restart = restart
         if type(session) is not RecordingSession or not callable(exclusive) or not callable(record):
             raise ValueError('invalid_reporter')
         self._session, self._exclusive, self._record = session, exclusive, record
@@ -63,26 +67,41 @@ class SessionReporting:
                         return 'stale'
                 except EventError:
                     return 'unavailable'
-            if not self._owned(selection) or not selection._verified_observation(state):
-                return 'stale'
-            # Exclusivity checks can switch files without delivering a stop.
-            # Terminal reports no longer have a playing file to inspect.
-            if state in ('playing', 'paused') and not selection._file_and_owner_active():
-                return 'stale'
-            # Captured callbacks can supersede this snapshot inside a probe.
-            if sequence != selection._sequence or sequence != selection._selected._events._sequence:
-                return 'stale'
-            if state in ('playing', 'paused') and selection._terminal_captured:
-                return 'stale'
-            if state in ('ended', 'stopped') and not selection._finished:
+
+            def ready():
+                if not self._owned(selection) or not selection._verified_observation(state):
+                    return False
+                # Exclusivity checks can switch files without delivering a stop.
+                # Terminal reports no longer have a playing file to inspect.
+                if state in ('playing', 'paused') and not selection._file_and_owner_active():
+                    return False
+                # Captured callbacks can supersede this snapshot inside a probe.
+                if sequence != selection._sequence or sequence != selection._selected._events._sequence:
+                    return False
+                if state in ('playing', 'paused') and selection._terminal_captured:
+                    return False
+                if state in ('ended', 'stopped') and not selection._finished:
+                    return False
+                return True
+
+            def record():
+                return self._record(dict(selection._identity), selection._generation,
+                                    selection._attempt_id, sample)
+
+            if not ready():
                 return 'stale'
             self._pending = True
             try:
-                ack = self._record(dict(selection._identity), selection._generation,
-                                   selection._attempt_id, sample)
+                if self._restart is None:
+                    if record() is not True or not self._owned(selection):
+                        return 'pending'
+                else:
+                    result = self._restart._deliver(selection._generation, ready, record,
+                                                    lambda: self._owned(selection))
+                    if result != 'recorded':
+                        self._pending = result != 'stale'
+                        return result
             except Exception:
-                return 'pending'
-            if ack is not True or not self._owned(selection):
                 return 'pending'
             self._last, self._state = selection, state
             self._pending = False
