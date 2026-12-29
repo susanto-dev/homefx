@@ -2,6 +2,7 @@
 from unittest import TestCase
 from unittest.mock import patch
 
+from tools.direct_selection import _metadata
 from tools.personal_sources import _group
 from tools.source_grants import SourceGrants
 
@@ -45,6 +46,28 @@ class SourceGrantTests(TestCase):
             last['fixture'] = 'cloud:item19'
             self.assertFalse(grants.current())
             self.assertEqual(parse.call_count, 3)
+
+    def test_poll_validates_original_once_and_rejects_a_changed_last_title(self):
+        for title, field in ((dict(kind='movie', trakt_id=42), 'trakt_id'), (EPISODE, 'episode')):
+            with self.subTest(field=field):
+                grants = SourceGrants(title.copy(), 1)
+                rows = [dict(row(f'cloud:item{i}'), identity=title.copy()) for i in range(20)]
+                self.assertIs(grants.wrap('cloud', lambda _: rows)(title.copy()), rows)
+                with patch('tools.direct_selection._metadata', wraps=_metadata) as validate:
+                    self.assertTrue(grants.current())
+                    validate.assert_called_once_with(title)
+                    rows[-1]['identity'][field] += 1
+                    self.assertFalse(grants.current())
+
+    def test_same_size_replacement_keys_cannot_hide_missing_fields(self):
+        for name in ('authorized', 'generation', 'identity', 'fixture', 'season'):
+            with self.subTest(name=name):
+                item = row()
+                target = item['identity'] if name == 'season' else item
+                target.pop(name)
+                target['extra'] = None
+                with self.assertRaises(ValueError):
+                    _group('cloud', [item], EPISODE, 1)
 
     def test_equal_looking_values_cannot_change_scalar_types(self):
         for field, value in (('generation', True), ('fixture', UntrustedText('cloud:one')),

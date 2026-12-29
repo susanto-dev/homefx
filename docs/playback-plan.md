@@ -226,6 +226,15 @@ and compares exact fixture strings on later polls. It still checks order,
 title, generation and authorization for every row. A changed observation
 invalidates the menu even if a subsequent read would restore it.
 
+Each poll validates the original title once. For each source it compares
+a fresh identity snapshot with the detached title, including exact key
+and value types. Changing even the last unselected row invalidates the
+menu. In a local comparison with `3e50fe0`, CPU time per poll fell from
+161 to 66 microseconds for movies and 168 to 72 for episodes. These
+are medians of seven runs of 500 polls using Python `process_time`,
+with 20 local files, 20 supplied host links and 20 Cloud references.
+This excludes network, rendering and device latency.
+
 In a local timing sample, a full poll fell from about 302 to 156 microseconds
 (median of five runs of 500 calls to `SourceGrants.current` with 20 local
 movie files, 20 supplied host links and 20 Cloud references). This measures
