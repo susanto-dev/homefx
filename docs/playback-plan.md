@@ -150,6 +150,11 @@ Other threads and processes still use SQLite arbitration. The [list checks](../t
 count lock attempts and verify that a pending action remains available for
 readback after the original recorder exits.
 
+Create an empty private `.initialized` file once under the SQLite lock.
+Keep it so a delayed first caller cannot recreate a missing journal after
+an uncertain action. Existing journals retain their locks. Loss of the
+entire profile remains outside this check.
+
 [History corrections](../tests/test_history_restart.py) need exclusive
 reporting through readback. If another reporter becomes active, preserve
 the checkpoint. After restart check which plays remain before clearing it.
