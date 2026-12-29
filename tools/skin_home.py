@@ -1,9 +1,11 @@
 """Single-view, memory-only HomeFX row preferences for the offline skin prototype."""
+from weakref import WeakSet
+
 from tools.skin_playlists import PlaylistCatalogue, PlaylistError, _identifier
 
 
 class HomeRows:
-    """Retain only ordered list IDs and visibility for this catalogue's lifetime.
+    """Retain only ordered list IDs and visibility across one account generation.
 
     One UI thread owns edits. Read the catalogue again for every presentation
     and open. Returned labels are snapshots, never authority to open a row.
@@ -14,32 +16,93 @@ class HomeRows:
             raise PlaylistError('invalid_catalogue')
         self._catalogue = catalogue
         self._pins = {}
+        self._revision = object()
+        self._used = WeakSet([catalogue])
+        self._refreshing = False
 
-    def _available(self, query=''):
+    def __reduce__(self):
+        # A shallow copy would retain a superseded catalogue after refresh.
+        raise TypeError('noncopyable_home_rows')
+
+    @property
+    def revision(self):
+        """Local edit marker only. Always recheck access before displaying rows."""
+        return self._revision
+
+    def _retire(self):
+        self._catalogue = None
+        self._pins.clear()
+        self._revision = object()
+
+    def _snapshot(self):
+        if self._catalogue is None or self._refreshing:
+            raise PlaylistError('unavailable')
+        return self._catalogue
+
+    def refresh(self, catalogue):
+        """Replace this view with a fresh same-profile fixture, never saved labels.
+
+        A changed creator requires a new pin, even for the same public ID.
+        Losing the account or a trusted snapshot retires the view. Start a
+        new HomeRows in that case rather than falling back to the old data.
+        """
+        old = self._snapshot()
+        if type(catalogue) is not PlaylistCatalogue or catalogue in self._used:
+            raise PlaylistError('invalid_catalogue')
+        self._refreshing = True
         try:
-            return self._catalogue.find(query)
+            if catalogue._scope != old._scope:
+                raise PlaylistError('stale')
+            fresh = {row.id: row.creator for row in catalogue.find()}
+            # Verify the old grant last, including withdrawals pumped by
+            # the new catalogue probe. A new snapshot cannot undo a revoke.
+            previous = {row.id: row.creator for row in old.find()}
+            self._pins = {key: visible for key, visible in self._pins.items()
+                          if key in previous and previous[key] == fresh.get(key)}
+            self._catalogue = catalogue
+            self._used.add(catalogue)
+            self._revision = object()
         except PlaylistError:
-            if not self._catalogue.current():
-                self._pins.clear()
+            self._retire()
             raise
+        finally:
+            self._refreshing = False
+
+    def _read(self, project):
+        source = self._snapshot()
+        revision = self._revision
+        try:
+            rows = project(source)
+        except PlaylistError as error:
+            if error.args == ('stale',) and source is self._catalogue:
+                self._retire()
+            raise
+        if revision is not self._revision:
+            raise PlaylistError('stale')
+        return rows
 
     def playlists(self, query='', *, visibility='all'):
         """My List and Search can distinguish public and private lists from ownership."""
         if type(visibility) is not str or visibility not in ('all', 'public', 'private'):
             raise PlaylistError('invalid_visibility')
-        return tuple(row for row in self._available(query)
+        rows = self._read(lambda source: source.find(query))
+        return tuple(row for row in rows
                      if visibility == 'all' or row.private == (visibility == 'private'))
 
     def _ordered(self):
-        available = {row.id: row for row in self._available()}
-        self._pins = {key: visible for key, visible in self._pins.items() if key in available}
+        available = {row.id: row for row in self._read(lambda source: source.find())}
+        if not self._pins.keys() <= available.keys():
+            self._pins = {key: visible for key, visible in self._pins.items() if key in available}
+            self._revision = object()
         return available
 
     def pin(self, list_id):
         """Idempotent. Re-pinning a hidden row restores its place."""
         if not _identifier(list_id) or list_id not in self._ordered():
             raise PlaylistError('unavailable')
-        self._pins[list_id] = True
+        if not self._pins.get(list_id):
+            self._pins[list_id] = True
+            self._revision = object()
 
     def _require_pin(self, list_id):
         self._ordered()
@@ -52,17 +115,23 @@ class HomeRows:
         if type(position) is not int or not 0 <= position < len(self._pins):
             raise PlaylistError('invalid_position')
         keys = list(self._pins)
+        if keys[position] == list_id:
+            return
         keys.remove(list_id)
         keys.insert(position, list_id)
         self._pins = {key: self._pins[key] for key in keys}
+        self._revision = object()
 
     def hide(self, list_id):
         self._require_pin(list_id)
-        self._pins[list_id] = False
+        if self._pins[list_id]:
+            self._pins[list_id] = False
+            self._revision = object()
 
     def unpin(self, list_id):
         self._require_pin(list_id)
         del self._pins[list_id]
+        self._revision = object()
 
     def settings(self):
         available = self._ordered()
@@ -79,7 +148,9 @@ class HomeRows:
         self._require_pin(list_id)
         if not self._pins[list_id]:
             raise PlaylistError('unavailable')
-        items = self._catalogue.preview(list_id, kind, page=page)
+        items = self._read(lambda source: source.preview(list_id, kind, page=page))
         if items is None:
+            del self._pins[list_id]
+            self._revision = object()
             raise PlaylistError('unavailable')
         return items

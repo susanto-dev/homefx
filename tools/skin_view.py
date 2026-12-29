@@ -53,3 +53,52 @@ def playlist_view(rows, control, *, query='', previous=None):
     if index is None:
         return PlaylistView('selection_lost', labels)
     return PlaylistView('ready', labels, index, entries[index].id)
+
+
+@dataclass(frozen=True, repr=False)
+class VisibleRow:
+    list_id: int
+    heading: str
+    cards: tuple
+
+
+@dataclass(frozen=True, repr=False)
+class HomeWindow:
+    state: str
+    rows: tuple = ()
+    next_id: int | None = None
+
+
+def home_window(rows, control, *, first=None, count=2):
+    """Prepare one screen of first pages. Discard the whole screen on drift.
+
+    first is a list ID, not a position. The caller replaces all previous
+    rows even on failure. This local prototype has no background worker.
+    """
+    if (type(rows) is not HomeRows or type(control) is not int or control not in (101, 201, 202, 203)
+            or first is not None and not _identifier(first) or type(count) is not int or not 1 <= count <= 4):
+        return HomeWindow('invalid')
+    kind = {202: 'movie', 203: 'show'}.get(control, 'all')
+    try:
+        headers = rows.home(kind)
+        if not headers:
+            return HomeWindow('empty')
+        revision = rows.revision
+        start = 0 if first is None else next((i for i, row in enumerate(headers) if row.id == first), None)
+        if start is None:
+            return HomeWindow('selection_lost')
+        visible = []
+        for header in headers[start:start + count]:
+            items = rows.open_row(header.id, kind)
+            if rows.revision is not revision:
+                return HomeWindow('unavailable')
+            cards = tuple((item.kind, item.id, _plain(item.title)) for item in items)
+            visibility = 'Private' if header.private else 'Public'
+            label = f'{_plain(header.name)} · {_plain(header.creator)} · {visibility}'
+            visible.append(VisibleRow(header.id, label, cards))
+        if rows.home(kind) != headers or rows.revision is not revision:
+            return HomeWindow('unavailable')
+    except PlaylistError:
+        return HomeWindow('unavailable')
+    end = start + len(visible)
+    return HomeWindow('ready', tuple(visible), headers[end].id if end < len(headers) else None)

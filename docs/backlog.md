@@ -4,7 +4,8 @@
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.
-S04 maps focus to synthetic playlist rows. Kodi rendering,
+S04 maps focus to synthetic playlist rows. [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
+check explicit public previews, withdrawn pins and visible rows. Kodi rendering,
 real Trakt discovery, saved row recovery and distribution remain open.
 
 The [first seven rulings](decisions.md#2026-12-29--owner-rulings-r1-through-r7)
