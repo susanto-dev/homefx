@@ -7,7 +7,7 @@ import json
 import sys
 from types import SimpleNamespace
 
-from tools.package import ROOT, _regular_source, parse_manifest
+from tools.package import ROOT, _regular_source, parse_manifest, valid_python_entry
 
 _ADDONS = ROOT / 'addons'
 sys.path.insert(0, str(_ADDONS / 'plugin.video.homefx'))
@@ -35,15 +35,17 @@ def manifests(addons=_ADDONS):
         metadata = root.findall("extension[@point='xbmc.addon.metadata']")
         if (root.tag != 'addon' or root.get('id') != name or main is None
                 or len(root.findall('extension')) != 2 or len(metadata) != 1
-                or len(metadata[0].findall('platform')) != 1 or metadata[0].findtext('platform') != 'all'):
+                or len(metadata[0].findall('platform')) != 1 or metadata[0].findtext('platform') != 'all'
+                or len(metadata[0].find('platform'))):
             raise ValueError(f'invalid platform or extension for {name}')
         requires = root.findall('requires')
         if provides:
             if (len(requires) != 1 or len(requires[0]) != 1 or requires[0][0].tag != 'import'
                     or requires[0][0].attrib != {'addon': 'xbmc.python', 'version': '3.0.1'}
-                    or main.get('library') != 'default.py' or main.findtext('provides') != provides):
+                    or len(requires[0][0]) or not valid_python_entry(main, point, provides)):
                 raise ValueError(f'invalid API dependency or entry point for {name}')
-        elif requires or len(main.findall('dir')) != 1 or main.find('dir').get('minversion') != '21.0.0':
+        elif (requires or main.attrib != {'point': point} or len(main) != 1
+              or main[0].tag != 'dir' or main[0].get('minversion') != '21.0.0'):
             raise ValueError('invalid repository prerequisites')
         result[name] = dict(platform='all', entry=point, requires='xbmc.python 3.0.1' if provides else 'Kodi 21+')
     return result

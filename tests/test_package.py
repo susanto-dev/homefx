@@ -207,6 +207,7 @@ class PackageTests(unittest.TestCase):
             ("wrong dependency identity", 'addon="xbmc.python"', 'addon="script.module.extra"'),
             ("optional Python dependency", dependency, dependency.replace('/>', ' optional="true"/>')),
             ("nested dependency", dependency, dependency.replace('/>', '><unexpected/></import>')),
+            ("alternate library", 'library="default.py"', 'library="default.py" library_linux="other.py"'),
             ("missing plugin", plugin, ""),
             ("duplicate plugin", plugin, plugin * 2),
             ("missing metadata", metadata, ""),

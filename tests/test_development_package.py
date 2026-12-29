@@ -112,6 +112,22 @@ class DevelopmentPackageTests(unittest.TestCase):
             self.build()
         self.assertEqual((first.parent / "unexpected.txt").read_text(), "retain")
 
+    def test_development_entries_require_one_library_and_one_provides(self):
+        for video, addon, capability in ((False, builder.ADDON_ID, b"executable"),
+                                         (True, builder.VIDEO_ID, b"video")):
+            manifest = (ROOT / "addons" / addon / "addon.xml").read_bytes()
+            builder._manifest(manifest, video=video)
+            provides = b"<provides>" + capability + b"</provides>"
+            library = b'library="default.py"'
+            for case, original, replacement in (
+                    ("platform override", library, library + b' library_linux="alternate.py"'),
+                    ("missing provides", provides, b""),
+                    ("duplicate provides", provides, provides * 2)):
+                with self.subTest(addon=addon, case=case):
+                    self.assertEqual(manifest.count(original), 1)
+                    with self.assertRaises(builder.BuildError):
+                        builder._manifest(manifest.replace(original, replacement), video=video)
+
     def test_source_manifest_syntax_licence_and_size_fail_closed(self):
         manifest = self.script / "addon.xml"
         for data in (MANIFEST.replace('script.homefx.development', 'plugin.video.homefx'),

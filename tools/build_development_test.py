@@ -83,9 +83,7 @@ def _manifest(data, video=False):
     _require(len(extensions) == 2 and {item.get("point") for item in extensions} == {
         extension, "xbmc.addon.metadata"})
     script = manifest.find("./extension[@point='" + extension + "']")
-    _require(script.get("library") == "default.py")
-    _require(not len(script) or (len(script) == 1 and script[0].tag == "provides"
-                                and script[0].text == ("video" if video else "executable") and not len(script[0])))
+    _require(package.valid_python_entry(script, extension, "video" if video else "executable"))
     metadata = manifest.find("./extension[@point='xbmc.addon.metadata']")
     for name, expected in (("license", "MIT"), ("platform", "all")):
         nodes = metadata.findall(name)
