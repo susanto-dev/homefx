@@ -201,21 +201,21 @@ class _CatalogueSearch(TraktSearchUI):
         # catalogue order for ties and the unknown group stays alphabetical.
         groups = {'aired': [], 'upcoming': [], 'unknown': []}
         for index, row in enumerate(rows):
-            groups[row['release_status']].append(index)
+            groups[row.status].append(index)
         for status, label in (('aired', 'Released — newest first'),
                               ('upcoming', 'Upcoming — soonest first'),
                               ('unknown', 'Date unknown')):
             indices = groups[status]
             if indices:
                 if status != 'unknown':
-                    indices.sort(key=lambda i: rows[i]['release_at'], reverse=status == 'aired')
+                    indices.sort(key=lambda i: rows[i].release, reverse=status == 'aired')
                 filters.append((f'{label} ({len(indices)})', indices))
         # Split only mixed date groups. Their indices already have the right
         # chronology and still point into the original result for each action.
         for status, label in (('upcoming', 'Upcoming'), ('aired', 'Released')):
             movies, shows = [], []
             for index in groups[status]:
-                target = movies if rows[index]['kind'] == 'movie' else shows
+                target = movies if rows[index].kind == 'movie' else shows
                 target.append(index)
             if movies and shows:
                 filters.append((f'{label} movies ({len(movies)})', movies))
@@ -235,14 +235,23 @@ class _SavedListFinder(TraktSearchUI):
     def _search(self, factory, kind, open_folder):
         if kind != 'lists' or not callable(open_folder):
             raise ValueError('invalid_search_configuration')
-        if self.cancelled():
+
+        def read_query(guard=None):
+            def stopped():
+                return self.cancelled() if guard is None else self._view_cancelled(guard)
+
+            if stopped():
+                return None
+            query = self._dialog.input('Find saved list by name (query stays local)')
+            if stopped() or (type(query) is str and not query.strip()):
+                return None
+            if type(query) is not str:
+                raise ValueError('invalid_search_input')
+            return search_arguments(query)[0].casefold()
+
+        needle = read_query()
+        if needle is None:
             return ListResult('cancelled')
-        query = self._dialog.input('Find saved list by name (query stays local)')
-        if self.cancelled() or (type(query) is str and not query.strip()):
-            return ListResult('cancelled')
-        if type(query) is not str:
-            raise ValueError('invalid_search_input')
-        needle = search_arguments(query)[0].casefold()
         if not self._start_progress('HomeFX — Find saved list', 'Loading list names from Trakt…'):
             return ListResult('cancelled')
         runtime = factory(cancelled=self.cancelled)
@@ -256,36 +265,39 @@ class _SavedListFinder(TraktSearchUI):
         rows, guard = sources['items'], sources['guard']
         if type(rows) is not list or len(rows) > 100:
             raise ValueError('invalid_search_result')
-        matches = [(f"List {i} — {_text(row['name'])}", row['ref'])
-                   for i, row in enumerate(rows, 1) if needle in row['name'].casefold()]
-        if not matches:
-            guard()
-            if self.cancelled():
+        if not rows:
+            if self._view_cancelled(guard):
                 return ListResult('cancelled')
-            self._dialog.textviewer(TITLE, 'No matching saved lists. Try another name.' if rows else
-                                    'No saved lists. Use Choose personal or liked lists first.')
-            guard()
-            return ListResult('cancelled' if self.cancelled() else 'ready')
+            self._dialog.textviewer(TITLE, 'No saved lists. Use Choose personal or liked lists first.')
+            return ListResult('cancelled' if self._view_cancelled(guard) else 'ready')
 
         def pick(heading, choices, focus=0):
-            guard()
-            if self.cancelled():
+            if self._view_cancelled(guard):
                 return None
             index = self._dialog.select(heading, choices, preselect=focus)
-            guard()
-            if self.cancelled():
+            if self._view_cancelled(guard):
                 return None
             if type(index) is not int or not -1 <= index < len(choices):
                 raise ValueError('invalid_ui_result')
             return index
 
-        labels = [label for label, _ in matches]
+        index = [(row['name'].casefold(), f"List {i} — {_text(row['name'])}", row['ref'])
+                 for i, row in enumerate(rows, 1)]
         actions = [label for label, _ in self._destinations]
         selected = 0
         while True:
-            selected = pick('Matching saved lists', labels, selected)
+            matches = [(label, ref) for name, label, ref in index if needle in name]
+            labels = [label for label, _ in matches] + ['Change search']
+            heading = 'Matching saved lists' if matches else 'No matching saved lists'
+            selected = pick(heading, labels, selected)
             if selected is None or selected == -1:
                 return ListResult('cancelled' if selected is None else 'ready')
+            if selected == len(matches):
+                needle = read_query(guard)
+                if needle is None:
+                    return ListResult('cancelled')
+                selected = 0
+                continue
             action = pick('Open saved list', actions)
             if action is None:
                 return ListResult('cancelled')
@@ -350,8 +362,7 @@ class _ContinueFinder(TraktSearchUI):
             return ListResult('cancelled')
         sources = library.widget_continue_sources()
         source, = [row for row in sources['items'] if row.get('feed', 'continue') == feed]
-        sources['guard']()
-        if self.cancelled():
+        if self._view_cancelled(sources['guard']):
             return ListResult('cancelled')
         result = library.widget_continue(source['ref'], feed=feed)
         cancelled = self.cancelled()
@@ -365,22 +376,19 @@ class _ContinueFinder(TraktSearchUI):
 
         rows = result['items']
         matches = self._matches(rows, needle, feed)
-        guard()
-        if self.cancelled():
-            return ListResult('cancelled')
         if not rows:
+            if self._view_cancelled(guard):
+                return ListResult('cancelled')
             self._dialog.textviewer(TITLE, 'No eligible pauses in this view.')
-            guard()
-            return ListResult('cancelled' if self.cancelled() else 'ready')
+            return ListResult('cancelled' if self._view_cancelled(guard) else 'ready')
 
         focus = 0
-        while not self.cancelled():
+        while not self._view_cancelled(guard):
             heading = ('Continue watching — newest pauses first' if matches else
                        'No matching titles in Continue watching')
             labels = [label for label, _ in matches] + ['Change search']
             focus = self._dialog.select(heading, labels, preselect=focus)
-            guard()
-            if self.cancelled():
+            if self._view_cancelled(guard):
                 return ListResult('cancelled')
             if type(focus) is not int or not -1 <= focus <= len(matches):
                 raise ValueError('invalid_ui_result')
@@ -388,15 +396,12 @@ class _ContinueFinder(TraktSearchUI):
                 return ListResult('ready')
             if focus == len(matches):
                 query = self._dialog.input('Find by title (query stays local)')
-                guard()
-                if self.cancelled() or (type(query) is str and not query.strip()):
+                if self._view_cancelled(guard) or (type(query) is str and not query.strip()):
                     return ListResult('cancelled')
                 matches = self._matches(rows, search_arguments(query)[0].casefold(), feed)
-                guard()
                 focus = 0
                 continue
             self._dialog.textviewer('HomeFX — Continue watching', matches[focus][1])
-            guard()
         return ListResult('cancelled')
 
 
@@ -439,7 +444,7 @@ class _SingleListSearch(_CatalogueSearch):
     def _filters(rows):
         filters = [(f'All ({len(rows)})', list(range(len(rows))))]
         for kind, label in (('movie', 'Movies'), ('show', 'Shows')):
-            indices = [i for i, row in enumerate(rows) if row['kind'] == kind]
+            indices = [i for i, row in enumerate(rows) if row.kind == kind]
             if indices:
                 filters.append((f'{label} ({len(indices)})', indices))
         return _CatalogueSearch._date_filters(rows, filters)
@@ -451,7 +456,7 @@ class _SingleListRead:
     def __init__(self, library, search):
         self._library, self._search = library, search
 
-    def search_catalogue(self, query):
+    def search_snapshot(self):
         sources = self._library.widget_sources()
         ref = self._search.choose(sources)
         if ref is None:
@@ -467,11 +472,9 @@ class _SingleListRead:
         rows = result['items']
         if type(rows) is not list or len(rows) > 10000:
             raise ValueError('invalid_search_result')
-        needle = query.casefold()
-        matches = [row for row in rows if needle in row['title'].casefold()]
-        matches.sort(key=lambda row: (row['title'].casefold(), row['year'] or 10000,
-                                      row['kind'], row['trakt_id']))
-        return dict(result, items=matches, guard=guard)
+        ordered = sorted(rows, key=lambda row: (row['title'].casefold(), row['year'] or 10000,
+                                                 row['kind'], row['trakt_id']))
+        return dict(result, items=ordered, guard=guard)
 
 
 class _ListFolders:

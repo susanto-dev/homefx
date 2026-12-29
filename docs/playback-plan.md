@@ -70,7 +70,10 @@ state or reconcile an uncertain outcome by itself.
 [List recovery](../tests/test_list_restart.py) distinguishes a movie
 from a show with the same numeric ID. Older pending records identify
 movies only. Read back membership in the exact Watchlist or owned list
-before a separate manual retry. These checks use fabricated data only.
+before a separate manual retry. After approval, check membership and
+ownership again, including on a direct retry after restart. If the original
+action took effect during the prompt, stop and keep the pending record
+until explicit readback. These checks use fabricated data only.
 
 The [completion restart rehearsal](../tests/test_completion_restart.py)
 places the marker around the simulated Trakt stop response. Capturing
@@ -119,6 +122,13 @@ series read must agree. Recheck sole reporting and manual corrections
 through the separate source choice. A pending outcome never opens Next.
 
 ### Provider handoff rehearsals
+
+Keep one coordinator per profile. [Source selection](../tests/test_source_handoff.py)
+checks the original movie or episode during the picker, account read,
+confirmation and dispatch. A host ticket also checks the configured cloud
+profile even if the next profile has the same generation number. A change
+during resolution consumes the ticket without calling the recorder or
+trying another source.
 
 The [timed discovery menu](../tools/source_discovery.py) forwards cloud
 confirmation and skips all readers while a cloud recording is active.

@@ -95,7 +95,9 @@ class CatalogueLimitWorkloadTests(unittest.TestCase):
         with patch.object(benchmark.dev.DevelopmentVideoTests, 'invoke', trace):
             self.assertEqual(benchmark.measure_find_list(), dict(gets=3, matches=100, folders=1))
         self.assertEqual(reads, self.reads[0][:3])
-        self.assertEqual(choices[0], tuple(f'List {i} — Synthetic collection {i:03}' for i in range(1, 101)))
+        self.assertEqual(choices[0], ('Change search',))
+        self.assertEqual(choices[1][-1], 'Change search')
+        self.assertEqual(choices[1][:-1], tuple(f'List {i} — Synthetic collection {i:03}' for i in range(1, 101)))
         [folder] = folders
         self.assertNotRegex(folder.lower(), 'synthetic|collection|owner')
 

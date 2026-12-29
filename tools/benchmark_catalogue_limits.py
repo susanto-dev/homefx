@@ -241,22 +241,35 @@ def measure_find_list():
         service.requests.clear()
         service.sockets.clear()
         query = 'sYnThEtIc cOlLeCtIoN'
-        ok, screen = client.invoke('?action=find_list', search_text=query, search_answers=[99, 0])
+        miss = 'Private absent collection'
+
+        def change(screen):
+            screen.input = lambda heading: query
+
+        ok, screen = client.invoke('?action=find_list', search_text=miss, search_answers=[0, 99, 0],
+                                   on_search_select=change)
         client.assertTrue(ok)
         client.assertFalse(screen.rows or screen.ends or screen.details)
         client.assertEqual(screen.folders, [target])
         client.assertNotIn(query.lower(), target.lower())
-        matches, actions = [event[2] for event in screen.events if event[0] == 'search_select']
+        absent, results, actions = [event[2] for event in screen.events if event[0] == 'search_select']
+        client.assertEqual(absent, ('Change search',))
+        client.assertEqual(results[-1], 'Change search')
+        matches = results[:-1]
         client.assertEqual(len(matches), 100)
         client.assertEqual(matches[-1], 'List 100 — ' + item.label)
+        for text in (miss, query):
+            client.assertNotIn(text, repr((screen.events, screen.folders)))
         client.assertEqual(actions[0], 'Browse titles (20 per page)')
         if service.requests != [('api.trakt.tv', 'GET', path, None) for path in ACCOUNT]:
             client.fail('Unexpected saved name search request sequence')
         client.assertEqual(len(service.sockets), len(ACCOUNT))
         client.assertTrue(all(sock.closed for sock in service.sockets))
         for path in client.profile.rglob('*'):
-            if path.is_file() and query.encode().lower() in path.read_bytes().lower():
-                client.fail('Local query or list name persisted in the profile')
+            if path.is_file():
+                data = path.read_bytes().lower()
+                if any(text.lower().encode() in data for text in (miss, query)):
+                    client.fail('Local query or list name persisted in the profile')
         return dict(gets=len(service.requests), matches=len(matches), folders=len(screen.folders))
 
 

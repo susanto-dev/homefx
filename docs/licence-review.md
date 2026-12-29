@@ -6,6 +6,15 @@ It supplies evidence for [G01 and G02](playback-plan.md#licence-compatibility-re
 It grants no legal clearance. Confirm the scope and repeat the checks on
 the proposed release before any licence change.
 
+## Preview 0.17.96 candidate
+
+The candidate adds one ZIP to the 109 published records. Its SHA-256 is
+`ff86a3c1be88b649d03641ca8ca9f209e879f7fd2cc7a199a66680d9dc437a1e`.
+All 42 members match the Preview source. Compared with 0.17.95, the
+manifest version and two search and library modules changed. There are
+no new imports, artwork or licence changes. The separate Development
+Video entry point also changed. Review its configured ZIP separately.
+
 ## Candidate comparison
 
 Compared Preview 0.17.95 at [b0b4b28](https://github.com/susanto-dev/homefx/commit/b0b4b28988afa2ca1ae44db62ba2655457c2fc36)
@@ -160,7 +169,7 @@ no trademark rights in the HomeFX name or artwork.
 
 | Area | Evidence and next check |
 |---|---|
-| Rights | Full Git history through 0363282 has 336 non-merge commits with one author name, Susanto Budi Nugroho, and two author addresses. No Co-authored-by trailers were found. Confirm the rights of the named copyright holder, susanto-dev, including any contributions, employer claims or imported material. Git attribution alone cannot establish those rights. |
+| Rights | Full Git history through a83d144 has 354 non-merge commits with one author name, Susanto Budi Nugroho, and two author addresses. No Co-authored-by trailers were found. Confirm the rights of the named copyright holder, susanto-dev, including any contributions, employer claims or imported material. Git attribution alone cannot establish those rights. |
 | Artwork | The README describes original placeholders. The poster and fanart date to `c4286e1`. Only the icon changed in `cff39d2`. Verify creation records and reuse rights for each image. Keep separate evidence for logo and name rights. |
 | Kodi and services | Recheck Kodi branding for channel or artwork changes. The [checker evaluation](tooling-licenses.md) is incomplete. Confirm [Trakt access](trakt-authentication.md), [Real-Debrid terms](playback-plan.md#security-terms-and-costs), [subtitle service conditions](subtitle-feasibility.md), applicable privacy rules and attribution before expanding use. No service permission follows from a code licence. |
 | Distribution | Review proposed origin and modification notices and trademark reservations against [GPLv3 section 7](https://opensource.org/license/gpl-3-0). Check corresponding source delivery and distinguish official releases from forks. SHA-256 alone cannot authenticate a publisher. Verify signing, official IDs and reporting instructions separately. |

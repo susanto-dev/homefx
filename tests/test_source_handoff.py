@@ -170,3 +170,59 @@ class SourceHandoffTests(unittest.TestCase):
 
         self.assertEqual(self.menu.select_subtitle(events, switch, requested=True), 'stale')
         media.setSubtitleStream.assert_called_once_with(0)
+
+    def test_title_change_during_picker_cannot_dispatch_or_prepare_old_identity(self):
+        for choice in (0, 1):
+            title = TITLE.copy()
+            result = self.menu.choose(title, local=[row(LOCAL)], supplied=[row(HOST)], cloud=[],
+                                      picker=lambda *_: title.update(episode=4) or choice, confirm=self.confirm)
+            self.assertEqual(result, ('changed', None))
+        self.local.play.assert_not_called()
+        self.provider.account.assert_not_called()
+        self.confirm.assert_not_called()
+
+    def test_title_change_during_confirmation_cannot_issue_ticket(self):
+        title = TITLE.copy()
+        result = self.menu.choose(title, local=[], supplied=[row(HOST)], cloud=[], picker=lambda *_: 0,
+                                  confirm=lambda _: title.update(episode=4) or YES)
+        self.assertEqual(result, ('changed', None))
+        self.provider.unrestrict.assert_not_called()
+
+    def test_host_ticket_invalidated_when_profile_changes_without_generation_change(self):
+        from tools.cloud_handoff import CloudFixture
+
+        owner = object()
+        fixture = CloudFixture(Mock(), owner, lambda: owner, lambda *_: True)
+        self.menu = SourceHandoff(7, lambda: False, lambda: 7, provider=self.provider,
+                                  host_player=self.player, cloud_fixture=fixture)
+        status, ticket = self.choose()
+        self.assertEqual(status, 'ready')
+        owner = object()
+        self.assertEqual(self.menu.play_host(ticket, TITLE), 'cancelled')
+        self.assertEqual(self.menu.play_host(ticket, TITLE), 'unavailable')
+        self.provider.unrestrict.assert_not_called()
+        self.player.assert_not_called()
+
+    def test_account_read_that_changes_episode_cannot_open_confirmation(self):
+        title = TITLE.copy()
+        self.provider.account.side_effect = lambda **_: title.update(episode=4) or self.provider.account.return_value
+        result = self.menu.choose(title, local=[], supplied=[row(HOST)], cloud=[], picker=lambda *_: 0,
+                                  confirm=self.confirm)
+        self.assertEqual(result, ('changed', None))
+        self.confirm.assert_not_called()
+        self.provider.unrestrict.assert_not_called()
+
+    def test_changed_episode_during_resolution_spends_ticket_without_recorder_or_replay(self):
+        title = TITLE.copy()
+        _, ticket = self.choose()
+
+        def replace(*args, **kwargs):
+            title.update(episode=4)
+            return self.provider.unrestrict.return_value
+
+        self.provider.unrestrict.side_effect = replace
+        self.assertEqual(self.menu.play_host(ticket, title), 'cancelled')
+        self.assertEqual(self.menu.play_host(ticket, TITLE), 'unavailable')
+        self.provider.unrestrict.assert_called_once()
+        self.player.assert_not_called()
+        self.assertEqual(self.choose(0), ('accepted', None))

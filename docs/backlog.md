@@ -7,6 +7,15 @@ and [R8B and R9C](decisions.md#2026-12-29--r8b-and-r9c) settle direction. The [f
 track implementation and verification within existing items. Keep live
 actions disabled and MIT unchanged pending the relevant checks.
 
+### Changes during confirmation
+
+For R2, [retry after restart](../tests/test_list_restart.py) checks whether
+the original add landed or ownership changed during confirmation. A blocked
+retry leaves the uncertainty visible until a separate membership check.
+For R4 and R5, [source handoff](../tests/test_source_handoff.py) must keep
+the same title and provider profile from selection through resolution.
+These are offline checks. Live list changes and playback remain disabled.
+
 ### Resume and Next follow-up
 
 P05 and P06 now have [offline handoff checks](playback-plan.md#completion-and-resume-evidence).
@@ -14,6 +23,11 @@ On TV, compare an accepted resume with the first measured position and
 check that correcting watched history during an offer blocks the next start.
 
 ### Read-only search follow-up
+
+[Repeat searches](catalogue-workloads.md#repeating-a-search) cover a miss
+and a narrower second query at the single-list and combined limits.
+On TV check memory and focus after cancelling a replacement query. The
+saved-list name finder exits on cancel, while title search keeps its page.
 
 B02, B04, B07 and T07 share two device checks. Correct a typo with
 [Change search](continue-widget.md#find-a-paused-title) and verify the
@@ -31,6 +45,9 @@ separates the first match from the first selectable choice. A timeout
 alone never triggers external search.
 
 ### Package capacity
+
+The 0.17.96 candidate preserves the prior inventory and leaves 18 slots
+if published. See the [archive check](licence-review.md#preview-01796-candidate).
 
 [PR #245](https://github.com/susanto-dev/homefx/pull/245) published Preview
 0.17.95. [Pages](https://github.com/susanto-dev/homefx/actions/runs/52444017532)

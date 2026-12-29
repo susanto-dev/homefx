@@ -70,9 +70,14 @@ class ListSearchTests(DevelopmentVideoTests):
             ok, screen = self.invoke('?action=find_list', search_text='Private absent name')
             self.assertTrue(ok)
             self.assert_search_list_reads(start)
-            self.assertIn(message, screen.details[0][1])
+            choices = [e for e in screen.events if e[0] == 'search_select']
+            if selected:
+                self.assertEqual([e[1:] for e in choices], [(message, ('Change search',), 0)])
+                self.assertEqual(screen.details, [])
+            else:
+                self.assertIn(message, screen.details[0][1])
+                self.assertEqual(choices, [])
             self.assertNotIn('Private absent name', repr((screen.events, screen.details)))
-            self.assertFalse(any(event[0] == 'search_select' for event in screen.events))
             self.assertEqual(screen.folders, [])
         for path in self.profile.rglob('*'):
             if path.is_file():
@@ -90,7 +95,7 @@ class ListSearchTests(DevelopmentVideoTests):
                 self.assertTrue(ok)
                 self.assert_search_list_reads(start)
                 matches, actions = [e for e in screen.events if e[0] == 'search_select']
-                self.assertEqual(matches[2], ('List 2 — Synthetic liked a',))
+                self.assertEqual(matches[2], ('List 2 — Synthetic liked a', 'Change search'))
                 self.assertEqual(actions[2], ('Browse titles (20 per page)', 'Browse shows',
                                               'Movie progress views (reads Trakt history)'))
                 self.assertEqual((screen.rows, screen.ends, screen.details, screen.folders), ([], [], [], [expected]))
@@ -121,7 +126,7 @@ class ListSearchTests(DevelopmentVideoTests):
         self.assertTrue(ok)
         self.assert_search_list_reads(start)
         first, _, back, _ = [e for e in screen.events if e[0] == 'search_select']
-        self.assertEqual(first[2], ('List 1 — (B)Straße+Films', 'List 3 — (B)Straße+Films'))
+        self.assertEqual(first[2], ('List 1 — (B)Straße+Films', 'List 3 — (B)Straße+Films', 'Change search'))
         self.assertEqual(back[2:], (first[2], 1))
         self.assertEqual(screen.folders, [expected])
         self.assertNotIn(query.casefold(), repr((screen.folders, screen.details)).casefold())
@@ -129,12 +134,93 @@ class ListSearchTests(DevelopmentVideoTests):
             if path.is_file():
                 self.assertNotIn(query.lower().encode(), path.read_bytes().lower())
 
+    def test_find_list_change_search_reuses_index_after_miss_and_preserves_back_focus(self):
+        self.catalogue_fixture()
+        expected = self.invoke('?route=trakt_show_sources')[1].rows[1][0]
+        replacements = iter(['private absent name', 'LiKeD'])
+        start = len(self.service.requests)
+
+        def configure(screen):
+            screen.input = lambda heading: next(replacements)
+
+        ok, screen = self.invoke('?action=find_list', search_text='synthetic',
+                                 search_answers=[1, -1, 2, 0, 0, 1], on_search_select=configure)
+        self.assertTrue(ok)
+        self.assert_search_list_reads(start)
+        first, _, back, miss, found, _ = [e for e in screen.events if e[0] == 'search_select']
+        self.assertEqual(back[2:], (first[2], 1))
+        self.assertEqual(miss[1:], ('No matching saved lists', ('Change search',), 0))
+        self.assertEqual(found[2:], (('List 2 — Synthetic liked a', 'Change search'), 0))
+        self.assertEqual(screen.folders, [expected])
+        self.assertNotRegex(repr((screen.events, screen.folders, screen.details)), r'private absent name|LiKeD')
+
+    def test_find_list_disconnect_during_final_monitor_poll_hides_private_matches_and_folder(self):
+        def disconnect_on_poll(screen, remaining):
+            original = screen.abortRequested
+
+            def probe():
+                nonlocal remaining
+                remaining -= 1
+                if remaining == 0:
+                    screen.abortRequested = original
+                    self.assertTrue(self.invoke('?action=disconnect')[0])
+                return False
+            screen.abortRequested = probe
+
+        def replace_query(screen):
+            def keyboard(_):
+                # First poll follows input, second precedes the results dialog.
+                disconnect_on_poll(screen, 2)
+                return 'liked'
+            screen.input = keyboard
+
+        def open_folder(screen):
+            if len([e for e in screen.events if e[0] == 'search_select']) == 2:
+                disconnect_on_poll(screen, 1)
+
+        for query, answers, setup in [('absent', [0, -1], replace_query), ('personal', [0, 0], open_folder)]:
+            with self.subTest(query=query):
+                self.catalogue_fixture()
+                ok, screen = self.invoke('?action=find_list', search_text=query, search_answers=answers,
+                                         on_search_select=setup)
+                self.assertFalse(ok)
+                self.assertIn('changed', screen.details[0][1])
+                self.assertNotIn('Synthetic liked a', repr(screen.events))
+                self.assertEqual(screen.folders, [])
+
+    def test_find_list_guards_replacement_input_before_redisplaying_saved_names(self):
+        self.catalogue_fixture()
+        for case in ('blank', 'invalid', 'abort', 'reorder', 'disconnect'):
+            def configure(screen):
+                def replace(heading):
+                    if case == 'abort':
+                        screen.abort = True
+                    elif case == 'disconnect':
+                        self.assertTrue(self.invoke('?action=disconnect')[0])
+                    elif case == 'reorder':
+                        self.assertTrue(self.invoke('?action=choose', setup_screen=lambda s: setattr(s, 'answer', [1, 0]))[0])
+                    return {'blank': '  ', 'invalid': 'x' * 129}.get(case, 'synthetic')
+                screen.input = replace
+
+            start = len(self.service.requests)
+            ok, screen = self.invoke('?action=find_list', search_text='absent', search_answers=[0],
+                                     on_search_select=configure)
+            self.assertFalse(ok)
+            self.assertEqual(len([e for e in screen.events if e[0] == 'search_select']), 1)
+            self.assertEqual(screen.folders, [])
+            if case in ('disconnect', 'reorder'):
+                self.assertIn('changed', screen.details[0][1])
+            else:
+                self.assert_search_list_reads(start)
+                if case != 'invalid':
+                    self.assertEqual(screen.details, [])
+
     def test_find_list_back_invalid_choice_and_abort_do_not_open_a_folder(self):
         self.catalogue_fixture()
         def abort_action(screen):
             if len([e for e in screen.events if e[0] == 'search_select']) == 2:
                 screen.abort = True
-        for answers in ([-1], [False], [2], [0, True], [0, 3], [0, 0]):
+        for answers in ([-1], [False], [3], [0, True], [0, 3], [0, 0]):
             with self.subTest(answers=answers):
                 start = len(self.service.requests)
                 ok, screen = self.invoke('?action=find_list', search_text='synthetic', search_answers=answers,
@@ -183,13 +269,18 @@ class ListSearchTests(DevelopmentVideoTests):
         self.assertTrue(self.invoke('?action=choose')[0])
         rows = [{'type': 'movie', 'movie': {'ids': {'trakt': 20}, 'title': 'Another movie'}}]
         self.service.hook = lambda host, method, path: (200, rows) if '/items?' in path else None
-        for expected, message in ((True, 'No entries'), (False, 'not supported')):
+        for expected in (True, False):
             start = len(self.service.requests)
-            success, screen = self.invoke('?action=search_list', search_text='missing', search_answers=[0])
+            success, screen = self.invoke('?action=search_list', search_text='missing', search_answers=[0, -1])
             self.assertEqual(success, expected)
             self.assert_search_list_reads(start, 'me/lists/1')
-            self.assertIn(message, screen.details[0][1])
-            self.assertEqual(len([e for e in screen.events if e[0] == 'search_select']), 1)
+            _, miss = [e for e in screen.events if e[0] == 'search_select']
+            self.assertIn('No matches', miss[1])
+            self.assertEqual(miss[2], ('Change search',))
+            if expected:
+                self.assertFalse(screen.details)
+            else:
+                self.assertIn('not supported', screen.details[0][1])
             rows.append({'type': 'person', 'person': {'ids': {'trakt': 121}}})
 
     def test_shutdown_opening_second_search_dialog_skips_title_load(self):
@@ -240,7 +331,7 @@ class ListSearchTests(DevelopmentVideoTests):
         self.assert_search_list_reads(start, 'synthetic-owner/lists/2', 2)
         picker, results, back = [e for e in screen.events if e[0] == 'search_select']
         self.assertEqual(picker[2][-1], 'List 6 — Synthetic liked a')
-        self.assertEqual(results[2], ('Movie — Paged synthetic 100 — 2020-01-01 UTC', 'Filter results…'))
+        self.assertEqual(results[2], ('Movie — Paged synthetic 100 — 2020-01-01 UTC', 'Filter results…', 'Change search'))
         self.assertEqual(back[-1], 0)
         self.assertIn('Paged synthetic 100', screen.details[0][1])
         self.assertEqual((screen.rows, screen.ends, screen.folders), ([], [], []))
@@ -266,8 +357,8 @@ class ListSearchTests(DevelopmentVideoTests):
         self.assertEqual(filters[2], ('All (4)', 'Movies (3)', 'Shows (1)', 'Released — newest first (1)',
                                       'Upcoming — soonest first (2)', 'Date unknown (1)',
                                       'Upcoming movies (1)', 'Upcoming shows (1)'))
-        self.assertEqual(upcoming[2], ('Show — Twin + Moon (2002) — 2026-01-01 UTC', 'Filter results…'))
-        self.assertEqual(unknown[2], ('Movie — Twin unknown — Date unknown', 'Filter results…'))
+        self.assertEqual(upcoming[2], ('Show — Twin + Moon (2002) — 2026-01-01 UTC', 'Filter results…', 'Change search'))
+        self.assertEqual(unknown[2], ('Movie — Twin unknown — Date unknown', 'Filter results…', 'Change search'))
         self.assertEqual(back, upcoming)
         self.assertIn(upcoming[2][0], screen.details[0][1])
         self.assertEqual(screen.folders, [])

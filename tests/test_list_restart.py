@@ -43,14 +43,28 @@ class RestartTests(unittest.TestCase):
     def test_restart_preserves_unknown_outcomes_and_rechecks_renamed_list(self):
         self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
         renamed = replace(LIST, name='Now renamed')
+        fresh = replace(SAVED, present=False, destination=renamed)
         self.read.side_effect = [TimeoutError(), replace(SAVED, complete=False),
-                                 replace(SAVED, present=False), replace(SAVED, present=False, destination=renamed)]
+                                 replace(SAVED, present=False), fresh, fresh]
         for result in ('pending', 'pending', 'unchanged'):
             self.assertEqual(self.start().check(), result)
         self.record.assert_called_once_with(ADD)
         self.record.side_effect = [ActionResult('confirmed', 'added')]
         self.assertEqual(self.start().request_retry(self.confirm), 'confirmed')
         self.confirm.assert_called_with(replace(ADD, destination=renamed))
+        self.assertEqual(self.start().check(), 'idle')
+
+    def test_restarted_retry_never_replays_when_pending_add_lands_during_consent(self):
+        self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
+        self.read.return_value = replace(SAVED, present=False)
+
+        def approve(_):
+            self.read.return_value = SAVED
+            return True
+
+        self.assertEqual(self.start().request_retry(approve), 'blocked')
+        self.record.assert_called_once_with(ADD)
+        self.assertEqual(self.start().check(), 'observed')
         self.assertEqual(self.start().check(), 'idle')
 
     def test_watchlist_removal_needs_fresh_consent_after_restart(self):

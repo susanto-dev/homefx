@@ -127,6 +127,21 @@ class RecoveryTests(unittest.TestCase):
         self.confirm.assert_called_with(replace(ADD, destination=renamed))
         self.record.assert_called_with(replace(ADD, destination=renamed))
 
+    def test_retry_rechecks_show_ownership_after_confirmation_before_removing(self):
+        remove = replace(ADD, operation='remove', kind='show')
+        self.record.side_effect = [LOST, REMOVED]
+        self.assertEqual(self.session.choose(remove, self.confirm), 'pending')
+        view = replace(SAVED, kind='show')
+        for changed in (replace(view, destination=replace(OWN, owner='other', writable=False)),
+                        replace(view, destination=replace(OWN, name='Renamed')),
+                        replace(view, complete=False), replace(view, kind='movie'), TimeoutError()):
+            self.read.side_effect = [view, changed]
+            self.assertEqual(self.session.request_retry(self.confirm), 'blocked')
+            self.record.assert_called_once_with(remove)
+        self.read.side_effect = [view, view]
+        self.assertEqual(self.session.request_retry(self.confirm), 'confirmed')
+        self.assertEqual(self.record.call_count, 2)
+
     def test_watchlist_removal_requires_readback_and_fresh_confirmation_each_retry(self):
         remove = ListChange(1, WATCHLIST, 11, 'remove', 'movie')
         self.record.side_effect = [LOST, ActionResult('failed', 'rejected'), REMOVED]
@@ -137,7 +152,9 @@ class RecoveryTests(unittest.TestCase):
         self.record.assert_called_once_with(remove)
         self.assertEqual(self.session.request_retry(self.confirm), 'pending')
         self.assertEqual(self.session.request_retry(self.confirm), 'confirmed')
-        self.assertEqual(self.read.call_count, 4)
+        # One check, one declined retry and two approved retries with
+        # separate membership reads on either side of their dialogs.
+        self.assertEqual(self.read.call_count, 6)
         self.assertEqual(self.confirm.call_count, 3)
         self.assertEqual(self.session.check(), 'idle')
 

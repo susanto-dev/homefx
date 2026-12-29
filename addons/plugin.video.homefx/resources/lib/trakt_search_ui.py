@@ -7,7 +7,7 @@ from .trakt_list_ui import ListResult, TraktListUI, _error_state
 from .trakt_widget_ui import _text
 
 
-_LabelFields = namedtuple('_LabelFields', 'kind title year count release')
+_LabelFields = namedtuple('_LabelFields', 'kind title year count release status')
 _PAGE_SIZE = 20
 _JUMP_THRESHOLD = 3 * _PAGE_SIZE
 
@@ -57,12 +57,13 @@ class TraktSearchUI(TraktListUI):
                 count = row.get('list_count')
                 if type(count) is not int or not 1 <= count <= 5:
                     raise ValueError('invalid_search_result')
-            fields.append(_LabelFields(row['kind'] if local else None, title, year, count, cls._release(row)))
+            fields.append(_LabelFields(row['kind'] if local else None, title, year, count,
+                                       cls._release(row), row['release_status']))
         return fields
 
     @staticmethod
     def _label(fields):
-        kind, title, year, count, _ = fields
+        kind, title, year, count, _, _ = fields
         label = _text(title) + ('' if year is None else f' ({year})')
         if kind is not None:
             label = f"{kind.title()} — {label}"
@@ -82,9 +83,21 @@ class TraktSearchUI(TraktListUI):
         groups = {'All': range(len(rows)), 'Movies': [], 'Shows': [],
                   'Shared': [], 'Only in one list': []}
         for index, row in enumerate(rows):
-            groups['Movies' if row['kind'] == 'movie' else 'Shows'].append(index)
-            groups['Shared' if row['list_count'] > 1 else 'Only in one list'].append(index)
+            groups['Movies' if row.kind == 'movie' else 'Shows'].append(index)
+            groups['Shared' if row.count > 1 else 'Only in one list'].append(index)
         return [(f'{label} ({len(indices)})', indices) for label, indices in groups.items() if indices]
+
+    def _matching_filters(self, fields, query):
+        # Preserve snapshot indices through every filter and chronological
+        # sort. Folder and membership callbacks always use those indices.
+        needle = query.casefold()
+        matches = [i for i, field in enumerate(fields) if needle in field.title.casefold()]
+        if not matches:
+            return []
+        if len(matches) == len(fields):
+            return self._filters(fields)
+        filters = self._filters([fields[i] for i in matches])
+        return [(label, [matches[i] for i in indices]) for label, indices in filters]
 
     def search(self, factory, kind, *, open_folder=None):
         result = ListResult('failed')
@@ -133,8 +146,9 @@ class TraktSearchUI(TraktListUI):
         if self.cancelled():
             return ListResult('cancelled')
         unsupported = 0
+        snapshot = local and callable(getattr(runtime.library, 'search_snapshot', None))
         if local:
-            result = runtime.library.search_catalogue(query)
+            result = runtime.library.search_snapshot() if snapshot else runtime.library.search_catalogue(query)
             rows, guard = result['items'], result['guard']
             unsupported = result['unsupported_count']
             if type(unsupported) is not int or unsupported < 0:
@@ -148,7 +162,9 @@ class TraktSearchUI(TraktListUI):
         # Closing progress can reenter the adapter. Bind labels, filter indices
         # and folder actions to the same snapshot before releasing its rows.
         fields = self._label_fields(rows, kind)
-        filters = self._filters(rows) if local and fields else []
+        filters = []
+        if local and fields:
+            filters = self._matching_filters(fields, query) if snapshot else self._filters(fields)
         if local:
             folder = result.get('folder')
             membership = result.get('membership')
@@ -170,7 +186,7 @@ class TraktSearchUI(TraktListUI):
         if unsupported:
             heading += ' (unsupported entries skipped)'
         selected = 0
-        indices = filters[0][1] if local else range(len(fields))
+        indices = filters[0][1] if filters else ([] if local else range(len(fields)))
         ranges = None
         page, focus = 0, 0
         while True:
@@ -188,18 +204,37 @@ class TraktSearchUI(TraktListUI):
             jump = len(choices) if len(indices) > _JUMP_THRESHOLD else None
             if jump is not None:
                 choices.append('Go to page…')
-            filter_index = len(choices) if local else None
-            if local:
+            filter_index = len(choices) if filters else None
+            if filters:
                 choices.append('Filter results…')
-            scope = ' — ' + filters[selected][0] if local else ''
-            answer = self._dialog.select(heading + scope + ' — page ' + str(page + 1), choices,
-                                         preselect=focus)
+            change = len(choices) if snapshot else None
+            if snapshot:
+                choices.append('Change search')
+            scope = ' — ' + filters[selected][0] if filters else ''
+            caption = heading + scope + ' — page ' + str(page + 1) if indices else heading + ' — No matches'
+            answer = self._dialog.select(caption, choices, preselect=focus)
             if interrupted():
                 return ListResult('cancelled')
             if type(answer) is not int or not -1 <= answer < len(choices):
                 raise ValueError('invalid_ui_result')
             if answer == -1:
+                if not indices and unsupported:
+                    return ListResult('partial', unsupported_count=unsupported)
                 return ListResult('ready')
+            if answer == change:
+                replacement = self._dialog.input('Search loaded titles (query stays local)')
+                if interrupted():
+                    return ListResult('cancelled')
+                if type(replacement) is not str:
+                    raise ValueError('invalid_search_input')
+                if not replacement.strip():
+                    focus = answer
+                    continue
+                filters = self._matching_filters(fields, search_arguments(replacement)[0])
+                indices = filters[0][1] if filters else []
+                selected = page = focus = 0
+                ranges = None
+                continue
             if answer == previous:
                 page, focus = page - 1, 0
                 continue

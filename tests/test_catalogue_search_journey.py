@@ -128,3 +128,40 @@ class CatalogueSearchJourneyTests(unittest.TestCase):
         for path in client.profile.rglob('*'):
             if path.is_file():
                 self.assertNotIn(query.lower().encode(), path.read_bytes().lower())
+
+    def test_change_search_at_both_limits_after_miss_and_on_last_page_without_new_reads(self):
+        for action, pages, answers, last in (
+                ('search_catalogue', benchmark.PAGES, [0, 21, 499, 23, 23, 0, 0, -1], 500),
+                ('search_list', benchmark.PAGES[-20:], [4, 0, 21, 99, 23, 23, 0, -1], 100)):
+            with self.subTest(action=action), benchmark._saved_lists() as client:
+                service = client.service
+                service.requests.clear()
+                queries = iter(['synthetic title', '  ', 'tItLe 9999'])
+                reads = []
+
+                def configure(screen):
+                    reads.append(len(service.requests))
+                    screen.input = lambda _: next(queries)
+
+                ok, screen = client.invoke('?action=' + action, search_text='private-miss',
+                                           search_answers=answers, on_search_select=configure)
+                self.assertTrue(ok)
+                dialogs = [event for event in screen.events if event[0] == 'search_select']
+                if action == 'search_list':
+                    dialogs = dialogs[1:]
+                    reads = reads[1:]
+                self.assertEqual(dialogs[0][2], ('Change search',))
+                self.assertIn('page ' + str(last), dialogs[3][1])
+                self.assertEqual(dialogs[3][1:3], dialogs[4][1:3])
+                self.assertEqual(dialogs[4][-1], 23)
+                self.assertIn('All (1) — page 1', dialogs[5][1])
+                self.assertIn('Synthetic title 9999', screen.details[0][1])
+                if action == 'search_catalogue':
+                    self.assertIn('5. Liked', screen.details[0][1])
+                self.assertEqual(service.requests, [('api.trakt.tv', 'GET', path, None)
+                                                    for path in benchmark.ACCOUNT + pages])
+                self.assertEqual(reads, [len(service.requests)] * len(dialogs))
+                self.assertNotIn('private-miss', repr(screen.events))
+                for path in client.profile.rglob('*'):
+                    if path.is_file():
+                        self.assertNotRegex(path.read_bytes().lower(), b'private-miss|title 9999')
