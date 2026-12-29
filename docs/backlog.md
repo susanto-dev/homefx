@@ -25,6 +25,9 @@ actions disabled and MIT unchanged pending the relevant checks.
 
 ### Recovery after interrupted confirmation
 
+[Home card actions](skin-plan.md#check-a-list-or-viewing-change-from-home) now rehearse R2 and R3
+with private restart checkpoints. Verify real service and device behavior separately.
+
 - R3 keeps a correction pending when a competing reporter appears during
   the action or readback. Verify the exact remaining plays after restart
   with exclusive reporting restored.

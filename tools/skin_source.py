@@ -1,5 +1,4 @@
 """One offline Home personal source rehearsal per synthetic profile."""
-from threading import Lock
 from time import monotonic_ns
 
 from tools.direct_selection import _title
@@ -38,7 +37,7 @@ class SkinSource:
         self._rows = rows
         self._cancelled = cancelled
         self._scope = rows._snapshot()._scope
-        self._lock = Lock()
+        self._lock = rows._dialog_lock
         self._return = None
         self._recorder = _Recorder()
         self._media = _Recorder()

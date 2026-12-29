@@ -200,3 +200,27 @@ Local, Supplied and Cloud take 3, 5 and 100 simulated nanoseconds. The first
 combined match arrives at 3, but the picker opens at 108. Choosing Supplied
 alone takes 5. These illustrate reader costs and exclude user input time.
 They are not device or network measurements.
+
+## Check a list or viewing change from Home
+
+The [offline action target](../tools/skin_actions.py) reopens the exact
+movie, show or selected episode on the same account generation before and
+after each fixture prompt. Losing access retires that target. A Home view
+allows one dialog at a time across list, history and source choices.
+
+- [List actions](../tools/skin_lists.py) apply to a movie or whole show.
+  Choose Watchlist or a separately verified owned list. Pinning a public
+  playlist never grants permission to edit it. Confirm the change and
+  check membership after an uncertain result. Any retry requires fresh
+  evidence and a separate confirmation.
+- [History corrections](../tools/skin_history.py) require a movie or an
+  explicitly selected episode, complete viewing history and a single
+  reporter. Check the episode ID independently of the series ID. Recheck
+  remaining plays after a lost acknowledgement. This screen offers no
+  automatic replay or bulk removal.
+
+These simulations use private temporary checkpoints and fabricated readers
+and recorders. The [cross-dialog tests](../tests/test_skin_actions.py)
+exercise access loss and nested actions. No Trakt changes, live reporting
+or Kodi commands are connected. Rehearse actual remote navigation and
+service acknowledgements separately before activation.

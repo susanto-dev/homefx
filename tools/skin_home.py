@@ -1,4 +1,5 @@
 """Single-view, memory-only HomeFX row preferences for the offline skin prototype."""
+from threading import Lock
 from weakref import WeakSet
 
 from tools.skin_playlists import PlaylistCatalogue, PlaylistError, _identifier
@@ -17,6 +18,7 @@ class HomeRows:
         self._catalogue = catalogue
         self._pins = {}
         self._revision = object()
+        self._dialog_lock = Lock()
         self._used = WeakSet([catalogue])
         self._refreshing = False
 
