@@ -314,7 +314,7 @@ and [installation guide](install.md). Keep the existing skin and saved routes.
 
 On 13 November 2026, the hosted index and ZIP/checksum pairs matched the
 inventory for Preview 0.17.3 and repository 0.2.0. The target was Kodi 21.2,
-Arctic Zephyr Reloaded 3.0.3, Vertical Multi Widget Netflix. The planned
+Arctic Zephyr Reloaded 3.0.3, vertical multi-widget layout. The planned
 check covered synthetic navigation, local persistence and an optional
 storage probe. The download check established hosted bytes only.
 

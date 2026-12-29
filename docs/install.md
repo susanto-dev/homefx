@@ -29,7 +29,7 @@ You need:
   internet access and enough free storage for an add-on installation.
 - Access to Kodi settings. The wording or position of settings can vary with your skin.
 - Your existing skin. The widget example targets **Arctic Zephyr Reloaded 3.0.3**
-  with **Vertical Multi Widget Netflix**; HomeFX does not install or distribute it.
+  with a vertical multi-widget layout. HomeFX does not install or distribute it.
 
 You do not need a Trakt or Real-Debrid account to try this preview. Do not enter
 account credentials or tokens into the File manager source or a plugin URL.
@@ -233,8 +233,8 @@ operation works. See the [detailed TV checklist](https://github.com/susanto-dev/
 
 ## 6. Put a demo list on your existing home screen
 
-The following is an **unverified setup path** for Arctic Zephyr Reloaded 3.0.3 and
-Vertical Multi Widget Netflix. The exact skin settings and heading behavior still
+The following is an **unverified setup path** for Arctic Zephyr Reloaded 3.0.3 with
+a vertical multi-widget layout. The exact skin settings and heading behavior still
 need a real-TV check; keep your current layout and other widget sources.
 
 ### Choose lists in HomeFX
