@@ -218,3 +218,20 @@ class CompletionRestartTests(unittest.TestCase):
         self.assertEqual(self.undo(), 'unavailable')
         self.confirm.assert_not_called()
         self.manual.assert_not_called()
+
+    def test_uncertain_correction_in_last_owner_probe_blocks_approved_successor(self):
+        self.assertEqual(self.report(), ('watched', True))
+        nested = []
+
+        def owner():
+            if self.read.call_count >= 3 and not self.manual.called:
+                nested.append(self.undo())
+            return 4
+
+        self.session._owner = owner
+        result = self.session.choose_next(self.session.current, [source(SECOND, NEXT)], lambda _: 0)
+        self.assertEqual(nested, ['pending'])
+        self.assertEqual(self.read.call_count, 3)
+        self.assertEqual(result, PlaybackResult.CANCELLED)
+        self.assertNotIn(SECOND, self.player.items)
+        self.assertEqual(self.checkpoint.recovery(), 'pending')
