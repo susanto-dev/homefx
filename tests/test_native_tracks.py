@@ -265,3 +265,28 @@ class ManualTrackTests(unittest.TestCase):
         self.assertEqual(pick_track(Recorder(), lambda _: 0, lambda: True), 'stale')
         original.assert_not_called()
         replacement.assert_not_called()
+
+    def test_proxy_redirect_during_last_ownership_check_blocks_dispatch(self):
+        class Proxy:
+            def __getattr__(self, name):
+                return getattr(self.recorder, name)
+
+        for pinned in ('getAvailableSubtitleStreams', 'setSubtitleStream'):
+            with self.subTest(pinned=pinned):
+                original, replacement = Mock(), Mock()
+                order = ['eng', 'spa']
+                original.getAvailableSubtitleStreams.side_effect = order.copy
+                replacement.getAvailableSubtitleStreams.return_value = order.copy()
+                proxy = Proxy()
+                proxy.recorder = original
+                setattr(proxy, pinned, getattr(original, pinned))
+
+                def active():
+                    if original.getAvailableSubtitleStreams.call_count == 4:
+                        order.reverse()
+                        proxy.recorder = replacement
+                    return True
+
+                self.assertEqual(pick_track(proxy, lambda _: 0, active), 'stale')
+                original.setSubtitleStream.assert_not_called()
+                replacement.setSubtitleStream.assert_not_called()

@@ -52,7 +52,8 @@ def pick_track(player, picker, active, preferred=None):
     """Require an explicit index, then recheck the same list and playback.
 
     Equal language lists cannot prove track identity. Binding checks detect
-    replaced controls, not changes inside an unchanged proxy. A normal void
+    replaced controls. Proxy lookups must be side-effect free and cannot
+    prove identity behind an unchanged callable. A normal void
     return records dispatch only. Never retry a possibly issued selection.
     """
     if preferred is not None:
@@ -72,22 +73,21 @@ def pick_track(player, picker, active, preferred=None):
         select = player.setSubtitleStream
         if not callable(select):
             return 'unavailable'
-        # A proxy may expose a reader only via __getattr__. Keep comparing
-        # that callable too, while still obtaining fresh streams each time.
-        if getter is None:
-            read = player.getAvailableSubtitleStreams
-            if not callable(read):
-                return 'unavailable'
+        read = player.getAvailableSubtitleStreams
+        if not callable(read):
+            return 'unavailable'
+
+        def bound():
+            # Check concrete bindings without invoking replacement descriptors.
+            # For proxy-only methods compare the resolved receiver and function.
+            return (getattr_static(player, 'setSubtitleStream', None) is setter
+                    and getattr_static(player, 'getAvailableSubtitleStreams', None) is getter
+                    and (setter is not None or _same_control(select, player.setSubtitleStream))
+                    and (getter is not None or _same_control(read, player.getAvailableSubtitleStreams)))
 
         def current():
-            # Even a final ownership probe may replace the stream reader
-            # with one returning old labels for a different track order.
-            if getter is None and (getattr_static(player, 'getAvailableSubtitleStreams', None) is not None
-                                   or not _same_control(read, player.getAvailableSubtitleStreams)):
-                return False
-            return (active() is True
-                    and getattr_static(player, 'setSubtitleStream', None) is setter
-                    and getattr_static(player, 'getAvailableSubtitleStreams', None) is getter)
+            # The ownership probe itself can redirect either control.
+            return active() is True and bound()
 
         if not current():
             return 'stale'
