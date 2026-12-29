@@ -130,23 +130,40 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             view = _view(progress, source, selection, previous, as_of, route)
             return view
 
+        def checkpoint():
+            return restart.read(account, selection._generation, dict(selection._identity),
+                                view.fixture, view.edition, episode_id=episode)
+
         def restart_read():
+            nonlocal observation
             # Called after each validated view, including the separate
             # landing observation. Never carry the previous offset forward.
             if view is None or withdrawn or not eligible():
                 return None
-            activity = restart.read(account, selection._generation, dict(selection._identity),
-                                    view.fixture, view.edition, episode_id=episode)
-            return activity if eligible() else None
+            observation = checkpoint()
+            return observation if eligible() else None
+
+        def unchanged():
+            # Origin probes can pump a replacement even after the landing
+            # verifier. Only the pure owner probe and private read come last.
+            return observation is not None and checkpoint() == observation
 
         def guarded_prompt(*args):
             return prompt(*args) if eligible() else None
 
-        options = {'restart_read': restart_read} if restart is not None else {}
-        decision = offer(callbacks, started_ns=started_ns, as_of=as_of, read=fresh, prompt=guarded_prompt, **options)
+        observation = None
+        if restart is None:
+            decision = offer(callbacks, started_ns=started_ns, as_of=as_of, read=fresh, prompt=guarded_prompt)
+        else:
+            decision = menu._resume(callbacks, started_ns, as_of, fresh, guarded_prompt,
+                                    provider=False, restart_read=restart_read)
         startup = False
         # A late veto also retires the one-shot verifier's captured read.
-        withdrawn = not active() or callbacks.sequence != 1
+        accepted = decision[0] in ('resume', 'beginning')
+        if accepted and not provider:
+            source._restart_check = (callbacks, unchanged) if restart is not None else None
+        withdrawn = (not active() or (accepted and restart is not None and not unchanged())
+                     or callbacks.sequence != 1)
         return stale if withdrawn else decision
     finally:
         source._lock.release()
@@ -160,7 +177,11 @@ def observe_landing(source, callbacks, at_ns):
         menu = source._menu
         account = menu._resume_account
         if callbacks is source.local_callbacks:
+            check = source._restart_check
             valid = menu.observe_local_landing(callbacks, at_ns) and source.active(callbacks)
+            if check is not None and check[0] is callbacks:
+                source._restart_check = None
+                valid = valid and check[1]()
         else:
             valid = menu.observe_provider_landing(callbacks, at_ns) and source.provider_active(callbacks) is not None
         return valid and _bound(source, account) and callbacks.sequence == 2

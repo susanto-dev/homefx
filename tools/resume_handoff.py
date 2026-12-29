@@ -6,13 +6,17 @@ from tools.resume_prompt import _prompt_resume, _recordable_view
 from tools.viewing_evidence import ViewingEvidence
 
 
-def record_resume(session, selection, *, account, as_of, read, prompt, restart_read=None):
+def record_resume(session, selection, *, account, as_of, read, prompt):
     """Return the normal prompt result and, only on acceptance, a one-use verifier.
 
     The fixture must already have delivered AV start to ViewingEvidence. Supply
     the next recorded sample independently, then call observe instead of tagging
     that sample manually. A failed verification leaves a gap in the evidence.
     """
+    return _record_resume(session, selection, account=account, as_of=as_of, read=read, prompt=prompt)
+
+
+def _record_resume(session, selection, *, account, as_of, read, prompt, restart_read=None):
     recording = []
     decision = _prompt_resume(session, selection, account=account, as_of=as_of,
                               read=read, prompt=prompt, recording=recording, restart_read=restart_read)

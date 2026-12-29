@@ -9,7 +9,7 @@ from tools.native_playback import EventError, _blocked_owner
 from tools.native_session import RecordingSession
 from tools.native_tracks import pick_track
 from tools.personal_sources import choose_source
-from tools.resume_handoff import record_resume
+from tools.resume_handoff import _record_resume
 from tools.resume_prompt import ResumeView
 from tools.viewing_evidence import ViewingEvidence
 
@@ -92,13 +92,13 @@ class SourceHandoff:
     def cloud_callbacks(self):
         return self._cloud.callbacks if self._cloud else None
 
-    def resume_local(self, callbacks, *, started_ns, as_of, read, prompt, restart_read=None):
+    def resume_local(self, callbacks, *, started_ns, as_of, read, prompt):
         """After tagged AV start, rehearse one choice for this profile. Never seek.
 
         Bind resume_account at construction. Replace the coordinator on profile
         changes. The fixture supplies the original AV start time in nanoseconds.
         """
-        return self._resume(callbacks, started_ns, as_of, read, prompt, provider=False, restart_read=restart_read)
+        return self._resume(callbacks, started_ns, as_of, read, prompt, provider=False)
 
     def resume_provider(self, callbacks, *, started_ns, as_of, read, prompt):
         """Review verified Trakt progress for direct media or an existing download.
@@ -159,7 +159,7 @@ class SourceHandoff:
                     return None
                 return view
 
-            decision, landing = record_resume(session, selection, account=account, as_of=as_of,
+            decision, landing = _record_resume(session, selection, account=account, as_of=as_of,
                                               read=remote if provider else read, prompt=guarded_prompt,
                                               restart_read=restart_read)
             if provider and (not selection._recording_active() or not same_profile()

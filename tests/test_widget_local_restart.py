@@ -66,11 +66,11 @@ class WidgetLocalRestartTests(TestCase):
         self.assertEqual(choice.options, (('local', 3700),))
         self.assertEqual(times, (('local', STOP),))
         self.assertIsNone(self.case.menu._menu._local.current.snapshot().position)
-        self.assertEqual(self.restart.read.call_count, 2)
+        self.assertEqual(self.restart.read.call_count, 3)
         self.case.sample(3700)
         self.assertTrue(self.land())
         self.assertFalse(self.land())
-        self.assertEqual(self.restart.read.call_count, 3)
+        self.assertEqual(self.restart.read.call_count, 5)
         self.assertEqual(self.case.menu.recorded, (fixture.FILE,))
 
     def test_rejects_injected_progress_and_live_predecessor_before_checkpoint_read(self):
@@ -119,7 +119,7 @@ class WidgetLocalRestartTests(TestCase):
         self.assertFalse(self.land())
         self.save(3700)
         self.assertFalse(self.land())
-        self.assertEqual(self.restart.read.call_count, 3)
+        self.assertEqual(self.restart.read.call_count, 4)
 
     def test_replaced_account_or_queued_stop_cannot_expose_position(self):
         self.reopen()
@@ -137,4 +137,30 @@ class WidgetLocalRestartTests(TestCase):
         self.restart.read.side_effect = interrupted
         self.assertEqual(self.decide(), fixture.STALE)
         self.assertTrue(self.case.handle.terminal_captured)
+        self.case.prompt.assert_not_called()
+
+    def test_final_origin_probe_switches_checkpoint_owner(self):
+        self.reopen()
+        self.assertEqual(self.decide(), ('resume', 3700))
+        self.case.sample(3700)
+        guard = self.case.origin._guard
+        probes = []
+
+        def switch():
+            guard()
+            if self.restart.read.call_count == 4:
+                probes.append(True)
+                if len(probes) == 2:
+                    self.scope = 'synthetic-b', 4
+
+        self.case.origin._guard = switch
+        self.assertFalse(self.land())
+        self.assertEqual(len(probes), 2)
+
+    def test_public_resume_cannot_inject_an_unverified_offset(self):
+        self.case.start()
+        with self.assertRaises(TypeError):
+            self.case.menu._menu.resume_local(self.case.handle, started_ns=0, as_of=fixture.NOW,
+                                              read=self.case.read, prompt=self.case.prompt,
+                                              restart_read=lambda: self.case.view.trakt)
         self.case.prompt.assert_not_called()
