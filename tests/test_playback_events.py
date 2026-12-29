@@ -91,6 +91,47 @@ class PlaybackEventTests(unittest.TestCase):
                 result = observer.snapshot()
                 self.assertEqual((result.state, result.progress), ("expired", None))
 
+    def test_final_clock_account_switch_clears_measured_snapshot_before_return(self):
+        armed = False
+        readings = []
+
+        def clock():
+            if armed:
+                readings.append(self.now)
+                if len(readings) == 2:
+                    self.generation = 3
+            return self.now
+
+        self.observer = PlaybackEvents(42, 2, lambda: False, lambda: self.generation, clock)
+        self.assertEqual(self.event(1, "av_started"), Result.ACCEPTED)
+        self.assertEqual(self.event(2, "sample", position=12, duration=60), Result.ACCEPTED)
+        armed = True
+        result = self.observer.snapshot()
+        self.assertEqual((result.state, result.position, result.duration, result.progress),
+                         ("session_changed", None, None, None))
+        self.generation = 2
+        self.assertEqual(self.event(3, "sample", position=14, duration=60), Result.TERMINAL)
+
+    def test_final_shutdown_probe_cannot_publish_another_accounts_position(self):
+        for changed, state in ((3, "session_changed"), (False, "unavailable")):
+            with self.subTest(owner=changed):
+                self.setUp()
+                signals = []
+
+                def cancelled():
+                    signals.append(False)
+                    if len(signals) == 2:
+                        self.generation = changed
+                    return False
+
+                self.assertEqual(self.event(1, "av_started"), Result.ACCEPTED)
+                self.assertEqual(self.event(2, "sample", position=12), Result.ACCEPTED)
+                self.assertEqual(self.event(3, "stopped"), Result.ACCEPTED)
+                self.observer._cancelled = cancelled
+                result = self.observer.snapshot()
+                self.assertEqual((result.state, result.position), (state, None))
+                self.assertEqual(len(signals), 2)
+
     def test_clock_rollback_during_probe_revokes_previous_sample(self):
         def current():
             if self.now == 20:

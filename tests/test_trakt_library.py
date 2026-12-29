@@ -1,6 +1,7 @@
 """Library reads and caches are exercised only with fabricated account data."""
 from copy import deepcopy
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -33,6 +34,37 @@ class MemoryCacheTests(unittest.TestCase):
             self.assertIs(rows[0]['nested'][1], rows[0]['ids'])
             self.assertEqual(rows[0]['ids'], {1: [True, None, 0.5]})
             rows[0]['ids'][1].clear()
+
+    def test_list_records_keep_aliases_private_at_encoded_byte_limit(self):
+        ref = ListRef(7, 'me', 'Café 🎬', True)
+        value = [ref, ref]
+        size = len(json.dumps([vars(ref)] * 2, ensure_ascii=True).encode("utf-8"))
+        small = MemoryCache(max_bytes=size - 1)
+        small.put('key', value)
+        self.assertEqual(small.get('key'), (False, None))
+
+        cache = MemoryCache(max_bytes=size)
+        cache.put('key', value)
+        previous = ref
+        for _ in range(2):
+            found, rows = cache.get('key')
+            self.assertTrue(found)
+            self.assertEqual(rows, value)
+            self.assertIs(rows[0], rows[1])
+            self.assertIsNot(rows[0], previous)
+            previous = rows[0]
+
+    def test_nonstandard_list_record_keeps_deep_copy_semantics(self):
+        cache = MemoryCache()
+        shared = ['Synthetic']
+        cache.put('key', [ListRef(7, 'me', shared, True), shared])
+        shared.clear()
+        for _ in range(2):
+            found, rows = cache.get('key')
+            self.assertTrue(found)
+            self.assertIs(rows[0].name, rows[1])
+            self.assertEqual(rows[1], ['Synthetic'])
+            rows[1].clear()
 
     def test_invalid_nested_payload_replaces_cached_rows_with_a_miss(self):
         cache = MemoryCache()

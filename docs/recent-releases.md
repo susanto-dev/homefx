@@ -582,3 +582,10 @@ for a pending widget, Development stops that read without refreshing
 credentials. The offline recorder now tracks tagged and captured player
 events in one sequence so a valid stop can follow a tagged start.
 Preview stays synthetic and Development stays read-only.
+
+## Saved list widgets and playback privacy (0.17.90 candidate)
+
+Development uses less memory when copying cached list information for
+widgets. The offline recorder withholds the previous playback position
+if the account changes or a replay replaces the recording during a
+progress check. Preview stays synthetic and Development stays read-only.

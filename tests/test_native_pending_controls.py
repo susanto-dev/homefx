@@ -98,7 +98,9 @@ class PendingControlTests(unittest.TestCase):
                     observed = generation
                     if armed:
                         probes += 1
-                        if probes == 2:
+                        # Trigger the outer ownership check after the snapshot.
+                        # Only the stopped bookmark has private measurements.
+                        if probes == (3 if action == 'bookmark' else 2):
                             generation = 5
                             events.append(session.callbacks.callback('onAVStarted')())
                     return observed

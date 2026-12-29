@@ -108,6 +108,26 @@ show still needs its full metadata and progress checks before filtering.
 With one show, HomeFX skips this extra step. A single show with 5,000
 episodes still peaked near 7.57 MB.
 
+## Saved list widgets with many available lists
+
+A separate offline measurement used the [widget identity fixture](../tests/test_trakt_widget_identity.py)
+with 2,000 personal lists in 20 pages, no liked lists and two titles in the
+saved list. Each open ran `Library.widget_list` and its final guard. A cold
+open cleared the invocation cache first. A repeat open reused it before expiry.
+
+| Open | Simulated GETs | Peak Python allocations before → after | CPU time before → after |
+|---|---:|---:|---:|
+| Cold | 23 | 2.08 → 1.14 MB | 35.1 → 22.2 ms |
+| Repeat | 0 | 1.26 → 0.51 MB | 15.8 → 7.1 ms |
+
+Both versions returned the same rows and charged 163,943 serialized bytes
+to the cache. Copying flat list records directly avoids recursive field
+copies. The [cache tests](../tests/test_trakt_library.py) cover isolation,
+the byte limit with Unicode names and fallback for nested data.
+These local Python 3.12 measurements use separate `tracemalloc` samples
+and median process time per open across seven groups of three opens.
+They exclude network and TV rendering time.
+
 ## Mixed lists in show and movie views
 
 The [selected show test](../tests/test_selected_series.py) uses five lists of

@@ -81,7 +81,7 @@ class PlaybackEvents:
             raise ValueError()
         return signal
 
-    def _guard(self):
+    def _guard(self, *, publishing=False):
         try:
             before = self._clock()
             if not _seconds(before, 10 ** 12) or before < self._last_time:
@@ -98,6 +98,14 @@ class PlaybackEvents:
                 self._clear("cancelled")
             elif self._state == "waiting" and now - self._created >= self._timeout:
                 self._clear("expired")
+            elif publishing and self._position is not None:
+                # The final clock or shutdown callback can switch accounts.
+                # Recheck once before returning private measurements.
+                latest = self._current()
+                if not _integer(latest):
+                    raise ValueError()
+                if latest != self._generation:
+                    self._clear("session_changed")
         except Exception:
             self._clear("unavailable")
 
@@ -152,7 +160,7 @@ class PlaybackEvents:
         if not self._lock.acquire(blocking=False):
             raise EventError("event_observer_busy")
         try:
-            self._guard()
+            self._guard(publishing=True)
             progress = (100 * self._position / self._duration
                         if self._position is not None and self._duration is not None else None)
             return Observation(self._state, self._position, self._duration, progress)

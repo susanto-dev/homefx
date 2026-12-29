@@ -23,22 +23,31 @@ def _page_window(page):
     return range((page - 1) * _PAGE_SIZE, page * _PAGE_SIZE)
 
 
+def _plain_list_ref(value):
+    """Only the client's flat list records can safely copy fields directly."""
+    return (type(value) is ListRef and len(vars(value)) == 4
+            and type(value.trakt_id) is int and type(value.owner) is str
+            and type(value.name) is str and type(value.writable) is bool)
+
+
 def _cache_copy(value, memo):
     """Copy validated, acyclic JSON containers without dispatching every scalar to deepcopy."""
     kind = type(value)
     if kind is str or kind is int or kind is float or kind is bool or value is None:
         return value
-    if kind is not dict and kind is not list:
-        # Preserve tuples, ListRef and subclasses, including nested shared data.
-        return deepcopy(value, memo)
     key = id(value)
     if key in memo:
         return memo[key]
     if kind is list:
         result = [_cache_copy(item, memo) for item in value]
-    else:
+    elif kind is dict:
         result = {k if type(k) is str else deepcopy(k, memo): _cache_copy(v, memo)
                   for k, v in value.items()}
+    elif _plain_list_ref(value):
+        result = ListRef(value.trakt_id, value.owner, value.name, value.writable)
+    else:
+        # Preserve tuples and subclasses, including nested shared data.
+        return deepcopy(value, memo)
     memo[key] = result
     return result
 
@@ -120,13 +129,15 @@ class MemoryCache:
             return
 
         def encode(obj):
+            if _plain_list_ref(obj):
+                return vars(obj)
             if isinstance(obj, ListRef):
                 return asdict(obj)
             raise TypeError("unsupported cache value")
 
         try:
-            encoded = json.dumps(value, default=encode, allow_nan=False, ensure_ascii=True)
-            size = len(encoded.encode("utf-8"))
+            # ASCII output occupies one UTF-8 byte per character.
+            size = len(json.dumps(value, default=encode, allow_nan=False, ensure_ascii=True))
             if size > self._max_bytes:
                 return
             copied = _cache_copy(value, {})
