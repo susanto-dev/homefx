@@ -21,10 +21,20 @@ scope and focus. In [combined search](selected-catalogue.md), compare
 Lists at search time with a fresh containing-lists folder. Check Back
 from details before opening the folder, which ends the search.
 
+### Viewing corrections and source timing
+
+The [offline history picker](../tests/test_history_prompt.py) distinguishes
+viewings by ID when the latest timestamps tie. Confirmation explains
+whether another play keeps the title watched. No automatic retry follows
+a lost response. The [discovery benchmark](playback-plan.md#measuring-discovery-waits)
+separates the first match from the first selectable choice. A timeout
+alone never triggers external search.
+
 ### Package capacity
 
-[PR #243](https://github.com/susanto-dev/homefx/pull/243) retained 108
-records. Preview 0.17.95 adds one, leaving 19 of 128 slots for future
+[PR #245](https://github.com/susanto-dev/homefx/pull/245) published Preview
+0.17.95. [Pages](https://github.com/susanto-dev/homefx/actions/runs/52444017532)
+verified all 454 public files. The 109 packages leave 19 of 128 slots for future
 releases and rollback. See the [candidate comparison](licence-review.md#candidate-comparison)
 for source and notice checks.
 
@@ -62,7 +72,9 @@ consent and rights clearance remain separate from passing automated tests.
   uncertain host request after restart. Live cloud playback remains off.
   Reconciliation still needs reliable provider evidence. Measure end-to-end latency separately on TV.
 - **R2** — [List recovery](../tests/test_list_recovery.py) covers explicit
-  movie and show changes. Fresh membership must match both the media
+  movie and show changes. The [destination picker](../tests/test_list_prompt.py)
+  excludes followed lists and shows owned IDs to distinguish duplicate names.
+  Fresh membership must match both the media
   type and Trakt ID before manual retry. The
   [restart rehearsal](../tests/test_list_restart.py) checks pending changes
   in a private fixture without resending them. Verify durable storage and
@@ -77,10 +89,12 @@ consent and rights clearance remain separate from passing automated tests.
 - **R8B and R9C** — [Recorded stops](../tests/test_completion_review.py) at
   identical progress follow the simulated Trakt reply. [Resume choices](../tests/test_resume_choice.py)
   cover rewinds, clock conflicts and later completion. The [prompt](../tests/test_resume_prompt.py)
-  discards changed positions. [Played time](../tests/test_viewing_evidence.py)
+  discards changed positions. [Restart checks](../tests/test_completion_restart.py)
+  keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
   excludes tagged seek gaps and pauses. Verify Trakt’s exact
   boundary and the cross-device prompt before live use.
-- **R7** — All 109 candidate packages use MIT. Verify historical notices
+- **R7** — All 109 published packages use MIT. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
+  covers all 32 locked names, including separate terms for bundled data. Verify historical notices
   independently of future licence text before considering relicensing.
 
 ## Source checkpoint after PR #234
@@ -514,7 +528,7 @@ This repair does not alter private account stores or enable live services.
 | T05 | Read-only Trakt views | Development Video offers per-show, combined and account-wide feeds | Check calendar coverage and watched progress independently of successful list browsing |
 | T06 | Live history/list actions | Single-item list and history requests tested offline. No live action UI | R2–R3 · Verify account and consent, reconcile lost responses before manual retry and keep live writes gated |
 | T07 | Persistent metadata cache, shared rate limiting and performance | [Five 2,000-entry lists](catalogue-workloads.md#five-large-lists-and-a-shared-cooldown) took 103 simulated GETs together and 23 for one list. Both timers separate initial lookup from content loading. [Local status](widgets.md#check-the-local-connection) shows the shared Trakt wait without another request | Check recovery if a limit occurs. Compare [both timing stages](catalogue-workloads.md#optional-timing-check-on-the-tv) with one-row and two-row display times before choosing a persistent cache policy |
-| T08 | Wider public Trakt application access | Development access for the owner and invited users only | R6 · Remain private pending TV, privacy, terms, production approval and owner clearance |
+| T08 | Wider public Trakt application access | Development access for the owner and invited users only | R6 · [Remain private](activation-checklist.md) pending TV, privacy, terms, production approval and owner clearance |
 
 ## Real-Debrid
 

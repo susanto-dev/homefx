@@ -6,6 +6,7 @@ from tools.direct_media import media_session, play_supplied
 from tools.direct_session import DirectRecordingSession
 from tools.native_playback import _blocked_owner
 from tools.native_session import RecordingSession
+from tools.native_tracks import pick_track
 from tools.personal_sources import choose_source
 
 
@@ -26,7 +27,10 @@ class SourceHandoff:
         self._current = current_generation
         self._lock = Lock()
         self._pending = None
-        self._local = RecordingSession(local_player, generation, cancelled, current_generation)
+        read_file = getattr(local_player, 'getPlayingFile', None)
+        self._local = RecordingSession(local_player, generation, cancelled, current_generation,
+                                       playing_file=read_file if callable(read_file) else None)
+        self._media_player = media_player
         self._has_local = callable(getattr(local_player, 'play', None))
         self._media = media_session(media_player, generation, cancelled, current_generation)
         self._cloud = None
@@ -39,7 +43,7 @@ class SourceHandoff:
                 return (_blocked_owner(cancelled, current_generation, generation) is not None
                         or _blocked_owner(cancelled, provider.current_generation, generation) is not None)
 
-            self._host = DirectRecordingSession(provider, host_player, stop_host)
+            self._host = DirectRecordingSession(provider, host_player, stop_host, track_player=host_player)
 
     def __reduce__(self):
         raise TypeError('noncopyable_handoff')
@@ -59,6 +63,51 @@ class SourceHandoff:
     @property
     def cloud_callbacks(self):
         return self._cloud.callbacks if self._cloud else None
+
+    def select_subtitle(self, callbacks, picker, *, requested, preferred=None):
+        """Use the original event handle, even when replaying the same item.
+
+        Hold the menu reservation until the dialog and setter finish. A stop
+        delivered inside either must not allow another route to take over.
+        """
+        if requested is not True:
+            return 'ignored'
+        if not self._lock.acquire(blocking=False):
+            return 'busy'
+        try:
+            if callbacks is None:
+                return 'stale'
+            if callbacks is self.host_callbacks:
+                return self._host.tracks.select_subtitle(picker, requested=True, preferred=preferred)
+            if callbacks is self.local_callbacks:
+                return self._local.controls.select_subtitle(picker, requested=True, preferred=preferred)
+            if callbacks is self.media_callbacks:
+                selection, player = self._media.current, self._media_player
+            elif callbacks is self.cloud_callbacks:
+                selection, player = self._cloud.current, self._cloud_fixture.player
+            else:
+                return 'stale'
+            # File adapters translate opaque fixture keys for playback only.
+            # Use the underlying recorder's streams with the native guards.
+            return selection._manual_subtitles(
+                True, selection._attempt_id, selection._generation,
+                lambda: pick_track(player, picker, selection._subtitle_active, preferred), track=True)
+        finally:
+            self._lock.release()
+
+    def search_local_subtitles(self, callbacks, open_dialog, *, requested):
+        """Only a verified local file may open a simulated zero-argument dialog."""
+        if requested is not True:
+            return 'ignored'
+        if not self._lock.acquire(blocking=False):
+            return 'busy'
+        try:
+            if (callbacks is None or callbacks is not self.local_callbacks
+                    or self._local.current._playing_file is None):
+                return 'stale'
+            return self._local.controls.search_subtitles(open_dialog, requested=True)
+        finally:
+            self._lock.release()
 
     def choose(self, identity, *, local, supplied, cloud, picker, confirm=None, confirm_cloud=None,
                search=None, reviewed=False, configured=False, enabled=False):

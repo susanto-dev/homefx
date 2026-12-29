@@ -112,3 +112,111 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(self.choose(local=nested, enabled=False), 'empty')
         self.assertEqual(outcomes, ['busy'])
         self.assertEqual(self.calls, ['supplied', 'cloud'])
+
+    def test_stop_inside_track_picker_cannot_open_another_source_menu_until_return(self):
+        self.player.getPlayingFile.return_value = FILE
+        self.player.getAvailableSubtitleStreams.return_value = ['en']
+        self.assertEqual(self.choose(local_only=True, local=self.reader('local', 3, [row()])), 'accepted')
+        events = self.menu.local_callbacks
+        events.callback('onAVStarted')()
+        nested = []
+
+        def stop(_):
+            events.callback('onPlayBackStopped')()
+            nested.append(self.choose())
+            nested.append(self.menu.search_local_subtitles(events, self.fail, requested=True))
+            return 0
+
+        self.assertEqual(self.menu.select_subtitle(events, stop, requested=True), 'stale')
+        self.assertEqual(nested, ['busy', 'busy'])
+        self.assertEqual(self.calls, ['local'])
+        self.player.setSubtitleStream.assert_not_called()
+        self.assertEqual(self.choose(local_only=True), 'empty')
+
+    def test_reader_failure_counts_an_actual_external_attempt_and_resets_on_next_menu(self):
+        self.picker.return_value = -1
+        self.assertEqual(self.choose(search=self.reader('external', 900, TimeoutError('private'))), 'cancelled')
+        self.assertEqual(self.menu.timing.automatic_calls, 1)
+        self.assertIsNone(self.menu.timing.first_selectable_ns)
+        self.assertEqual(self.menu.timing.total_ns, 1008)
+        self.assertNotIn('private', repr(self.menu.timing))
+        self.assertEqual(self.choose(local_only=True), 'empty')
+        self.assertEqual(self.menu.timing.automatic_calls, 0)
+        self.assertEqual(self.menu.timing.total_ns, 3)
+
+    def test_manual_request_cancelled_before_reader_does_not_count(self):
+        def cancel(*_):
+            self.cancel = True
+            return 'search'
+
+        self.assertEqual(self.choose(local=self.reader('local', 3, [row()]), picker=cancel), 'cancelled')
+        self.assertEqual(self.menu.timing.manual_calls, 0)
+        self.assertEqual(self.menu.timing.total_ns, 108)
+        self.assertNotIn('external', self.calls)
+
+    def test_missing_or_overflowed_time_is_not_reported_as_zero_wait(self):
+        for invalid in (True, -1, 2**63):
+            with self.subTest(invalid=invalid):
+                self.menu._clock = Mock(side_effect=[5, invalid])
+                self.picker.return_value = -1
+                self.assertEqual(self.choose(local_only=True, local=lambda _: [row()]), 'cancelled')
+                self.assertIsNone(self.menu.timing.total_ns)
+                self.assertIsNone(self.menu.timing.first_personal_ns)
+
+    def test_explicit_cloud_and_supplied_reference_keep_their_own_origin_and_skip_other_reads(self):
+        for scope, wait in [('supplied', 5), ('cloud', 100)]:
+            with self.subTest(scope=scope):
+                self.calls.clear()
+                self.picker.reset_mock()
+                # Both routes still require a cloud recorder and fresh confirmation.
+                reader = self.reader(scope, wait, [row('cloud:42')])
+                self.assertEqual(self.choose(scope=scope, **{scope: reader}), 'unavailable')
+                self.assertEqual(self.calls, [scope])
+                self.assertEqual(self.menu.waits_ns, {scope: wait})
+                self.picker.assert_called_once_with(((scope, 'cloud', 0),), (), False)
+                self.player.play.assert_not_called()
+
+    def test_missing_failed_or_unapproved_sources_never_escape_an_explicit_scope(self):
+        for scope in ('supplied', 'cloud'):
+            for result in ([], TimeoutError(), [dict(row('cloud:42'), authorized=False)]):
+                with self.subTest(scope=scope, result=type(result)):
+                    self.calls.clear()
+                    self.picker.reset_mock()
+                    self.picker.return_value = -1
+                    reader = self.reader(scope, 10, result)
+                    status = self.choose(scope=scope, **{scope: reader})
+                    self.assertEqual(self.calls, [scope])
+                    if result == []:
+                        self.assertEqual(status, 'empty')
+                        self.picker.assert_not_called()
+                    else:
+                        self.assertEqual(status, 'cancelled')
+                        self.picker.assert_called_once_with((), (scope,), False)
+                    self.assertIsNone(self.menu.timing.first_selectable_ns)
+
+    def test_explicit_supplied_media_needs_original_title_during_picker(self):
+        title = TITLE.copy()
+        player = Mock()
+        player.play.return_value = None
+        media = 'https://media.example/item.mp4'
+        player.getPlayingFile.return_value = media
+        menu = SourceDiscovery(7, lambda: False, lambda: self.owner, media_player=player)
+        options = dict(scope='supplied', local=self.fail, cloud=self.fail,
+                       supplied=self.reader('supplied', 5, [row(media)]))
+
+        def switch(*_):
+            title['trakt_id'] += 1
+            return 0
+
+        self.assertEqual(menu.choose(title, picker=switch, **options), ('cancelled', None))
+        player.play.assert_not_called()
+        self.assertEqual(menu.choose(TITLE.copy(), picker=lambda *_: 0, **options), ('accepted', None))
+        player.play.assert_called_once_with(item=media)
+        self.assertEqual(self.calls, ['supplied', 'supplied'])
+
+    def test_invalid_or_conflicting_scopes_do_not_read_anything(self):
+        for scope in ('', 'external', True, [], 'CLOUD'):
+            self.assertEqual(self.choose(scope=scope), 'invalid')
+        self.assertEqual(self.choose(scope='supplied', local_only=True), 'invalid')
+        self.assertEqual(self.calls, [])
+        self.picker.assert_not_called()

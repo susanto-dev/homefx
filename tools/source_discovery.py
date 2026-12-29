@@ -1,4 +1,5 @@
 """Timed source reads for a recording-only menu, using bounded fixture callbacks."""
+from dataclasses import dataclass, replace
 from threading import Lock
 from time import monotonic_ns
 
@@ -9,13 +10,29 @@ from tools.source_handoff import SourceHandoff
 from resources.lib.playback_events import _integer
 
 
+@dataclass(frozen=True)
+class DiscoveryTiming:
+    """Cumulative reader time only. A match is not selectable until the picker opens.
+
+    None means unobserved or unavailable. Counts are actual external reader
+    invocations, including failures, not transport requests inside a reader.
+    """
+    first_match_ns: int | None = None
+    first_personal_ns: int | None = None
+    first_selectable_ns: int | None = None
+    total_ns: int | None = None
+    automatic_calls: int = 0
+    manual_calls: int = 0
+
+
 class SourceDiscovery(SourceHandoff):
     """Use one instance per synthetic profile in place of a snapshot-only handoff.
 
     Readers take a title copy and return at most 20 fabricated observations.
     Return [] for confirmed absence or an inapplicable group, None for unknown.
-    local_only means the viewer explicitly opened local files. It never broadens
-    the search, even when the file disappeared. The picker must still select it.
+    An explicit scope ('local', 'supplied' or 'cloud') reads only that group.
+    Missing items never broaden it. The picker must still select a source.
+    Omit scope for the combined menu. local_only remains a legacy shortcut.
     """
 
     def __init__(self, generation, cancelled, current_generation, *, clock=monotonic_ns, **recorders):
@@ -25,6 +42,7 @@ class SourceDiscovery(SourceHandoff):
         self._menu = Lock()
         self._clock = clock
         self.waits_ns = {}
+        self.timing = DiscoveryTiming()
 
     def play_host(self, ticket, identity):
         if not self._menu.acquire(blocking=False):
@@ -39,20 +57,22 @@ class SourceDiscovery(SourceHandoff):
             self._interruption = _blocked_owner(self._cancelled, self._current, self._generation)
         return self._interruption
 
-    def _read(self, origin, reader, title):
+    def _read(self, origin, reader, title, *, manual=False):
         # Time callbacks only, excluding user decisions. An invalid timer
         # cannot turn an unknown result into permission to search elsewhere.
         self.waits_ns[origin] = None
         try:
             start = self._clock()
-            if type(start) is not int or start < 0 or self._blocked() is not None:
+            if not _integer(start) or self._blocked() is not None:
                 return None
             try:
+                if origin == 'external':
+                    self.timing = replace(self.timing, manual_calls=int(manual), automatic_calls=int(not manual))
                 rows = reader(title.copy())
                 choices = _group(origin, rows, title, self._generation)
             finally:
                 end = self._clock()
-                if type(end) is int and end >= start:
+                if _integer(end, start):
                     self.waits_ns[origin] = end - start
             # Don't retain references to a reader's mutable response while
             # another reader runs. Only validated fixtures can reach the menu.
@@ -60,26 +80,39 @@ class SourceDiscovery(SourceHandoff):
                          authorized=True, fixture=fixture) for _, _, fixture in choices]
         except Exception:
             return None
+        finally:
+            duration = self.waits_ns[origin]
+            total = self.timing.total_ns
+            elapsed = total + duration if duration is not None and total is not None else None
+            self.timing = replace(self.timing, total_ns=elapsed if _integer(elapsed) else None)
 
-    def choose(self, identity, *, local, supplied, cloud, picker, local_only=False,
+    def choose(self, identity, *, local, supplied, cloud, picker, local_only=False, scope=None,
                confirm=None, confirm_cloud=None, search=None, reviewed=False, configured=False, enabled=False):
         if not self._menu.acquire(blocking=False):
             return 'busy', None
         try:
+            if self._lock.locked():  # A subtitle picker may have just delivered a stop.
+                return 'busy', None
             self._interruption = None
             self._pending = None
             self.waits_ns = {}
+            self.timing = DiscoveryTiming()
             if any(handle is not None and not handle.terminal_accepted for handle in
                    (self.local_callbacks, self.media_callbacks, self.host_callbacks, self.cloud_callbacks)):
                 return 'busy', None
             title = _title(identity)
             if title is None or type(local_only) is not bool or not callable(picker):
                 return 'invalid', None
+            readers = dict(local=local, supplied=supplied, cloud=cloud)
+            if scope is not None and (local_only or type(scope) is not str or scope not in readers):
+                return 'invalid', None
+            if local_only:
+                scope = 'local'
+            self.timing = DiscoveryTiming(total_ns=0)
             snapshots = dict(local=[], supplied=[], cloud=[])
-            readers = [('local', local)]
-            if not local_only:
-                readers.extend([('supplied', supplied), ('cloud', cloud)])
-            for origin, reader in readers:
+            for origin, reader in readers.items():
+                if scope is not None and origin != scope:
+                    continue
                 snapshots[origin] = self._read(origin, reader, title)
                 blocked = self._blocked()
                 if blocked is not None:
@@ -87,15 +120,31 @@ class SourceDiscovery(SourceHandoff):
                 if _title(identity) != title:
                     return 'unavailable', None
 
-            def external(request):
-                return self._read('external', search, request)
+                if snapshots[origin] and self.timing.first_match_ns is None:
+                    self.timing = replace(self.timing, first_match_ns=self.timing.total_ns)
 
-            def guarded_picker(*args):
-                return -1 if self._interruption is not None else picker(*args)
+            manual = False
+
+            def external(request):
+                return self._read('external', search, request, manual=manual)
+
+            def guarded_picker(labels, unknown, can_search):
+                nonlocal manual
+                if self._interruption is not None or _title(identity) != title:
+                    return -1
+                if labels and self.timing.first_selectable_ns is None:
+                    personal = any(origin != 'external' for origin, _, _ in labels)
+                    self.timing = replace(self.timing, first_selectable_ns=self.timing.total_ns,
+                                          first_personal_ns=self.timing.total_ns if personal else None)
+                answer = picker(labels, unknown, can_search)
+                if _title(identity) != title:
+                    return -1
+                manual = can_search and type(answer) is str and answer == 'search'
+                return answer
 
             result = super().choose(
                 identity, **snapshots, picker=guarded_picker, confirm=confirm, confirm_cloud=confirm_cloud,
-                search=external if callable(search) and not local_only else None,
+                search=external if callable(search) and scope is None else None,
                 reviewed=reviewed, configured=configured, enabled=enabled)
             return (self._interruption.value, None) if self._interruption is not None else result
         finally:

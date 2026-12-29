@@ -1,6 +1,7 @@
 """R8B offline decision for a single owner's synthetic recording observations."""
 from threading import Lock
 
+from tools.reporting_restart import ReportingRestart
 from tools.session_reporting import SessionReporting
 
 
@@ -13,7 +14,12 @@ class CompletionReview:
     attempt ID and immutable observation. No probe performs I/O or updates history.
     """
 
-    def __init__(self, session, *, exclusive, played_through, unmodified, outcome):
+    def __init__(self, session, *, exclusive, played_through, unmodified, outcome, restart=None):
+        if restart is not None and type(restart) is not ReportingRestart:
+            raise ValueError('invalid_reporting_checkpoint')
+        # _capture is purely local. Reserve the checkpoint around the actual
+        # synthetic stop submission, never around the observation copy.
+        self._restart = restart
         self._reporter = SessionReporting(session, exclusive, self._capture)
         self._played = played_through
         self._unmodified = unmodified
@@ -52,25 +58,36 @@ class CompletionReview:
 
             def eligible():
                 return (probe(self._unmodified) is True and self._reporter._owned(selection)
+                        and probe(self._unmodified) is True
                         and selection._verified_observation(sample.state)
                         and selection._sequence == selection._selected._events._sequence)
 
             try:
                 if probe(self._played) is not True or not eligible():
                     return 'unverified'
-                action = probe(self._outcome)
-                if not eligible():
-                    return 'unverified'
+
+                # Only an explicit simulated service decision acknowledges
+                # the stop. Do not infer completion from a percentage.
+                decision = 'pending'
+
+                def submit():
+                    nonlocal decision
+                    action = probe(self._outcome)
+                    if type(action) is str:
+                        decision = {'scrobble': 'watched', 'pause': 'resume'}.get(action, 'pending')
+                    return decision != 'pending'
+
+                if self._restart is not None:
+                    result = self._restart._deliver(selection._generation, eligible, submit, eligible)
+                    if result != 'recorded':
+                        return 'unverified' if result == 'stale' else 'pending'
+                else:
+                    submit()
+                    if not eligible():
+                        return 'unverified'
             except Exception:
                 return 'pending'
-            # No percentage comparison. Only the injected service response
-            # can distinguish a scrobble from a saved pause near the boundary.
-            if type(action) is str:
-                if action == 'scrobble':
-                    return 'watched'
-                if action == 'pause':
-                    return 'resume'
-            return 'pending'
+            return decision
         finally:
             self._sample = None
             self._busy.release()

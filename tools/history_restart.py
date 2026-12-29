@@ -9,6 +9,7 @@ from datetime import datetime
 import hashlib
 import json
 from tools.history_correction import HistoryCorrection, HistoryView, _id, _plan, _utc
+from tools.history_prompt import choose_correction, describe
 from tools.private_checkpoint import PrivateCheckpoint
 
 
@@ -29,6 +30,14 @@ class HistoryRestart(PrivateCheckpoint):
         def start(session):
             return session.choose(operation, confirm, viewing_id=viewing_id, watched_at=watched_at)
         return self._run(view, start)
+
+    def prompt(self, view, pick, confirm, *, watched_at):
+        """Keep both synthetic pickers and confirmation inside the profile reservation."""
+        return self._run(view, lambda session: choose_correction(session, pick, confirm, watched_at))
+
+    def prompt_retry(self, confirm):
+        """Only an unchanged removal can reach the new confirmation dialog."""
+        return self.check(retry_removal=lambda intent: confirm(describe(intent, retry=True)))
 
     def check(self, *, retry_removal=None):
         return self._run(None, None, retry_removal)

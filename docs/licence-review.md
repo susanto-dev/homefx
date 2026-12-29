@@ -85,8 +85,7 @@ independently authenticating their publishers.
 | Declared licence or classifier | Tools and transitive dependencies |
 |---|---|
 | MIT | PyYAML, charset-normalizer, filelock, markdown-it-py, mdurl, packageurl-python, pip-requirements-parser, platformdirs, pyparsing, rich, ruff, tomli, tomli_w, urllib3 |
-| Apache 2.0 | CacheControl, bandit, cyclonedx-python-lib, license-expression, msgpack, py-serializable, requests, sortedcontainers, stevedore |
-| Apache family, version to confirm | pip_api, pip_audit |
+| Apache 2.0 | CacheControl, bandit, cyclonedx-python-lib, license-expression, msgpack, py-serializable, requests, sortedcontainers, stevedore, pip_api, pip_audit |
 | Apache-2.0 OR BSD-2-Clause | packaging |
 | BSD-2-Clause | Pygments, boolean.py |
 | BSD-3-Clause | idna |
@@ -96,6 +95,47 @@ independently authenticating their publishers.
 These declarations describe tooling. Check actual notices, bundled
 components and any redistributed output before relying on them for
 licence compatibility. Recheck changed pins and hashes after upgrades.
+
+## Installed audit tool notices
+
+On 2026-12-29, inspection of the installed distribution licence files
+supplemented the [build and quality tool review](tooling-licenses.md).
+These ten additional locked versions are local tooling. No permission
+to redistribute their contents is inferred from the HomeFX licence.
+
+| Installed versions | Files and review points if redistributed |
+|---|---|
+| Bandit 1.9.4, stevedore 5.10.0, requests 2.34.2 | Apache 2.0 texts. Requests also ships a separate NOTICE. Preserve applicable attribution, licence and change notices. |
+| Pygments 2.21.0, idna 3.20 | Pygments references AUTHORS in its two-clause BSD text. Preserve the applicable copyright, conditions and disclaimer. The idna three-clause text also restricts endorsement. |
+| PyYAML 6.0.3, rich 15.0.0, charset-normalizer 3.5.2, urllib3 2.8.0 | MIT texts. Preserve the copyright and permission notices for included copies or substantial portions. |
+| certifi 2026.10.23 | The licence file identifies a modified Mozilla CA bundle and MPL 2.0. Check covered files, notices and source availability before bundling it. |
+
+## Remaining release file notices
+
+On 2026-12-29, compared 18 PyPI wheel SHA-256 values with the
+[security lock](../tools/security-requirements.txt) before inspecting
+notice files in memory. No package was installed or executed. Used the
+universal wheels except for msgpack and tomli (CPython 3.11 manylinux
+x86-64). The versions below plus the 14 local checks cover all 32
+locked names at least once. This sample cannot establish the contents
+of other platform builds or clear rights for HomeFX.
+
+| Locked tool versions | Evidence from the sampled files |
+|---|---|
+| boolean.py 5.0 | LICENSE.txt contains BSD redistribution terms. |
+| CacheControl 0.14.4, msgpack 1.2.4, sortedcontainers 2.4.0 | Apache 2.0 references in LICENSE.txt, COPYING and LICENSE respectively. Include the full applicable licence with redistributed material. |
+| cyclonedx-python-lib 11.12.0, pip_api 0.0.35, pip_audit 2.10.0, py-serializable 2.2.0 | Apache 2.0 licence files. Preserve applicable CycloneDX NOTICE attribution. |
+| filelock 4.3.0, pip-requirements-parser 32.0.1, platformdirs 4.14.5, pyparsing 3.3.3, tomli 2.5.0, tomli_w 1.2.0 | MIT notices, including mit.LICENSE in the requirements parser. |
+| packaging 26.3 | Both LICENSE.APACHE and LICENSE.BSD accompany the alternative licence declaration. Document the selected terms if redistributed. |
+| typing_extensions 4.16.0 | Python Software Foundation licence file. Preserve the full text and applicable history. |
+| packageurl-python 0.17.6 | Wheel metadata declares MIT but no standalone licence was found. The locked source archive (SHA-256 prefix `1252ce3a1023`) contains mit.LICENSE crediting the purl authors. Retain it if distributing this tool. |
+| license-expression 30.4.4 | Apache 2.0 NOTICE for code. The bundled ScanCode index has separate terms below. |
+
+The index's `license_key_index.json.ABOUT` names nexB Inc. and others,
+the [ScanCode source](https://scancode-licensedb.aboutcode.org/) and
+CC BY 4.0. The wheel includes `cc-by-4.0.LICENSE`. If redistributing
+this data, review attribution, source and licence links and indicate
+modifications. Check generated reports separately for included data.
 
 ## Evidence still required
 

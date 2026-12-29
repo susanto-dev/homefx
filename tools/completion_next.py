@@ -29,17 +29,20 @@ def review_and_offer(review, selection, successor, read_rows, prompt):
     if sample.state != 'ended':
         return status, False
 
+    restart = review._restart
     exclusive = review._reporter._exclusive
     unmodified = review._unmodified
 
     def policy():
         return (exclusive() is True and unmodified(dict(selection._identity), selection._generation,
-                                                   selection._attempt_id, sample) is True)
+                                                   selection._attempt_id, sample) is True
+                and (restart is None or restart.owns(selection._generation)))
 
     def current():
         # At the final series read the session has already reserved the
         # successor. Check the original attempt, never session.current.
-        return policy() and selection._eligible('ended')
+        return (policy() and selection._eligible('ended')
+                and (restart is None or restart.recovery() == 'idle'))
 
     def series(show):
         if not current():

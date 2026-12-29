@@ -72,6 +72,12 @@ from a show with the same numeric ID. Older pending records identify
 movies only. Read back membership in the exact Watchlist or owned list
 before a separate manual retry. These checks use fabricated data only.
 
+The [completion restart rehearsal](../tests/test_completion_restart.py)
+places the marker around the simulated Trakt stop response. Capturing
+a local sample alone cannot clear uncertainty. Only a confirmed pause
+or scrobble for the unchanged account and viewing can clear the marker.
+Recheck recovery before offering Next and again through source selection.
+
 ### Completion and resume evidence
 
 At the same synthetic 80% stop, [completion review](../tools/completion_review.py)
@@ -120,6 +126,27 @@ a marker even before dispatch. Block further submissions after reopening
 until the outcome can be established. Neither a new login nor a download
 listing proves the result. There is no automatic reset. A lost player
 acknowledgement after a known resolution is a separate uncertainty.
+
+### Measuring discovery waits
+
+Run `python3 tools/benchmark_personal_sources.py` with the build
+dependencies available. The fixture adds reader durations only, excluding
+time spent in the picker. It counts calls to the external reader, not
+HTTP requests. These are simulated costs, not TV latency.
+
+| Fixture | First personal match | First selectable choice | Total reader time | External calls |
+|---|---:|---:|---:|---|
+| Local only | 4 ms | 4 ms | 4 ms | 0 |
+| Supplied link only | 6 ms | 6 ms | 6 ms | 0 |
+| Cloud only | 90 ms | 90 ms | 90 ms | 0 |
+| Full menu, then request alternatives | 4 ms | 100 ms | 800 ms | 1 manual |
+| Confirmed absence with external results | None | 800 ms | 800 ms | 1 automatic |
+| Cloud timeout, no alternative requested | None | None | 510 ms | 0 |
+
+An explicit source scope reads only that group. An empty or unknown
+result never broadens that request. The full menu waits for the other personal readers even when local
+media matches early. On TV, measure that delay separately from provider
+resolution and playback startup.
 
 ### Source selection scenarios
 

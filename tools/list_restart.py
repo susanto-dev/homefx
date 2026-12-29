@@ -5,6 +5,7 @@ must stay under the harness's control. This records no names or credentials.
 A lost or damaged journal requires investigation, never automatic redelivery.
 """
 from tools.list_recovery import ListChange, ListRecovery, ListRef, WATCHLIST
+from tools.list_prompt import choose_destination, describe
 from tools.private_checkpoint import PrivateCheckpoint
 from resources.lib.trakt_preferences import PreferencesError
 
@@ -50,7 +51,19 @@ class RestartRecovery(PrivateCheckpoint):
     def request_retry(self, confirm):
         return self._run(lambda session: session.request_retry(confirm))
 
-    def _run(self, command):
+    def prompt(self, generation, kind, trakt_id, operation, *, read_lists, pick, confirm):
+        """Choose a destination for an explicit Add or Remove in the synthetic profile."""
+        def start(session):
+            return choose_destination(session, generation, kind, trakt_id, operation, read_lists, pick, confirm)
+        return self._run(start, verify_dialog=True)
+
+    def prompt_retry(self, confirm):
+        """Only a complete, unchanged membership can reach another prompt."""
+        def retry(session):
+            return session.request_retry(lambda change: confirm(describe(change, retry=True)))
+        return self._run(retry, verify_dialog=True)
+
+    def _run(self, command, *, verify_dialog=False):
         def execute(identity, row):
             pending = self._load(identity, row)
             saved = pending is not None
@@ -76,7 +89,7 @@ class RestartRecovery(PrivateCheckpoint):
                     return None
                 return self._record(change)
 
-            session = ListRecovery(generation, record, self._read)
+            session = ListRecovery(generation, record, self._read, verify_dialog=verify_dialog)
             session._pending = pending
             result = command(session)
             if saved and session._pending is None:
