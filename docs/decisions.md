@@ -439,3 +439,40 @@ remote changes and public access still require separate approval.
   the [compatibility review](playback-plan.md#licence-compatibility-review)
   before changing any licence declaration. Return unresolved conflicts to
   the owner and seek qualified review for uncertain legal questions.
+
+## 2026-12-29 — R8B and R9C
+
+The owner approved **R8B and R9C** on 29 December 2026. These decisions
+extend [R1 and R3](#2026-12-29--owner-rulings-r1-through-r7) and resolve
+the open questions about completion and conflicting resume positions.
+They apply to movies and episodes. [Batch 6](playback-plan.md#follow-up-batches)
+covers implementation. Live playback, account access and writes remain gated.
+
+### R8B — Follow Trakt for watched completion
+
+Follow the verified Trakt completion behavior. The [historical client
+documentation](https://app.readthedocs.org/projects/traktpy/downloads/pdf/latest/#page=11)
+describes a threshold around 80%. Verify the current service contract and
+the exact boundary before activation. Do not hard-code an assumed cutoff.
+
+Require confirmed playback for the selected media, a valid duration and
+reliable progress. Seeking near the end, an end callback alone, failure or
+cancellation cannot mark a title watched. Preserve manual corrections.
+Reconcile uncertain outcomes before changing Continue Watching or Next.
+A confirmed completion can retire an older resume point. The next episode
+still requires an aired, eligible successor and an explicit choice.
+
+### R9C — Suggest the latest verified activity
+
+For the same account and title, compare verified activity times across
+local and Trakt records. Prefer the newer position even after a deliberate
+rewind. If the TV recorded 65 minutes at 20:00 and Trakt recorded 40 at
+22:00, suggest 40. Offer one position when both agree. When Trakt cannot
+be read, offer a verified local position if available. Never reuse another
+account's progress. A newer confirmed completion supersedes an older pause.
+
+For conflicting positions with missing, tied or unreliable timestamps, ask
+which position to use. Require confirmation for different editions or
+incompatible durations. Identify the source and time of each usable choice,
+and offer Start from beginning and Cancel. Do not apply an invalid offset.
+A suggestion never seeks automatically or overwrites remote progress.

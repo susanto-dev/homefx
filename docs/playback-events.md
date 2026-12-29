@@ -75,8 +75,9 @@ terminal states, cancellation, startup expiry and callback failures. They are no
 Kodi callback, playback, subtitle, resume or scrobbling tests.
 
 A future adapter still needs real Kodi callback correlation and TV validation.
-Resume persistence, completion thresholds, scrobbling ownership and automatic next
-playback remain separate decisions. No observer result initiates those operations.
+HomeFX owns reporting for its verified sessions under R1. [R8B and R9C](decisions.md#2026-12-29--r8b-and-r9c)
+govern watched status and resume suggestions. The observer alone cannot
+update history, seek or start the next episode.
 
 ## Dispatch and observation in one offline journey
 
