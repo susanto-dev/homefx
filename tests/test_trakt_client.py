@@ -226,6 +226,24 @@ class ClientTests(unittest.TestCase):
         with self.assertRaises(ApiError):
             Client(Transport(response([{"type": "show", "show": valid}])), "id", "token").search_titles("x")
 
+    def test_discovery_stops_on_bad_first_page_or_first_cross_page_duplicate(self):
+        movies = [{"ids": {"trakt": i}, "title": f"Movie {i}"} for i in range(1, 101)]
+        for search in (True, False):
+            def page(rows, number, wrapped=search):
+                if wrapped:
+                    rows = [{"type": "movie", "movie": row} for row in rows]
+                return response(rows, 20, number)
+
+            invalid = movies[:-1] + [dict(movies[-1], title="")]
+            for pages in ([page(invalid, 1)], [page(movies, 1), page([movies[0]], 2)]):
+                with self.subTest(search=search, bad_page=len(pages)):
+                    request = Transport(*pages, Response(429))
+                    client = Client(request, "id", "token")
+                    read, arg = (client.search_titles, "example") if search else (client.related_movies, 11)
+                    with self.assertRaisesRegex(ApiError, "invalid_metadata"):
+                        read(arg)
+                    self.assertEqual(len(request.calls), len(pages))
+
     def test_search_and_related_validate_last_page_across_the_full_client_bound(self):
         movies = [{"title": f"Example {i} Café 東京", "year": 2026, "ids": {"trakt": i}}
                   for i in range(1, 10001)]
@@ -290,6 +308,27 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(request.calls[0][1], "/users/me/lists?page=1&limit=100")
         self.assertEqual(request.calls[1][1], "/users/likes/lists?page=1&limit=100")
         self.assertEqual(request.calls[0][2]["Authorization"], "Bearer mock-token")
+
+    def test_list_pages_validate_before_more_reads_and_keep_ownership_across_boundaries(self):
+        personal = [item(i) for i in range(1, 101)]
+        bad = response(personal[:-1] + [item(100, "")], 20, 1)
+        request = Transport(bad, Response(429))
+        with self.assertRaisesRegex(ApiError, "invalid_response"):
+            Client(request, "id", "token").lists()
+        self.assertEqual(len(request.calls), 1)
+
+        first = response(personal, 2, 1)
+        last = response([item(101)], 2, 2)
+        liked = response([{"list": item(101, "Liked copy")}], 2, 1)
+        request = Transport(first, last, liked, Response(500),
+                            first, last, liked, response([{"list": item(102)}], 2, 2))
+        client = Client(request, "id", "token")
+        with self.assertRaisesRegex(ApiError, "service"):
+            client.lists()
+        refs = client.lists()
+        self.assertEqual([ref.trakt_id for ref in refs], list(range(1, 103)))
+        self.assertEqual([(ref.owner, ref.writable) for ref in refs[-2:]],
+                         [("me", True), ("synthetic-user", False)])
 
     def test_all_pages_are_collected_and_parameters_preserved(self):
         request = Transport(response([{"rank": 1}], 2, 1), response([{"rank": 2}], 2, 2))

@@ -223,11 +223,12 @@ def metadata_rows(items, kind, wrapped=False, *, window=None):
     return rows
 
 
-def _validate_titles(items, kind, wrapped, *, output=None, window=None):
+def _validate_titles(items, kind, wrapped, *, output=None, window=None, seen=None):
     """Validate the entire result, building display rows only for projection callers."""
     if not isinstance(items, list) or len(items) > 10000:
         raise ApiError("invalid_metadata")
-    seen = set()
+    if seen is None:
+        seen = set()
     for index, item in enumerate(items):
         if not isinstance(item, dict):
             raise ApiError("invalid_metadata")
@@ -306,14 +307,18 @@ class Client:
         # Trakt documents backslash escaping for literal search operators.
         operators = set('+ -&|!(){}[]^"~*?:/\\'.replace(' ', ''))
         literal = ''.join(('\\' + c) if c in operators else c for c in query)
-        rows = self._pages("/search/" + kind + "?" + urlencode({"query": literal, "fields": "title"}))
-        _validate_titles(rows, kind, wrapped=True)
-        return rows
+        path = "/search/" + kind + "?" + urlencode({"query": literal, "fields": "title"})
+        return self._title_pages(path, kind, wrapped=True)
 
     def related_movies(self, trakt_id):
         trakt_id = metadata_id(trakt_id)
-        rows = self._pages("/movies/" + str(trakt_id) + "/related")
-        _validate_titles(rows, "movie", wrapped=False)
+        return self._title_pages("/movies/" + str(trakt_id) + "/related", "movie", wrapped=False)
+
+    def _title_pages(self, path, kind, wrapped):
+        rows, seen = [], set()
+        for page in self._page_batches(path):
+            _validate_titles(page, kind, wrapped, seen=seen)
+            rows.extend(page)
         return rows
 
     def _get(self, path):
@@ -343,6 +348,13 @@ class Client:
 
     def _pages(self, path):
         rows = []
+        for page in self._page_batches(path):
+            rows.extend(page)
+        return rows
+
+    def _page_batches(self, path):
+        """Internal only. Callers must exhaust all pages before exposing results."""
+        received = 0
         expected_count = expected_items = None
         for page in range(1, self.max_pages + 1):
             separator = "&" if "?" in path else "?"
@@ -351,8 +363,8 @@ class Client:
             if not isinstance(body, list) or len(body) > self.page_size or any(
                     not isinstance(row, dict) for row in body):
                 raise ApiError("invalid_response")
-            rows.extend(body)
-            if len(rows) > self.max_items:
+            received += len(body)
+            if received > self.max_items:
                 raise ApiError("result_limit")
             headers = {str(k).lower(): v for k, v in response.headers.items()}
             current = _pagination_number(headers, "x-pagination-page")
@@ -384,11 +396,13 @@ class Client:
             # Optional totals describe the entire snapshot, even if only one
             # page carries the header. Do not infer a fixed provider page size.
             if count is None or page >= count:
-                if expected_items is not None and len(rows) != expected_items:
+                if expected_items is not None and received != expected_items:
                     raise ApiError("invalid_pagination")
-                return rows
-            if expected_items is not None and len(rows) >= expected_items:
+                yield body
+                return
+            if expected_items is not None and received >= expected_items:
                 raise ApiError("invalid_pagination")
+            yield body
         raise ApiError("result_limit")
 
     @staticmethod
@@ -417,11 +431,12 @@ class Client:
 
     def lists(self):
         """Union by global list ID; ownership evidence wins over a liked copy."""
-        own = [self._list(row, True) for row in self._pages("/users/me/lists")]
-        liked = [self._list(row, False) for row in self._pages("/users/likes/lists")]
         result = {}
-        for ref in own + liked:
-            result.setdefault(ref.key, ref)
+        for path, own in (("/users/me/lists", True), ("/users/likes/lists", False)):
+            for page in self._page_batches(path):
+                for row in page:
+                    ref = self._list(row, own)
+                    result.setdefault(ref.key, ref)
         return list(result.values())
 
     def list_items(self, owner, list_id):

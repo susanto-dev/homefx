@@ -3,7 +3,7 @@ import copy
 import pickle
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 
 from tools.direct_playback import PlaybackResult, play_selected
 from tools.direct_selection import DirectSelection
@@ -89,5 +89,5 @@ class DirectSelectionTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=4) as pool:
             results = list(pool.map(submit, range(8)))
         self.assertCountEqual(results, [PlaybackResult.ACCEPTED] + [PlaybackResult.SOURCE_MISSING] * 7)
-        provider.unrestrict.assert_called_once_with(LINK, expected_generation=1)
+        provider.unrestrict.assert_called_once_with(LINK, expected_generation=1, cancelled=ANY)
         player.assert_called_once_with(media, MOVIE, 0)

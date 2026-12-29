@@ -56,6 +56,36 @@ class ResolutionRecoveryTests(DebridFixture, unittest.TestCase):
         self.assertIsNone(self.recording.callbacks)
         self.player.assert_not_called()
 
+    def test_shutdown_during_final_grant_check_spends_choice_without_posting(self):
+        for stop, expected in ((True, PlaybackResult.CANCELLED), (None, PlaybackResult.STATE_UNAVAILABLE)):
+            with self.subTest(stop=stop):
+                session = self.open().session
+                checks = []
+                check = session._resolution_snapshot
+
+                def grant(generation, original=check):
+                    snapshot = original(generation)
+                    checks.append(generation)
+                    return snapshot
+
+                session._resolution_snapshot = grant
+                self.recording = DirectRecordingSession(session, self.player,
+                                                        lambda value=stop: value if len(checks) == 2 else False)
+                args = self.prepared()
+                before = len(self.network.calls)
+                self.assertEqual(self.recording.play_with_recovery(*args), (expected, None))
+                self.assertEqual(checks, [self.initial.generation] * 2)
+                self.assertEqual(self.recording.play_with_recovery(*args), (PlaybackResult.SOURCE_MISSING, None))
+                self.assertEqual((len(self.network.calls), session.data_revision), (before, 0))
+                self.assertIsNone(self.recording.callbacks)
+                self.player.assert_not_called()
+
+    def test_cancellation_after_submission_cannot_disprove_uncertain_resolution(self):
+        session = self.open().session
+        self.recording = DirectRecordingSession(session, self.player, lambda: session.data_revision > 0)
+        self.failed_resolution(RESOLVED[:-5], 'uncertain')
+        self.assertEqual(session.data_revision, 2)
+
     def test_incomplete_and_server_failures_leave_post_outcome_unknown(self):
         for reply in (RESOLVED[:-5], response({'error': 'private'}, 503)):
             self.failed_resolution(reply, 'uncertain')
