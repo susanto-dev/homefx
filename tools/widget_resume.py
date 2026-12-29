@@ -63,20 +63,29 @@ def resume_local(source, callbacks, *, started_ns, as_of, read, prompt):
             return stale
         previous = menu._previous_local
         withdrawn = False
+        startup = True
+
+        def eligible():
+            # The origin guard can capture an event during active(). Poll
+            # only local flags after it. Landing requires a later sample.
+            return (source.active(callbacks) and
+                    (not startup or (not selection._resume_closed
+                                     and selection._sequence == callbacks.sequence == 1)))
 
         def fresh():
-            if withdrawn or not source.active(callbacks):
+            if withdrawn or not eligible():
                 return None
             progress = read()
-            if not source.active(callbacks):
+            if not eligible():
                 return None
             return _view(progress, source, selection, previous, as_of)
 
         def guarded_prompt(*args):
-            return prompt(*args) if source.active(callbacks) else None
+            return prompt(*args) if eligible() else None
 
         decision = menu.resume_local(callbacks, started_ns=started_ns, as_of=as_of,
                                      read=fresh, prompt=guarded_prompt)
+        startup = False
         # A late veto also retires the one-shot verifier's captured read.
         withdrawn = not source.active(callbacks)
         return stale if withdrawn else decision

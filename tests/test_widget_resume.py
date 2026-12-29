@@ -180,3 +180,28 @@ class WidgetResumeTests(WidgetDirectoryFixture, TestCase):
         self.assertFalse(observe_landing(self.menu, self.handle, 2))
         self.assertEqual(self.decide(), STALE)
         self.prompt.assert_called_once()
+
+    def test_sample_captured_during_final_guard_vetoes_read_or_prompt(self):
+        for boundary in ('read', 'prompt'):
+            for delivered in (True, False):
+                with self.subTest(boundary=boundary, delivered=delivered):
+                    self.origin = ListOrigin(self.ref, self.library.widget_list(self.ref), 0)
+                    self.start()
+                    self.read.reset_mock()
+                    self.prompt.reset_mock()
+                    guard = self.origin._guard
+                    probes = []
+
+                    def capture():
+                        guard()
+                        probes.append(self.read.call_count)
+                        if len(probes) == (2 if boundary == 'read' else 4):
+                            sample = self.handle.sample(25, 7200)
+                            if delivered:
+                                self.assertEqual(sample(), EventResult.ACCEPTED)
+
+                    self.origin._guard = capture
+                    self.assertEqual(self.decide(), STALE)
+                    self.assertEqual(self.handle.sequence, 2)
+                    self.assertEqual(self.read.call_count, int(boundary == 'prompt'))
+                    self.prompt.assert_not_called()
