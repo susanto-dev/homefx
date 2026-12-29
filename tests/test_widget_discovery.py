@@ -76,6 +76,18 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
         self.assertIsNone(menu.take_focus(handle, self.ref, fresh))
         self.assertEqual(self.calls, [])
 
+    def test_profile_switch_spends_return_without_restoring_previous_focus(self):
+        menu = self.source_menu = WidgetSource(4, lambda: False, lambda: 4, account='synthetic-a')
+        self.assertEqual(self.discover(scope='local'), 'accepted')
+        handle = menu.local_callbacks
+        handle.callback('onAVStarted')()
+        handle.callback('onPlayBackStopped')()
+        fresh = self.reopen().widget_list(self.ref)
+        menu._account = 'synthetic-b'
+        self.assertIsNone(menu.take_focus(handle, self.ref, fresh))
+        menu._account = 'synthetic-a'
+        self.assertIsNone(menu.take_focus(handle, self.ref, fresh))
+
     def test_combined_episode_menu_times_only_readers_and_restores_new_progress_position(self):
         data, route, origin = self.episode_view()
         menu = self.source_menu
@@ -144,6 +156,39 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
         self.assertNotEqual(self.discover(local=replace), 'accepted')
         self.assertEqual(self.reads, [('local', self.movie.identity)])
         self.picker.assert_not_called()
+        self.assert_no_recording()
+
+    def test_same_generation_account_change_in_reader_stops_remaining_groups(self):
+        menu = self.source_menu = WidgetSource(4, lambda: False, lambda: 4, account='synthetic-a')
+
+        def switch(title):
+            menu._account = 'synthetic-b'
+            return self.reader('local', 3, FILE)(title)
+
+        self.assertNotEqual(self.discover(local=switch), 'accepted')
+        self.assertEqual(self.reads, [('local', self.movie.identity)])
+        self.picker.assert_not_called()
+        self.assert_no_recording()
+
+    def test_generation_probe_cannot_replace_both_account_fields_before_first_read(self):
+        def current():
+            menu._account = menu._menu._resume_account = 'synthetic-b'
+            return 4
+
+        menu = self.source_menu = WidgetSource(4, lambda: False, current, account='synthetic-a')
+        self.assertNotEqual(self.discover(), 'accepted')
+        self.assertEqual(self.reads, [])
+        self.picker.assert_not_called()
+        self.assert_no_recording()
+
+    def test_anonymous_picker_cannot_attach_a_profile_to_the_same_generation(self):
+        def attach(*_):
+            self.source_menu._menu._resume_account = 'synthetic-a'
+            return 0
+
+        self.picker.side_effect = attach
+        self.assertNotEqual(self.discover(scope='supplied'), 'accepted')
+        self.picker.assert_called_once()
         self.assert_no_recording()
 
     def test_late_source_revocation_blocks_combined_menu(self):

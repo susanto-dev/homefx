@@ -57,8 +57,9 @@ For R9C, [completion checks](../tests/test_widget_retirement.py) now reopen
 the local profile after a verified completion, pause or ambiguous result.
 Verify storage failures and the actual resume prompt separately on device.
 P06 now rehearses [completion from a saved Video row](playback-plan.md#completion-from-a-saved-video-row)
-through the Next prompt and a separate local source choice. Recheck the
-successor after the picker. Verify cancellation and return focus on TV
+through the Next prompt and a separate local source choice. A callback
+during the last view check must stop a stale completion report before
+dispatch. Recheck the successor after the picker. Verify cancellation and return focus on TV
 before enabling any real handoff. Keep autoplay disabled.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
@@ -121,12 +122,19 @@ for both Development builds. MIT remains in force.
   without repeating path and link parsing on every poll. Measure the full
   interaction separately on Android before drawing device conclusions.
 - P01 stops a personal or external read when the selected title changes
-  during the account check. No extra external wait counts toward discovery.
+  during the account check. A profile change also stops further personal
+  reads, cancels a pending host choice and prevents restoring the previous
+  profile’s focus or reading resume data for its callback, even when both
+  profiles share a generation. Keep external
+  wait time separate from discovery.
 - P04 keeps the embedded subtitle choice tied to the recorder control
-  shown at selection. A replacement during dispatch leaves the outcome
+  shown at selection. A profile or saved view change cancels the choice
+  before dispatch, even with the same generation. A replacement during dispatch leaves the outcome
   uncertain. Do not retry automatically.
 - P06 rechecks the completion decision before approving Next and before
-  opening its source picker. Losing reporting ownership ends the offer.
+  opening its source picker. If refreshing the successor invalidates the
+  original list, stop before reading series progress again. Losing reporting
+  ownership ends the offer.
 
 See the [offline checks](playback-plan.md#offline-selection-checks).
 Device checks remain open.

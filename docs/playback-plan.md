@@ -726,10 +726,11 @@ skin requirement to Video.
 
 ### Completion from a saved Video row
 
-Use one [completion reviewer](../tools/widget_completion.py) for the local
-recorder. Deliver AV start and the terminal event to the same callback
-handle and review each before consuming the return target. Require
-independent evidence of time played and an unchanged history entry.
+Use one [reviewer](../tools/widget_completion.py) and callback handle
+for AV start and the terminal event. Review both before returning focus.
+Require independent played time and unchanged history. After the final
+view check, a newer callback blocks submission. Release a reservation
+only when the recorder provably received nothing or confirmed the result.
 A simulated pause preserves resume eligibility. A lost reply with a
 [private checkpoint](../tests/test_widget_reporting_restart.py) blocks
 another submission even after restarting the recorder. Bind the checkpoint

@@ -112,13 +112,17 @@ class WidgetNext:
         finally:
             self._lock.release()
 
-    def _candidate(self, origin):
+    def _candidate(self, origin, *, final=False):
         source, show, _, selection = self._origin._source
         route = source, show, self._successor['season'], selection
         if (self._read is None or self._latest is None or type(origin) is not EpisodeOrigin
                 or origin is self._origin or origin._source != route
                 or origin.identity != self._successor or origin._item[-1] != self._ids[1]
                 or not self._origin.valid() or not origin.valid()):
+            raise ValueError
+        # The successor probe may have refreshed the original list. Finish
+        # all view probes before checking the retained series revision.
+        if final and not self._origin.valid():
             raise ValueError
         self._checked(self._latest)
 
@@ -144,7 +148,7 @@ class WidgetNext:
         if not self._lock.acquire(blocking=False):
             return False
         try:
-            self._candidate(origin)
+            self._candidate(origin, final=True)
             if policy is not None and policy() is not True:
                 raise ValueError
             snapshot = self._fresh(self._completed['show_trakt_id'])
