@@ -162,6 +162,62 @@ class WidgetLocalRestartTests(TestCase):
         self.assertTrue(self.case.handle.terminal_captured)
         self.case.prompt.assert_not_called()
 
+    def _stop_during_final_checkpoint_read(self, deliver):
+        self.reopen()
+        read = self.open_checkpoint().read
+        results = []
+
+        def interrupted(*args, **kwargs):
+            activity = read(*args, **kwargs)
+            if self.restart.read.call_count == 2:
+                stop = self.case.handle.callback('onPlayBackStopped')
+                if deliver:
+                    results.append(stop())
+            return activity
+
+        self.restart.read.side_effect = interrupted
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.assertTrue(self.case.handle.terminal_captured)
+        self.assertEqual(results, [EventResult.ACCEPTED] if deliver else [])
+        self.case.prompt.assert_not_called()
+
+    def test_queued_stop_during_final_checkpoint_read_hides_position(self):
+        self._stop_during_final_checkpoint_read(False)
+
+    def test_delivered_stop_during_final_checkpoint_read_hides_position(self):
+        self._stop_during_final_checkpoint_read(True)
+
+    def test_changed_file_during_final_checkpoint_read_hides_position(self):
+        self.reopen()
+        read = self.open_checkpoint().read
+        other = '/homefx-rehearsal/other.mkv'
+
+        def switch(*args, **kwargs):
+            activity = read(*args, **kwargs)
+            if self.restart.read.call_count == 2:
+                self.case.menu._local.items[-1] = other
+            return activity
+
+        self.restart.read.side_effect = switch
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.assertEqual(self.case.menu.recorded, (other,))
+        self.case.prompt.assert_not_called()
+
+    def test_released_view_during_final_checkpoint_read_hides_position(self):
+        self.reopen()
+        read = self.open_checkpoint().read
+
+        def release(*args, **kwargs):
+            activity = read(*args, **kwargs)
+            if self.restart.read.call_count == 2:
+                self.case.menu._return = None
+            return activity
+
+        self.restart.read.side_effect = release
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.assertIsNone(self.case.menu._return)
+        self.case.prompt.assert_not_called()
+
     def test_owner_lost_during_final_checkpoint_read_hides_position(self):
         self.reopen()
         read = self.open_checkpoint().read

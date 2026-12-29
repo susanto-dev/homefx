@@ -634,32 +634,27 @@ service or activate Kodi playback.
 
 ### Reopen a local recording after restart
 
-Use the [private stop checkpoint](../tools/local_restart.py) only in a
-disposable synthetic profile. Before returning focus, save one partial
-sample from a tagged, stopped local recording. A newer stop can replace it.
-The private record contains an account namespace, generation, target digest,
-timestamp, position, duration and checksum. It contains no source path,
-raw account name or media bytes. The checksum detects accidental damage
-and cannot establish trust in a supplied file.
+In a disposable synthetic profile, [save](../tools/local_restart.py) one
+partial sample from a tagged local stop before returning focus. A newer
+stop can replace it. Store only account namespace, generation, target
+digest, timestamp, position, duration and checksum. The checksum detects
+accidental damage but cannot authenticate a file.
 
-[Restart checks](../tests/test_widget_local_restart.py) construct a fresh
-Video recorder. The viewer must select the authorized local fixture again.
-Require the same profile, generation, title, episode ID where applicable,
-file, edition and duration. Only the first local attempt can consult the
-checkpoint. Recheck it immediately before displaying a position, after the
-prompt and for the independent position sample. If another recorder saves
-a newer stop during the final view check, suppress the stale prompt even
-when no Trakt observation is available. Never mix this evidence with an in-memory predecessor. The media
-reader cannot supply either position. For [R9C comparisons](../tests/test_widget_restart_comparison.py),
-an optional independent local probe can supply verified synthetic Trakt
-activity for that title and profile. Use the latest verified activity,
-including deliberate rewinds and confirmed completion. Ask on conflicting
-clocks. Recheck both observations before showing or accepting a position
-and when verifying the landing. Omit the probe for offline use. An explicit
-absence permits a local offer, while malformed or changing evidence stops
-the decision. Never perform a service request in the probe.
-A saved position never grants file access or starts a seek. Device restart,
-storage isolation and actual landing still require separate acceptance.
+[After restart](../tests/test_widget_local_restart.py), reselect the
+authorized local fixture. Only the first local attempt may consult the
+checkpoint. Match profile, generation, title, episode ID if applicable,
+file, edition and duration. Suppress stale prompts on a new stop, account
+or file change, even offline. Never mix in a prior in-memory position
+or take positions from the media reader.
+
+For [R9C](../tests/test_widget_restart_comparison.py), an optional local
+probe supplies verified synthetic Trakt activity for this profile and
+title without service calls. Omit it offline. Explicit absence allows a
+local offer. Reject malformed or changing evidence. Use the latest verified
+activity, including rewinds and completions. Ask if clocks conflict.
+Recheck available evidence before display, after the prompt and at the
+independent landing sample. A position never authorizes access or a seek.
+Verify restart, storage isolation and landing separately on device.
 
 When reporting the terminal event in the rehearsal, pass the same private
 checkpoint to [WidgetCompletion](../tools/widget_completion.py) with the
