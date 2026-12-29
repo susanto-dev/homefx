@@ -294,7 +294,7 @@ class SourceHandoff:
                 elif (origin in ('supplied', 'cloud') and route == 'cloud' and self._cloud_fixture
                       and self._provider is not None and callable(confirm_cloud)):
                     status, prepared = prepare_cloud(self._cloud_fixture, self._provider, identity, title,
-                                                     generation, fixture, self._cancelled, self._current,
+                                                     generation, fixture, self._dispatch_guard, self._current,
                                                      confirm_cloud)
                     if prepared is not None:
                         self._cloud, candidate = prepared

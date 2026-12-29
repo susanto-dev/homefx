@@ -104,6 +104,30 @@ class CloudHandoffTests(DebridFixture, unittest.TestCase):
         self.player.getPlayingFile.return_value = URL + '1'
         self.assertEqual(self.menu.cloud_callbacks.sample(40, 100)(), EventResult.STALE)
 
+    def test_recycling_the_menu_row_after_dispatch_preserves_progress_and_releases_the_menu(self):
+        self.load()
+        self.assertEqual(self.choose(), ('accepted', None))
+        handle = self.menu.cloud_callbacks
+        self.title.clear()
+        self.assertEqual(handle.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertEqual(handle.sample(40, 100)(), EventResult.ACCEPTED)
+        self.assertEqual(self.choose(), ('busy', None))
+        handle.callback('onPlayBackStopped')()
+        self.assertTrue(handle.terminal_accepted)
+        self.title.update(TITLE)
+        self.assertEqual(self.choose(lambda *_: -1)[0], 'cancelled')
+        self.assertEqual(len(self.network.calls) - self.before, 3)
+        self.player.play.assert_called_once_with(item=URL)
+
+    def test_cloud_rights_still_guard_samples_after_the_menu_closes(self):
+        self.load()
+        self.assertEqual(self.choose(origin='supplied'), ('accepted', None))
+        handle = self.menu.cloud_callbacks
+        self.assertEqual(handle.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.rights.return_value = False
+        self.assertEqual(handle.sample(40, 100)(), EventResult.TERMINAL)
+        self.assertEqual(len(self.network.calls) - self.before, 3)
+
     def test_supplied_reference_uncertain_dispatch_never_falls_back_or_replays(self):
         self.load()
         self.player.play.side_effect = TimeoutError
