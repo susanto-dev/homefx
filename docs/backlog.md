@@ -2,8 +2,8 @@
 
 ## Owner rulings and next work
 
-The [seven rulings](decisions.md#2026-12-29--owner-rulings-r1-through-r7)
-settle direction. The [follow-up batches](playback-plan.md#follow-up-batches)
+The [first seven rulings](decisions.md#2026-12-29--owner-rulings-r1-through-r7)
+and [R8B and R9C](decisions.md#2026-12-29--r8b-and-r9c) settle direction. The [follow-up batches](playback-plan.md#follow-up-batches)
 track implementation and verification within existing items. Keep live
 actions disabled and MIT unchanged pending the relevant checks.
 
@@ -48,6 +48,12 @@ consent and rights clearance remain separate from passing automated tests.
   preserve earlier plays. [History recovery](../tests/test_history_restart.py)
   checks a private checkpoint against fresh history after restart. Never
   replay an uncertain mark. Reporting state still lives in memory.
+- **R8B and R9C** — [Recorded stops](../tests/test_completion_review.py) at
+  identical progress follow the simulated Trakt reply. [Resume choices](../tests/test_resume_choice.py)
+  cover rewinds, clock conflicts and later completion. The [prompt](../tests/test_resume_prompt.py)
+  discards changed positions. [Played time](../tests/test_viewing_evidence.py)
+  excludes tagged seek gaps and pauses. Verify Trakt’s exact
+  boundary and the cross-device prompt before live use.
 - **R7** — All 108 retained packages use MIT. Verify historical notices
   independently of future licence text before considering relicensing.
 
@@ -452,7 +458,7 @@ remain pending. See the [release record](releases.md).
 | B01 | Single repository, video add-on, Kodi 21 Python manifest | Kodi 21 manifests and packages build offline. TV reported Kodi 21.2 and Python 3.11.7 | Check Preview installation through repository 0.2.0 on a clean profile. Keep the Development Video profile separate |
 | B02 | List widgets and folder browsing | Real selection, save and 100+ movies passed. The [name finder](widgets.md#find-a-saved-list-by-name) reached the last of [100 saved lists](catalogue-workloads.md#find-a-saved-list-by-name) offline with three GETs. [Catalogue](selected-catalogue.md) adds Shared, Only in one list and containing lists | Verify one skin row after restart. Check finder focus and folder handoff, then overlap and full-list return paths with two rows |
 | B03 | Shows, seasons and episodes | Development Video offers seasons, cross-season filters and a [show dashboard](show-dashboard.md). The [interactive comparison](show-dashboard.md#offline-comparison) matched all eight rows with 36 simulated GETs versus 288 for separate opens | Compare live counts, unknown states and next episode. Check season navigation and refresh |
-| B04 | Continue, unfinished and next aired | [Combined movies](combined-movies.md), [selected episodes](selected-series.md), [paused title search](continue-widget.md#find-a-paused-title), per-show and account-wide feeds use read-only progress. The [show browser](selected-series.md#offline-comparison) matched three widget views offline with 46 GETs versus 138 for separate opens. Season jumps and title searches reused the same snapshot | Verify season and search focus on TV, ordering and partial progress separately from Next. Playback resume remains deferred |
+| B04 | Continue, unfinished and next aired | [Combined movies](combined-movies.md), [selected episodes](selected-series.md), [paused title search](continue-widget.md#find-a-paused-title), per-show and account-wide feeds use read-only progress. The [show browser](selected-series.md#offline-comparison) matched three widget views offline with 46 GETs versus 138 for separate opens. Season jumps and title searches reused the same snapshot | Verify season and search focus on TV, ordering and partial progress separately from Next. R9C · Check the latest verified resume suggestion without automatic seeking |
 | B05 | Save movies and browse upcoming titles | Preview saves demo movies locally. Development date views read existing lists. Trakt list adds have offline tests only | R2 · Test explicit Watchlist and owned-list changes, removal confirmation and uncertain outcomes. Check upcoming titles |
 | B06 | Manual mark watched | Local demo overrides work. Remote history addition is inactive | R3 · Verify undo latest and remove selected viewing preserve earlier plays. Keep bulk deletion disabled |
 | B07 | Title search | [Local matching](selected-catalogue.md) keeps the query on device. Offline, [one saved list](catalogue-workloads.md#search-one-saved-list) took 23 GETs for 2,000 matches versus 103 for 10,000 across five lists. [Trakt metadata searches](title-search.md#offline-workload) send the query to Trakt and took 21 GETs for 2,000 titles offline. Paging added none | Check keyboard and list picker cancellation, result focus and paging on TV. Verify folder actions recheck references and end local search |
@@ -513,8 +519,8 @@ Real-Debrid recovery offline. TV testing remains deferred.
 | P02 | Optional Umbrella handoff experiment | [Pinned route and licence inspection](umbrella-feasibility.md) complete. No adapter enabled | Verify installed provenance and supported interface before any handoff. Test a movie, episode and cancellation |
 | P03 | Native playback coordination | [Local rehearsal](playback-plan.md#offline-local-playback) checks single dispatch, lost acknowledgement, account changes, stale events and the selected file. [Continue return](playback-plan.md#return-to-continue) finds a moved row offline | Verify the Kodi adapter can match real callbacks to the correct selection and account, including cancellation |
 | P04 | Playback, subtitles, seek/resume, cancellation/errors | [Offline subtitle controls](subtitle-feasibility.md#offline-manual-controls) cover manual selection, search cancellation and pending stop, end or error during track choice | Check picture, sound, track identity and visibility, manual search, delay, seek, stop, errors and return navigation on TV |
-| P05 | Resume and Trakt scrobbling ownership | [Offline resume prompt](playback-plan.md#resume-and-next-episode-offers) requires a measured stop from the preceding session dispatch with matching title, file and account | R1 · Verify HomeFX alone manages resume and reporting for its identified sessions, including completion and correction |
-| P06 | Next aired episode / offer next aired unwatched | [Offline next offer](playback-plan.md#resume-and-next-episode-offers) requires a tagged end, a reconciled episode pair and a separate source choice. Fresh simulated series reads recheck watched state after approval and source selection | Verify real end events, cancellation and watched reconciliation before offering a successor on TV |
+| P05 | Resume and Trakt scrobbling ownership | [Offline resume prompt](playback-plan.md#resume-and-next-episode-offers) requires a measured stop from the preceding session dispatch with matching title, file and account | R1, R8B and R9C · Verify sole reporting, Trakt completion semantics, manual corrections and account-bound resume conflicts |
+| P06 | Next aired episode / offer next aired unwatched | [Offline next offer](playback-plan.md#resume-and-next-episode-offers) requires a tagged end, a reconciled episode pair and a separate source choice. Fresh simulated series reads recheck watched state after approval and source selection | R8B · Reconcile completion before offering an aired successor. Check cancellation, failure and seek-only stops on TV |
 
 ## Distribution, quality and governance
 

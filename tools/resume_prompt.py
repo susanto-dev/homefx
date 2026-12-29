@@ -1,0 +1,92 @@
+"""One viewer decision at AV start. Fabricated reads only, no seek or write."""
+from dataclasses import dataclass
+from datetime import datetime
+
+from tools.native_session import RecordingSession
+from tools.resume_choice import Activity, ResumeChoice, _utc, _edition, recommend
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class ResumeView:
+    """Trusted fixture snapshot. Use None for unavailable Trakt or unknown stop time."""
+    account: str
+    fixture: str
+    edition: str
+    duration: float
+    stopped_at: datetime | None
+    trakt: Activity | None
+    stopped_edition: str | None = None  # Attested for the predecessor, never inferred.
+
+
+def prompt_resume(session, selection, *, account, as_of, read, prompt):
+    """Offer verified offsets, 'beginning' and 'cancel', without applying a choice.
+
+    Bind the original dispatch before any callbacks. The read probe supplies
+    fresh media and account evidence. Only its predecessor can supply a local
+    position. The picker returns an integer option index or an explicit action.
+    """
+    stale = ('stale', None)
+    if (type(session) is not RecordingSession or selection is None or selection is not session.current
+            or selection._playing_file is None or type(account) is not str):
+        return stale
+
+    def active():
+        return (selection._eligible('playing') and selection._file_and_owner_active()
+                and not selection._resume_closed and selection is session.current)
+
+    def load():
+        view = read()
+        if (type(view) is not ResumeView or type(view.account) is not str or view.account != account
+                or type(view.fixture) is not str or view.fixture != selection._selected._fixture):
+            return None
+        previous = source() if source else None
+        bookmark = previous.stopped_bookmark() if previous is not None else None
+        local = None
+        if (bookmark and bookmark['identity'] == selection._identity
+                and bookmark['fixture'] == view.fixture and bookmark['generation'] == selection._generation):
+            if not _edition(view.stopped_edition):
+                return (view, None, ResumeChoice('review_media')) if active() else None
+            local = Activity(account, selection._generation, selection._identity, view.stopped_edition,
+                             bookmark['duration'], view.stopped_at, bookmark['position'], True)
+        choice = recommend(selection._identity, account, selection._generation,
+                           view.edition, view.duration, as_of=as_of, local=local, trakt=view.trakt)
+        return (view, local, choice) if active() else None
+
+    result = stale
+    source = None
+
+    def ask():
+        nonlocal result, source
+        # Share the native one-shot dialog and retire its separate local offer.
+        with selection._lock:
+            source, selection._resume_source = selection._resume_source, None
+        snapshot = load()
+        if snapshot is None:
+            return False
+        choice = snapshot[2]
+        if choice.state not in ('suggest', 'ask'):
+            result = (choice.state, None)
+            return False
+        view, local, _ = snapshot
+        # Display only verified timestamps for the options on screen.
+        times = tuple((origin, item.at if _utc(item.at) and item.at <= as_of else None)
+                      for origin, item in (('local', local), ('trakt', view.trakt))
+                      if item and any(label in (origin, 'both') for label, _ in choice.options))
+        answer = prompt(choice, ('beginning', 'cancel'), times)
+        if type(answer) is str and answer == 'cancel':
+            result = ('cancelled', None)
+            return False
+        if not active() or load() != snapshot:
+            return False
+        if type(answer) is str and answer == 'beginning':
+            result = ('beginning', None)
+        elif type(answer) is int and 0 <= answer < len(choice.options):
+            result = ('resume', choice.options[answer][1])
+        else:
+            return False
+        return True
+
+    accepted = selection._offer('playing', ask, active)
+    if result[0] in ('beginning', 'resume') and accepted is not True:
+        return stale
+    return result
