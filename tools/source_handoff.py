@@ -92,13 +92,13 @@ class SourceHandoff:
     def cloud_callbacks(self):
         return self._cloud.callbacks if self._cloud else None
 
-    def resume_local(self, callbacks, *, started_ns, as_of, read, prompt):
+    def resume_local(self, callbacks, *, started_ns, as_of, read, prompt, restart_read=None):
         """After tagged AV start, rehearse one choice for this profile. Never seek.
 
         Bind resume_account at construction. Replace the coordinator on profile
         changes. The fixture supplies the original AV start time in nanoseconds.
         """
-        return self._resume(callbacks, started_ns, as_of, read, prompt, provider=False)
+        return self._resume(callbacks, started_ns, as_of, read, prompt, provider=False, restart_read=restart_read)
 
     def resume_provider(self, callbacks, *, started_ns, as_of, read, prompt):
         """Review verified Trakt progress for direct media or an existing download.
@@ -119,7 +119,7 @@ class SourceHandoff:
             return self._cloud
         return None
 
-    def _resume(self, callbacks, started_ns, as_of, read, prompt, *, provider):
+    def _resume(self, callbacks, started_ns, as_of, read, prompt, *, provider, restart_read=None):
         if not self._lock.acquire(blocking=False):
             return 'busy', None
         try:
@@ -129,6 +129,9 @@ class SourceHandoff:
                     or self._landing is not None or type(account) is not str):
                 return 'stale', None
             selection = session.current
+            if restart_read is not None and (provider or self._previous_local is not None
+                                             or selection._attempt_id != 1 or not callable(restart_read)):
+                return 'stale', None
             evidence = ViewingEvidence(session)
             if not evidence.observe(selection, 'start', started_ns):
                 return 'stale', None
@@ -157,7 +160,8 @@ class SourceHandoff:
                 return view
 
             decision, landing = record_resume(session, selection, account=account, as_of=as_of,
-                                              read=remote if provider else read, prompt=guarded_prompt)
+                                              read=remote if provider else read, prompt=guarded_prompt,
+                                              restart_read=restart_read)
             if provider and (not selection._recording_active() or not same_profile()
                              or callbacks.terminal_captured or callbacks.sequence != 1):
                 return 'stale', None

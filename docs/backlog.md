@@ -29,6 +29,9 @@ without an extra provider request. R9C now rehearses [Trakt resume](playback-pla
 on both routes with separate evidence of the landing position. Local
 bookmarks stay on the local route. Confirm real seek timing, subtitle
 visibility, focus and cancellation on the Android device separately.
+P04 and P05 also cover [a measured local stop across a simulated restart](playback-plan.md#reopen-a-local-recording-after-restart).
+Verify an actual offline restart and local resume on the Galaxy S23 after
+device approval. Managed copies remain deferred.
 P06 now rehearses [completion from a saved Video row](playback-plan.md#completion-from-a-saved-video-row)
 through the Next prompt and a separate local source choice. Recheck the
 successor after the picker. Verify cancellation and return focus on TV

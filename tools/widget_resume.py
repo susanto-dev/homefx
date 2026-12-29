@@ -53,9 +53,13 @@ def _view(progress, source, selection, previous, as_of, route):
                       local.at if local else None, progress.trakt, local.edition if local else None)
 
 
-def resume_local(source, callbacks, *, started_ns, as_of, read, prompt):
-    """Offer R9C after AV start. Recheck access around progress reads and the dialog."""
-    return _resume(source, callbacks, started_ns, as_of, read, prompt, provider=False)
+def resume_local(source, callbacks, *, started_ns, as_of, read, prompt, restart=None):
+    """Offer R9C after AV start. On restart, read supplies media facts only.
+
+    The first local attempt can recover one measured stop from a private
+    checkpoint. Do not mix it with supplied positions or connected activity.
+    """
+    return _resume(source, callbacks, started_ns, as_of, read, prompt, provider=False, restart=restart)
 
 
 def resume_provider(source, callbacks, *, started_ns, as_of, read, prompt):
@@ -68,7 +72,7 @@ def _bound(source, account):
             and source._account == source._menu._resume_account == account)
 
 
-def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider):
+def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, restart=None):
     stale = ('stale', None)
     if (type(source) is not WidgetSource or type(source._account) is not str or not _utc(as_of)
             or not callable(read) or not callable(prompt) or not source._lock.acquire(blocking=False)):
@@ -90,12 +94,21 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider):
             offer = menu.resume_local
         if selection is None or selection._resume_closed:
             return stale
+        if restart is not None:
+            from tools.local_restart import LocalRestart
+            if (provider or type(restart) is not LocalRestart or previous is not None
+                    or selection._attempt_id != 1 or selection._resume_source is not None):
+                return stale
+            origin = source._return[1]
+            episode = origin._item[-1] if origin.identity['kind'] == 'episode' else None
+        view = None
         withdrawn = False
         startup = True
 
         def active():
             current = source.provider_active(callbacks) is selection if provider else source.active(callbacks)
-            return current and _bound(source, account)
+            return (current and _bound(source, account)
+                    and (restart is None or restart._owns(account, selection._generation)))
 
         def eligible():
             # The origin guard can capture an event during active(). Poll
@@ -104,17 +117,33 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider):
                     and (not startup or not selection._resume_closed and selection._sequence == 1))
 
         def fresh():
+            nonlocal view
+            view = None
             if withdrawn or not eligible():
                 return None
             progress = read()
             if not eligible():
                 return None
-            return _view(progress, source, selection, previous, as_of, route)
+            if restart is not None and (type(progress) is not WidgetProgress
+                                        or progress.local is not None or progress.trakt is not None):
+                return None
+            view = _view(progress, source, selection, previous, as_of, route)
+            return view
+
+        def restart_read():
+            # Called after each validated view, including the separate
+            # landing observation. Never carry the previous offset forward.
+            if view is None or withdrawn or not eligible():
+                return None
+            activity = restart.read(account, selection._generation, dict(selection._identity),
+                                    view.fixture, view.edition, episode_id=episode)
+            return activity if eligible() else None
 
         def guarded_prompt(*args):
             return prompt(*args) if eligible() else None
 
-        decision = offer(callbacks, started_ns=started_ns, as_of=as_of, read=fresh, prompt=guarded_prompt)
+        options = {'restart_read': restart_read} if restart is not None else {}
+        decision = offer(callbacks, started_ns=started_ns, as_of=as_of, read=fresh, prompt=guarded_prompt, **options)
         startup = False
         # A late veto also retires the one-shot verifier's captured read.
         withdrawn = not active() or callbacks.sequence != 1

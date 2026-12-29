@@ -39,7 +39,7 @@ def prompt_resume(session, selection, *, account, as_of, read, prompt):
     return _prompt_resume(session, selection, account=account, as_of=as_of, read=read, prompt=prompt)
 
 
-def _prompt_resume(session, selection, *, account, as_of, read, prompt, recording=None):
+def _prompt_resume(session, selection, *, account, as_of, read, prompt, recording=None, restart_read=None):
     stale = ('stale', None)
     if (type(session) is not RecordingSession or selection is None or selection is not session.current
             or selection._playing_file is None or type(account) is not str):
@@ -59,7 +59,15 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
         previous = source() if source else None
         bookmark = previous.stopped_bookmark() if previous is not None else None
         local = None
-        if (bookmark and bookmark['identity'] == selection._identity
+        if restart_read is not None:
+            # The saved Video adapter reopens private evidence with each view.
+            # A fresh recorder has no live predecessor or provider progress.
+            local = restart_read()
+            if (source is not None or view.trakt is not None or type(local) is not Activity
+                    or local.completed is not False or not _utc(local.at) or local.at > as_of
+                    or local.edition != view.edition or local.duration != view.duration):
+                return None
+        elif (bookmark and bookmark['identity'] == selection._identity
                 and bookmark['fixture'] == view.fixture and bookmark['generation'] == selection._generation):
             if not _edition(view.stopped_edition):
                 return (view, None, ResumeChoice('review_media')) if active() else None
