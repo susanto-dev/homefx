@@ -7,12 +7,12 @@ to the existing items. No new implementation batch is open for downloads.
 
 - **P01, P03–P06** — Add the [Galaxy S23 airplane mode check](playback-plan.md#phone-airplane-mode-check)
   to the authorized local milestone. Keep managed offline copies deferred.
-- **B10, Q04** — On modest Android TV and phone hardware, record device,
-  Kodi and skin versions, dataset and cache state. Time cold startup to
-  first usable widget, warm reload, long-list navigation, source selection
-  and player handoff separately. Compare request counts, memory, focus and
-  cancellation before and after a change. Preserve freshness, account
-  boundaries and test coverage. Keep audits off the startup path.
+- **B10, Q04** — Record devices, Kodi and skin versions,
+  dataset and cache state. Time cold startup to first widget, warm reload,
+  long lists, source selection and handoff separately. Compare requests,
+  memory, focus and cancellation. Keep audits off startup.
+- **R5** — [Discovery](../tests/test_source_discovery.py) blocks automatic
+  and manual simulated searches on view loss.
 - **G02, G03, Q01, Q02, R02, R03** — Follow the [brand and release review](security.md#brand-and-release-review).
   Public guide wording verified after #285. Keep artwork rights,
   third-party terms and the R7 licence decision open.

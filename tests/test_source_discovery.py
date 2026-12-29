@@ -235,6 +235,55 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(self.menu.timing.total_ns, 108)
         self.assertNotIn('external', self.calls)
 
+    def test_view_closed_during_last_personal_read_blocks_automatic_search(self):
+        self.picker.return_value = -1
+        result = self.choose(view_current=lambda: 'cloud' not in self.calls)
+        self.assertEqual(result, 'cancelled')
+        self.assertEqual(self.calls, ['local', 'supplied', 'cloud'])
+        self.assertEqual(self.menu.timing, DiscoveryTiming(total_ns=108))
+        self.assertNotIn('external', self.menu.waits_ns)
+        self.picker.assert_not_called()
+
+    def test_manual_alternatives_cannot_leave_a_withdrawn_view(self):
+        self.picker.side_effect = ['search', -1]
+        result = self.choose(local=self.reader('local', 3, [row()]),
+                             view_current=lambda: not self.picker.called)
+        self.assertEqual(result, 'cancelled')
+        self.assertEqual(self.calls, ['local', 'supplied', 'cloud'])
+        self.assertEqual(self.menu.timing, DiscoveryTiming(3, 108, 108, 108))
+        self.picker.assert_called_once()
+
+    def test_view_lost_in_final_owner_check_vetoes_search_and_picker(self):
+        live = True
+        checking = False
+
+        def view():
+            nonlocal checking
+            checking = True
+            return live
+
+        def owner():
+            nonlocal live
+            if checking:
+                live = False
+            return 7
+
+        self.menu._current = owner
+        self.assertEqual(self.choose(view_current=view), 'cancelled')
+        self.assertEqual(self.calls, ['local', 'supplied', 'cloud'])
+        self.picker.assert_not_called()
+
+    def test_search_view_failure_sends_nothing_and_does_not_poison_reopen(self):
+        for failure in (None, 1, RuntimeError('private')):
+            with self.subTest(failure=failure):
+                self.calls.clear()
+                self.picker.return_value = -1
+                self.assertEqual(self.choose(view_current=Mock(side_effect=[failure])), 'state_unavailable')
+                self.assertNotIn('external', self.calls)
+                self.assertEqual(self.menu.timing.automatic_calls, 0)
+                self.assertEqual(self.choose(view_current=lambda: True), 'cancelled')
+                self.assertEqual(self.menu.timing.automatic_calls, 1)
+
     def test_missing_or_overflowed_time_is_not_reported_as_zero_wait(self):
         for invalid in (True, -1, 2**63):
             with self.subTest(invalid=invalid):

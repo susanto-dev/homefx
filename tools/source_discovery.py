@@ -4,7 +4,7 @@ from threading import Lock
 from time import monotonic_ns
 
 from tools.direct_selection import _title
-from tools.native_playback import _blocked_owner
+from tools.native_playback import PlaybackResult, _blocked_owner
 from tools.personal_sources import _group
 from tools.source_handoff import SourceHandoff
 from resources.lib.playback_events import _integer
@@ -57,13 +57,28 @@ class SourceDiscovery(SourceHandoff):
             self._interruption = _blocked_owner(self._cancelled, self._current, self._generation)
         return self._interruption
 
-    def _read(self, origin, reader, title, identity, *, manual=False):
+    def _view_lost(self, view_current):
+        if view_current is None:
+            return False
+        try:
+            current = view_current()
+        except Exception:
+            current = None
+        if current is True:
+            return False
+        self._interruption = PlaybackResult.CANCELLED if current is False else PlaybackResult.STATE_UNAVAILABLE
+        return True
+
+    def _read(self, origin, reader, title, identity, *, manual=False, view_current=None):
         # Time callbacks only, excluding user decisions. An invalid timer
         # cannot turn an unknown result into permission to search elsewhere.
         self.waits_ns[origin] = None
         try:
             start = self._clock()
-            if not _integer(start) or self._blocked() is not None or _title(identity) != title:
+            # Either the picker or the final owner probe can withdraw
+            # the view. Finish with a local check before sharing a title.
+            if (not _integer(start) or self._view_lost(view_current) or self._blocked() is not None
+                    or self._view_lost(view_current) or _title(identity) != title):
                 return None
             try:
                 if origin == 'external':
@@ -81,10 +96,13 @@ class SourceDiscovery(SourceHandoff):
         except Exception:
             return None
         finally:
-            duration = self.waits_ns[origin]
-            total = self.timing.total_ns
-            elapsed = total + duration if duration is not None and total is not None else None
-            self.timing = replace(self.timing, total_ns=elapsed if _integer(elapsed) else None)
+            if origin == 'external' and self._interruption is not None:
+                self.waits_ns.pop(origin, None)
+            else:
+                duration = self.waits_ns[origin]
+                total = self.timing.total_ns
+                elapsed = total + duration if duration is not None and total is not None else None
+                self.timing = replace(self.timing, total_ns=elapsed if _integer(elapsed) else None)
 
     def choose(self, identity, *, local, supplied, cloud, picker, local_only=False, scope=None,
                confirm=None, confirm_cloud=None, search=None, reviewed=False, configured=False, enabled=False,
@@ -130,7 +148,7 @@ class SourceDiscovery(SourceHandoff):
             manual = False
 
             def external(request):
-                return self._read('external', search, request, identity, manual=manual)
+                return self._read('external', search, request, identity, manual=manual, view_current=view_current)
 
             def guarded_picker(labels, unknown, can_search):
                 nonlocal manual
