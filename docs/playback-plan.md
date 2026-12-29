@@ -194,7 +194,11 @@ download or fallback is needed for this playable fixture.
 For supported host links the [restart wrapper](../tools/direct_restart.py)
 records a pending marker before the simulated resolution request. Use one
 private directory for each provider store. An interrupted request can leave
-a marker even before dispatch. Block further submissions after reopening
+a marker even before dispatch. Release the journal lock before the provider
+call so a [competing picker](../tests/test_direct_overlap.py) can see the
+pending marker while a reply is outstanding. Require the same attempt
+identifier to clear it after a definitive response. Earlier pending records
+without an identifier still block submission. Block further submissions after reopening
 until the outcome can be established. Neither a new login nor a download
 listing proves the result. There is no automatic reset. A lost player
 acknowledgement after a known resolution is a separate uncertainty.

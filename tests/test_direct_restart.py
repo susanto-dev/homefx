@@ -110,6 +110,36 @@ class DirectRestartTests(DebridFixture, unittest.TestCase):
         self.assertEqual(len(self.network.calls), before + 1)
         self.assert_blocked('uncertain')
 
+    def test_late_result_cannot_clear_another_reservation_on_the_same_grant(self):
+        selection = self.prepare()
+        before = len(self.network.calls)
+        self.network.responses.append(RESOLVED)
+        provider = self.provider
+        original = provider._session.unrestrict
+        replaced = []
+
+        def replace(*args, **kwargs):
+            result = original(*args, **kwargs)
+            marker = provider._read_row()
+            marker[-1] = 'a' * 32 if marker[-1] != 'a' * 32 else 'b' * 32
+            provider._save(marker)
+            replaced.append(marker)
+            return result
+
+        with patch.object(provider._session, 'unrestrict', replace):
+            self.assertEqual(self.session.play_with_recovery(*selection),
+                             (PlaybackResult.RESOLVE_FAILED, 'uncertain'))
+        self.assertEqual(len(self.network.calls), before + 1)
+        self.assertEqual(replaced, [provider._read_row()])
+        self.assert_blocked('uncertain')
+
+    def test_unclassified_provider_error_does_not_expose_details_or_clear_reservation(self):
+        selection = self.prepare()
+        with patch.object(self.provider._session, 'unrestrict', side_effect=OSError('private')):
+            self.assertEqual(self.session.play_with_recovery(*selection),
+                             (PlaybackResult.RESOLVE_FAILED, 'uncertain'))
+        self.assert_blocked('uncertain')
+
     def test_missing_marker_and_failed_write_are_not_permission_to_post(self):
         selection = self.prepare()
         before = len(self.network.calls)
