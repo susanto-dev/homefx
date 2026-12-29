@@ -192,6 +192,33 @@ class WidgetProviderResumeTests(DebridFixture, TestCase):
         self.assertFalse(accepted)
         self.assertFalse(observe_landing(self.source, self.handle, 2))
 
+    def test_local_landing_rejects_swapped_selection_player(self):
+        self.check_swapped_adapter('local')
+
+    def test_direct_landing_rejects_swapped_file_reader(self):
+        self.check_swapped_adapter('direct')
+
+    def test_cloud_landing_rejects_swapped_adapter_receiver(self):
+        self.check_swapped_adapter('cloud')
+
+    def check_swapped_adapter(self, route):
+        self.start(route)
+        action = resume_local if route == 'local' else resume_provider
+        self.assertEqual(self.decide(action), ('resume', 2400))
+        session = self.source._menu._resume_session(self.handle, route != 'local')
+        player = {'local': self.source._local, 'direct': self.source._media, 'cloud': self.source._sink}[route]
+        other = FixtureRecorder()
+        other.items = player.items.copy()
+        if route == 'local':
+            session.current._player = other
+        elif route == 'direct':
+            session._player._read_file = other.getPlayingFile
+        else:
+            session._player._player = other
+        self.sample()
+        self.assertFalse(observe_landing(self.source, self.handle, 1))
+        self.assertFalse(observe_landing(self.source, self.handle, 2))
+
     def test_local_landing_rejects_replaced_session_player(self):
         self.check_replaced_recorder('local')
 
