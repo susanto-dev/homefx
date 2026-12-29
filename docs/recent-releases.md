@@ -654,3 +654,19 @@ seasons of 100 fabricated episodes in reverse order. One host run measured
 and direct counting. Median join times over ten runs were 35.24 and 25.69 ms.
 This excludes network, Kodi rendering and Android startup. Request counts
 are unchanged. Device results remain open.
+
+## List menu commands (0.17.98)
+
+Development Video builds the paged and full list shortcuts once per render.
+Each title keeps its own context menu, details and discovery links. The
+[menu tests](../tests/test_paged_titles_ui.py) cover repeated opens and
+filtered pages. The commands expire with the directory. No account cache,
+new request or widget URL change is required. Preview remains synthetic.
+
+With 1,000 fabricated movies in the widget benchmark, URL builds fell from
+5,000 to 3,002. Both versions made 13 simulated GETs. Over ten alternating
+pairs on one host, median time fell from 136.75 to 113.81 ms. A separate
+sample measured peak traced Python allocations of 4,040,071 and 3,681,031
+bytes respectively. Kodi doubles exclude device rendering and real network
+latency. Measure first usable render, memory, cancellation and focus on
+Android before drawing conclusions about TV performance.

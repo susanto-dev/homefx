@@ -363,6 +363,9 @@ class WidgetDirectoryUI:
 
     def _stage(self, route, params, rows):
         route = _PAGED_VIEWS.get(route, route)
+        # Only these list shortcuts are identical across every title. Keep
+        # their immutable commands local to this render and each menu separate.
+        paged_command = full_command = None
         staged = []
         for row in rows:
             if self.cancelled():
@@ -540,9 +543,11 @@ class WidgetDirectoryUI:
                                   item=row['item_ref'])
                 item.addContextMenuItems([('Show containing lists', 'Container.Update(' + lists + ')')])
             if route == 'trakt_list':
-                paged = self._url('trakt_list_page', ref=params['ref'], page=1,
-                                  **({'filter': params['filter']} if 'filter' in params else {}))
-                item.addContextMenuItems([('Open paged list', 'Container.Update(' + paged + ')')])
+                if paged_command is None:
+                    paged = self._url('trakt_list_page', ref=params['ref'], page=1,
+                                      **({'filter': params['filter']} if 'filter' in params else {}))
+                    paged_command = 'Container.Update(' + paged + ')'
+                item.addContextMenuItems([('Open paged list', paged_command)])
             if route == 'trakt_list' and row.get('kind') == 'show':
                 show_view = self._url('trakt_show_unwatched', ref=params['ref'], item=row['item_ref'])
                 item.addContextMenuItems([('Aired unwatched episodes — all regular seasons',
@@ -614,6 +619,10 @@ class WidgetDirectoryUI:
                 scope = row if route == 'trakt_combined_sources' else params
                 paged = self._url('trakt_combined_page', ref=scope['ref'], filter=scope['filter'], page=1)
                 item.addContextMenuItems([('Open paged list', 'Container.Update(' + paged + ')')])
+            elif route == 'trakt_list':
+                if full_command is None:
+                    full_command = 'Container.Update(' + self._url('trakt_list', ref=params['ref']) + ')'
+                item.addContextMenuItems([('Open full list', full_command)])
             elif 'ref' in params:
                 full_list = self._url('trakt_list', ref=params['ref'])
                 item.addContextMenuItems([('Open source list' if route == 'trakt_discovery' else 'Open full list',

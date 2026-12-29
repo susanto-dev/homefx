@@ -240,3 +240,13 @@ For each open item, record the applicable version and terms, evidence,
 required notices, reviewer and disposition. Refer unresolved legal questions
 for qualified review. Keep relicensing blocked until all applicable checks
 are documented and conflicts resolved or affected material excluded.
+
+## Preview 0.17.98
+
+All 42 ZIP members matched source. Only the manifest version and
+trakt_widget_ui.py changed from 0.17.97. The change reuses locally built
+menu strings and adds no imports, assets or third-party code. The ZIP
+SHA-256 is
+`00dfae690d01eca326566188e7f52aa7b64503d353fd8063fd86f5b8981025f4`.
+All 112 candidate inventory hashes and MIT notices matched. The 111
+previous archives remain unchanged. R7 rights questions remain open.
