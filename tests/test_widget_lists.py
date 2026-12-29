@@ -1,0 +1,169 @@
+"""Offline saved Video movie changes and recovery without a skin dependency."""
+from dataclasses import replace
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import Mock, call
+
+import test_trakt_episode_filter as episodes
+from widget_fixtures import WidgetDirectoryFixture
+from tools.episode_origin import EpisodeOrigin
+from tools.list_origin import ListOrigin
+from tools.list_recovery import ListChange, ListRef, Membership, WATCHLIST
+from tools.widget_lists import WidgetLists
+from tools.widget_source import WidgetSource
+from tools.widget_target import WidgetTarget
+from resources.lib.trakt_actions import ActionResult
+
+
+OWN = ListRef(9, 'me', 'My $INFO[fixture]', True)
+LIKED = ListRef(2, 'creator', 'Liked', False)
+ABSENT = Membership(4, OWN, 10, False, True, 'movie')
+
+
+class WidgetListTests(WidgetDirectoryFixture, TestCase):
+    def setUp(self):
+        super().setUp()
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.ref = self.library.widget_sources()['items'][0]['ref']
+        self.lists = Mock(return_value=[LIKED, OWN])
+        self.read = Mock(return_value=ABSENT)
+        self.record = Mock(return_value=ActionResult('confirmed', 'added'))
+        self.pick = Mock(return_value=1)
+        self.confirm = Mock(return_value=True)
+        self.generation = 4
+        self.actions = self.open_movie()
+
+    def bind(self, target):
+        return WidgetLists(self.folder, target, read_lists=self.lists, read_membership=self.read,
+                           record=self.record)
+
+    def open_movie(self, *, paged=False, index=0):
+        library = self.reopen()
+        result = library.widget_list_page(self.ref, 1) if paged else library.widget_list(self.ref)
+        self.origin = ListOrigin(self.ref, result, index)
+        self.source = WidgetSource(self.generation, lambda: self.abort, lambda: self.generation,
+                                   account='synthetic-a')
+        self.calls.clear()
+        return self.bind(WidgetTarget(self.source, self.origin))
+
+    def prompt(self, operation='add'):
+        return self.actions.prompt(operation, pick=self.pick, confirm=self.confirm)
+
+    def test_selected_list_never_grants_write_access_or_appears_as_an_implicit_destination(self):
+        self.assertEqual(self.prompt(), 'confirmed')
+        self.pick.assert_called_once_with('Add movie #10 to', ('Watchlist', 'Owned list #9 — My ＄INFO(fixture)'))
+        self.confirm.assert_called_once_with('Add movie #10 to Owned list #9 — My ＄INFO(fixture)?')
+        self.lists.assert_called_once_with('synthetic-a', 4)
+        change = ListChange(4, OWN, 10, 'add', 'movie')
+        self.assertEqual(self.read.call_args_list, [call('synthetic-a', change)] * 2)
+        self.record.assert_called_once_with('synthetic-a', change)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.source.recorded, ())
+
+    def test_watchlist_removal_from_directory_rechecks_membership_after_consent(self):
+        self.actions = self.open_movie(paged=True)
+        self.pick.return_value = 0
+        present = replace(ABSENT, destination=WATCHLIST, present=True)
+        self.read.side_effect = [present, replace(present, present=False), present, present]
+        self.assertEqual(self.prompt('remove'), 'blocked')
+        self.record.assert_not_called()
+        self.record.return_value = ActionResult('confirmed', 'removed')
+        self.assertEqual(self.prompt('remove'), 'confirmed')
+        self.confirm.assert_called_with('Remove movie #10 from Watchlist?')
+        self.record.assert_called_once_with('synthetic-a', ListChange(4, WATCHLIST, 10, 'remove', 'movie'))
+
+    def test_lost_reply_survives_restart_and_reorder_without_replay_or_cross_title_read(self):
+        self.record.side_effect = TimeoutError('private')
+        self.assertEqual(self.prompt(), 'pending')
+        checkpoint = (self.folder / 'simulated-list-change.json').read_text()
+        self.assertNotRegex(checkpoint, 'synthetic|fixture|INFO|private|movie #|plugin://')
+        self.read.reset_mock()
+        self.confirm.reset_mock()
+        self.items.insert(0, dict(type='movie', movie=dict(ids=dict(trakt=11), title='Other')))
+        self.actions = self.open_movie()
+        self.assertEqual(self.actions.check(), 'pending')
+        self.assertEqual(self.actions.retry(self.confirm), 'pending')
+        self.read.assert_not_called()
+        self.confirm.assert_not_called()
+        self.actions = self.open_movie(paged=True, index=1)
+        self.assertEqual(self.actions.check(), 'unchanged')
+        self.assertEqual(self.prompt(), 'pending')
+        self.read.return_value = replace(ABSENT, present=True)
+        self.assertEqual(self.actions.check(), 'observed')
+        self.assertEqual(self.actions.check(), 'idle')
+        self.record.assert_called_once()
+
+    def test_retry_is_explicit_and_requires_current_ownership_and_escaped_renamed_destination(self):
+        self.record.side_effect = [TimeoutError(), ActionResult('confirmed', 'added')]
+        self.assertEqual(self.prompt(), 'pending')
+        self.actions = self.open_movie()
+        self.read.return_value = replace(ABSENT, destination=replace(OWN, writable=False))
+        self.confirm.reset_mock()
+        self.assertEqual(self.actions.retry(self.confirm), 'pending')
+        self.confirm.assert_not_called()
+        renamed = replace(OWN, name='New $VAR[name]')
+        self.read.return_value = replace(ABSENT, destination=renamed)
+        self.confirm.return_value = False
+        self.assertEqual(self.actions.retry(self.confirm), 'cancelled')
+        self.assertIn('New ＄VAR(name)', self.confirm.call_args.args[0])
+        self.record.assert_called_once()
+        self.confirm.return_value = True
+        self.assertEqual(self.actions.retry(self.confirm), 'confirmed')
+        self.assertEqual(self.record.call_count, 2)
+        self.record.assert_called_with('synthetic-a', ListChange(4, renamed, 10, 'add', 'movie'))
+
+    def test_withdrawn_origin_during_confirmation_cannot_record(self):
+        def withdraw(_):
+            self.preferences.save('synthetic-a', [])
+            return True
+
+        self.confirm.side_effect = withdraw
+        self.assertNotEqual(self.prompt(), 'confirmed')
+        self.record.assert_not_called()
+        self.assertEqual(self.actions.check(), 'stale')
+
+    def test_reentrant_actions_and_lost_generation_during_recording_keep_checkpoint(self):
+        nested = []
+
+        def switch(*_):
+            nested.extend([self.actions.check(), self.actions.retry(self.confirm), self.prompt()])
+            self.generation += 1
+            return ActionResult('confirmed', 'added')
+
+        self.record.side_effect = switch
+        self.assertEqual(self.prompt(), 'pending')
+        self.assertEqual(nested, ['busy'] * 3)
+        self.read.reset_mock()
+        self.assertEqual(self.open_movie().check(), 'stale')
+        self.read.assert_not_called()
+        self.record.assert_called_once()
+
+    def test_episode_selection_cannot_be_converted_to_a_whole_show_edit(self):
+        data = episodes.EpisodeFilterTests()
+        self.addCleanup(data.doCleanups)
+        data.setUp()
+        scope = data.ref, data.item, 1, 'all'
+        origin = EpisodeOrigin(scope, data.library.widget_episodes(*scope), 0)
+        source = WidgetSource(4, lambda: False, lambda: 4, account='synthetic-account')
+        target = WidgetTarget(source, origin)
+        with self.assertRaisesRegex(ValueError, 'invalid_list_target'):
+            self.bind(target)
+        self.assertEqual(list(self.folder.iterdir()), [])
+        self.lists.assert_not_called()
+        self.record.assert_not_called()
+
+    def test_account_swap_in_picker_stops_before_membership_even_with_same_generation(self):
+        def switch(*_):
+            self.source._account = 'synthetic-b'
+            return 1
+
+        self.pick.side_effect = switch
+        self.assertNotEqual(self.prompt(), 'confirmed')
+        self.source._account = 'synthetic-a'
+        self.assertEqual(self.actions.check(), 'stale')
+        self.read.assert_not_called()
+        self.confirm.assert_not_called()
+        self.record.assert_not_called()

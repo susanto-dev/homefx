@@ -46,6 +46,10 @@ actions disabled and MIT unchanged pending the relevant checks.
 
 ### Recovery after interrupted confirmation
 
+R2 and R3 now share [saved Video actions](playback-plan.md#account-actions-from-saved-video-rows)
+with the offline recovery checks. Verify whole-show selection separately.
+Test real focus and cancellation with Arctic when device checks resume.
+
 [Home card actions](skin-plan.md#check-a-list-or-viewing-change-from-home) now rehearse R2 and R3
 with private restart checkpoints. Verify real service and device behavior separately.
 
