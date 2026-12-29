@@ -153,3 +153,25 @@ class ProviderResumeTests(DebridFixture, TestCase):
             self.assertFalse(self.menu.observe_provider_landing(self.handle, 2))
             if not cloud:
                 self.stop()
+
+    def _switch_during_file_check(self, count):
+        def current():
+            if self.read.call_count == count:
+                self.menu._resume_account = 'profile_B'
+            return 'https://media.example/42.mkv'
+        self.media.getPlayingFile.side_effect = current
+
+    def test_profile_switch_in_file_check_hides_prompt(self):
+        self.start()
+        self._switch_during_file_check(1)
+        self.assertEqual(self.decide(), STALE)
+        self.prompt.assert_not_called()
+
+    def test_profile_switch_after_landing_read_rejects_sample(self):
+        self.start()
+        self._switch_during_file_check(3)
+        self.assertEqual(self.decide(), ('resume', 2400))
+        self.sample(2400)
+        self.assertFalse(self.menu.observe_provider_landing(self.handle, 1))
+        self.menu._resume_account = 'profile_A'
+        self.assertFalse(self.menu.observe_provider_landing(self.handle, 2))

@@ -138,23 +138,32 @@ class SourceHandoff:
                 with selection._lock:
                     selection._resume_source = None
 
+            def same_profile():
+                return type(self._resume_account) is str and self._resume_account == account
+
+            def guarded_prompt(*args):
+                # File and ownership probes may switch profiles after the read.
+                if not same_profile() or callbacks.terminal_captured or callbacks.sequence != 1:
+                    return None
+                return prompt(*args)
+
             def remote():
-                if self._resume_account != account:
+                if not same_profile():
                     return None
                 view = read()
                 if (type(view) is not ResumeView or view.trakt is None or view.stopped_at is not None
-                        or view.stopped_edition is not None or self._resume_account != account):
+                        or view.stopped_edition is not None or not same_profile()):
                     return None
                 return view
 
             decision, landing = record_resume(session, selection, account=account, as_of=as_of,
-                                              read=remote if provider else read, prompt=prompt)
-            if provider and (not selection._recording_active() or self._resume_account != account
+                                              read=remote if provider else read, prompt=guarded_prompt)
+            if provider and (not selection._recording_active() or not same_profile()
                              or callbacks.terminal_captured or callbacks.sequence != 1):
                 return 'stale', None
             self._previous_local = None
             if landing is not None:
-                self._landing = callbacks, evidence, landing
+                self._landing = callbacks, evidence, landing, account
             return decision
         except EventError:
             return 'stale', None
@@ -176,11 +185,14 @@ class SourceHandoff:
             session = self._resume_session(callbacks, provider)
             if session is None or self._landing is None or callbacks is not self._landing[0]:
                 return False
-            _, evidence, landing = self._landing
+            _, evidence, landing, account = self._landing
             self._landing = None
             return (session is evidence._session and not callbacks.terminal_captured
                     and (not provider or session.current._recording_active())
-                    and landing.observe(evidence, at_ns))
+                    and type(self._resume_account) is str and self._resume_account == account
+                    and landing.observe(evidence, at_ns)
+                    and type(self._resume_account) is str and self._resume_account == account
+                    and callbacks.sequence == 2 and not callbacks.terminal_captured)
         except EventError:
             return False
         finally:
