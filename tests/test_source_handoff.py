@@ -120,3 +120,53 @@ class SourceHandoffTests(unittest.TestCase):
         self.assertEqual(self.provider.mock_calls, [])
         self.local.play.assert_not_called()
         self.player.assert_not_called()
+
+    def test_only_current_verified_local_file_can_open_a_manual_search(self):
+        self.local.getPlayingFile.return_value = LOCAL
+        dialog = Mock(return_value='cancelled')
+        self.assertEqual(self.choose(0), ('accepted', None))
+        first = self.menu.local_callbacks
+        self.assertEqual(self.menu.search_local_subtitles(first, dialog, requested=True), 'stale')
+        first.callback('onAVStarted')()
+        self.assertEqual(self.menu.search_local_subtitles(first, dialog, requested=True), 'cancelled')
+        first.callback('onPlayBackStopped')()
+        self.assertEqual(self.choose(0), ('accepted', None))
+        second = self.menu.local_callbacks
+        second.callback('onAVStarted')()
+        self.assertEqual(self.menu.search_local_subtitles(first, dialog, requested=True), 'stale')
+        self.local.getPlayingFile.return_value = MEDIA
+        self.assertEqual(self.menu.search_local_subtitles(second, dialog, requested=True), 'stale')
+        dialog.assert_called_once_with()
+        self.assertEqual(self.provider.mock_calls, [])
+
+    def test_host_tracks_never_resolve_again_or_open_subtitle_search(self):
+        _, ticket = self.choose()
+        self.assertEqual(self.menu.play_host(ticket, TITLE), 'accepted')
+        handle = self.menu.host_callbacks
+        handle.callback('onAVStarted')()
+        self.player.getAvailableSubtitleStreams.return_value = ['es']
+        self.player.setSubtitleStream.return_value = None
+        self.assertEqual(self.menu.search_local_subtitles(handle, self.fail, requested=True), 'stale')
+        self.assertEqual(self.menu.select_subtitle(handle, lambda _: 0, requested=True), 'selected')
+        self.provider.unrestrict.assert_called_once()
+        self.player.setSubtitleStream.assert_called_once_with(0)
+
+    def test_supplied_media_track_selection_rechecks_file_before_setting(self):
+        url = 'https://media.example/demo.mp4'
+        media = Mock()
+        media.play.return_value = media.setSubtitleStream.return_value = None
+        media.getPlayingFile.return_value = url
+        media.getAvailableSubtitleStreams.return_value = ['en']
+        self.menu = SourceHandoff(7, lambda: False, lambda: 7, media_player=media)
+        self.assertEqual(self.choose(0, local=[], supplied=[row(url)]), ('accepted', None))
+        events = self.menu.media_callbacks
+        events.callback('onAVStarted')()
+        self.assertEqual(self.menu.search_local_subtitles(events, self.fail, requested=True), 'stale')
+        self.assertEqual(self.menu.select_subtitle(events, lambda _: 0, requested=True), 'selected')
+
+        def switch(_):
+            media.getPlayingFile.return_value = MEDIA
+            return 0
+
+        self.assertEqual(self.menu.select_subtitle(events, switch, requested=True), 'stale')
+        media.setSubtitleStream.assert_called_once_with(0)

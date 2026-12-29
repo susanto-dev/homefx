@@ -112,3 +112,23 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(self.choose(local=nested, enabled=False), 'empty')
         self.assertEqual(outcomes, ['busy'])
         self.assertEqual(self.calls, ['supplied', 'cloud'])
+
+    def test_stop_inside_track_picker_cannot_open_another_source_menu_until_return(self):
+        self.player.getPlayingFile.return_value = FILE
+        self.player.getAvailableSubtitleStreams.return_value = ['en']
+        self.assertEqual(self.choose(local_only=True, local=self.reader('local', 3, [row()])), 'accepted')
+        events = self.menu.local_callbacks
+        events.callback('onAVStarted')()
+        nested = []
+
+        def stop(_):
+            events.callback('onPlayBackStopped')()
+            nested.append(self.choose())
+            nested.append(self.menu.search_local_subtitles(events, self.fail, requested=True))
+            return 0
+
+        self.assertEqual(self.menu.select_subtitle(events, stop, requested=True), 'stale')
+        self.assertEqual(nested, ['busy', 'busy'])
+        self.assertEqual(self.calls, ['local'])
+        self.player.setSubtitleStream.assert_not_called()
+        self.assertEqual(self.choose(local_only=True), 'empty')

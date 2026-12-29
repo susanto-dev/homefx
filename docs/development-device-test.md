@@ -1,7 +1,7 @@
 # Bounded Development Trakt test on Kodi
 
 **This is a separate experimental test add-on, not live mode for HomeFX Preview.**
-HomeFX Preview 0.17.8 and repository 0.2.0 are published. The earlier
+For the current video build, see [Development Video](development-video.md). The earlier
 login-repair PR #34 merged as
 `e860684c06551de7fd203096f9e4f0816fe0a531`; its validation, security, publication
 and deployed-byte verification passed. The owner installed the program add-on from
@@ -24,11 +24,11 @@ profile and app-identity scope keep experimental credentials separate from the
 repository-installed video preview and its stable demo widgets. Installing or
 opening it does not start login. It is not another Android application or server.
 
-The intended everyday product remains the **video add-on**: connect there, choose
-lists there, then assign widget rows separately in the existing skin. A future
-reviewed video integration will require its own login and private storage checks;
-it must not copy test tokens, settings or databases across profiles. The program
-add-on is not a permanent requirement for using the eventual video experience.
+[Development Video](development-video.md) handles its own login,
+saved lists and widget folders. Keep credentials and storage separate.
+Never copy tokens, settings or databases across profiles. If a saved
+list already opens, go directly to the [one-row TV check](testing-on-tv.md#development-video-on-kodi-212)
+when device testing resumes. No program installation is required.
 
 ## After successful authorization and refresh
 

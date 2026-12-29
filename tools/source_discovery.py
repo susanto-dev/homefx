@@ -66,6 +66,8 @@ class SourceDiscovery(SourceHandoff):
         if not self._menu.acquire(blocking=False):
             return 'busy', None
         try:
+            if self._lock.locked():  # A subtitle picker may have just delivered a stop.
+                return 'busy', None
             self._interruption = None
             self._pending = None
             self.waits_ns = {}

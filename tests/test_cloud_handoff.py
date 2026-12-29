@@ -215,3 +215,35 @@ class CloudHandoffTests(DebridFixture, unittest.TestCase):
         self.assertEqual(self.snapshot().generation, self.initial.generation)
         self.confirm.assert_not_called()
         self.player.play.assert_not_called()
+
+    def test_manual_cloud_tracks_use_the_correlated_file_without_search_or_another_get(self):
+        self.load()
+        self.assertEqual(self.choose(), ('accepted', None))
+        events = self.menu.cloud_callbacks
+        self.player.getAvailableSubtitleStreams.return_value = [URL + '?private', 'ENG']
+        self.player.setSubtitleStream.return_value = None
+        picker = Mock(return_value=1)
+        self.assertEqual(self.menu.select_subtitle(events, picker, requested=True), 'stale')
+        self.assertEqual(events.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertEqual(self.menu.select_subtitle(events, picker, requested=1), 'ignored')
+        self.player.getAvailableSubtitleStreams.assert_not_called()
+        self.assertEqual(self.menu.search_local_subtitles(events, self.fail, requested=True), 'stale')
+        self.assertEqual(self.menu.select_subtitle(events, picker, requested=True, preferred='eng'), 'selected')
+        picker.assert_called_once_with(('1. Unknown', '2. eng (preferred)'))
+        self.player.setSubtitleStream.assert_called_once_with(1)
+        self.assertEqual(len(self.network.calls) - self.before, 3)
+
+    def test_same_generation_owner_change_during_cloud_picker_vetoes_selection(self):
+        self.load()
+        self.assertEqual(self.choose(origin='supplied'), ('accepted', None))
+        events = self.menu.cloud_callbacks
+        self.assertEqual(events.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.player.getAvailableSubtitleStreams.return_value = ['eng']
+
+        def switch(_):
+            self.owner = object()
+            return 0
+
+        self.assertEqual(self.menu.select_subtitle(events, switch, requested=True), 'stale')
+        self.player.setSubtitleStream.assert_not_called()
+        self.assertEqual(len(self.network.calls) - self.before, 3)

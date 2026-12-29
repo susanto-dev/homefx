@@ -72,6 +72,12 @@ from a show with the same numeric ID. Older pending records identify
 movies only. Read back membership in the exact Watchlist or owned list
 before a separate manual retry. These checks use fabricated data only.
 
+The [completion restart rehearsal](../tests/test_completion_restart.py)
+places the marker around the simulated Trakt stop response. Capturing
+a local sample alone cannot clear uncertainty. Only a confirmed pause
+or scrobble for the unchanged account and viewing can clear the marker.
+Recheck recovery before offering Next and again through source selection.
+
 ### Completion and resume evidence
 
 At the same synthetic 80% stop, [completion review](../tools/completion_review.py)

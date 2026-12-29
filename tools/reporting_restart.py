@@ -24,6 +24,11 @@ class ReportingRestart(PrivateCheckpoint):
             return 'unavailable'
         return 'pending' if tuple(row[2:]) == identity else 'stale'
 
+    def owns(self, generation):
+        """Local identity check only, suitable for a final recorder guard."""
+        return (self._owner is not None and type(generation) is int
+                and self._owner[1] == generation and self._identity() == self._owner)
+
     def recovery(self):
         return self._transaction(self._state)
 

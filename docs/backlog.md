@@ -77,7 +77,8 @@ consent and rights clearance remain separate from passing automated tests.
 - **R8B and R9C** — [Recorded stops](../tests/test_completion_review.py) at
   identical progress follow the simulated Trakt reply. [Resume choices](../tests/test_resume_choice.py)
   cover rewinds, clock conflicts and later completion. The [prompt](../tests/test_resume_prompt.py)
-  discards changed positions. [Played time](../tests/test_viewing_evidence.py)
+  discards changed positions. [Restart checks](../tests/test_completion_restart.py)
+  keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
   excludes tagged seek gaps and pauses. Verify Trakt’s exact
   boundary and the cross-device prompt before live use.
 - **R7** — All 109 candidate packages use MIT. Verify historical notices
@@ -514,7 +515,7 @@ This repair does not alter private account stores or enable live services.
 | T05 | Read-only Trakt views | Development Video offers per-show, combined and account-wide feeds | Check calendar coverage and watched progress independently of successful list browsing |
 | T06 | Live history/list actions | Single-item list and history requests tested offline. No live action UI | R2–R3 · Verify account and consent, reconcile lost responses before manual retry and keep live writes gated |
 | T07 | Persistent metadata cache, shared rate limiting and performance | [Five 2,000-entry lists](catalogue-workloads.md#five-large-lists-and-a-shared-cooldown) took 103 simulated GETs together and 23 for one list. Both timers separate initial lookup from content loading. [Local status](widgets.md#check-the-local-connection) shows the shared Trakt wait without another request | Check recovery if a limit occurs. Compare [both timing stages](catalogue-workloads.md#optional-timing-check-on-the-tv) with one-row and two-row display times before choosing a persistent cache policy |
-| T08 | Wider public Trakt application access | Development access for the owner and invited users only | R6 · Remain private pending TV, privacy, terms, production approval and owner clearance |
+| T08 | Wider public Trakt application access | Development access for the owner and invited users only | R6 · [Remain private](activation-checklist.md) pending TV, privacy, terms, production approval and owner clearance |
 
 ## Real-Debrid
 

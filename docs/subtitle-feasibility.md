@@ -53,6 +53,13 @@ if this cannot be verified.
 
 ## Offline manual controls
 
+After a verified AV start, the [source menu](../tools/source_handoff.py)
+accepts a manual track request tied to the original callback handle.
+This covers local files, supplied media, supported host links and existing
+cloud downloads in the recorder. A replay of the same title needs a new
+handle. Opening the simulated search dialog requires a verified local
+file. The recorder passes no URL, filename or title to the dialog.
+
 The [recording player journey](../tests/test_native_journey.py) uses a
 viewer request tagged with the current attempt and account generation.
 The [picker](../tools/native_tracks.py) preserves stream order, numbers

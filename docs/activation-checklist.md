@@ -1,14 +1,27 @@
 # From the preview to a real Trakt widget
 
-**Public preview live connection and account-bound routes remain inactive.** This handoff groups
-existing requirements; it does not authorize login, replace the
-[account activation gates](account-setup.md#activation-gates), or turn cloud tests
-into TV evidence. No real account belongs in CI.
+**Current checkpoint for invited users.** Development Video can open
+a saved Trakt list. Keep the existing login and list. When TV testing
+resumes, [restore one saved row after restarting Kodi](testing-on-tv.md#development-video-on-kodi-212).
+Check the installed build, row and focus. Record any missing evidence as
+**not run**. The separate program's login tests need no repeat.
+
+| Scope | Verified so far | Still open |
+|---|---|---|
+| Public Preview | Synthetic storage on the owner's TV | Keep account routes inactive. Check upgrades separately. |
+| Development test program | Authorization, refresh, restart, disconnect, cancellation and offline recovery | Denial, expiry and interrupted refresh on device remain unverified. |
+| Development Video | Saved and opened a list with over 100 movies | Confirm the skin restores the saved row and focus. Measure live timings only in a separately approved test. |
+| Wider Trakt access | Owner and invited Development users only | Complete device, privacy, recovery, update and terms reviews. Obtain separate Production registration, service approval and an owner decision. |
+
+Public ZIP hosting does not expand access. See [registration requirements](trakt-authentication.md)
+and the [account activation gates](account-setup.md#activation-gates).
+The steps below document the original acceptance sequence for new setups.
+Use fabricated data in CI.
 
 ## 1. Try the published demo on TV
 
 Follow the [installation guide](install.md) on Kodi 21.2 with the existing skin.
-Published HomeFX Preview is 0.17.8 with repository 0.2.0; PR #37 validation passed.
+PR #37 validated Preview 0.17.8 with repository 0.2.0.
 Its deployed-byte verification passed on a read-only rerun after an initial request
 error; build and deployment were not repeated.
 The TV previously confirmed Kodi 21.2 / Python 3.11.7. The owner supplied a passing
@@ -113,16 +126,15 @@ list/widget acceptance; live denial/expiry and interrupted refresh are not claim
 The owner completed the short [post-login checklist](development-device-test.md#after-successful-authorization-and-refresh)
 for restart status, local disconnect and cancellation. Do not repeat those passes. No new test ZIP
 or repeat authorization is needed just to record these outcomes. Leave unexercised
-gates as not run. The next implementation target is the existing video add-on's
-read-only list journey, subject to the remaining gates, without importing test tokens.
+gates as not run. Development Video uses a separate profile and must never import
+test credentials.
 
 Failure evidence is divided explicitly between automated synthetic cases and TV
 observations in [account setup](account-setup.md#evidence-required-without-destructive-account-tests).
 A controlled process-interruption test uses synthetic stores; no destructive live
 refresh experiment is requested. Video entry and immutable Development configuration delivery are published in the
-[separate video candidate](development-video.md). With its hosted bytes verified,
-the next owner step is its own-profile storage/login and one read-only list/widget
-journey; the public Preview remains inactive.
+[separate video candidate](development-video.md). The TV evidence below applies
+only to that separate add-on.
 
 ## Latest selected-list evidence
 
