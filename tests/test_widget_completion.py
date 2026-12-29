@@ -1,5 +1,7 @@
 """R8B completion and one Next decision from a synthetic selected show."""
 from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock, call
 
@@ -7,6 +9,7 @@ import test_trakt_episode_filter as episodes
 from test_native_series import row
 from tools.episode_origin import EpisodeOrigin
 from tools.native_playback import EventResult
+from tools.reporting_restart import ReportingRestart
 from tools.widget_completion import WidgetCompletion
 from tools.widget_next import WidgetNext, WidgetSeries
 from tools.widget_source import WidgetSource
@@ -36,9 +39,9 @@ class WidgetCompletionTests(TestCase):
         self.prompt = Mock(return_value=True)
         self.data.calls.clear()
 
-    def reviewer(self):
+    def reviewer(self, restart=None):
         return WidgetCompletion(self.source, exclusive=self.exclusive, played_through=self.played,
-                                unmodified=self.unchanged, outcome=self.outcome)
+                                unmodified=self.unchanged, outcome=self.outcome, restart=restart)
 
     def dispatch(self, direct=False):
         fixture = 'https://media.example/one.mp4' if direct else FILE
@@ -143,6 +146,40 @@ class WidgetCompletionTests(TestCase):
         self.assertEqual(self.report(), ('stale', False))
         self.assertEqual(self.review.report(old), ('stale', False))
         self.outcome.assert_not_called()
+
+    def _supersede_submission(self, restart=None):
+        self.finish()
+        original = self.origin._guard
+        pending, nested = [], []
+
+        def guard():
+            original()
+            # The last origin check follows the two correction checks.
+            if self.unchanged.call_count == (4 if restart else 2) and not pending:
+                if restart:
+                    nested.append(restart.recovery())
+                pending.append(self.handle.callback('onPlayBackError'))
+                nested.append(self.report())
+
+        self.origin._guard = guard
+        self.assertEqual(self.report(), ('unverified', False))
+        self.assertEqual(nested, (['pending'] if restart else []) + [('busy', False)])
+        self.assertEqual(pending[0](), EventResult.TERMINAL)
+        self.assertEqual(self.report(), ('duplicate', False))
+        self.outcome.assert_not_called()
+        self.read.assert_not_called()
+        self.prompt.assert_not_called()
+
+    def test_callback_in_last_origin_probe_blocks_unsent_report(self):
+        self._supersede_submission()
+
+    def test_callback_after_reservation_releases_unsent_journal(self):
+        with TemporaryDirectory() as folder:
+            restart = ReportingRestart(Path(folder), lambda: ('synthetic-account', 4))
+            self.source = WidgetSource(4, lambda: False, lambda: 4, account='synthetic-account')
+            self.review = self.reviewer(restart)
+            self._supersede_submission(restart)
+            self.assertEqual(restart.recovery(), 'idle')
 
     def test_capture_does_not_substitute_for_terminal_delivery(self):
         self.dispatch()
