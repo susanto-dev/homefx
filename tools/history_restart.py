@@ -102,7 +102,19 @@ class HistoryRestart(PrivateCheckpoint):
                            when if target is None else None)
             if intent is None or (intent.viewing_id, intent.watched_at) != (target, when):
                 return 'unavailable'
-            session = HistoryCorrection(baseline, generation, self._sole, self._read, record)
+
+            # Reconcile against the exact observation used to rebuild the
+            # baseline. A retry after confirmation still needs a new read.
+            first_read = True
+
+            def read_history(*args):
+                nonlocal first_read
+                if first_read:
+                    first_read = False
+                    return fresh
+                return self._read(*args)
+
+            session = HistoryCorrection(baseline, generation, self._sole, read_history, record)
             session._pending = intent
             result = session.check(retry_removal=retry)
         if session._closed:

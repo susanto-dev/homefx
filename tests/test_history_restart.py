@@ -47,6 +47,23 @@ class HistoryRestartTests(unittest.TestCase):
         self.assertEqual(self.confirm.call_count, 1)
         self.assertEqual(self.record.call_count, 1)
 
+    def test_verified_removal_cannot_be_retried_after_a_stale_second_read(self):
+        self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
+        self.read.reset_mock()
+        self.read.side_effect = [BEFORE, TITLE, TITLE]
+        self.assertEqual(self.open().check(retry_removal=self.confirm), 'still_watched')
+        self.assertEqual(self.read.call_count, 1)
+        self.assertEqual(self.record.call_count, 1)
+        self.assertEqual(self.confirm.call_count, 1)
+        self.assertEqual(self.open().check(), 'idle')
+
+    def test_retry_rechecks_history_after_confirmation(self):
+        self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
+        self.read.side_effect = [TITLE, BEFORE]
+        self.assertEqual(self.open().check(retry_removal=self.confirm), 'blocked')
+        self.assertEqual(self.record.call_count, 1)
+        self.assertEqual(self.confirm.call_count, 2)
+
     def test_uncertain_undo_requires_exact_remaining_history(self):
         self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
         for unknown in (replace(BEFORE, complete=False), replace(BEFORE, kind='movie'),
