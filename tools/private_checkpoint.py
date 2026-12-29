@@ -1,4 +1,4 @@
-"""Atomic private checkpoint for offline list and history rehearsals only."""
+"""Atomic private checkpoints for offline action and playback rehearsals."""
 import hashlib
 import json
 import os
@@ -87,6 +87,11 @@ class PrivateCheckpoint:
             first = not _check_existing_target(_lock_path(self._path))
             with _locked(self._path):
                 if first and not _check_existing_target(self._path):
+                    # Other first openers may also have observed no lock.
+                    # Claim initialization once under SQLite ownership. Keep
+                    # the empty marker even if saving fails or the row is lost.
+                    marker = self._path.with_name(self._path.name + '.initialized')
+                    os.close(os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
                     self._save(['v1'])
                 identity = self._identity()
                 if identity is None:

@@ -170,6 +170,37 @@ class RestartTests(unittest.TestCase):
             self.assertEqual(self.start().check(), 'stale')
         self.read.assert_not_called()
 
+    def test_delayed_first_opener_cannot_replace_a_lost_pending_journal(self):
+        session = self.start()
+        locked = private_checkpoint._locked
+
+        def after_other_writer(path):
+            # The original opener saw no lock. A second process finished
+            # its transaction before the first acquired SQLite ownership.
+            with patch.object(private_checkpoint, '_locked', locked), ThreadPoolExecutor(1) as pool:
+                result = pool.submit(self.start().choose, ADD, self.confirm).result()
+            self.assertEqual(result, 'pending')
+            path.unlink()
+            return locked(path)
+
+        with patch.object(private_checkpoint, '_locked', after_other_writer):
+            self.assertEqual(session.choose(ADD, self.confirm), 'unavailable')
+        self.assertFalse(session._path.exists())
+        self.assertEqual(self.start().check(), 'unavailable')
+        self.confirm.assert_called_once_with(ADD)
+        self.record.assert_called_once_with(ADD)
+
+    def test_prior_journal_without_marker_still_requires_readback(self):
+        session = self.start()
+        self.assertEqual(session.choose(ADD, self.confirm), 'pending')
+        marker = session._path.with_name(session._path.name + '.initialized')
+        self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(marker.read_bytes(), b'')
+        marker.unlink()  # Earlier fixtures used only the SQLite lock and journal.
+        self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
+        self.assertEqual(self.start().check(), 'observed')
+        self.record.assert_called_once_with(ADD)
+
     def test_missing_or_invalid_journal_blocks_new_changes(self):
         self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
         path = self.start()._path
