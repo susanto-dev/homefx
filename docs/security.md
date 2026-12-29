@@ -393,7 +393,12 @@ affect tests, offline tools and plans only.
   111 of 128 records and 30,554,073 of 67,108,864 ZIP bytes. The largest
   ZIP was 334,563 bytes against 16 MiB. The default site used 61,746,474
   of 134,217,728 bytes, 456 of 536 files and 462 of 544 filesystem entries.
-  Recheck configured output separately. Reserve one revert record per
+  A separate local retention rehearsal with fabricated Development settings
+  packed and unpacked the corrected guides with the existing inventory.
+  The site used 462 files and 62,737,077 bytes. The tar used 469 of 544
+  members and 63,621,120 of 134,217,728 bytes. Its repository inventory
+  used 25,288 of 65,536 bytes. Live configuration may differ.
+  Reserve one revert record per
   changed add-on and check byte limits before grouping reviewed changes
   into a Preview milestone. These guide edits consume no package slot.
 
