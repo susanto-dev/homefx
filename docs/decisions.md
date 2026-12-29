@@ -517,3 +517,39 @@ Target portability across Kodi platforms for all HomeFX add-ons. Verify
 capabilities per feature before claiming support. Preserve private storage
 and verified TLS requirements. Keep platform audits outside Android startup,
 widget refresh and playback paths. See the [verification plan](development.md#platform-verification).
+
+## 2026-12-29 — Product and distribution boundaries
+
+Build a lightweight Trakt-first personal library for everyday use. Prefer
+a simple default and useful viewing scenarios on modest phones and TVs.
+Use Kodi directories, player and skin engine. A separate server, player or
+native app would need a demonstrated gap and a new decision.
+
+Keep ordinary use free, without advertising or paywalls. Donations would
+require separate consideration without operational commitments. No payment
+work, outreach, agreements, commercial fork or commercial integration is
+approved. Keep provider choices configurable behind the existing interfaces
+so future licensed services need no change to the HomeFX identity. R7 stands.
+
+### Original HomeFX identity
+
+Design an original cinematic interface with poster rows and familiar
+streaming-style navigation. Use invented examples, original or rights-cleared
+artwork and appropriately licensed metadata. Across source, fixtures, UI,
+archives, guides and public materials, exclude third-party branding, copied
+screens, distinctive layouts, extracted assets, logos, proprietary fonts
+and branded demos. Use names only for necessary factual compatibility or
+legal references. Never imply endorsement or partnership.
+
+Arctic Zephyr Reloaded is a personal compatibility reference. Respect its
+noncommercial terms. Do not use it as a commercial fork base. Third-party
+skin material requires separate review and explicit rights for the intended
+use. See the [bounded audit](security.md#brand-and-release-review).
+
+### Offline viewing sequence
+
+Defer managed downloads. First extend the [authorized local trial](playback-plan.md#phone-airplane-mode-check)
+to the Galaxy S23 after separate approval. Keep the existing device and
+service gates. Future offline viewing belongs in Video, with an optional
+My List shortcut under R10. This direction supersedes immediate download
+implementation and leaves the earlier synthetic experiment outside main.

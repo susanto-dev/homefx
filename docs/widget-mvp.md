@@ -5,7 +5,7 @@ The root entry is **Widget folders (choose in your skin)**, shortened below to
 
 The next device milestone is **one existing real list in one row**, using HomeFX
 Development Video and the installed Kodi 21.2 / Arctic: Zephyr - Reloaded 3.0.3
-Vertical Multi Widget Netflix layout. Start with the already saved list; then test
+vertical multi-widget layout. Start with the already saved list; then test
 a second row and the movie/show views. [Widget setup](widget-setup.md) gives the
 folder-picker steps. HomeFX selection and skin row configuration are separate.
 

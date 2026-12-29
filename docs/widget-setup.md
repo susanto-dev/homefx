@@ -6,7 +6,7 @@ or open the [phone-friendly widget guide](https://susanto-dev.github.io/homefx/w
 **First row on TV** — Open **HomeFX Development Video → Widget folders → Selected lists → your saved list**.
 Check the titles, then choose that same folder in a free skin slot. Saving a
 list in HomeFX does not create a row. Keep the existing profile, login and
-Arctic: Zephyr - Reloaded 3.0.3 **Vertical Multi Widget Netflix** layout.
+Arctic: Zephyr - Reloaded 3.0.3 **vertical multi-widget** layout.
 
 The owner saved a real list and opened more than 100 movies. Continue from
 that selection. The separate program diagnostics need no repeat. Video widget
