@@ -25,6 +25,10 @@ def prompt_resume(session, selection, *, account, as_of, read, prompt):
     fresh media and account evidence. Only its predecessor can supply a local
     position. The picker returns an integer option index or an explicit action.
     """
+    return _prompt_resume(session, selection, account=account, as_of=as_of, read=read, prompt=prompt)
+
+
+def _prompt_resume(session, selection, *, account, as_of, read, prompt, recording=None):
     stale = ('stale', None)
     if (type(session) is not RecordingSession or selection is None or selection is not session.current
             or selection._playing_file is None or type(account) is not str):
@@ -53,10 +57,10 @@ def prompt_resume(session, selection, *, account, as_of, read, prompt):
         return (view, local, choice) if active() else None
 
     result = stale
-    source = None
+    source = confirmed = None
 
     def ask():
-        nonlocal result, source
+        nonlocal result, source, confirmed
         # Share the native one-shot dialog and retire its separate local offer.
         with selection._lock:
             source, selection._resume_source = selection._resume_source, None
@@ -84,9 +88,25 @@ def prompt_resume(session, selection, *, account, as_of, read, prompt):
             result = ('resume', choice.options[answer][1])
         else:
             return False
+        confirmed = view
         return True
 
-    accepted = selection._offer('playing', ask, active)
+    def accept():
+        if not active():
+            return False
+        if recording is None:
+            return True
+        # Serialize this one in-memory decision with callback capture.
+        # No player call or invented observation, even on Start over.
+        with selection._lock:
+            if (selection._resume_closed or selection._terminal_captured
+                    or selection._sequence != selection._selected._events._sequence):
+                return False
+            selection._resume_closed = True
+            recording.append((selection._sequence, confirmed))
+            return True
+
+    accepted = selection._offer('playing', ask, accept)
     if result[0] in ('beginning', 'resume') and accepted is not True:
         return stale
     return result

@@ -77,6 +77,16 @@ returning an offset. It never calls seek. On TV, verify that a deliberate rewind
 newer, that ambiguous positions show no default, and that Cancel leaves
 both records intact.
 
+The [resume handoff](../tools/resume_handoff.py) compares an accepted
+choice with the very next recorded sample and a fresh view of the account
+and edition. Resuming partway through cannot earn credit for the skipped
+interval. Starting over requires a measured zero.
+
+The [completion and Next rehearsal](../tools/completion_next.py) requires
+a newly confirmed simulated scrobble on a tagged episode end. A fresh
+series read must agree. Recheck sole reporting and manual corrections
+through the separate source choice. A pending outcome never opens Next.
+
 ### Source selection scenarios
 
 1. Show local media, Enter a link and RD Cloud in Source Selection. Let the

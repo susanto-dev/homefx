@@ -7,6 +7,12 @@ and [R8B and R9C](decisions.md#2026-12-29--r8b-and-r9c) settle direction. The [f
 track implementation and verification within existing items. Keep live
 actions disabled and MIT unchanged pending the relevant checks.
 
+### Resume and Next follow-up
+
+P05 and P06 now have [offline handoff checks](playback-plan.md#completion-and-resume-evidence).
+On TV, compare an accepted resume with the first measured position and
+check that correcting watched history during an offer blocks the next start.
+
 ### Read-only search follow-up
 
 B02, B04, B07 and T07 share two device checks. Correct a typo with
