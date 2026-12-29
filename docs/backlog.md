@@ -15,6 +15,11 @@ check that correcting watched history during an offer blocks the next start.
 
 ### Read-only search follow-up
 
+[Repeat searches](catalogue-workloads.md#repeating-a-search) cover a miss
+and a narrower second query at the single-list and combined limits.
+On TV check memory and focus after cancelling a replacement query. The
+saved-list name finder exits on cancel, while title search keeps its page.
+
 B02, B04, B07 and T07 share two device checks. Correct a typo with
 [Change search](continue-widget.md#find-a-paused-title) and verify the
 scope and focus. In [combined search](selected-catalogue.md), compare

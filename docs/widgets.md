@@ -60,6 +60,10 @@ Type part of the list name, up to 128 characters including spaces. HomeFX
 fetches the list names from Trakt and matches them on your device, ignoring
 case. Cancel or leave the box blank to exit without a request.
 
+Choose **Change search** after a miss or below the matches. Type
+a different name to search the same list names without another fetch.
+Cancelling the replacement keyboard exits this finder.
+
 Pick a match by saved position and name. Choose **Browse titles (20 per page)**,
 **Browse shows** or **Movie progress views (reads Trakt history)**. Press **Back**
 from these choices to return to the matches. Finding names alone reads no

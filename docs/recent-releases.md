@@ -632,3 +632,10 @@ scope, including after a miss. Combined saved-list search shows personal
 and liked memberships in title details. Both reuse the loaded results.
 The separate containing-lists folder still requests fresh membership.
 No account data or query text is added to links. Preview stays synthetic.
+
+## Correcting searches (0.17.96 candidate)
+
+Development Video can search loaded list names and titles again after
+a miss or from the results. The same list scope stays selected.
+Queries stay local. The picker holds more display fields for narrow
+searches until it closes. Preview remains synthetic.

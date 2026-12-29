@@ -23,7 +23,7 @@ class CatalogueTests(DevelopmentVideoTests):
         dialogs = [event for event in screen.events if event[0] == 'search_select']
         self.assertEqual(dialogs[0][2], ('Movie — Twin + Moon (2001) — Selected lists: 1 — Date unknown',
                                         'Show — Twin + Moon (2002) — Selected lists: 2 — Date unknown',
-                                        'Filter results…'))
+                                        'Filter results…', 'Change search'))
         self.assertEqual(dialogs[-1][-1], 1)
         self.assertIn('Show — Twin + Moon (2002)', str(screen.details))
         self.assert_catalogue_reads(start)
@@ -49,7 +49,7 @@ class CatalogueTests(DevelopmentVideoTests):
                 dialogs = [e for e in screen.events if e[0] == 'search_select']
                 self.assertEqual(dialogs[1][2], ('All (2)', 'Movies (1)', 'Shows (1)', 'Shared (1)',
                                                  'Only in one list (1)', 'Date unknown (2)'))
-                self.assertEqual(len(dialogs[2][2]), 2)
+                self.assertEqual(len(dialogs[2][2]), 3)
                 self.assertEqual(dialogs[3][2][:2], ('Title details', 'Show containing lists'))
                 self.assertEqual('Browse seasons (reads Trakt history)' in dialogs[3][2], group != 1)
                 self.assert_catalogue_reads(start)
@@ -102,7 +102,7 @@ class CatalogueTests(DevelopmentVideoTests):
                                          'Date unknown (2)', 'Upcoming movies (1)', 'Upcoming shows (2)',
                                          'Released movies (2)', 'Released shows (1)'))
         for index, order in ((2, 'BCA'), (4, 'EFD'), (10, 'GH'), (12, 'BA'), (14, 'EF')):
-            self.assertEqual([label.split(' — ')[1] for label in dialogs[index][2][:-1]],
+            self.assertEqual([label.split(' — ')[1] for label in dialogs[index][2][:-2]],
                              ['Match ' + letter for letter in order])
         self.assertTrue(dialogs[2][2][1].endswith('2026-01-01 UTC'))
         self.assertTrue(dialogs[4][2][1].endswith('2026-01-01 UTC'))
@@ -110,7 +110,7 @@ class CatalogueTests(DevelopmentVideoTests):
         self.assertEqual(dialogs[6][-1], 1)
         self.assertEqual(dialogs[7][-1], 5)
         self.assertEqual(dialogs[8][-1], 3)
-        self.assertTrue(all(label.endswith('Date unknown') for label in dialogs[10][2][:-1]))
+        self.assertTrue(all(label.endswith('Date unknown') for label in dialogs[10][2][:-2]))
         self.assert_catalogue_reads(start)
         self.assertEqual(len(self.service.requests) - start, 5)
         # The open picker keeps the loaded snapshot. A fresh search sees both premieres as released.
@@ -136,7 +136,7 @@ class CatalogueTests(DevelopmentVideoTests):
         self.assertEqual(dialogs[1][2][5:], ('Upcoming — soonest first (2)', 'Upcoming movies (1)',
                                             'Upcoming shows (1)'))
         self.assertTrue(dialogs[2][2][0].startswith('Show — Twin'))
-        self.assertEqual(dialogs[4][2], (dialogs[2][2][0], 'Filter results…'))
+        self.assertEqual(dialogs[4][2], (dialogs[2][2][0], 'Filter results…', 'Change search'))
         [target] = screen.folders
         self.assertNotIn('twin', target.lower())
         success, folder = self.invoke('?' + urlsplit(target).query)
@@ -376,4 +376,39 @@ class CatalogueTests(DevelopmentVideoTests):
         self.assertTrue(success)
         self.assertEqual(len(recovered.rows), 21)
         self.assertEqual(recovered.rows[-1][1].label, 'Next page')
+        self.assert_catalogue_reads(start)
+
+    def test_change_search_rechecks_saved_selection_after_keyboard_before_display(self):
+        self.catalogue_fixture()
+
+        def configure(screen):
+            def replace(_):
+                self.invoke('?action=choose', setup_screen=lambda ui: setattr(ui, 'answer', [0]))
+                return 'twin'
+            screen.input = replace
+
+        ok, screen = self.invoke('?action=search_catalogue', search_text='miss', search_answers=[0],
+                                 on_search_select=configure)
+        self.assertFalse(ok)
+        self.assertEqual(sum(event[0] == 'search_select' for event in screen.events), 1)
+        self.assertIn('changed', screen.details[0][1])
+        self.assertNotIn('Twin', repr(screen.events))
+        self.assertFalse(screen.folders)
+
+    def test_corrected_query_hands_off_to_the_filtered_show_not_same_id_movie(self):
+        self.catalogue_fixture()
+        start = len(self.service.requests)
+
+        def configure(screen):
+            screen.input = lambda _: 'WiN + mOO'
+
+        ok, screen = self.invoke('?action=search_catalogue', search_text='another', search_answers=[2, 2, 3, 0, 1],
+                                 on_search_select=configure)
+        self.assertTrue(ok)
+        self.assertEqual(len(self.service.requests) - start, 5)
+        [url] = screen.folders
+        self.assertNotIn('WiN', url)
+        ok, folder = self.invoke('?' + urlsplit(url).query)
+        self.assertTrue(ok)
+        self.assertEqual(len(folder.rows), 2)
         self.assert_catalogue_reads(start)

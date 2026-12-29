@@ -99,6 +99,15 @@ Punctuation is literal. Cancel or submit blank text to leave without a request.
 Local matching needs a network connection to fetch lists from Trakt. Your
 query stays on the device. HomeFX saves no search history or query links.
 
+### Correct a title search
+
+In Development Video builds based on 0.17.96, choose **Change search**
+below the matches or after a miss. A new query searches the same loaded
+titles and returns to page one with all filters cleared. Cancel the
+replacement keyboard to keep your current page and filter. Changing
+a query makes no additional Trakt requests. Leave and reopen search
+to load current list changes.
+
 ### Search one saved list
 
 If you know the list, choose **Search one saved list (local match)** on

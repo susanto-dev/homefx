@@ -604,6 +604,10 @@ class Library:
         self._widget_reference(item_ref)
         return self._catalogue(feed, ref, item_ref=item_ref, containing_lists=True)
 
+    def search_snapshot(self):
+        """All selected titles for one local picker. No saved query or new cache."""
+        return self._catalogue('catalogue_all', None, query='')
+
     def search_catalogue(self, query):
         """Search locally after validating input. Only list reads reach the service."""
         text, _ = search_arguments(query)

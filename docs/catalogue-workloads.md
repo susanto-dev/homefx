@@ -208,10 +208,26 @@ compared with 103 for the combined search. All 2,000 titles match.
 Jumping to page 100 adds no requests. The workload checks the exact reads
 and scans the temporary profile for the query, as in the combined search.
 
+## Repeating a search
+
+[Full-limit scenarios](../tests/test_catalogue_search_journey.py) start with
+a miss, search again, jump to the final page, cancel a replacement and
+narrow the query to one title. Opening its details keeps the totals at
+103 combined GETs or 23 for a single list.
+
+The picker retains display fields for nonmatches until it closes.
+In one synthetic Python allocation trace with a single match among
+10,000 titles, retained memory at the first picker rose from 5.96 to
+8.39 MiB and peak memory from 10.74 to 11.88 MiB. With all titles
+matching, the peak rose from 12.19 to 12.56 MiB. The 2,000-title
+single-list peak with one match stayed at 3.32 MiB. Check actual TV
+memory and time to first display separately. No persistent query cache
+is created.
+
 ## Find a saved list by name
 
 Run `python3 tools/benchmark_catalogue_limits.py --find-list`. The fixture
-saves 99 personal lists and one liked list. A mixed-case query matches all
+saves 99 personal lists and one liked list. After a miss, **Change search** with a mixed-case query matches all
 100 names. Choosing **List 100** and **Browse titles (20 per page)** gives
 Kodi the same page-one link as the ordinary saved list picker.
 
