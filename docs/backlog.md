@@ -117,10 +117,13 @@ for both Development builds. MIT remains in force.
 - P01 stops a personal or external read when the selected title changes
   during the account check. No extra external wait counts toward discovery.
 - P04 keeps the embedded subtitle choice tied to the recorder control
-  shown at selection. A replacement during dispatch leaves the outcome
+  shown at selection. A profile or saved view change cancels the choice
+  before dispatch, even with the same generation. A replacement during dispatch leaves the outcome
   uncertain. Do not retry automatically.
 - P06 rechecks the completion decision before approving Next and before
-  opening its source picker. Losing reporting ownership ends the offer.
+  opening its source picker. If refreshing the successor invalidates the
+  original list, stop before reading series progress again. Losing reporting
+  ownership ends the offer.
 
 See the [offline checks](playback-plan.md#offline-selection-checks).
 Device checks remain open.

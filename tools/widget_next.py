@@ -145,7 +145,8 @@ class WidgetNext:
             return False
         try:
             self._candidate(origin)
-            if policy is not None and policy() is not True:
+            # Refreshing the successor may have invalidated the original list.
+            if not self._origin.valid() or policy is not None and policy() is not True:
                 raise ValueError
             snapshot = self._fresh(self._completed['show_trakt_id'])
             if not origin.valid() or policy is not None and policy() is not True:
