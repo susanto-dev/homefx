@@ -640,7 +640,7 @@ a miss or from the results. The same list scope stays selected.
 Queries stay local. The picker holds more display fields for narrow
 searches until it closes. Preview remains synthetic.
 
-## Season folder memory (0.17.97 candidate)
+## Season folder memory (0.17.97)
 
 Development Video counts episodes while validating a selected or discovered
 show. It no longer keeps every episode display row to build those season

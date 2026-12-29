@@ -1,0 +1,80 @@
+"""Bind one synthetic Video selection to private list and history rehearsals."""
+from threading import Lock
+
+from tools.episode_origin import EpisodeOrigin
+from tools.list_origin import ListOrigin, ShowOrigin
+from tools.widget_source import WidgetSource
+from resources.lib.trakt_preferences import PreferencesError, _account_key
+
+
+class WidgetTarget:
+    """The fixture pairs the saved view with its original account and generation.
+
+    Share the recorder reservation across dialogs. The view guard verifies
+    local access only. Membership and history require fresh independent reads.
+    """
+
+    def __init__(self, source, origin):
+        if (type(source) is not WidgetSource or type(source._account) is not str
+                or type(origin) not in (ListOrigin, ShowOrigin, EpisodeOrigin)):
+            raise ValueError('invalid_target')
+        try:
+            _account_key(source._account)
+        except PreferencesError:
+            raise ValueError('invalid_target') from None
+        self._source, self._origin = source, origin
+        self._scope = source._account, source._generation
+        self._item = origin._item
+        self._checking = Lock()
+        self._lost = False
+        if self.current() is None:
+            raise ValueError('stale')
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_target')
+
+    @property
+    def dialog_lock(self):
+        return self._source._lock
+
+    @property
+    def kind(self):
+        return self._item[0]
+
+    @property
+    def trakt_id(self):
+        return self._item[-1] if self.kind == 'episode' else self._item[1]
+
+    @property
+    def generation(self):
+        return self._scope[1]
+
+    def current(self):
+        if not self._checking.acquire(blocking=False):
+            return None
+        try:
+            source = self._source
+            if (not self._lost and source._owned() and self._origin.valid() and source._owned()
+                    and self._origin._item is self._item and type(source._account) is str
+                    and (source._account, source._generation) == self._scope):
+                return self._scope
+            self._lost = True
+            return None
+        except Exception:
+            self._lost = True
+            return None
+        finally:
+            self._checking.release()
+
+    def guard(self, callback):
+        def guarded(*args, **kwargs):
+            if self.current() is None:
+                raise ValueError('stale')
+            try:
+                answer = callback(*args, **kwargs)
+            except Exception:
+                raise ValueError('unavailable') from None
+            if self.current() is None:
+                raise ValueError('stale')
+            return answer
+        return guarded

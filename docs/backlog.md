@@ -46,6 +46,12 @@ actions disabled and MIT unchanged pending the relevant checks.
 
 ### Recovery after interrupted confirmation
 
+R2 and R3 now share [saved Video actions](playback-plan.md#account-actions-from-saved-video-rows)
+with the offline recovery checks. Select a whole show directly from a list
+for R2. For R3, recheck the original viewing before offering a manual
+removal retry. A missing acknowledgment for Mark watched never permits replay.
+Test real focus and cancellation with Arctic when device checks resume.
+
 [Home card actions](skin-plan.md#check-a-list-or-viewing-change-from-home) now rehearse R2 and R3
 with private restart checkpoints. Verify real service and device behavior separately.
 
@@ -128,11 +134,11 @@ alone never triggers external search.
 
 ### Package capacity
 
-The [0.17.97 candidate](recent-releases.md#season-folder-memory-01797-candidate)
+The [0.17.97 release](recent-releases.md#season-folder-memory-01797)
 reduces temporary season folder allocations for B10 and Q04. Verify Android
 memory and focus separately. Its 111 packages leave 17 of 128 slots
-for releases and rollback. [Pages for #251](https://github.com/susanto-dev/homefx/actions/runs/52466818380)
-verified 458 public files (62,066,546 bytes). The [skin inventory check](licence-review.md#skin-prototype-and-published-archives)
+for releases and rollback. [Pages for #258](https://github.com/susanto-dev/homefx/actions/runs/52495686486)
+verified 462 public files (62,737,221 bytes). The [skin inventory check](licence-review.md#skin-prototype-and-published-archives)
 confirms that these archives do not include the prototype layout or fonts.
 
 ### Reconciliation after PR #240
@@ -191,7 +197,7 @@ consent and rights clearance remain separate from passing automated tests.
   keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
   excludes tagged seek gaps and pauses. Verify Trakt’s exact
   boundary and the cross-device prompt before live use.
-- **R7** — All 110 published packages use MIT. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
+- **R7** — All 111 published packages use MIT. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
   covers add-on names and publisher identification. HomeFX rights remain open. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
   covers all 32 locked names, including separate terms for bundled data. Verify historical notices
   independently of future licence text before considering relicensing.

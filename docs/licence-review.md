@@ -23,14 +23,14 @@ notice and its addon.xml licence declaration with MIT. All matched. No ZIP
 member was named Home.xml or ended in .ttf or .otf. The offline skin tools
 remain outside the add-ons. This check covers the published archives only.
 
-## Preview 0.17.97 candidate
+## Preview 0.17.97
 
 All 42 ZIP members matched source. Compared with 0.17.96 only the
 manifest version, trakt_library.py and trakt_views.py changed. No new
 imports, third-party assets or licence changes. The separate offline
 recorders and benchmarks are outside the ZIP. SHA-256 is
 `00fc1ed4bf4e57ecf7bf7ab388c1a726c1666264c7bc270dc2d31fd10bda30b4`.
-Across all 111 candidate inventory records, archive hashes matched,
+Across all 111 published inventory records, archive hashes matched,
 each packaged LICENSE matched the root notice and every manifest
 declared MIT. No archive included Home.xml, TTF or OTF files.
 This comparison leaves prior rights and terms questions open.

@@ -1,0 +1,60 @@
+"""One dialog at a time across Video playback and account action rehearsals."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import Mock
+
+from widget_fixtures import WidgetDirectoryFixture
+from tools.list_origin import ListOrigin
+from tools.widget_history import WidgetHistory
+from tools.widget_lists import WidgetLists
+from tools.widget_source import WidgetSource
+from tools.widget_target import WidgetTarget
+
+
+class WidgetTargetTests(WidgetDirectoryFixture, TestCase):
+    def setUp(self):
+        super().setUp()
+        ref = self.library.widget_sources()['items'][0]['ref']
+        self.origin = ListOrigin(ref, self.library.widget_list(ref), 0)
+        self.generation = 4
+        self.source = WidgetSource(4, lambda: self.abort, lambda: self.generation, account='fixture')
+        self.target = WidgetTarget(self.source, self.origin)
+
+    def test_switch_in_the_last_view_check_retires_target_even_if_account_returns(self):
+        guard = self.origin._guard
+
+        def switch():
+            guard()
+            self.generation += 1
+
+        self.origin._guard = switch
+        callback = Mock()
+        with self.assertRaises(ValueError):
+            self.target.guard(callback)()
+        self.generation = 4
+        self.origin._guard = guard
+        self.assertIsNone(self.target.current())
+        callback.assert_not_called()
+        self.assertEqual(WidgetTarget(self.source, self.origin).current(), ('fixture', 4))
+
+    def test_source_picker_blocks_both_private_journals_without_disk_or_reader_access(self):
+        with TemporaryDirectory() as folder:
+            callback = Mock()
+            history = WidgetHistory(folder, self.target, sole_reporter=lambda: True, read=callback, record=callback)
+            lists = WidgetLists(folder, WidgetTarget(self.source, self.origin), read_lists=callback,
+                                read_membership=callback, record=callback)
+            nested = []
+
+            def pick(*_):
+                nested.extend((history.check(), lists.check()))
+                return -1
+
+            choice = dict(identity=self.origin.identity, authorized=True, generation=4,
+                          fixture='/homefx-rehearsal/one.mkv')
+            self.source.discover(self.origin, requested=True, scope='local', local=lambda _: [choice],
+                                 supplied=None, cloud=None, picker=pick)
+            self.assertEqual(nested, ['busy', 'busy'])
+            self.assertEqual(list(Path(folder).iterdir()), [])
+            callback.assert_not_called()
+            self.assertFalse(self.source.recorded)

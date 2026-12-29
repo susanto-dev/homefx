@@ -1,4 +1,4 @@
-"""Return to a movie in a guarded, synthetic Development Video list."""
+"""Identify one movie or whole show in a guarded synthetic Video list."""
 from threading import Lock
 
 from tools.native_origin import _reference
@@ -117,3 +117,17 @@ class ListOrigin(_GuardedOrigin):
     @property
     def identity(self):
         return dict(kind='movie', trakt_id=self._item[1])
+
+
+class ShowOrigin(_GuardedOrigin):
+    """An explicit whole-show list selection, without a playback identity.
+
+    Use an unfiltered widget_list or widget_list_page result paired with its
+    original source reference. Episode and history actions require a separate
+    episode selection, even for shows with only one available episode.
+    """
+
+    _kind = 'show'
+    _error = 'invalid_show_origin'
+    _valid_source = staticmethod(_reference)
+    _snapshot = staticmethod(_snapshot)
