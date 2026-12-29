@@ -141,8 +141,8 @@ for both Development builds. MIT remains in force.
   retain the first match and failed reader wait after withdrawal. A busy
   request preserves the active selection’s measurements.
 - P03 and P04 [discard a timer sample](../tests/test_native_sampling.py)
-  if a pause arrives or either reader changes mid-sample. Verify pause
-  delivery and the next bookmark on device before claiming support.
+  on pause, recorder replacement or a changed file or timer reader.
+  Verify pause and bookmark delivery on device.
 - P04 keeps the embedded subtitle choice tied to the recorder control
   shown at selection. [Check both reader and setter](../tests/test_native_tracks.py).
   Changing either control, profile or saved view blocks dispatch. A control

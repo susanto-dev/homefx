@@ -52,6 +52,10 @@ class CapturedCallbacks:
         finally:
             target._lock.release()
         self._selection = target if type(target) is LocalSelection else None
+        # Keep the original weak session reference. A timer can be set up
+        # after a player replacement, even for a replay of the same file.
+        if self._selection is not None:
+            self._timer_binding = target, target._player, target._playing_file, target._session
         self._bridge = NativeCallbacks(target)
         self._attempt, self._generation = attempt_id, generation
         # LocalSelection also accepts explicitly tagged observations. Share

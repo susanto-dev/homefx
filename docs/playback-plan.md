@@ -783,7 +783,8 @@ Kodi skin still needs a TV check.
 ### Resume and next episode offers
 
 The [offline position sampler](../tools/native_sampling.py) keeps the
-original callback handle and requires the selected-file check. It reads
+original callback handle, weak session reference, recorder and file
+probe. A replacement cannot supply timer values even for the same file. It reads
 `getTime()` and `getTotalTime()` on the recorder while playing or paused.
 A notification captured between reads invalidates the pair. Sampling
 also waits for the latest captured sequence to be accepted. A rejected

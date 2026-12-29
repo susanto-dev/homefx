@@ -155,6 +155,62 @@ class PositionSamplerTests(unittest.TestCase):
             self.assertEqual(self.sampler.sample(), EventResult.ACCEPTED)
         self.assertEqual(self.session.current.snapshot().position, 15)
 
+    def _same_file_replacement(self):
+        self.deliver('onAVStarted')
+        self.assertEqual(self.sampler.sample(), EventResult.ACCEPTED)
+        self.player.getTime.reset_mock()
+        self.player.getTotalTime.reset_mock()
+        self.player.getTime.return_value = 65
+        other = RecordingPlayer()
+        other.getPlayingFile = Mock(return_value=FIXTURE)
+        other.getTime = Mock(return_value=80)
+        other.getTotalTime = Mock(return_value=120)
+        return other
+
+    def _assert_stale_pair(self, other):
+        self.assertEqual(self.sampler.sample(), EventResult.STALE)
+        other.getTime.assert_not_called()
+        other.getTotalTime.assert_not_called()
+        self.assertEqual(self.session.current.snapshot().position, 30.5)
+
+    def test_replaced_selection_player_cannot_supply_timers_for_the_same_file(self):
+        other = self._same_file_replacement()
+        self.session.current._player = other
+        self._assert_stale_pair(other)
+        self.player.getTime.assert_not_called()
+        self.player.getTotalTime.assert_not_called()
+
+    def test_late_sampler_cannot_adopt_a_matching_replacement_on_both_sides(self):
+        other = self._same_file_replacement()
+        self.session.current._player = self.session._player = other
+        self.session.current._playing_file = self.session._playing_file = other.getPlayingFile
+        self.sampler = PositionSampler(self.session.callbacks)
+        self._assert_stale_pair(other)
+        other.getPlayingFile.assert_not_called()
+
+    def test_session_player_change_during_position_read_blocks_duration(self):
+        other = self._same_file_replacement()
+
+        def position():
+            self.session._player = other
+            return 65
+
+        self.player.getTime.side_effect = position
+        self._assert_stale_pair(other)
+        self.player.getTime.assert_called_once_with()
+        self.player.getTotalTime.assert_not_called()
+
+    def test_matching_file_probe_replaced_during_duration_read_discards_pair(self):
+        other = self._same_file_replacement()
+
+        def duration():
+            self.session.current._playing_file = other.getPlayingFile
+            return 100
+
+        self.player.getTotalTime.side_effect = duration
+        self._assert_stale_pair(other)
+        self.player.getTotalTime.assert_called_once_with()
+
     def test_position_read_cannot_redirect_duration_to_another_recording(self):
         self.deliver('onAVStarted')
         original = self.player.getTotalTime
