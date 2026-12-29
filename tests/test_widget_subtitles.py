@@ -7,7 +7,7 @@ from tools.list_origin import ListOrigin
 from tools.native_playback import EventResult
 from tools.native_tracks import _snapshot
 from tools.widget_source import WidgetSource
-from tools.widget_subtitles import search_subtitles, select_subtitle
+from tools.widget_subtitles import TrackRecorder, search_subtitles, select_subtitle
 
 
 def assert_terminal_veto(case, source, handle, *, deliver):
@@ -166,6 +166,50 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
         picker.assert_called_once()
         self.assertEqual(self.source._local.selected, [])
         self.assertFalse(self.movie.valid())
+
+    def test_last_row_check_cannot_replace_player_before_search(self):
+        self.check_replacement(search=True)
+
+    def test_last_row_check_cannot_replace_player_before_setter(self):
+        self.check_replacement(search=False)
+
+    def check_replacement(self, *, search):
+        handle = self.start()
+        player = self.source._local
+        guard = self.movie._guard
+        stops = []
+        before_setter = []
+
+        def count():
+            if not player.selected:
+                before_setter.append(probes.call_count)
+            return guard()
+
+        probes = Mock(side_effect=count)
+        self.movie._guard = probes
+
+        def dialog(*args):
+            stops.append(probes.call_count)
+            return 1
+
+        action = search_subtitles if search else select_subtitle
+        action(self.source, handle, dialog, requested=True)
+        target = stops[0] if search else before_setter[-1]
+        probes.reset_mock()
+
+        def swap():
+            if probes.call_count == target:
+                self.source._local = TrackRecorder(self.tracks)
+            return guard()
+
+        probes.side_effect = swap
+        choice = Mock(return_value=2)
+        self.assertEqual(action(self.source, handle, choice, requested=True), 'stale')
+        self.assertIsNot(self.source._local, player)
+        if search:
+            choice.assert_not_called()
+        else:
+            self.assertEqual(player.selected, [1])
 
     def test_profile_change_in_last_view_probe_blocks_local_search(self):
         handle = self.start()

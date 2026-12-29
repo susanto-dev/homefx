@@ -80,12 +80,23 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
         original = FixtureRecorder.getPlayingFile(player)
         streams = _snapshot(player.tracks) if track else None
 
+        if callbacks is source.local_callbacks:
+            def connected():
+                return callbacks is source.local_callbacks and player is source._local is menu._local._player
+        elif callbacks is source.media_callbacks:
+            def connected():
+                return callbacks is source.media_callbacks and player is source._media is menu._media_player
+        else:
+            def connected():
+                return (callbacks is source.cloud_callbacks
+                        and player is source._sink is menu._cloud_fixture.player is source._cloud.player)
+
         def unchanged():
             try:
                 return (attached() and not callbacks.terminal_captured
                         and FixtureRecorder.getPlayingFile(player) == original
                         and (not track or _bound(player) and _snapshot(player.tracks) == streams)
-                        and attached() and not callbacks.terminal_captured)
+                        and attached() and connected() and not callbacks.terminal_captured)
             except ValueError:
                 return False
 
