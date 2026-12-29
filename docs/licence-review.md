@@ -23,6 +23,15 @@ notice and its addon.xml licence declaration with MIT. All matched. No ZIP
 member was named Home.xml or ended in .ttf or .otf. The offline skin tools
 remain outside the add-ons. This check covers the published archives only.
 
+## Preview 0.17.97 candidate
+
+All 42 ZIP members matched source. Compared with 0.17.96 only the
+manifest version, trakt_library.py and trakt_views.py changed. No new
+imports, third-party assets or licence changes. The separate offline
+recorders and benchmarks are outside the ZIP. SHA-256 is
+`00fc1ed4bf4e57ecf7bf7ab388c1a726c1666264c7bc270dc2d31fd10bda30b4`.
+This comparison leaves prior rights and terms questions open.
+
 ## Preview 0.17.96 candidate
 
 The candidate adds one ZIP to the 109 published records. Its SHA-256 is

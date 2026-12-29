@@ -122,7 +122,9 @@ alone never triggers external search.
 
 ### Package capacity
 
-Preview 0.17.96 is published. The 110 packages leave 18 of 128 slots
+The [0.17.97 candidate](recent-releases.md#season-folder-memory-01797-candidate)
+reduces temporary season folder allocations for B10 and Q04. Verify Android
+memory and focus separately. Its 111 packages leave 17 of 128 slots
 for releases and rollback. [Pages for #251](https://github.com/susanto-dev/homefx/actions/runs/52466818380)
 verified 458 public files (62,066,546 bytes). The [skin inventory check](licence-review.md#skin-prototype-and-published-archives)
 confirms that these archives do not include the prototype layout or fonts.

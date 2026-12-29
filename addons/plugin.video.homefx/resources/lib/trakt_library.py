@@ -1385,8 +1385,13 @@ class Library:
                 source.check(show_id, ident, (entry['season'], number))
 
     def _scoped_seasons(self, show, guard, source_episodes=None, *, now=None):
-        episodes = self._series_view(show['trakt_id'], now=now, _guard=guard, _source_episodes=source_episodes)
-        rows = self._with_show_identity(trakt_views.season_summaries(episodes), show)
+        # A nested feed can require individual rows to recheck its source.
+        summaries = source_episodes is None
+        rows = self._series_view(show['trakt_id'], now=now, _guard=guard,
+                                 _source_episodes=source_episodes, _summaries=summaries)
+        if not summaries:
+            rows = trakt_views.season_summaries(rows)
+        rows = self._with_show_identity(rows, show)
         guard()
         return {'items': rows, 'unsupported_count': 0, 'guard': guard}
 
@@ -1649,7 +1654,7 @@ class Library:
         return self._series_view(show_id, now, episode_filter, include_specials)
 
     def _series_view(self, show_id, now=None, episode_filter="all", include_specials=False,
-                     _budget=None, _pauses=None, _guard=None, _source_episodes=None):
+                     _budget=None, _pauses=None, _guard=None, _source_episodes=None, _summaries=False):
         """Enumerate bounded season metadata under one account/revision guard.
 
         Regular seasons are the default; specials require an explicit opt-in for
@@ -1658,7 +1663,8 @@ class Library:
         """
         show_id = metadata_id(show_id)
         if (type(include_specials) is not bool or not isinstance(episode_filter, str)
-                or episode_filter not in {"all", "aired_unwatched"}):
+                or episode_filter not in {"all", "aired_unwatched"}
+                or (_summaries and (episode_filter != "all" or _source_episodes is not None))):
             raise ApiError("invalid_filter")
         # Validate time before an account refresh or any authenticated read.
         now = trakt_views._now(now)
@@ -1699,7 +1705,7 @@ class Library:
             progress = read("show_progress", show_id, include_specials)
             pauses = read("paused") if _pauses is None else _pauses
             rows = trakt_views.episodes({"show_id": show_id, "episodes": episodes},
-                                        progress, pauses, now, _feed=_source_episodes)
+                                        progress, pauses, now, _feed=_source_episodes, _summaries=_summaries)
             # episodes() already returns narrative order.
             if episode_filter != 'all':
                 rows = trakt_views.episode_filter(rows, episode_filter)

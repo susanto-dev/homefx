@@ -267,18 +267,20 @@ def browse_list(items, now=None, *, only_kind=None, window=None, compact=False):
     return result
 
 
-def episodes(metadata, watched_snapshot, paused=(), now=None, *, _feed=None):
+def episodes(metadata, watched_snapshot, paused=(), now=None, *, _feed=None, _summaries=False):
     """Return season/episode order; watched progress uses show+season+number.
 
     Pauses join by episode Trakt ID and parent show ID. Supplied coordinates
     must agree with the metadata. Watched progress overrides stale pauses.
+    Season folders can count the same validated rows without retaining them.
 """
     now = _now(now)
     if not isinstance(metadata, dict) or not isinstance(watched_snapshot, dict):
         raise ApiError("invalid_metadata")
     show_id = metadata.get("show_id")
     watched = _episode_progress(show_id, watched_snapshot)
-    return _episode_rows(show_id, metadata.get("episodes"), watched, paused, now, _feed=_feed)
+    return _episode_rows(show_id, metadata.get("episodes"), watched, paused, now,
+                         _feed=_feed, _summaries=_summaries)
 
 
 def _episode_progress(show_id, watched_snapshot):
@@ -312,8 +314,8 @@ def _episode_progress(show_id, watched_snapshot):
     return watched
 
 
-def _episode_rows(show_id, source, watched, paused, now, *, _feed=None):
-    if not isinstance(source, list):
+def _episode_rows(show_id, source, watched, paused, now, *, _feed=None, _summaries=False):
+    if not isinstance(source, list) or (_summaries and (_feed is not None or len(source) > 5000)):
         raise ApiError("invalid_metadata")
     if isinstance(paused, _EpisodePauses):
         pauses = paused
@@ -330,6 +332,7 @@ def _episode_rows(show_id, source, watched, paused, now, *, _feed=None):
     # Reuse the validated season/episode keys for ordering. At the 5,000-row
     # series limit these dictionaries also use less space than two sparse sets.
     identifiers, by_number = {}, {}
+    summaries = {} if _summaries else None
     for item in source:
         if (not isinstance(item, dict) or type(item.get("season")) is not int or
                 type(item.get("number")) is not int or not 0 <= item["season"] <= 10000 or not 1 <= item["number"] <= 10000):
@@ -344,10 +347,18 @@ def _episode_rows(show_id, source, watched, paused, now, *, _feed=None):
         if untitled:
             item = dict(item, title="Title unavailable")
         row = _row(item, "episode", watched.get(key), pauses.match(show_id, ident, key), now)
+        if summaries is not None:
+            # Keep both uniqueness checks through the final episode. The
+            # validated watched and release fields are all the counts need.
+            by_number[key] = None
+            _count_season(summaries, key[0], row)
+            continue
         if untitled:
             row["title_unknown"] = True
         row.update(show_id=show_id, season=key[0], episode=key[1])
         by_number[key] = row
+    if summaries is not None:
+        return [summaries[number] for number in sorted(summaries)]
     if _feed is not None:
         _feed.check_continue(show_id, watched, pauses, by_number)
     return [by_number[key] for key in sorted(by_number)]
@@ -584,23 +595,26 @@ def dashboard_matches(summary, feed):
     return feed == 'dashboard_all' or feed == 'dashboard_' + summary['progress_state']
 
 
+def _count_season(seasons, number, row):
+    if number not in seasons:
+        seasons[number] = dict(season=number, total=0, watched=0, unwatched=0,
+                               unknown_watched=0, aired_unwatched=0, upcoming=0, unknown_date=0)
+    summary = seasons[number]
+    summary["total"] += 1
+    state = row["watched"]
+    summary["watched" if state is True else "unwatched" if state is False else "unknown_watched"] += 1
+    status = row["release_status"]
+    if status in {"upcoming", "unknown_date"}:
+        summary[status] += 1
+    elif state is False:
+        summary["aired_unwatched"] += 1
+
+
 def season_summaries(rows):
     """Count actual normalized rows, preserving unknown watched/date evidence."""
     seasons = {}
     for row in _series_rows(rows):
-        number = row["season"]
-        if number not in seasons:
-            seasons[number] = dict(season=number, total=0, watched=0, unwatched=0,
-                                   unknown_watched=0, aired_unwatched=0, upcoming=0, unknown_date=0)
-        summary = seasons[number]
-        summary["total"] += 1
-        state = row["watched"]
-        summary["watched" if state is True else "unwatched" if state is False else "unknown_watched"] += 1
-        status = row["release_status"]
-        if status in {"upcoming", "unknown_date"}:
-            summary[status] += 1
-        elif state is False:
-            summary["aired_unwatched"] += 1
+        _count_season(seasons, row["season"], row)
     return [seasons[number] for number in sorted(seasons)]
 
 
