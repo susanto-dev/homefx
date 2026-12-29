@@ -9,7 +9,9 @@ under B10 and Q04. Optional skin work must not delay the plugin.
 B10, P04 and Q04 now cover a [selected movie return](playback-plan.md#return-to-a-selected-list)
 and a first-open versus reopen comparison for saved widgets and paged
 directories. Check actual focus, Back, memory and timing on Android with
-Arctic before claiming device acceptance.
+Arctic before claiming device acceptance. The [episode journey](playback-plan.md#return-to-a-selected-episode)
+also checks changing progress, filtered return and disconnected saved links.
+Compare the cost of opening seasons and episodes separately on TV.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.

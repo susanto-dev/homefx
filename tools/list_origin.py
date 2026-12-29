@@ -5,7 +5,7 @@ from tools.native_origin import _reference
 from resources.lib.playback_events import _integer
 
 
-def _snapshot(view):
+def _snapshot(source_ref, view):
     """Project only identities from widget_list or a single widget_list_page."""
     if type(view) is not dict or type(view.get('items')) is not list:
         raise ValueError
@@ -35,31 +35,23 @@ def _snapshot(view):
     return page, total, rows
 
 
-class ListOrigin:
-    """The trusted reader supplies an unfiltered list paired with its source ref.
-
-    Local guards check the profile and saved selection. Only a fresh list
-    can establish remote membership again. Never scan other pages on return.
-    """
+class _GuardedOrigin:
+    """Bind a trusted reader's source, page and explicit choice across a refresh."""
 
     def __init__(self, source_ref, result, index):
         try:
-            if not _reference(source_ref) or type(index) is not int or index < 0:
+            if not self._valid_source(source_ref) or type(index) is not int or index < 0:
                 raise ValueError
-            snapshot = _snapshot(result)
+            snapshot = self._snapshot(source_ref, result)
             item = snapshot[2][index]
             guard = result['guard']
-            if (item[0] != 'movie' or guard() is not None or result['guard'] is not guard
-                    or snapshot != _snapshot(result)):
+            if (item[0] != self._kind or guard() is not None or result['guard'] is not guard
+                    or snapshot != self._snapshot(source_ref, result)):
                 raise ValueError
         except Exception:
-            raise ValueError('invalid_list_origin') from None
+            raise ValueError(self._error) from None
         self._source, self._page, self._item = source_ref, snapshot[0], item
         self._guard, self._lock = guard, Lock()
-
-    @property
-    def identity(self):
-        return dict(kind='movie', trakt_id=self._item[1])
 
     def _active(self):
         try:
@@ -81,10 +73,11 @@ class ListOrigin:
 
     def locate(self, source_ref, result, *, final_check=None):
         """Return a zero-based title index, never the previous position by default."""
-        if not _reference(source_ref) or source_ref != self._source or not self._lock.acquire(blocking=False):
+        if (not self._valid_source(source_ref) or source_ref != self._source
+                or not self._lock.acquire(blocking=False)):
             return None
         try:
-            snapshot = _snapshot(result)
+            snapshot = self._snapshot(source_ref, result)
             if snapshot[0] != self._page:
                 return None
             index = snapshot[2].index(self._item)
@@ -93,17 +86,34 @@ class ListOrigin:
                 return None
             # Both the owner probe and the local guards can pump callbacks.
             # Reject a changed projection before another check can undo it.
-            if result['guard'] is not guard or snapshot != _snapshot(result):
+            if result['guard'] is not guard or snapshot != self._snapshot(source_ref, result):
                 return None
             if final_check is not None:
                 if final_check() is not True or not self._active() or guard() is not None:
                     return None
-                if result['guard'] is not guard or snapshot != _snapshot(result) or final_check() is not True:
+                if result['guard'] is not guard or snapshot != self._snapshot(source_ref, result) or final_check() is not True:
                     return None
-            if result['guard'] is guard and snapshot == _snapshot(result):
+            if result['guard'] is guard and snapshot == self._snapshot(source_ref, result):
                 return index
         except Exception:
             return None
         finally:
             self._lock.release()
         return None
+
+
+class ListOrigin(_GuardedOrigin):
+    """The trusted reader supplies an unfiltered list paired with its source ref.
+
+    Local guards check the profile and saved selection. Only a fresh list
+    can establish remote membership again. Never scan other pages on return.
+    """
+
+    _kind = 'movie'
+    _error = 'invalid_list_origin'
+    _valid_source = staticmethod(_reference)
+    _snapshot = staticmethod(_snapshot)
+
+    @property
+    def identity(self):
+        return dict(kind='movie', trakt_id=self._item[1])

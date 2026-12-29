@@ -496,6 +496,26 @@ ends at directory completion. A separate pass traces incremental Python
 allocations. Neither pass measures profile setup, process startup,
 network latency or rendering on the Android TV.
 
+### Return to a selected episode
+
+The [episode rehearsal](../tests/test_native_episode_return.py) uses the
+same recorder after an explicit episode choice. Pair the trusted list
+and show references, season and filter with their own guarded result.
+After a correlated stop, match the show, season, episode number and
+Trakt episode ID in a fresh result from that route. An unfinished title
+can change position as progress changes. A completed title that leaves
+Aired unwatched has no return target. Never switch to All or focus a
+neighbour automatically. This does not write history or move Kodi focus.
+
+Run `python3 -m tools.benchmark_episode_startup` for a separate measurement
+of two simulated seasons with 24 episodes each. The saved show and season
+links reopen with updated watch history. Each season index uses ten GETs
+and each episode directory uses eight, including five membership and two
+history checks per directory. After a synthetic disconnect both links
+must yield no rows and no requests. Measure incremental Python allocation
+peaks separately from timing. Exclude parent widget setup, process startup,
+real network and TV rendering from these figures.
+
 ### Return to Continue
 
 The [offline return journey](../tests/test_native_return_journey.py) starts

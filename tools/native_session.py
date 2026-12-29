@@ -9,6 +9,7 @@ from tools.native_followup import NextOffer
 from tools.native_next import next_identity
 from tools.native_origin import ContinueOrigin
 from tools.list_origin import ListOrigin
+from tools.episode_origin import EpisodeOrigin
 from tools.native_playback import LocalSelection, PlaybackResult, _blocked_owner
 from tools.native_series import reconcile_snapshot
 from resources.lib.playback_events import MAX_ID, EventError
@@ -193,7 +194,7 @@ class RecordingSession:
             # alternatives the viewer did not pick. Reject a conflicting batch.
             if offer is not None and not set(previous._files).isdisjoint(selection._files):
                 return PlaybackResult.INVALID_INPUT
-            if origin is not None and (type(origin) not in (ContinueOrigin, ListOrigin)
+            if origin is not None and (type(origin) not in (ContinueOrigin, ListOrigin, EpisodeOrigin)
                                        or origin.identity != selection._identity):
                 return PlaybackResult.INVALID_INPUT
 
