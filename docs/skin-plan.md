@@ -59,7 +59,8 @@ root. These checks need no Kodi installation, credentials, provider or network.
 S05 accepts only a fabricated reference of the form
 `https://trakt.tv/users/<creator>/lists/<numeric-id>`. A preview matches
 both creator and ID in a supplied catalogue. It never fetches the URL or
-pins the list. Private lists, including owned ones, stay out of this public
+pins the list automatically. An explicit pin rechecks the same view, creator
+and public visibility. Refreshing the view invalidates that choice. Private lists, including owned ones, stay out of this public
 path. Use the private section of My List to browse your own private lists.
 A public reference format for real Trakt lists still needs verification.
 
