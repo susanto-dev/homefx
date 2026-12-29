@@ -73,9 +73,20 @@ class _SelectionHistory:
 
     def check(self):
         """Check an uncertain outcome for this title only. Never request a retry."""
+        return self._recover(None)
+
+    def retry(self, confirm):
+        """Seek new consent only for an unchanged, uncertain removal of this title."""
+        if not callable(confirm):
+            return 'invalid'
+        return self._recover(self._guard(confirm))
+
+    def _recover(self, confirm):
         if not self._lock.acquire(blocking=False):
             return 'busy'
         try:
-            return self._history.check()
+            if confirm is None:
+                return self._history.check()
+            return self._history.prompt_retry(confirm)
         finally:
             self._lock.release()

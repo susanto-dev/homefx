@@ -561,10 +561,10 @@ dialog lock. Use its original synthetic account and generation. Recheck
 the saved view before and after each interaction. If access changes,
 reopen the selection. A display name or saved URL grants no edit rights.
 
-- [List changes](../tools/widget_lists.py) accept an explicit movie from a
-  full or paged directory. Choose Watchlist or a separately verified owned
+- [List changes](../tools/widget_lists.py) accept a movie or whole show
+  selected from a full or paged directory. Choose Watchlist or a separately verified owned
   list. Check membership again after confirmation. An episode cannot stand
-  in for its show. Whole-show selection remains separate.
+  in for its show. A show cannot start a recording or change history.
 - [Viewing corrections](../tools/widget_history.py) accept a movie or a
   specific episode. Check exclusive reporting before showing a viewing
   and again before recording the decision. Removing one viewing can leave
@@ -572,8 +572,12 @@ reopen the selection. A display name or saved URL grants no edit rights.
 
 Use the same private restart journals as the Home rehearsal. After an
 uncertain result, check the exact selection by readback only. A retry
-requires separate consent and fresh evidence. These synthetic dialogs
-make no Trakt calls and add no skin requirement to Video.
+requires separate consent and fresh evidence. For a viewing removal,
+reconstruct the original set of plays, confirm the exact viewing and
+read the set again after the dialog. A changed set blocks resubmission.
+Never retry a lost Mark watched response because a second mark could add
+another viewing. These synthetic dialogs make no Trakt calls and add no
+skin requirement to Video.
 
 ### Completion from a saved Video row
 

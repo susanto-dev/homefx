@@ -2,7 +2,7 @@
 from threading import Lock
 
 from tools.episode_origin import EpisodeOrigin
-from tools.list_origin import ListOrigin
+from tools.list_origin import ListOrigin, ShowOrigin
 from tools.widget_source import WidgetSource
 from resources.lib.trakt_preferences import PreferencesError, _account_key
 
@@ -16,7 +16,7 @@ class WidgetTarget:
 
     def __init__(self, source, origin):
         if (type(source) is not WidgetSource or type(source._account) is not str
-                or type(origin) not in (ListOrigin, EpisodeOrigin)):
+                or type(origin) not in (ListOrigin, ShowOrigin, EpisodeOrigin)):
             raise ValueError('invalid_target')
         try:
             _account_key(source._account)
