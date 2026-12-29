@@ -70,6 +70,19 @@ class Membership:
                 and self.destination.trakt_id == change.destination.trakt_id)
 
 
+def _definitive_rejection(result):
+    # Match the action adapter's complete reply. An outcome alone cannot
+    # establish that a lost write is safe to submit again.
+    if result.outcome == 'not_found':
+        return result.reason == 'item_not_found' and result.retry_after is None
+    if result.outcome != 'failed':
+        return False
+    if result.reason == 'rate_limit':
+        return type(result.retry_after) is int and 1 <= result.retry_after <= 3600
+    return (result.retry_after is None and result.reason in
+            ('rejected', 'reauthenticate', 'forbidden', 'unavailable', 'account_limit'))
+
+
 class ListRecovery:
     def __init__(self, current_generation, record, read_membership, *, verify_dialog=False):
         self._verify_dialog = verify_dialog
@@ -130,14 +143,15 @@ class ListRecovery:
             result = self._record(change)
         except Exception:
             return 'pending'
-        if not self._same_account(change) or type(result) is not ActionResult:
+        if (not self._same_account(change) or type(result) is not ActionResult
+                or type(result.outcome) is not str or type(result.reason) is not str):
             return 'pending'
         expected = 'added' if change.operation == 'add' else 'removed'
         if result == ActionResult('confirmed', expected) or (
                 change.operation == 'add' and result == ActionResult('already_present', 'already_in_list')):
             self._pending = None
             return result.outcome
-        if result.outcome in ('failed', 'not_found'):
+        if _definitive_rejection(result):
             # A rejected retry says nothing about the first missing reply.
             self._pending = previous
             return 'pending' if previous else result.outcome

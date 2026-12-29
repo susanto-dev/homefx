@@ -31,6 +31,27 @@ class RestartTests(unittest.TestCase):
     def start(self):
         return RestartRecovery(self.profile, lambda: self.account, self.record, self.read)
 
+    def test_inconsistent_replies_cannot_release_a_saved_action_for_replay(self):
+        self.record.side_effect = None
+        for reply in (ActionResult('failed', 'added'), ActionResult('not_found', 'invalid_response'),
+                      ActionResult('failed', 'rate_limit', True), ActionResult('failed', 'forbidden', 17)):
+            with self.subTest(reply=reply):
+                self.record.return_value = reply
+                self.record.reset_mock()
+                self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
+                self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
+                self.record.assert_called_once_with(ADD)
+                self.assertEqual(self.start().check(), 'observed')
+
+    def test_definitive_rejections_release_only_the_new_reservation(self):
+        self.record.side_effect = None
+        for reply in (ActionResult('failed', 'rate_limit', 17), ActionResult('failed', 'forbidden'),
+                      ActionResult('not_found', 'item_not_found')):
+            with self.subTest(reply=reply):
+                self.record.return_value = reply
+                self.assertEqual(self.start().choose(ADD, self.confirm), reply.outcome)
+                self.assertEqual(self.start().check(), 'idle')
+
     def test_process_interrupted_inside_recorder_requires_read_only_reconciliation(self):
         self.record.side_effect = SystemExit()
         with self.assertRaises(SystemExit):
