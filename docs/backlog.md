@@ -7,6 +7,19 @@ and [R8B and R9C](decisions.md#2026-12-29--r8b-and-r9c) settle direction. The [f
 track implementation and verification within existing items. Keep live
 actions disabled and MIT unchanged pending the relevant checks.
 
+### Offline selection checks
+
+- P01 stops a personal or external read when the selected title changes
+  during the account check. No extra external wait counts toward discovery.
+- P04 keeps the embedded subtitle choice tied to the recorder control
+  shown at selection. A replacement during dispatch leaves the outcome
+  uncertain. Do not retry automatically.
+- P06 rechecks the completion decision before approving Next and before
+  opening its source picker. Losing reporting ownership ends the offer.
+
+See the [offline checks](playback-plan.md#offline-selection-checks).
+Device checks remain open.
+
 ### Changes during confirmation
 
 For R2, [retry after restart](../tests/test_list_restart.py) checks whether

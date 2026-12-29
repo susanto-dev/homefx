@@ -112,8 +112,13 @@ class RecordingSession:
             identity = previous._offer_next(candidate, prompt, recheck=recheck)
             if identity is None:
                 return False
+            # The episode guard runs after the approval read and can
+            # process a correction. Don't publish a superseded offer.
+            offer = NextOffer(previous, identity, recheck, local_policy=local_policy)
+            if not offer.permitted():
+                return False
             with self._lock:
-                self._pending = NextOffer(previous, identity, recheck, local_policy=local_policy)
+                self._pending = offer
             return True
         finally:
             with self._lock:

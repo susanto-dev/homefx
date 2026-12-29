@@ -121,6 +121,23 @@ a newly confirmed simulated scrobble on a tagged episode end. A fresh
 series read must agree. Recheck sole reporting and manual corrections
 through the separate source choice. A pending outcome never opens Next.
 
+### Offline selection checks
+
+[Timed discovery](../tests/test_source_discovery.py) rechecks the requested
+title after the account probe and before invoking each reader, including
+a manual search. A skipped search contributes no external call.
+
+[Embedded subtitle selection](../tests/test_native_tracks.py) checks
+that the recorder still exposes the same setter. A replacement before
+dispatch cancels the choice. A replacement during dispatch leaves its
+outcome uncertain. An unchanged proxy or identical language list cannot
+prove track identity. Verify the visible track on the device.
+
+[Next approval](../tests/test_completion_next.py) checks reporting
+ownership and pending corrections after the second series read and before
+opening the source picker. Rejecting an outdated offer consumes it without
+another series read. The final dispatch check still applies.
+
 ### Provider handoff rehearsals
 
 Keep one coordinator per profile. [Source selection](../tests/test_source_handoff.py)

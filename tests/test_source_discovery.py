@@ -40,6 +40,37 @@ class DiscoveryTests(unittest.TestCase):
         options.update(updates)
         return self.menu.choose(TITLE.copy(), **options)[0]
 
+    def test_changed_title_during_manual_search_preflight_never_reaches_external_reader(self):
+        title = TITLE.copy()
+        requested = False
+
+        def picker(*_):
+            nonlocal requested
+            requested = True
+            return 'search'
+
+        def current():
+            if requested:
+                title.update(trakt_id=43)
+            return 7
+
+        menu = SourceDiscovery(7, lambda: False, current, clock=lambda: self.now)
+        search = Mock(return_value=[])
+        menu.choose(title, local=lambda _: [row()], supplied=lambda _: [], cloud=lambda _: [],
+                    picker=picker, search=search, reviewed=True, configured=True, enabled=True)
+        self.assertTrue(requested)
+        search.assert_not_called()
+        self.assertEqual(menu.timing.manual_calls, 0)
+
+    def test_title_change_during_account_check_stops_before_first_personal_read(self):
+        title = TITLE.copy()
+        menu = SourceDiscovery(7, lambda: False, lambda: title.update(trakt_id=43) or 7)
+        read = Mock(return_value=[])
+        self.assertEqual(menu.choose(title, local=read, supplied=read, cloud=read, picker=self.picker),
+                         ('unavailable', None))
+        read.assert_not_called()
+        self.picker.assert_not_called()
+
     def test_explicit_local_selection_skips_cloud_and_external_waits(self):
         self.assertEqual(self.choose(local_only=True, local=self.reader('local', 3, [row()])), 'accepted')
         self.assertEqual(self.calls, ['local'])

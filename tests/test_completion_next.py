@@ -138,3 +138,45 @@ class CompletionNextTests(unittest.TestCase):
         self.assertEqual(self.pick(), PlaybackResult.CANCELLED)
         self.assertEqual(self.read.call_count, 3)
         self.assertEqual(self.player.items, [FIXTURE])
+
+    def test_correction_in_owner_probe_after_approval_read_cannot_publish_next(self):
+        self.finish()
+
+        def generation():
+            if self.read.call_count == 2:
+                self.unchanged.return_value = False
+            return 4
+
+        self.generation.side_effect = generation
+        self.assertEqual(self.report(), ('watched', False))
+        self.assertEqual(self.read.call_count, 2)
+        self.assertEqual(self.pick(self.fail), PlaybackResult.ALREADY_ATTEMPTED)
+        self.assertEqual(self.player.items, [FIXTURE])
+
+    def test_correction_after_episode_guard_vetoes_publication_without_another_read(self):
+        self.finish()
+        offer = self.episode._offer_next
+
+        def correct(*args, **kwargs):
+            approved = offer(*args, **kwargs)
+            self.assertEqual(approved, NEXT)
+            self.unchanged.return_value = False
+            return approved
+
+        self.episode._offer_next = correct
+        self.assertEqual(self.report(), ('watched', False))
+        self.assertEqual(self.read.call_count, 2)
+        self.assertEqual(self.pick(self.fail), PlaybackResult.ALREADY_ATTEMPTED)
+        self.assertEqual(self.player.items, [FIXTURE])
+
+    def test_loss_of_reporting_ownership_before_choice_never_opens_source_picker(self):
+        self.finish()
+        self.assertEqual(self.report(), ('watched', True))
+        self.exclusive.return_value = False
+        picker = Mock(return_value=0)
+        self.assertEqual(self.pick(picker), PlaybackResult.CANCELLED)
+        picker.assert_not_called()
+        self.assertEqual(self.read.call_count, 2)
+        self.exclusive.return_value = True
+        self.assertEqual(self.pick(picker), PlaybackResult.ALREADY_ATTEMPTED)
+        self.assertEqual(self.player.items, [FIXTURE])

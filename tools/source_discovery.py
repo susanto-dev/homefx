@@ -57,13 +57,13 @@ class SourceDiscovery(SourceHandoff):
             self._interruption = _blocked_owner(self._cancelled, self._current, self._generation)
         return self._interruption
 
-    def _read(self, origin, reader, title, *, manual=False):
+    def _read(self, origin, reader, title, identity, *, manual=False):
         # Time callbacks only, excluding user decisions. An invalid timer
         # cannot turn an unknown result into permission to search elsewhere.
         self.waits_ns[origin] = None
         try:
             start = self._clock()
-            if not _integer(start) or self._blocked() is not None:
+            if not _integer(start) or self._blocked() is not None or _title(identity) != title:
                 return None
             try:
                 if origin == 'external':
@@ -113,7 +113,7 @@ class SourceDiscovery(SourceHandoff):
             for origin, reader in readers.items():
                 if scope is not None and origin != scope:
                     continue
-                snapshots[origin] = self._read(origin, reader, title)
+                snapshots[origin] = self._read(origin, reader, title, identity)
                 blocked = self._blocked()
                 if blocked is not None:
                     return blocked.value, None
@@ -126,7 +126,7 @@ class SourceDiscovery(SourceHandoff):
             manual = False
 
             def external(request):
-                return self._read('external', search, request, manual=manual)
+                return self._read('external', search, request, identity, manual=manual)
 
             def guarded_picker(labels, unknown, can_search):
                 nonlocal manual

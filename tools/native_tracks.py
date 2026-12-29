@@ -1,6 +1,8 @@
 """Offline manual subtitle choice against a recording player."""
 
 import re
+from inspect import getattr_static
+from types import MethodType
 
 
 def _snapshot(values):
@@ -37,10 +39,20 @@ def _label(number, value, preferred):
     return f"{number}. {code or 'Unknown'}{suffix}"
 
 
+def _same_control(original, current):
+    # Python creates a fresh bound method on each lookup.
+    return original is current or (
+        type(original) is type(current) is MethodType
+        and original.__self__ is current.__self__
+        and original.__func__ is current.__func__
+    )
+
+
 def pick_track(player, picker, active, preferred=None):
     """Require an explicit index, then recheck the same list and playback.
 
-    Equal language lists cannot prove track identity. A normal void setter
+    Equal language lists cannot prove track identity. Binding checks detect
+    replaced controls, not changes inside an unchanged proxy. A normal void
     return records dispatch only. Never retry a possibly issued selection.
     """
     if preferred is not None:
@@ -50,11 +62,19 @@ def pick_track(player, picker, active, preferred=None):
     try:
         if active() is not True:
             return 'stale'
-        if not callable(player.setSubtitleStream):
+        select = player.setSubtitleStream
+        if not callable(select):
             return 'unavailable'
-        if active() is not True:
+        binding = getattr_static(player, 'setSubtitleStream', None)
+
+        def current():
+            # Even the final ownership probe may replace the recorder control.
+            # Inspect the binding without invoking another property callback.
+            return active() is True and getattr_static(player, 'setSubtitleStream', None) is binding
+
+        if not current():
             return 'stale'
-        streams = _streams(player, active)
+        streams = _streams(player, current)
         if streams is None:
             return 'stale'
         if not streams:
@@ -69,10 +89,10 @@ def pick_track(player, picker, active, preferred=None):
             return 'cancelled'
         # Resolve the control again before the final stream check. The
         # picker or lookup may change ownership or reorder tracks.
-        select = player.setSubtitleStream
-        if not callable(select):
+        control = player.setSubtitleStream
+        if not callable(control):
             return 'unavailable'
-        if active() is not True or _streams(player, active) != streams:
+        if not _same_control(select, control) or not current() or _streams(player, current) != streams:
             return 'stale'
     except Exception:  # noqa: BLE001 - never expose player or picker exception text
         return 'unavailable'
@@ -81,7 +101,7 @@ def pick_track(player, picker, active, preferred=None):
         if select(choice) is not None or active() is not True:
             return 'uncertain'
         # The stream at this index can change during the void setter.
-        if _streams(player, active) == streams:
+        if _same_control(select, player.setSubtitleStream) and current() and _streams(player, current) == streams:
             return 'selected'
     except Exception:  # noqa: BLE001 - the setter may already have applied the change
         return 'uncertain'
