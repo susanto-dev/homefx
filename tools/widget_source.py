@@ -234,6 +234,19 @@ class WidgetSource:
         if not self._lock.acquire(blocking=False):
             return 'busy'
         try:
+            return self._discover(origin, requested=requested, local=local, supplied=supplied, cloud=cloud,
+                                  picker=picker, scope=scope, confirm_cloud=confirm_cloud, confirm_host=confirm_host)
+        finally:
+            self._lock.release()
+
+    def _discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
+                  confirm_cloud=None, confirm_host=None, next_guard=None, next_finish=None):
+        """Run under the existing dialog reservation, including a separate Next choice."""
+        if requested is not True:
+            return 'ignored'
+        if type(origin) not in (ListOrigin, EpisodeOrigin) or not callable(picker):
+            return 'invalid'
+        try:
             if any(h is not None and not h.terminal_accepted
                    for h in (self.local_callbacks, self.media_callbacks, self.cloud_callbacks, self.host_callbacks)):
                 return 'busy'
@@ -245,7 +258,8 @@ class WidgetSource:
             def confirmed():
                 # Keep profile access at the interaction boundaries, outside
                 # the high-frequency native player and callback polls.
-                if not self._owned() or not origin.valid() or not self._owned():
+                if (not self._owned() or not origin.valid() or not self._owned()
+                        or next_guard is not None and (next_guard() is not True or not self._owned())):
                     self._lost = True
                     return False
                 return True
@@ -296,7 +310,14 @@ class WidgetSource:
                 self._sink.confirm = record
                 return answer
 
-            self._local.confirm = self._media.confirm = confirmed
+            def finish_local():
+                # The fresh series read belongs after a valid choice and
+                # setup. Revalidate both views before the recorder appends.
+                return (confirmed() and next_finish() is True and confirmed()
+                        and self._menu._local.current.snapshot().state == "waiting" and confirmed())
+
+            self._local.confirm = confirmed if next_finish is None else finish_local
+            self._media.confirm = confirmed
             previous = self.media_callbacks
             previous_cloud = self.cloud_callbacks
             status, ticket = self._menu.choose(
@@ -326,7 +347,6 @@ class WidgetSource:
                 # superseded choice, including a veto before menu dispatch.
                 self._menu._pending = None
             self._lost = False
-            self._lock.release()
 
     def take_focus(self, callbacks, source_ref, result):
         """Consume one matching stop and locate the same title in fresh rows."""

@@ -648,9 +648,17 @@ Only a confirmed synthetic scrobble on a tagged episode end can lead to
 a [Next prompt](../tools/widget_next.py). Supply a known successor and
 complete series evidence. A filtered widget can omit watched episodes.
 Check both Trakt episode IDs, watched state and air dates again after
-acceptance. Discard the approval before returning control to the widget.
-No automatic selection, source lookup or dispatch follows. A separate
-source choice and another series check remain for a later handoff.
+acceptance. Approval alone never opens the source menu.
+
+For a [separate local choice](../tests/test_widget_next_choice.py), select
+the exact successor from the same saved list, show and filter. A season
+change is allowed. Spend the approval once, even on Back. Check the
+original profile and history before offering authorized local fixtures.
+Read the full series again after a valid choice. A different episode ID,
+new watched state or lost access stops the handoff. Only a fresh recording
+can receive the successor's callbacks. A veto inside the recorder returns
+`start_uncertain` and blocks replay even if the fixture recorded nothing.
+No autoplay or external fallback.
 
 ### Return to Continue
 

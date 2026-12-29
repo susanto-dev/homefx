@@ -1,6 +1,7 @@
 """Guard a synthetic completion review and optional Next dialog for Video."""
 from tools.completion_next import review_and_offer
 from tools.completion_review import CompletionReview
+from tools.personal_sources import _group
 from tools.reporting_restart import ReportingRestart
 from tools.widget_next import WidgetNext
 from tools.widget_source import WidgetSource
@@ -12,7 +13,8 @@ class WidgetCompletion:
 
     The fixture binds a verified account, supplies independent played-time
     evidence and simulates the stop response. Exclusive and correction checks
-    must be pure flag reads. No history write or successor dispatch occurs.
+    must be pure flag reads. Reporting never starts another recording.
+    Only choose_next can spend approval on a new explicit local picker.
     """
 
     def __init__(self, source, *, exclusive, played_through, unmodified, outcome, restart=None):
@@ -30,6 +32,7 @@ class WidgetCompletion:
         self._restart = restart
         self._exclusive = exclusive
         self._binding = None
+        self._approved = None
         self._session = source._menu._local
 
         def submit(title, generation, attempt, sample):
@@ -64,6 +67,7 @@ class WidgetCompletion:
         if not source._lock.acquire(blocking=False):
             return 'busy', False
         try:
+            self._approved = None
             binding = source._return
             if (callbacks is None or binding is None or binding[0] is not callbacks
                     or callbacks is not source.local_callbacks):
@@ -77,18 +81,81 @@ class WidgetCompletion:
             def confirm(identity):
                 # A view guard can replace series facts after the detached
                 # projection. Check those facts without another callback.
-                return following.retained() and prompt(identity) is True and following.retained()
+                return (following.retained() and prompt(identity) is True
+                        and identity == following.successor and following.retained())
 
             try:
                 status, approved = review_and_offer(self._review, selection, following.successor,
                                                     following._after_policy, confirm)
-                return status, approved and following.retained()
+                if approved and following.retained():
+                    self._approved = binding, selection, following
+                    return status, True
+                return status, False
             finally:
-                # review_and_offer normally leaves an approval for choose_next.
-                # This adapter only rehearses the prompt. Discard its capability
-                # before releasing the widget reservation or restoring focus.
+                # Only the widget may consume this decision. Do not leave a
+                # second capability on the underlying recording session.
                 with self._session._lock:
                     self._session._pending = None
         finally:
             self._binding = None
+            source._lock.release()
+
+    def choose_next(self, callbacks, origin, *, requested, local, picker):
+        """Spend one approval on the exact successor, even on Back or an error."""
+        if requested is not True:
+            return 'ignored'
+        source = self._source
+        if not source._lock.acquire(blocking=False):
+            return 'busy'
+        try:
+            approved, self._approved = self._approved, None
+            if approved is None:
+                return 'unavailable'
+            binding, previous, following = approved
+            if (source._return is not binding or callbacks is not binding[0]
+                    or callbacks is not source.local_callbacks or previous is not self._session.current
+                    or not callable(local) or not callable(picker)):
+                return 'stale'
+            sample = previous.snapshot()
+            generation = previous._generation
+
+            def policy():
+                # Discovery retires the old focus and publishes new callbacks
+                # before the recorder runs. Check the original ended attempt.
+                return (source._menu._local is self._session and source._generation == generation
+                        and previous._eligible('ended') and type(source._account) is str
+                        and source._account == self._account and self._exclusive() is True
+                        and self._review._unmodified(dict(previous._identity), generation,
+                                                     previous._attempt_id, sample) is True
+                        and (self._restart is None or self._restart.matches(self._account, generation)
+                             and self._restart.recovery() == 'idle'))
+
+            if not policy() or not following.candidate(origin) or not policy():
+                return 'stale'
+
+            def current():
+                return binding[1].valid() and policy() and following.retained()
+
+            def read(title):
+                # As in RecordingSession.choose_next, reject the entire batch
+                # if any candidate could replay the completed episode.
+                rows = local(title)
+                choices = _group('local', rows, following.successor, generation)
+                if not set(previous._files).isdisjoint(path for _, _, path in choices):
+                    return None
+                return rows
+
+            def pick(labels, unknown, can_search):
+                if not labels or unknown or can_search:
+                    return -1
+                return picker(labels, unknown, can_search)
+
+            def finish():
+                return following.matches(origin, policy=policy)
+
+            return source._discover(origin, requested=True, local=read, supplied=None, cloud=None,
+                                    picker=pick, scope='local', next_guard=current, next_finish=finish)
+        except Exception:
+            return 'unavailable'
+        finally:
             source._lock.release()
