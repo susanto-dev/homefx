@@ -634,6 +634,19 @@ class ResolutionTests(SessionFixture):
         self.assertEqual(self.session.data_revision, 0)
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
 
+    def test_replacement_inside_shutdown_probe_still_blocks_resolution(self):
+        self.install()
+
+        def cancelled():
+            self.install(suffix='replacement')
+            return False
+
+        with self.assertRaisesRegex(AuthError, '^session_changed$'):
+            self.session.unrestrict('https://host.example/source', expected_generation=1, cancelled=cancelled)
+        self.assertEqual(self.oauth_calls + self.api_calls, [])
+        self.assertEqual(self.session.data_revision, 0)
+        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
+
     def test_replacement_during_initial_margin_refusal_requires_new_choice(self):
         self.check_replaced_at_margin(iter((1000, 1001)))
 

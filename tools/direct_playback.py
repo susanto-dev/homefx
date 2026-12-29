@@ -73,15 +73,19 @@ def play_selected_with_recovery(selection, identity, generation, session, player
     reason = 'failed'
     blocked = None
 
-    def resolve(link):
-        nonlocal reason, blocked
-        # The attempt's generation and clock probes can pump cancellation.
-        # Abort before submitting the link, without inventing a provider error.
+    def resolution_blocked():
+        nonlocal blocked
         blocked = _playback_interruption(cancelled)
-        if blocked is not None:
+        return blocked is not None
+
+    def resolve(link):
+        nonlocal reason
+        # Check after the attempt clock and again inside the provider session
+        # after grant validation, without inventing a provider error.
+        if resolution_blocked():
             raise ValueError('resolution_blocked')
         try:
-            download = session.unrestrict(link, expected_generation=generation)
+            download = session.unrestrict(link, expected_generation=generation, cancelled=resolution_blocked)
         except DebridError as error:
             reason = {'uncertain': 'uncertain', 'rate_limit': 'throttled',
                       'permission': 'permission', 'reauthenticate': 'reauth'}.get(error.kind, 'failed')

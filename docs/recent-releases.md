@@ -612,3 +612,11 @@ one show. Season folders and direct episode details now use the same
 limits and identity checks. The offline recorder blocks resume seeks
 while it verifies a possible file change. Preview stays synthetic and
 Development stays read-only.
+
+## Checking Trakt pages before further reads (0.17.94 candidate)
+
+Development checks each page of lists, search results and related movies
+before requesting the next one. Invalid data stops the read without
+showing partial results. The offline Real-Debrid rehearsal checks for
+cancellation before sending a link for resolution. Preview stays
+synthetic and Development stays read-only.

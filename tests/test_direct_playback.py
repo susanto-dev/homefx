@@ -1,6 +1,6 @@
 """Explicit fixture selection through single-use resolution and dispatch."""
 import unittest
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 
 from tools.direct_playback import PlaybackResult, play_selected
 from tools.direct_selection import DirectSelection
@@ -34,7 +34,7 @@ class DirectDispatchTests(unittest.TestCase):
             return False
 
         self.assertEqual(self.play(self.selected(), title, navigate), PlaybackResult.ACCEPTED)
-        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7, cancelled=ANY)
         self.player.assert_called_once_with(MEDIA, MOVIE, 0)
 
     def test_untrusted_picker_and_stale_title_cannot_reach_session(self):
@@ -65,7 +65,7 @@ class DirectDispatchTests(unittest.TestCase):
         result = play_selected(selection, MOVIE, 7, self.session, self.player, lambda: cancelled, clock=clock)
         self.assertEqual(result, PlaybackResult.CANCELLED)
         self.assertEqual(self.play(selection), PlaybackResult.SOURCE_MISSING)
-        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7, cancelled=ANY)
         self.player.assert_not_called()
 
     def test_clock_account_change_after_resolution_blocks_standalone_player(self):
@@ -76,7 +76,7 @@ class DirectDispatchTests(unittest.TestCase):
 
         result = play_selected(self.selected(), MOVIE, 7, self.session, self.player, lambda: False, clock=clock)
         self.assertEqual(result, PlaybackResult.SESSION_CHANGED)
-        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7, cancelled=ANY)
         self.player.assert_not_called()
 
     def test_slow_standalone_account_check_cannot_outlive_resolution_deadline(self):
@@ -96,7 +96,7 @@ class DirectDispatchTests(unittest.TestCase):
         self.assertEqual(play_selected(selection, MOVIE, 7, self.session, self.player,
                                        lambda: False, clock=clock), PlaybackResult.EXPIRED)
         self.assertEqual(self.play(selection), PlaybackResult.SOURCE_MISSING)
-        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7, cancelled=ANY)
         self.player.assert_not_called()
 
     def test_final_standalone_clock_probe_cannot_mask_shutdown_or_rollback(self):
@@ -128,7 +128,7 @@ class DirectDispatchTests(unittest.TestCase):
     def test_post_resolution_account_change_blocks_dispatch(self):
         self.session.current_generation.side_effect = [7, 8]
         self.assertEqual(self.play(self.selected()), PlaybackResult.SESSION_CHANGED)
-        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7, cancelled=ANY)
         self.player.assert_not_called()
 
     def test_only_a_synthetic_media_fixture_can_reach_the_recorder(self):
@@ -145,5 +145,5 @@ class DirectDispatchTests(unittest.TestCase):
         self.player.side_effect = TimeoutError('fixture')
         self.assertEqual(self.play(selection), PlaybackResult.START_UNCERTAIN)
         self.assertEqual(self.play(selection), PlaybackResult.SOURCE_MISSING)
-        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.session.unrestrict.assert_called_once_with(LINK, expected_generation=7, cancelled=ANY)
         self.player.assert_called_once_with(MEDIA, MOVIE, 0)

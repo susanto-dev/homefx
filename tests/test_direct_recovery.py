@@ -1,6 +1,6 @@
 """Resolution diagnostics belong to one submission, never to the recorder."""
 import unittest
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 
 from test_direct_playback import LINK, MEDIA, MOVIE
 from test_direct_prepare import YES
@@ -77,7 +77,7 @@ class DirectRecoveryTests(unittest.TestCase):
         self.assertEqual(self.submit(self.choice()), (PlaybackResult.START_UNCERTAIN, None))
         self.assertEqual(self.session.snapshot().state, 'session_changed')
         self.assertEqual(self.submit(self.choice()), (PlaybackResult.ALREADY_ATTEMPTED, None))
-        self.provider.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.provider.unrestrict.assert_called_once_with(LINK, expected_generation=7, cancelled=ANY)
         self.player.assert_called_once_with(MEDIA, MOVIE, 0)
 
     def test_lost_player_acknowledgement_keeps_reservation_without_a_provider_reason(self):
