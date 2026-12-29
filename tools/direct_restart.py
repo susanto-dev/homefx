@@ -38,8 +38,13 @@ class DirectRestart(PrivateCheckpoint):
     def status(self):
         return self._session.status()
 
-    def account(self, *, expected_generation):
-        if self.recovery() != 'idle':
+    def account(self, *, expected_generation, cancelled=None):
+        state = self.recovery(cancelled=cancelled)
+        if state == 'changed':
+            raise AuthError('session_changed')
+        if state == 'cancelled':
+            raise AuthError('cancelled')
+        if state != 'idle':
             raise AuthError('resolution_unavailable')
         session = self._session
         if self._host_cancelled is not None:
@@ -72,13 +77,35 @@ class DirectRestart(PrivateCheckpoint):
             return 'unavailable'
         return 'uncertain' if tuple(row[2:4]) == identity else 'stale'
 
-    def recovery(self, *, expected_generation=None):
+    def recovery(self, *, expected_generation=None, cancelled=None):
         """Check the journal and optional grant together without a provider read."""
         def inspect(identity, row):
             if expected_generation is not None and (
                     not _integer(expected_generation, 1) or identity[1] != expected_generation):
                 return 'stale'
-            return self._state(identity, row)
+            state = self._state(identity, row)
+            # Cancellation may arrive while waiting for the journal. Poll
+            # before releasing an idle reservation so a nested picker cannot
+            # slip in an unacknowledged resolution during this final check.
+            if state == 'idle' and cancelled is not None:
+                # A slow journal read can cross the refresh margin. Account
+                # preparation alone may refresh, never a confirmation check.
+                status = self._session.status()
+                if (status['generation'] != identity[1]
+                        or expected_generation is not None and status['state'] != 'ready'):
+                    return 'changed'
+                try:
+                    stop = cancelled()
+                except Exception:
+                    return 'unavailable'
+                if stop is not False:
+                    return 'cancelled' if stop is True else 'unavailable'
+                # The shutdown poll can itself switch the provider account.
+                try:
+                    self._session._ready_generation(identity[1])
+                except AuthError as error:
+                    return 'changed' if error.args == ('session_changed',) else 'unavailable'
+            return state
 
         return self._transaction(inspect)
 

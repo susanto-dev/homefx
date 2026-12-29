@@ -103,8 +103,15 @@ with private restart checkpoints. Verify real service and device behavior separa
 
 - R3 keeps a correction pending when a competing reporter appears during
   the action or readback. Verify the exact remaining plays after restart
-  with exclusive reporting restored.
+  with exclusive reporting restored. If the last reporter check fails
+  before the first submission, release the unsent reservation only for
+  the same profile. A vetoed retry retains the original uncertain result.
+  [Restart tests](../tests/test_history_restart.py) also cover failed cleanup.
 - R4 checks for a pending resolution during account lookup and confirmation.
+  [Cancellation checks](../tests/test_direct_restart.py) cover a shutdown
+  during the journal read and account replacement during the last poll.
+  A cancelled request before dispatch leaves no pending marker. A lost
+  reply after dispatch still blocks replay across restart.
   A blocked choice cannot authorize a second submission. A second picker
   [checks the durable marker](../tests/test_direct_overlap.py) during the
   simulated response without waiting on the first request's journal lock.
@@ -124,6 +131,10 @@ for both Development builds. MIT remains in force.
   profile’s focus or reading resume data for its callback, even when both
   profiles share a generation. Keep external
   wait time separate from discovery.
+- P01 and Q04 count a source as selectable only when the saved view
+  permits the picker to open. [Video timing tests](../tests/test_widget_discovery.py)
+  retain the first match and failed reader wait after withdrawal. A busy
+  request preserves the active selection’s measurements.
 - P03 and P04 [discard a timer sample](../tests/test_native_sampling.py)
   when a pause is queued during a playback check. Verify pause delivery
   and the next measured bookmark on device before claiming support.
