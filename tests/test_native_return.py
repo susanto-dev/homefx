@@ -2,9 +2,10 @@
 import unittest
 from unittest.mock import Mock
 
-from test_native_next import evidence
+from test_native_next import NEXT, evidence
 from test_native_playback import EPISODE, MOVIE, RecordingPlayer
-from test_native_selection import source
+from test_native_selection import SECOND, source
+from test_native_series import row
 from tools.native_origin import ContinueOrigin
 from tools.native_playback import EventResult, PlaybackResult
 from tools.native_session import RecordingSession
@@ -30,6 +31,45 @@ class RecordingReturnTests(unittest.TestCase):
         self.assertEqual(result, PlaybackResult.ACCEPTED)
         self.assertEqual(self.session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
         return self.session.current
+
+    def test_series_cannot_replace_the_recorded_continue_episode(self):
+        previous = self.start()
+        self.session.callbacks.callback('onPlayBackEnded')()
+        read = Mock(return_value=[row(EPISODE, True, 721), row(NEXT, False, 722)])
+        prompt = Mock(return_value=True)
+        self.assertFalse(self.session.offer_from_series(previous, NEXT, read, prompt))
+        read.assert_called_once_with(EPISODE['show_trakt_id'])
+        prompt.assert_not_called()
+        self.assertEqual(self.session.return_index(previous, REF, view()), 0)
+
+    def test_consumed_return_retires_late_next_without_a_series_read(self):
+        previous = self.start()
+        self.session.callbacks.callback('onPlayBackEnded')()
+        self.assertEqual(self.session.return_index(previous, REF, view()), 0)
+        read = Mock(return_value=[row(EPISODE, True, 17), row(NEXT, False, 18)])
+        prompt = Mock(return_value=True)
+        self.assertFalse(self.session.offer_from_series(previous, NEXT, read, prompt))
+        self.assertFalse(self.session.offer_next(previous, evidence(), prompt, evidence))
+        read.assert_not_called()
+        prompt.assert_not_called()
+
+    def test_confirmed_successor_keeps_its_series_id_through_the_next_completion(self):
+        previous = self.start()
+        self.assertIsNone(self.session.return_index(previous, REF, view()))
+        self.session.callbacks.callback('onPlayBackEnded')()
+        read = Mock(return_value=[row(EPISODE, True, 17), row(NEXT, False, 18)])
+        self.assertTrue(self.session.offer_from_series(previous, NEXT, read, lambda _: True))
+        self.assertEqual(self.session.choose_next(previous, [source(SECOND, NEXT)], lambda _: 0),
+                         PlaybackResult.ACCEPTED)
+        self.assertEqual(read.call_count, 3)
+        for event in ('onAVStarted', 'onPlayBackEnded'):
+            self.assertEqual(self.session.callbacks.callback(event)(), EventResult.ACCEPTED)
+        following = dict(NEXT, episode=2)
+        read.return_value = [row(NEXT, True, 719), row(following, False, 720)]
+        prompt = Mock(return_value=True)
+        self.assertFalse(self.session.offer_from_series(self.session.current, following, read, prompt))
+        self.assertEqual(read.call_count, 4)
+        prompt.assert_not_called()
 
     def test_origin_mismatch_and_revocation_block_dispatch(self):
         picker = Mock(return_value=0)

@@ -27,6 +27,8 @@ def reconcile_snapshot(completed, successor, generation, rows):
     for row in rows:
         if (type(row) is not dict or type(row.get('kind')) is not str
                 or not _integer(row.get('trakt_id'), 1)
+                or ('show_trakt_id' in row and (not _integer(row['show_trakt_id'], 1)
+                                               or row['show_trakt_id'] != row.get('show_id')))
                 or ('id' in row and (type(row['id']) is not str
                                      or row['id'] != f"trakt:episode:{row['trakt_id']}"))
                 or type(row.get('watched')) is not bool
