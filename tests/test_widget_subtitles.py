@@ -7,7 +7,7 @@ from tools.list_origin import ListOrigin
 from tools.native_playback import EventResult
 from tools.native_tracks import _snapshot
 from tools.widget_source import WidgetSource
-from tools.widget_subtitles import search_subtitles, select_subtitle
+from tools.widget_subtitles import TrackRecorder, search_subtitles, select_subtitle
 
 
 def assert_terminal_veto(case, source, handle, *, deliver):
@@ -131,6 +131,98 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
 
         self.assertEqual(select_subtitle(self.source, handle, redirect, requested=True), 'stale')
         self.assertEqual(self.source._local.selected, [])
+
+    def test_withdrawal_on_last_generation_check_prevents_local_search(self):
+        handle = self.start()
+        probe = Mock(return_value=4)
+        self.source._current = probe
+        counts = []
+        search_subtitles(self.source, handle, lambda: counts.append(probe.call_count), requested=True)
+        self.assertEqual(len(counts), 1)
+        probe.reset_mock()
+
+        def withdraw():
+            if probe.call_count == counts[0]:
+                self.preferences.save('synthetic-a', [])
+            return 4
+
+        probe.side_effect = withdraw
+        dialog = Mock()
+        self.assertEqual(search_subtitles(self.source, handle, dialog, requested=True), 'stale')
+        dialog.assert_not_called()
+        self.assertFalse(self.movie.valid())
+
+    def test_generation_check_after_track_choice_cannot_apply_to_withdrawn_list(self):
+        handle = self.start()
+        picker = Mock(return_value=1)
+
+        def generation():
+            if picker.called:
+                self.preferences.save('synthetic-a', [])
+            return 4
+
+        self.source._current = generation
+        self.assertEqual(select_subtitle(self.source, handle, picker, requested=True), 'stale')
+        picker.assert_called_once()
+        self.assertEqual(self.source._local.selected, [])
+        self.assertFalse(self.movie.valid())
+
+    def test_last_row_check_cannot_replace_player_before_search(self):
+        self.check_last_row(search=True)
+
+    def test_last_row_check_cannot_replace_player_before_setter(self):
+        self.check_last_row(search=False)
+
+    def test_shutdown_in_last_row_check_blocks_search(self):
+        self.check_last_row(search=True, shutdown=True)
+
+    def test_shutdown_in_last_row_check_blocks_setter(self):
+        self.check_last_row(search=False, shutdown=True)
+
+    def check_last_row(self, *, search, shutdown=False):
+        handle = self.start()
+        player = self.source._local
+        guard = self.movie._guard
+        stops = []
+        before_setter = []
+
+        def count():
+            if not player.selected:
+                before_setter.append(probes.call_count)
+            return guard()
+
+        probes = Mock(side_effect=count)
+        self.movie._guard = probes
+
+        def dialog(*args):
+            stops.append(probes.call_count)
+            return 1
+
+        action = search_subtitles if search else select_subtitle
+        action(self.source, handle, dialog, requested=True)
+        target = stops[0] if search else before_setter[-1]
+        probes.reset_mock()
+
+        def interrupt():
+            if probes.call_count == target:
+                if shutdown:
+                    self.source._cancelled = lambda: True
+                else:
+                    self.source._local = TrackRecorder(self.tracks)
+            return guard()
+
+        probes.side_effect = interrupt
+        choice = Mock(return_value=2)
+        result = action(self.source, handle, choice, requested=True)
+        if shutdown:
+            self.assertTrue(self.source._cancelled())
+        else:
+            self.assertIsNot(self.source._local, player)
+        if search:
+            choice.assert_not_called()
+        else:
+            self.assertEqual(player.selected, [1])
+        self.assertEqual(result, 'stale')
 
     def test_profile_change_in_last_view_probe_blocks_local_search(self):
         handle = self.start()

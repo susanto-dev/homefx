@@ -168,6 +168,44 @@ class WidgetProviderTrackTests(DebridFixture, TestCase):
         stop()
         self.assertIsNone(self.source.track_player(handle))
 
+    def test_direct_withdrawal_on_final_generation_probe_blocks_track_change(self):
+        self.check_withdrawal(cloud=False)
+
+    def test_cloud_withdrawal_on_final_generation_probe_blocks_track_change(self):
+        self.check_withdrawal(cloud=True)
+
+    def check_withdrawal(self, *, cloud):
+        handle = self.choose(cloud)
+        player = self.source.track_player(handle)
+        probe = Mock()
+        self.source._current = probe
+        last = None
+
+        def calibrate():
+            nonlocal last
+            if not player.selected:
+                last = probe.call_count
+            return self.generation
+
+        # Locate the last probe before the recorder appends the first choice.
+        probe.side_effect = calibrate
+        self.assertEqual(select_subtitle(self.source, handle, lambda _: 0, requested=True), 'selected')
+        self.assertEqual(player.selected, [0])
+
+        def withdraw():
+            if probe.call_count == last:
+                self.data.preferences.save('synthetic-a', [])
+            return self.generation
+
+        probe.reset_mock()
+        probe.side_effect = withdraw
+        picker = Mock(return_value=1)
+        result = select_subtitle(self.source, handle, picker, requested=True)
+        picker.assert_called_once()
+        self.assertFalse(self.movie.valid())
+        self.assertEqual(player.selected, [0])
+        self.assertEqual(result, 'stale')
+
     def test_origin_loss_during_direct_picker_blocks_choice(self):
         handle = self.choose()
 
