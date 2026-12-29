@@ -1,0 +1,102 @@
+"""Route one synthetic menu choice to a profile's offline recording sessions."""
+from threading import Lock
+
+from tools.direct_session import DirectRecordingSession
+from tools.native_playback import _blocked_owner
+from tools.native_session import RecordingSession
+from tools.personal_sources import choose_source
+
+
+class SourceHandoff:
+    """Use one coordinator per rehearsal profile, with fabricated account responses.
+
+    The local recorder receives play(item=...), the host recorder receives
+    (url, title, resume). Capture each route's callback handle during dispatch.
+    Both routes use the same generation in this fixture. The profile guard
+    must work offline, including when there is no provider.
+    """
+
+    def __init__(self, generation, cancelled, current_generation, *, local_player=None,
+                 provider=None, host_player=None):
+        self._generation = generation
+        self._cancelled = cancelled
+        self._current = current_generation
+        self._lock = Lock()
+        self._pending = None
+        self._local = RecordingSession(local_player, generation, cancelled, current_generation)
+        self._has_local = callable(getattr(local_player, 'play', None))
+        self._host = None
+        if provider is not None and callable(host_player):
+            def stop_host():
+                # Keep a late account change from authorizing a different grant.
+                return (_blocked_owner(cancelled, current_generation, generation) is not None
+                        or _blocked_owner(cancelled, provider.current_generation, generation) is not None)
+
+            self._host = DirectRecordingSession(provider, host_player, stop_host)
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_handoff')
+
+    @property
+    def local_callbacks(self):
+        return self._local.callbacks
+
+    @property
+    def host_callbacks(self):
+        return self._host.callbacks if self._host else None
+
+    def choose(self, identity, *, local, supplied, cloud, picker, confirm=None,
+               search=None, reviewed=False, configured=False, enabled=False):
+        """A fresh menu supersedes a prior host confirmation, even on Back.
+
+        Return (status, opaque ticket). Only a supplied supported host can
+        produce a ticket. Cloud, externally discovered and playable URL
+        rehearsals have no approved recipient here.
+        """
+        if not self._lock.acquire(blocking=False):
+            return 'busy', None
+        try:
+            self._pending = None
+            for handle in (self.local_callbacks, self.host_callbacks):
+                if handle is not None and not handle.terminal_accepted:
+                    return 'busy', None
+
+            status = 'unavailable'
+            ticket = None
+
+            def selected(title, generation, origin, route, fixture):
+                nonlocal status, ticket
+                if origin == route == 'local' and self._has_local:
+                    # The validated menu supplied exactly the viewer's choice.
+                    candidate = dict(identity=title, fixture=fixture, authorized=True)
+                    status = self._local.choose(title, [candidate], lambda _: 0).value
+                elif origin == 'supplied' and route == 'host' and self._host and callable(confirm):
+                    status, choice, owner = self._host.prepare(title, fixture, confirm)
+                    if status == 'ready':
+                        if owner != generation:
+                            status = 'changed'
+                            return
+                        ticket = object()
+                        self._pending = (ticket, choice)
+
+            state = choose_source(
+                identity, self._generation, local=local, supplied=supplied, cloud=cloud,
+                picker=picker, selected=selected, cancelled=self._cancelled,
+                current_generation=self._current, search=search, reviewed=reviewed,
+                configured=configured, enabled=enabled)
+            return (status, ticket) if state == 'selected' else (state, None)
+        finally:
+            self._lock.release()
+
+    def play_host(self, ticket, identity):
+        """A separate explicit action spends this menu's ticket, with no fallback."""
+        if not self._lock.acquire(blocking=False):
+            return 'busy'
+        try:
+            if self._pending is None or self._pending[0] is not ticket:
+                return 'unavailable'
+            _, choice = self._pending
+            self._pending = None
+            return self._host.play(choice, identity, self._generation).value
+        finally:
+            self._lock.release()

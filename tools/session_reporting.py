@@ -1,0 +1,87 @@
+"""Single-owner playback reporting rehearsal. No transport or watched policy."""
+from threading import Lock
+
+from tools.native_session import RecordingSession
+from tools.native_playback import EventError
+
+
+class SessionReporting:
+    """Call after delivery with the original selection, never a lookup by title.
+
+    One harness owns the recorder. The injected exclusive probe confirms no
+    other reporter is active. The sink records synthetic observations only.
+    An unacknowledged observation suspends this session until manual review.
+    """
+
+    def __init__(self, session, exclusive, record):
+        if type(session) is not RecordingSession or not callable(exclusive) or not callable(record):
+            raise ValueError('invalid_reporter')
+        self._session, self._exclusive, self._record = session, exclusive, record
+        self._busy = Lock()
+        self._last = self._state = None
+        self._pending = False
+        with session._lock:
+            if getattr(session, '_reporter_bound', False):
+                raise ValueError('reporter_already_bound')
+            session._reporter_bound = True
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_reporter')
+
+    def _owned(self, selection):
+        try:
+            return (self._exclusive() is True and selection._control_owner()
+                    and self._session.current is selection)
+        except Exception:
+            return False
+
+    def report(self, selection):
+        if not self._busy.acquire(blocking=False):
+            return 'busy'
+        try:
+            if self._pending:
+                return 'pending'
+            if selection is None or self._session.current is not selection or not selection._dispatched:
+                return 'stale'
+            sequence = selection._sequence
+            try:
+                sample = selection.snapshot()
+            except EventError:
+                return 'unavailable'
+            state = sample.state
+            if state not in ('playing', 'paused', 'ended', 'stopped'):
+                return 'ignored'
+            # Kodi can stop before AV start. Require a recorded start, including
+            # on a fresh dispatch of the exact same movie.
+            if selection is not self._last and state != 'playing':
+                return 'ignored'
+            if selection is self._last and state == self._state:
+                return 'duplicate'
+            if state in ('playing', 'paused'):
+                try:
+                    if not selection._recording_active():
+                        return 'stale'
+                except EventError:
+                    return 'unavailable'
+            if not self._owned(selection) or not selection._verified_observation(state):
+                return 'stale'
+            # Captured callbacks can supersede this snapshot inside a probe.
+            if sequence != selection._sequence or sequence != selection._selected._events._sequence:
+                return 'stale'
+            if state in ('playing', 'paused') and selection._terminal_captured:
+                return 'stale'
+            if state in ('ended', 'stopped') and not selection._finished:
+                return 'stale'
+            self._pending = True
+            try:
+                ack = self._record(dict(selection._identity), selection._generation,
+                                   selection._attempt_id, sample)
+            except Exception:
+                return 'pending'
+            if ack is not True or not self._owned(selection):
+                return 'pending'
+            self._last, self._state = selection, state
+            self._pending = False
+            return 'recorded'
+        finally:
+            self._busy.release()
