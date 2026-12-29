@@ -35,11 +35,11 @@ class WidgetLocalRestartTests(TestCase):
     def open_checkpoint(self):
         return LocalRestart(self.profile, lambda: self.scope)
 
-    def save(self, position):
+    def save(self, position, *, origin=None):
         # A separate recorder can replace the checkpoint while a dialog
         # or independent landing verification is outstanding.
         writer = fixture.WidgetResumeTests()
-        writer.origin = self.case.origin
+        writer.origin = self.case.origin if origin is None else origin
         writer.abort, writer.generation = False, 4
         writer.start()
         writer.sample(position)
@@ -66,11 +66,11 @@ class WidgetLocalRestartTests(TestCase):
         self.assertEqual(choice.options, (('local', 3700),))
         self.assertEqual(times, (('local', STOP),))
         self.assertIsNone(self.case.menu._menu._local.current.snapshot().position)
-        self.assertEqual(self.restart.read.call_count, 3)
+        self.assertEqual(self.restart.read.call_count, 4)
         self.case.sample(3700)
         self.assertTrue(self.land())
         self.assertFalse(self.land())
-        self.assertEqual(self.restart.read.call_count, 5)
+        self.assertEqual(self.restart.read.call_count, 6)
         self.assertEqual(self.case.menu.recorded, (fixture.FILE,))
 
     def test_rejects_injected_progress_and_live_predecessor_before_checkpoint_read(self):
@@ -95,6 +95,29 @@ class WidgetLocalRestartTests(TestCase):
             self.assertEqual(self.decide(), fixture.STALE)
         self.case.prompt.assert_not_called()
 
+    def test_independent_stop_before_prompt_hides_superseded_position(self):
+        other = fixture.WidgetResumeTests()
+        self.addCleanup(other.doCleanups)
+        other.setUp()
+        self.reopen()
+        guard = self.case.origin._guard
+        changed = []
+
+        def replace_stop():
+            guard()
+            if self.restart.read.called and not changed:
+                self.save(3200, origin=other.origin)
+                changed.append(True)
+
+        self.case.origin._guard = replace_stop
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.assertEqual(changed, [True])
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.case.prompt.assert_not_called()
+        self.reopen()
+        self.assertEqual(self.decide(), ('resume', 3200))
+        self.case.prompt.assert_called_once()
+
     def test_changed_stop_during_confirmation_withdraws_answer(self):
         self.reopen()
         nested = []
@@ -107,7 +130,7 @@ class WidgetLocalRestartTests(TestCase):
         self.case.prompt.side_effect = change
         self.assertEqual(self.decide(), fixture.STALE)
         self.assertEqual(nested, [fixture.STALE])
-        self.assertEqual(self.restart.read.call_count, 2)
+        self.assertEqual(self.restart.read.call_count, 3)
         self.case.sample(3700)
         self.assertFalse(self.land())
 
@@ -119,7 +142,7 @@ class WidgetLocalRestartTests(TestCase):
         self.assertFalse(self.land())
         self.save(3700)
         self.assertFalse(self.land())
-        self.assertEqual(self.restart.read.call_count, 4)
+        self.assertEqual(self.restart.read.call_count, 5)
 
     def test_replaced_account_or_queued_stop_cannot_expose_position(self):
         self.reopen()
@@ -139,6 +162,77 @@ class WidgetLocalRestartTests(TestCase):
         self.assertTrue(self.case.handle.terminal_captured)
         self.case.prompt.assert_not_called()
 
+    def _stop_during_final_checkpoint_read(self, deliver):
+        self.reopen()
+        read = self.open_checkpoint().read
+        results = []
+
+        def interrupted(*args, **kwargs):
+            activity = read(*args, **kwargs)
+            if self.restart.read.call_count == 2:
+                stop = self.case.handle.callback('onPlayBackStopped')
+                if deliver:
+                    results.append(stop())
+            return activity
+
+        self.restart.read.side_effect = interrupted
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.assertTrue(self.case.handle.terminal_captured)
+        self.assertEqual(results, [EventResult.ACCEPTED] if deliver else [])
+        self.case.prompt.assert_not_called()
+
+    def test_queued_stop_during_final_checkpoint_read_hides_position(self):
+        self._stop_during_final_checkpoint_read(False)
+
+    def test_delivered_stop_during_final_checkpoint_read_hides_position(self):
+        self._stop_during_final_checkpoint_read(True)
+
+    def test_changed_file_during_final_checkpoint_read_hides_position(self):
+        self.reopen()
+        read = self.open_checkpoint().read
+        other = '/homefx-rehearsal/other.mkv'
+
+        def switch(*args, **kwargs):
+            activity = read(*args, **kwargs)
+            if self.restart.read.call_count == 2:
+                self.case.menu._local.items[-1] = other
+            return activity
+
+        self.restart.read.side_effect = switch
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.assertEqual(self.case.menu.recorded, (other,))
+        self.case.prompt.assert_not_called()
+
+    def test_released_view_during_final_checkpoint_read_hides_position(self):
+        self.reopen()
+        read = self.open_checkpoint().read
+
+        def release(*args, **kwargs):
+            activity = read(*args, **kwargs)
+            if self.restart.read.call_count == 2:
+                self.case.menu._return = None
+            return activity
+
+        self.restart.read.side_effect = release
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.assertIsNone(self.case.menu._return)
+        self.case.prompt.assert_not_called()
+
+    def test_owner_lost_during_final_checkpoint_read_hides_position(self):
+        self.reopen()
+        read = self.open_checkpoint().read
+
+        def switch(*args, **kwargs):
+            activity = read(*args, **kwargs)
+            if self.restart.read.call_count == 2:
+                self.scope = 'synthetic-b', 4
+            return activity
+
+        self.restart.read.side_effect = switch
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.assertEqual(self.scope, ('synthetic-b', 4))
+        self.case.prompt.assert_not_called()
+
     def test_final_origin_probe_switches_checkpoint_owner(self):
         self.reopen()
         self.assertEqual(self.decide(), ('resume', 3700))
@@ -148,7 +242,7 @@ class WidgetLocalRestartTests(TestCase):
 
         def switch():
             guard()
-            if self.restart.read.call_count == 4:
+            if self.restart.read.call_count == 5:
                 probes.append(True)
                 if len(probes) == 2:
                     self.scope = 'synthetic-b', 4

@@ -5,6 +5,7 @@ from datetime import datetime
 from tools.direct_selection import _title
 from tools.resume_choice import Activity, _utc, recommend
 from tools.resume_prompt import ResumeView
+from tools.source_grants import FixtureRecorder
 from tools.widget_source import WidgetSource
 
 
@@ -104,7 +105,9 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             if (provider or type(restart) is not LocalRestart or previous is not None
                     or selection._attempt_id != 1 or selection._resume_source is not None):
                 return stale
-            origin = source._return[1]
+            binding = source._return
+            player = source._local
+            origin = binding[1]
             episode = origin._item[-1] if origin.identity['kind'] == 'episode' else None
         view = None
         withdrawn = False
@@ -124,7 +127,11 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
         def owns_progress():
             return (source._owned() and _bound(source, account)
                     and restart._owns(account, selection._generation)
-                    and selection._sequence == callbacks.sequence)
+                    and source._return is binding and source.local_callbacks is callbacks
+                    and menu._local.current is selection and source._local is menu._local._player is player
+                    and FixtureRecorder.getPlayingFile(player) == selection._selected._fixture
+                    and not callbacks.terminal_captured and selection._sequence == callbacks.sequence
+                    and (not startup or selection._sequence == 1 and not selection._resume_closed))
 
         def compared(media):
             if read_trakt is None:
@@ -174,14 +181,16 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             return observation if eligible() else None
 
         def unchanged():
-            # Origin probes can pump a replacement even after the landing
-            # verifier. Only the pure owner probe and private read come last.
-            return (observation is not None and compared(view) == view
+            # A view probe can replace a stop. The independent Trakt
+            # observation can also change while the private read waits.
+            # Finish with a pure local comparison, never a fetch.
+            return (observation is not None and owns_progress()
                     and checkpoint() == observation
-                    and (read_trakt is None or owns_progress()))
+                    and compared(view) == view and owns_progress())
 
         def guarded_prompt(*args):
-            if not eligible() or read_trakt is not None and not unchanged():
+            # The final view probe may have replaced a local-only stop too.
+            if not eligible() or restart is not None and not unchanged():
                 return None
             return prompt(*args)
 
@@ -196,7 +205,10 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
         accepted = decision[0] in ('resume', 'beginning')
         if accepted and not provider:
             source._restart_check = (callbacks, unchanged) if restart is not None else None
-        withdrawn = (not active() or (accepted and restart is not None and not unchanged())
+        # Completion suppresses the offer without a prompt, so it still
+        # needs a final comparison against any newer measured rewind.
+        verify = restart is not None and (accepted or decision[0] == 'completed')
+        withdrawn = (not active() or (verify and not unchanged())
                      or callbacks.sequence != 1)
         return stale if withdrawn else decision
     finally:
