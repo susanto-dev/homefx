@@ -555,6 +555,27 @@ a download, resolve a host link, refresh credentials or try another source.
 Before a device trial, verify the provider session and playback callback
 identity separately.
 
+### Supplied host link from Video
+
+For a supported synthetic host link, selecting the row starts a
+[read-only account check](../tools/direct_restart.py). Even if the grant
+enters its refresh window during the check, the saved picker cannot
+renew it. Confirm authorization, title and host support. Keep the opaque
+ticket with the original selection. Confirmation alone does not resolve
+the link.
+
+A separate explicit action spends that ticket once. Recheck the saved
+view, account, provider owner and source grant through simulated resolution
+and dispatch. The recorder retains only title metadata. Use the original
+callback handle to return after termination. A new menu supersedes the
+previous ticket.
+
+The [restart checks](../tests/test_widget_host_restart.py) interrupt the
+fabricated response. The private journal keeps the outcome uncertain
+across a restart. Never repeat the submission or fall back to a different
+source. The fixture uses memory-only HTTP and cannot establish device
+playback or real service readiness.
+
 ### Local Video controls after AV start
 
 The [resume rehearsal](../tools/widget_resume.py) uses the saved movie

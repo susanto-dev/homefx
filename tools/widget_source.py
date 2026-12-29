@@ -6,6 +6,7 @@ from time import monotonic_ns
 from tools.cloud_handoff import CloudFixture
 from tools.direct_readiness import recheck
 from tools.direct_restart import DirectRestart
+from tools.direct_selection import _title
 from tools.episode_origin import EpisodeOrigin
 from tools.list_origin import ListOrigin
 from tools.native_playback import _blocked_owner
@@ -18,7 +19,8 @@ class WidgetSource:
     """One recorder per synthetic profile. Owner and cancellation are pure flag reads.
 
     The caller supplies trusted guarded library results and fabricated source
-    readers. No Kodi calls, external search, provider resolution or real URLs.
+    readers. Only a separate host action may resolve a supplied fixture through
+    the memory-backed provider. No Kodi calls, external search or real URLs.
     """
 
     def __init__(self, generation, cancelled, current_generation, *, clock=monotonic_ns, account=None, tracks=None,
@@ -36,7 +38,8 @@ class WidgetSource:
             self._sink.items = cloud_fixture.player.items
             cloud_fixture = replace(cloud_fixture, player=self._sink)
         self._provider, self._cloud = provider, cloud_fixture
-        self._preparing = None
+        self._preparing = self._pending_host = None
+        self._host_titles = []
         self._generation, self._cancelled, self._current = generation, cancelled, current_generation
         self._account = account
         self._lock = Lock()
@@ -50,7 +53,9 @@ class WidgetSource:
         self._media = FixtureRecorder()
         self._menu = SourceDiscovery(generation, self._stopped, current_generation, clock=clock,
                                      local_player=self._local, media_player=self._media,
-                                     resume_account=account, provider=provider, cloud_fixture=cloud_fixture)
+                                     resume_account=account, cloud_fixture=cloud_fixture,
+                                     provider=provider.for_host(lambda: not self._owned()) if provider else None,
+                                     host_player=self._record_host if provider else None)
 
     def __reduce__(self):
         raise TypeError('noncopyable_widget_source')
@@ -83,10 +88,70 @@ class WidgetSource:
     def cloud_recorded(self):
         return tuple(self._sink.items) if self._sink else ()
 
+    @property
+    def host_callbacks(self):
+        return self._menu.host_callbacks
+
+    @property
+    def host_recorded(self):
+        return tuple(title.copy() for title in self._host_titles)
+
+    @property
+    def host_ticket(self):
+        return self._pending_host[0] if self._pending_host else None
+
+    def _host_ready(self):
+        return (self._owned() and self._cloud.current_owner() is self._cloud.owner
+                and recheck(self._provider, self._stopped, self._generation) == 'ready'
+                and _blocked_owner(self._stopped, self._provider.current_generation, self._generation) is None
+                and self._owned() and self._cloud.current_owner() is self._cloud.owner)
+
+    def _record_host(self, _url, title, resume):
+        # Never retain the resolved fixture URL. The original source grants
+        # and Video guard remain live through this final readiness check.
+        if (self._preparing is None or title != self._preparing.identity or resume != 0
+                or not self._host_ready()):
+            return False
+        self._preparing = None
+        self._host_titles.append(title.copy())
+        return True
+
+    def play_host(self, ticket, origin, *, requested):
+        """Spend one explicit action against the exact view which opened the dialog."""
+        if requested is not True:
+            return 'ignored'
+        if not self._lock.acquire(blocking=False):
+            return 'busy'
+        try:
+            pending = self._pending_host
+            if pending is None or ticket is not pending[0]:
+                return 'unavailable'
+            self._pending_host = None
+            if origin is not pending[1]:
+                return 'unavailable'
+            self._preparing, self._grants = origin, pending[2]
+            if not self._host_ready():
+                return 'unavailable'
+            status = self._menu.play_host(ticket, origin.identity)
+            if status == 'accepted':
+                self._return = self.host_callbacks, origin
+            return status
+        except Exception:
+            return 'unavailable'
+        finally:
+            self._preparing = self._grants = None
+            if self._pending_host is None:
+                # Retire the link as well as the view on every spent or
+                # superseded choice, including a veto before menu dispatch.
+                self._menu._pending = None
+            self._lost = False
+            self._lock.release()
+
     def _stopped(self):
         # During preparation CloudReads polls cancellation between pages.
         # Keep profile probes out of the later player callback path.
-        if self._preparing is not None and not self._preparing.valid():
+        if self._preparing is not None and (not self._preparing.valid()
+                                            or self._cloud.current_owner() is not self._cloud.owner):
             self._lost = True
         return (self._lost or self._cancelled() is not False
                 or self._grants is not None and not self._grants.current())
@@ -114,7 +179,8 @@ class WidgetSource:
         except Exception:
             return False
 
-    def discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None, confirm_cloud=None):
+    def discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
+                 confirm_cloud=None, confirm_host=None):
         if requested is not True:
             return 'ignored'
         if type(origin) not in (ListOrigin, EpisodeOrigin) or not callable(picker):
@@ -123,10 +189,10 @@ class WidgetSource:
             return 'busy'
         try:
             if any(h is not None and not h.terminal_accepted
-                   for h in (self.local_callbacks, self.media_callbacks, self.cloud_callbacks)):
+                   for h in (self.local_callbacks, self.media_callbacks, self.cloud_callbacks, self.host_callbacks)):
                 return 'busy'
             # Even Back on a newer choice supersedes a prior return target.
-            self._return = None
+            self._return = self._pending_host = None
             title = origin.identity
             self._grants = SourceGrants(title, self._generation)
 
@@ -155,9 +221,15 @@ class WidgetSource:
                     return -1
                 labels = args[0]
                 if (self._sink is not None and type(answer) is int and 0 <= answer < len(labels)
-                        and labels[answer][1] == 'cloud'):
+                        and labels[answer][1] in ('cloud', 'host')):
                     self._preparing = origin
                 return answer
+
+            def approve_host(metadata):
+                if not self._host_ready():
+                    return None
+                answer = confirm_host(metadata)
+                return answer if _title(metadata) == title and self._host_ready() else None
 
             def approve(metadata, reference, size):
                 if not self._owned() or self._cloud.current_owner() is not self._cloud.owner:
@@ -181,10 +253,15 @@ class WidgetSource:
             self._local.confirm = self._media.confirm = confirmed
             previous = self.media_callbacks
             previous_cloud = self.cloud_callbacks
-            status, _ = self._menu.choose(title, local=reader('local', local),
-                                          supplied=reader('supplied', supplied),
-                                          cloud=reader('cloud', cloud), picker=pick, scope=scope,
-                                          confirm_cloud=approve if callable(confirm_cloud) else None)
+            status, ticket = self._menu.choose(
+                title, local=reader('local', local), supplied=reader('supplied', supplied),
+                cloud=reader('cloud', cloud), picker=pick, scope=scope,
+                confirm=approve_host if callable(confirm_host) else None,
+                confirm_cloud=approve if callable(confirm_cloud) else None)
+            if status == 'ready' and ticket is not None:
+                if not self._host_ready():
+                    return 'unavailable'
+                self._pending_host = ticket, origin, self._grants
             if status == 'accepted':
                 handle = self.media_callbacks if self.media_callbacks is not previous else self.local_callbacks
                 if self.cloud_callbacks is not previous_cloud:
@@ -198,6 +275,10 @@ class WidgetSource:
             if self._sink is not None:
                 self._sink.confirm = None
             self._local.confirm = self._media.confirm = self._grants = None
+            if self._pending_host is None:
+                # Retire the link as well as the view on every spent or
+                # superseded choice, including a veto before menu dispatch.
+                self._menu._pending = None
             self._lost = False
             self._lock.release()
 
@@ -213,7 +294,7 @@ class WidgetSource:
             self._return = None
 
             def owned():
-                if callbacks is self.cloud_callbacks:
+                if callbacks is self.cloud_callbacks or callbacks is self.host_callbacks:
                     try:
                         if (self._cloud.current_owner() is not self._cloud.owner
                                 or _blocked_owner(self._stopped, self._provider.current_generation,
