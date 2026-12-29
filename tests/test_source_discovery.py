@@ -273,6 +273,26 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(self.calls, ['local', 'supplied', 'cloud'])
         self.picker.assert_not_called()
 
+    def test_shutdown_during_last_view_check_blocks_both_search_paths(self):
+        for manual in (False, True):
+            with self.subTest(manual=manual):
+                self.cancel = False
+                self.calls.clear()
+                checks = 0
+
+                def current():
+                    nonlocal checks
+                    checks += 1
+                    self.cancel = checks == (3 if manual else 2)
+                    return True
+
+                local = self.reader('local', 3, [row()] if manual else [])
+                self.picker.return_value = 'search'
+                self.assertEqual(self.choose(local=local, view_current=current), 'cancelled')
+                self.assertEqual(self.calls, ['local', 'supplied', 'cloud'])
+                self.assertEqual(self.menu.timing.total_ns, 108)
+                self.assertEqual(self.menu.timing.manual_calls + self.menu.timing.automatic_calls, 0)
+
     def test_search_view_failure_sends_nothing_and_does_not_poison_reopen(self):
         for failure in (None, 1, RuntimeError('private')):
             with self.subTest(failure=failure):

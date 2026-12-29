@@ -4,7 +4,7 @@ from threading import Lock
 from time import monotonic_ns
 
 from tools.direct_selection import _title
-from tools.native_playback import PlaybackResult, _blocked_owner
+from tools.native_playback import PlaybackResult, _blocked_owner, _playback_interruption
 from tools.personal_sources import _group
 from tools.source_handoff import SourceHandoff
 from resources.lib.playback_events import _integer
@@ -33,6 +33,8 @@ class SourceDiscovery(SourceHandoff):
     An explicit scope ('local', 'supplied' or 'cloud') reads only that group.
     Missing items never broaden it. The picker must still select a source.
     Omit scope for the combined menu. local_only remains a legacy shortcut.
+    view_current is a local view check and must not switch accounts or
+    pump player events. Check shutdown separately before sharing a title.
     """
 
     def __init__(self, generation, cancelled, current_generation, *, clock=monotonic_ns, **recorders):
@@ -78,7 +80,11 @@ class SourceDiscovery(SourceHandoff):
             # Either the picker or the final owner probe can withdraw
             # the view. Finish with a local check before sharing a title.
             if (not _integer(start) or self._view_lost(view_current) or self._blocked() is not None
-                    or self._view_lost(view_current) or _title(identity) != title):
+                    or self._view_lost(view_current)):
+                return None
+            if view_current is not None:
+                self._interruption = _playback_interruption(self._cancelled)
+            if self._interruption is not None or _title(identity) != title:
                 return None
             try:
                 if origin == 'external':
