@@ -43,11 +43,20 @@ These are offline checks. Live list changes and playback remain disabled.
 
 ### Resume and Next follow-up
 
+The [offline review](playback-plan.md#completion-and-resume-evidence)
+now covers different cuts and durations, early pauses and malformed
+position readings. P05 still needs device evidence for timing, focus
+and the actual position after a confirmed choice.
+
 P05 and P06 now have [offline handoff checks](playback-plan.md#completion-and-resume-evidence).
 On TV, compare an accepted resume with the first measured position and
 check that correcting watched history during an offer blocks the next start.
 
 ### Read-only search follow-up
+
+Development checks the account again after the last cancellation poll
+before revealing [timing results](catalogue-workloads.md#optional-timing-check-on-the-tv).
+A simulated disconnect discarded the previous account's totals.
 
 Change a query within the [calendar week](calendar-widget.md),
 [movie group](combined-movies.md) or [episode group](selected-series.md).

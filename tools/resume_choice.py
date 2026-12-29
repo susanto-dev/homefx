@@ -34,6 +34,8 @@ class ResumeChoice:
     """A suggestion still needs confirmation. A conflict has no default."""
     state: str
     options: tuple[tuple[str, float], ...] = ()
+    # Show durations and edition comparisons. Raw edition identifiers stay private.
+    media: tuple[tuple[str, str, float], ...] = ()
 
 
 def _utc(stamp):
@@ -44,7 +46,25 @@ def _edition(value):
     return type(value) is str and bool(value.strip()) and len(value) <= 128
 
 
-def recommend(identity, account, generation, edition, duration, *, as_of, local=None, trakt=None):
+def _review_media(edition, duration, observations, as_of):
+    # Do not rescale between cuts or revive a pause superseded by completion.
+    media = (('current', 'current', duration),) + tuple(
+        (origin, 'same' if item.edition == edition else 'different', item.duration)
+        for origin, item in observations)
+    options = []
+    for origin, item in observations:
+        if item.completed or item.position >= duration:
+            continue
+        if any(other.completed and _utc(item.at) and _utc(other.at)
+               and item.at < other.at <= as_of for _, other in observations):
+            continue
+        options.append((origin, item.position))
+    if len(options) == 2 and options[0][1] == options[1][1]:
+        options = [('both', options[0][1])]
+    return ResumeChoice('review_media', tuple(options), media)
+
+
+def recommend(identity, account, generation, edition, duration, *, as_of, local=None, trakt=None, review=False):
     """Compare verified observations at a point in time, including intentional rewinds.
 
     None means no observation available from that side. A malformed or foreign
@@ -84,6 +104,8 @@ def recommend(identity, account, generation, edition, duration, *, as_of, local=
     if not observations:
         return ResumeChoice('empty')
     if any(item.edition != edition or item.duration != duration for _, item in observations):
+        if review is True:
+            return _review_media(edition, duration, observations, as_of)
         return ResumeChoice('review_media')
     if len(observations) == 2:
         if local.position == trakt.position:

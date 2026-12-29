@@ -88,6 +88,38 @@ class HandoffTests(unittest.TestCase):
         self.assertTrue(pending.observe(self.evidence, 1))
         self.assertEqual(self.finish(), 'unverified')
 
+    def test_confirmed_cut_preserves_absolute_offset_and_rechecks_at_landing(self):
+        for changed in (False, True):
+            with self.subTest(changed=changed):
+                self.new_session()
+                self.view = replace(self.view, edition='extended', duration=8000)
+                decision, pending = self.decide(('confirm', 0))
+                self.assertEqual(decision, ('resume', 2400))
+                self.sample(2400, 8000)
+                if changed:
+                    self.view = replace(self.view, trakt=replace(REMOTE, edition='another'))
+                self.assertEqual(pending.observe(self.evidence, 1), not changed)
+
+    def test_review_refuses_implicit_confirmation_and_invalid_offsets(self):
+        for answer in (0, ('confirm', False), ('confirm', 1), ('yes', 0), ('confirm',)):
+            with self.subTest(answer=answer):
+                self.new_session()
+                self.view = replace(self.view, edition='extended')
+                self.assertEqual(self.decide(answer), (('stale', None), None))
+        self.new_session()
+        self.view = replace(self.view, duration=2400)
+        self.assertEqual(self.decide(('confirm', 0)), (('stale', None), None))
+
+    def test_shorter_cut_still_permits_cancel_or_start_from_zero(self):
+        self.view = replace(self.view, duration=1200)
+        self.assertEqual(self.decide('cancel'), (('cancelled', None), None))
+        self.new_session()
+        self.view = replace(self.view, duration=1200)
+        decision, pending = self.decide('beginning')
+        self.assertEqual(decision, ('beginning', None))
+        self.sample(0, 1200)
+        self.assertTrue(pending.observe(self.evidence, 1))
+
     def test_cancel_never_creates_an_acceptance(self):
         self.assertEqual(self.decide('cancel'), (('cancelled', None), None))
         self.assertEqual(self.decide(), (('stale', None), None))

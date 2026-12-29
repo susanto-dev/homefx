@@ -65,11 +65,14 @@ class ViewingEvidence:
 
     def _advance(self, event, sample, at_ns):
         last = self._last
+        if event in ('pause', 'resume'):
+            # A pause can arrive before the first timer reading. Neither
+            # transition establishes position, duration or played time.
+            transition = ('playing', 'paused') if event == 'pause' else ('paused', 'playing')
+            return ((last.state, sample.state) == transition and sample.position == last.position
+                    and sample.duration == last.duration)
         if sample.duration is None or last.duration is not None and sample.duration != last.duration:
             return False
-        if event in ('pause', 'resume'):
-            transition = ('playing', 'paused') if event == 'pause' else ('paused', 'playing')
-            return ((last.state, sample.state) == transition and sample.position == last.position)
         if sample.state != last.state:
             return False
         if event == 'seek':

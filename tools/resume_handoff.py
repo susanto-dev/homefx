@@ -47,7 +47,7 @@ class _Landing:
             if not _recordable_view(view):
                 return False
             fresh = recommend(selection._identity, original.account, selection._generation,
-                              view.edition, view.duration, as_of=as_of, local=local, trakt=view.trakt)
+                              view.edition, view.duration, as_of=as_of, local=local, trakt=view.trakt, review=True)
             sample = selection.snapshot()
             if (fresh != choice or view != original
                     or sample.duration != view.duration or sample.state != 'playing'

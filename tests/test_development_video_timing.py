@@ -401,6 +401,34 @@ class TimingTests(DevelopmentVideoTests):
         self.assertEqual(len(self.service.requests) - start, 1)
         self.assert_catalogue_reads(start)
 
+    def test_disconnect_during_final_monitor_poll_hides_timing_and_counts(self):
+        self.catalogue_fixture()
+        report = video._timing_report
+        disconnected = []
+
+        def configure(screen):
+            original = screen.abortRequested
+
+            def disconnect():
+                screen.abortRequested = original
+                disconnected.append(self.invoke('?action=disconnect')[0])
+                return False
+
+            def prepare(*args, **kwargs):
+                message = report(*args, **kwargs)
+                screen.abortRequested = disconnect
+                return message
+
+            replacement = patch.object(video, '_timing_report', prepare)
+            replacement.start()
+            self.addCleanup(replacement.stop)
+
+        success, screen = self.invoke('?action=time_catalogue', setup_screen=configure)
+        self.assertEqual(disconnected, [True])
+        self.assertFalse(success)
+        self.assertNotIn('Distinct titles', repr(screen.details))
+        self.assertNotIn('seconds', repr(screen.details))
+
     def test_timing_guard_after_progress_closes_discards_stale_counts(self):
         self.catalogue_fixture()
         def configure(screen):

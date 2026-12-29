@@ -92,10 +92,20 @@ Damaged records require review. Neither path resets the other.
 At the same synthetic 80% stop, [completion review](../tools/completion_review.py)
 treats a simulated scrobble as watched, a pause as resumable and an unknown
 reply as pending. [Viewing evidence](../tools/viewing_evidence.py) tracks uninterrupted
-normal-speed coverage from zero. A tagged seek leaves a gap and pauses
+normal-speed coverage from zero. A pause and resume before the first timer
+reading earn no credit and still require a measured zero. Invalid timing
+samples are rejected before checking the recorder file. A tagged seek leaves a gap and pauses
 earn no time. This conservative rehearsal cannot credit a previous
 session or establish actual playback speed on Kodi. Keep unverified
 stops out of history until device evidence is available.
+
+When an edition or duration differs, the [offline review](../tests/test_resume_prompt.py)
+offers no default. It shows whether each edition matches, the durations
+and verified activity times without exposing edition names. An offset
+requires explicit confirmation and must fit both timelines. Never scale
+it to the length of another cut. A verified newer completion excludes
+the older pause. Start over and Cancel remain available even if no offset
+fits. Missing evidence of the stopped edition blocks that comparison.
 
 [Resume choice](../tools/resume_choice.py) compares verified observations
 without changing either source. The rehearsal requires matching edition and

@@ -1280,6 +1280,7 @@ def _time_load(factory, dialog, progress_factory, monitor, clock, *, single):
         if single:
             lookup = elapsed
             sources = result
+            sources['guard']()
             choices = sources['items']
             if type(choices) is not list or len(choices) > 100:
                 raise ValueError()
@@ -1307,14 +1308,16 @@ def _time_load(factory, dialog, progress_factory, monitor, clock, *, single):
             lookup, content = boundary - start, end - boundary
         message = _timing_report(result['items'], result['unsupported_count'], elapsed, lookup, content, single=single)
         result['guard']()
-        success = True
+        if cancelled():
+            return False
+        # The shutdown poll can also disconnect or change the active view.
+        result['guard']()
     except Exception as error:
-        message = _timing_failure(stage, error)
-        success = False
-    if cancelled():
+        if not cancelled():
+            dialog.textviewer(heading, _timing_failure(stage, error))
         return False
     dialog.textviewer(heading, message)
-    return success
+    return True
 
 
 def run(argv, addon, dialog, progress_factory, monitor, plugin, item_factory, translate,
