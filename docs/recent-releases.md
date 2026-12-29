@@ -574,3 +574,11 @@ Trakt account that opened them. Switching accounts during a read stops
 the old selection from overwriting saved choices. The offline recorder
 blocks delayed Next episode prompts from a previous recording. Preview
 stays synthetic and Development stays read-only.
+
+## Interrupted widget reads (0.17.89 candidate)
+
+If opening a nested folder fails and clears the account information
+for a pending widget, Development stops that read without refreshing
+credentials. The offline recorder now tracks tagged and captured player
+events in one sequence so a valid stop can follow a tagged start.
+Preview stays synthetic and Development stays read-only.

@@ -193,6 +193,7 @@ class LocalSelection:
         self._player, self._attempt_id, self._clock = player, attempt_id, clock
         self._cancelled, self._current, self._generation = cancelled, current_generation, generation
         self._lock, self._used = Lock(), False
+        self._sequence = 0
         self._selected = None
         self._dispatched = False
         self._offer_lock = Lock()
@@ -288,10 +289,15 @@ class LocalSelection:
         result = self._selected.observe(attempt_id, generation, sequence, event, position, duration)
         # A pause/resume pair can restore "playing" while a prompt is open.
         # Once the viewer interacts or we sample progress, never rewind them.
-        if result == EventResult.ACCEPTED and event != 'av_started':
-            self._resume_closed = True
-            if event in {'ended', 'stopped', 'error'}:
-                self._finished = True
+        if result == EventResult.ACCEPTED:
+            with self._lock:
+                # Explicitly tagged events and the capture handle share one
+                # counter. A delayed delivery cannot rewind pending captures.
+                self._sequence = max(self._sequence, sequence)
+                if event != 'av_started':
+                    self._resume_closed = True
+                if event in {'ended', 'stopped', 'error'}:
+                    self._finished = True
         return result
 
     def snapshot(self):

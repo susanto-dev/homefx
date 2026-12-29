@@ -113,6 +113,46 @@ class RecordingSessionTests(unittest.TestCase):
         self.assertEqual(self.session.current.observe(2, 4, 1, 'error'), EventResult.ACCEPTED)
         self.assertEqual(self.player.items, [FIXTURE])
 
+    def test_tagged_start_inside_play_cannot_make_the_next_captured_stop_stale(self):
+        starts = []
+
+        def start():
+            starts.append(self.session.current.observe(1, 4, 1, 'av_started'))
+
+        self.player.on_play = start
+        self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
+        self.assertEqual(starts, [EventResult.ACCEPTED])
+        self.assertEqual(self.session.callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.assertEqual(self.session.callbacks.sequence, 2)
+        self.player.on_play = None
+        self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.player.items, [FIXTURE, FIXTURE])
+
+    def test_only_accepted_tags_advance_capture_and_never_renumber_delayed_events(self):
+        self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
+        callbacks, current = self.session.callbacks, self.session.current
+        self.assertEqual(callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+        delayed = callbacks.sample(4, 100)
+        self.assertEqual(current.observe(1, 4, 7, 'sample', 12, 100), EventResult.ACCEPTED)
+        self.assertEqual(current.observe(2, 4, MAX_ID, 'stopped'), EventResult.STALE)
+        self.assertEqual(current.observe(1, 4, MAX_ID, 'resumed'), EventResult.INVALID)
+        self.assertEqual(delayed(), EventResult.STALE)
+        self.assertEqual(callbacks.sequence, 7)
+        self.assertEqual(callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.assertEqual(current.stopped_bookmark()['position'], 12)
+
+    def test_older_delivery_cannot_rewind_queued_stop_or_wrap_sequence(self):
+        self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
+        callbacks, current = self.session.callbacks, self.session.current
+        self.assertEqual(current.observe(1, 4, MAX_ID - 2, 'av_started'), EventResult.ACCEPTED)
+        sample = callbacks.sample(12, 100)
+        stop = callbacks.callback('onPlayBackStopped')
+        self.assertEqual(sample(), EventResult.ACCEPTED)
+        self.assertEqual(callbacks.sequence, MAX_ID)
+        self.assertEqual(callbacks.sample(34, 100)(), EventResult.INVALID)
+        self.assertEqual(stop(), EventResult.ACCEPTED)
+        self.assertEqual(current.stopped_bookmark()['position'], 12)
+
     def test_last_id_is_usable_but_never_wraps(self):
         self.session._last_id = MAX_ID - 1
         self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
