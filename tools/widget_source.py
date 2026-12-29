@@ -180,7 +180,10 @@ class WidgetSource:
         return self._lost
 
     def _owned(self):
-        return _blocked_owner(self._stopped, self._current, self._generation) is None
+        # Controls outlive discovery grants. Even matching replacement
+        # account fields cannot transfer the original callback to a new user.
+        return (self._same_account() and _blocked_owner(self._stopped, self._current, self._generation) is None
+                and self._same_account())
 
     def active(self, callbacks):
         """Check one local attempt under the caller's dialog reservation.
@@ -409,7 +412,7 @@ class WidgetSource:
                             return False
                     except Exception:
                         return False
-                return self._owned() and self._same_account()
+                return self._owned()
 
             if owned():
                 return origin.locate(source_ref, result, final_check=owned)

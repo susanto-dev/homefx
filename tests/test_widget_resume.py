@@ -44,6 +44,16 @@ class WidgetResumeTests(WidgetDirectoryFixture, TestCase):
         remote = Activity(account, 4, title, 'cut', 7200, NOW, 2400, True)
         self.view = WidgetProgress(account, 4, title, fixture, 'cut', 7200, NOW, trakt=remote)
 
+    def test_matching_replacement_profile_cannot_reuse_previous_recording(self):
+        self.start()
+        self.menu._account = self.menu._menu._resume_account = 'synthetic-b'
+        self.view = replace(self.view, account='synthetic-b',
+                            trakt=replace(self.view.trakt, account='synthetic-b'))
+        self.assertEqual(self.decide(), STALE)
+        self.read.assert_not_called()
+        self.prompt.assert_not_called()
+        self.assertEqual(self.handle.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+
     def replay(self, fixture=FILE):
         self.start()
         self.sample(3900)

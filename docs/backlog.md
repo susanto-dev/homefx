@@ -120,7 +120,8 @@ for both Development builds. MIT remains in force.
 - P01 stops a personal or external read when the selected title changes
   during the account check. A profile change also stops further personal
   reads, cancels a pending host choice and prevents restoring the previous
-  profile’s focus, even when both profiles share a generation. Keep external
+  profile’s focus or reading resume data for its callback, even when both
+  profiles share a generation. Keep external
   wait time separate from discovery.
 - P04 keeps the embedded subtitle choice tied to the recorder control
   shown at selection. A profile or saved view change cancels the choice
