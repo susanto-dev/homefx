@@ -37,6 +37,9 @@ alone never triggers external search.
 
 ### Package capacity
 
+The 0.17.96 candidate preserves the prior inventory and leaves 18 slots
+if published. See the [archive check](licence-review.md#preview-01796-candidate).
+
 [PR #245](https://github.com/susanto-dev/homefx/pull/245) published Preview
 0.17.95. [Pages](https://github.com/susanto-dev/homefx/actions/runs/52444017532)
 verified all 454 public files. The 109 packages leave 19 of 128 slots for future

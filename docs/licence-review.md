@@ -6,6 +6,15 @@ It supplies evidence for [G01 and G02](playback-plan.md#licence-compatibility-re
 It grants no legal clearance. Confirm the scope and repeat the checks on
 the proposed release before any licence change.
 
+## Preview 0.17.96 candidate
+
+The candidate adds one ZIP to the 109 published records. Its SHA-256 is
+`ff86a3c1be88b649d03641ca8ca9f209e879f7fd2cc7a199a66680d9dc437a1e`.
+All 42 members match the Preview source. Compared with 0.17.95, the
+manifest version and two search and library modules changed. There are
+no new imports, artwork or licence changes. The separate Development
+Video entry point also changed. Review its configured ZIP separately.
+
 ## Candidate comparison
 
 Compared Preview 0.17.95 at [b0b4b28](https://github.com/susanto-dev/homefx/commit/b0b4b28988afa2ca1ae44db62ba2655457c2fc36)

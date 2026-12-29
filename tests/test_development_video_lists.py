@@ -154,6 +154,40 @@ class ListSearchTests(DevelopmentVideoTests):
         self.assertEqual(screen.folders, [expected])
         self.assertNotRegex(repr((screen.events, screen.folders, screen.details)), r'private absent name|LiKeD')
 
+    def test_find_list_disconnect_during_final_monitor_poll_hides_private_matches_and_folder(self):
+        def disconnect_on_poll(screen, remaining):
+            original = screen.abortRequested
+
+            def probe():
+                nonlocal remaining
+                remaining -= 1
+                if remaining == 0:
+                    screen.abortRequested = original
+                    self.assertTrue(self.invoke('?action=disconnect')[0])
+                return False
+            screen.abortRequested = probe
+
+        def replace_query(screen):
+            def keyboard(_):
+                # First poll follows input, second precedes the results dialog.
+                disconnect_on_poll(screen, 2)
+                return 'liked'
+            screen.input = keyboard
+
+        def open_folder(screen):
+            if len([e for e in screen.events if e[0] == 'search_select']) == 2:
+                disconnect_on_poll(screen, 1)
+
+        for query, answers, setup in [('absent', [0, -1], replace_query), ('personal', [0, 0], open_folder)]:
+            with self.subTest(query=query):
+                self.catalogue_fixture()
+                ok, screen = self.invoke('?action=find_list', search_text=query, search_answers=answers,
+                                         on_search_select=setup)
+                self.assertFalse(ok)
+                self.assertIn('changed', screen.details[0][1])
+                self.assertNotIn('Synthetic liked a', repr(screen.events))
+                self.assertEqual(screen.folders, [])
+
     def test_find_list_guards_replacement_input_before_redisplaying_saved_names(self):
         self.catalogue_fixture()
         for case in ('blank', 'invalid', 'abort', 'reorder', 'disconnect'):

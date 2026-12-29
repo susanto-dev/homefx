@@ -217,6 +217,40 @@ class ContinueTests(DevelopmentVideoTests):
                 if case != 'invalid':
                     self.assertEqual(screen.details, [])
 
+    def test_disconnect_from_monitor_after_requery_prevents_results_and_details(self):
+        for stage in ('results', 'details'):
+            with self.subTest(stage=stage):
+                self.continue_fixture()
+                disconnected = []
+
+                def configure(screen):
+                    def disconnect():
+                        screen.abortRequested = lambda: False
+                        disconnected.append(self.invoke('?action=disconnect')[0])
+                        return False
+
+                    def replacement(heading):
+                        if stage == 'results':
+                            # The first poll follows the keyboard. Disconnect
+                            # on the next poll before the results picker.
+                            screen.abortRequested = lambda: setattr(screen, 'abortRequested', disconnect) or False
+                        return 'movie'
+
+                    count = sum(e[0] == 'search_select' for e in screen.events)
+                    if count == 2:
+                        screen.input = replacement
+                    if count == 3 and stage == 'details':
+                        screen.abortRequested = disconnect
+
+                ok, screen = self.invoke('?action=find_continue', search_text='absent',
+                                         search_answers=[1, 0, 0, -1], on_search_select=configure)
+                self.assertFalse(ok)
+                self.assertEqual(disconnected, [True])
+                self.assertNotIn('Synthetic movie', repr(screen.details))
+                if stage == 'results':
+                    self.assertNotIn('Synthetic movie', repr(screen.events))
+                self.assertIn('changed', screen.details[0][1])
+
     def test_find_continue_suppresses_stale_invalid_or_aborted_metadata(self):
         self.continue_fixture()
         for case, choice in (('invalid', True), ('range', 3), ('abort', 0), ('disconnect', 1)):
