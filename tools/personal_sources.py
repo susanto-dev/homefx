@@ -12,16 +12,35 @@ from tools.native_playback import _blocked_owner, _candidate_files
 from resources.lib.playback_events import _integer
 
 
+def _same_title(identity, title):
+    """Compare with the validated, detached movie or episode from _title."""
+    if type(identity) is not dict or len(identity) != len(title):
+        return False
+    snapshot = identity.copy()
+    if len(snapshot) != len(title):
+        return False
+    for key, value in snapshot.items():
+        # Reject subclasses before hashing or comparing. The trusted title
+        # contains only exact strings and integers, never a missing value.
+        if type(key) is not str:
+            return False
+        expected = title.get(key)
+        if expected is None or type(value) is not type(expected) or value != expected:
+            return False
+    return True
+
+
 def _grant(row, title, generation):
     """Check mutable source fields before classifying or reusing a fixture."""
     if type(row) is not dict or len(row) != 4:
         raise ValueError
     item = row.copy()
-    if (any(type(key) is not str for key in item)
-            or set(item) != {'identity', 'fixture', 'authorized', 'generation'}
-            or _title(item['identity']) != title or item['authorized'] is not True
-            or type(item['generation']) is not int or item['generation'] != generation
-            or type(item['fixture']) is not str):
+    for key in item:
+        if type(key) is not str:
+            raise ValueError
+    if (len(item) != 4 or item.get('authorized') is not True
+            or type(item.get('generation')) is not int or item['generation'] != generation
+            or type(item.get('fixture')) is not str or not _same_title(item.get('identity'), title)):
         raise ValueError
     return item
 
