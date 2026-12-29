@@ -30,8 +30,8 @@ Keep the existing Video and recovery work moving alongside this track.
 | S02 | Playlist discovery and preview, independent | [Catalogue](../tools/skin_playlists.py) and [tests](../tests/test_skin_playlists.py) cover synthetic owner, public, foreign private and revoked lists. Verify real Trakt identifiers, permissions, pagination and limits separately. |
 | S03 | Local row controls, after S02 | [Row model](../tools/skin_home.py) and [tests](../tests/test_skin_rows.py) cover preview, pin, order, hide, restore and remove in memory. Verify durable per-profile preferences and recovery before persistence. |
 | S04 | Connect S01–S03 with an offline Video adapter | [Focus adapter](../tools/skin_view.py) and [journeys](../tests/test_skin_view.py) map XML controls to safe headers and restore reordered rows by ID. Next, connect actual Video folders and test loading, denial and revocation on Kodi. |
-| S05 | Public list discovery and personal list refresh, after S02 and S04 | Rehearse explicit search by name or creator and preview by validated Trakt list reference. Reject arbitrary URLs. Verify a public list going private and owner changes without stale cards. Keep online access gated. |
-| S06 | Home performance and artwork, after S04 | Load visible rows first. Measure cold and warm startup, time to first usable row, request counts and peak memory. Check account isolation before any cache reuse. Use original placeholders until artwork rights are verified. |
+| S05 | Public list discovery and personal list refresh, after S02 and S04 | [Reference previews](../tools/skin_reference.py) and [refresh tests](../tests/test_skin_rows.py) exercise creator, visibility and revocation changes. Verify real URL formats and permission responses separately. Keep online access gated. |
+| S06 | Home performance and artwork, after S04 | [Visible row checks](../tests/test_skin_window.py) bound the local work. Measure cold and warm startup, time to first usable row, request counts and peak memory. Check account isolation before any cache reuse. Use original placeholders until artwork rights are verified. |
 | S07 | Details, progress and return navigation, after S04 and playback batches 2–6 | Test Continue Watching, Next, episode details and explicit source choice with the recording player. Recheck history corrections and return focus. |
 | S08 | Kodi integration, after S04 | Provide fonts with documented rights, required windows, settings, accessible controls and a safe path back to the previous skin. Verify offline packaging separately from Preview. |
 | S09 | Acceptance after S05–S08 | Owner TV checks, privacy after restart, large mixed lists, disconnect, rollback and distribution review. Check package capacity and immutable history before any release. |
@@ -53,3 +53,49 @@ TV performance has been established.
 Run `python3 tools/run_tests.py --pattern 'test_skin*.py'` from the repository
 root. These checks need no Kodi installation, credentials, provider or network.
 [Playback checks](playback-plan.md#implementation-batches) stay separate.
+
+## Preview a public list and refresh Home
+
+S05 accepts only a fabricated reference of the form
+`https://trakt.tv/users/<creator>/lists/<numeric-id>`. A preview matches
+both creator and ID in a supplied catalogue. It never fetches the URL or
+pins the list automatically. An explicit pin rechecks the same view, creator
+and public visibility. Refreshing the view invalidates that choice. Private lists, including owned ones, stay out of this public
+path. Use the private section of My List to browse your own private lists.
+A public reference format for real Trakt lists still needs verification.
+
+On refresh, keep row order and visibility for the same accessible list
+and creator within the same account generation. A withdrawn list or a
+replacement creator loses the old pin. Returning to an earlier snapshot
+cannot restore access. Refreshes are memory-only.
+
+S06 prepares two rows by default and allows one to four per call. The
+[offline adapter](../tools/skin_view.py) requests up to 20 cards per visible
+row, then rechecks the headers and local edit marker. Discard the entire
+response on a change, even when a replacement has identical headings.
+The next window starts at a list ID. If that list disappears, return to
+the row chooser without opening a neighbour.
+
+With 100 synthetic lists of 100 entries each, the first two rows required
+two local preview calls and returned 40 cards. This bounds presentation
+work after loading the catalogue. It does not measure network, rendering,
+cache or TV startup time.
+
+## Return from details
+
+S07 uses the [original visible card](../tools/skin_details.py) to open a
+[details panel](../tools/skin_panel.py). Back restores the same filtered
+window, row and card. If the card is ambiguous, the list changes or the
+profile loses access, clear the panel and return to the chooser.
+
+The [progress view](../tools/skin_progress.py) uses the same resume choice
+as Video. A corrected snapshot replaces the old position. Conflicting
+positions and incompatible editions show a prompt without an offset.
+For a series, show Next only after reconciling a completed episode with
+the supplied successor and series snapshot. Recheck row access before
+displaying the result, even after reading the progress fixture.
+
+[Panel tests](../tests/test_skin_panel.py) simulate a correction, revocation
+and profile change. This display does not request a source or start a player.
+The recording-player journey, Kodi controls and on-device Back behaviour
+still need integration checks.
