@@ -27,7 +27,7 @@ class ResumePromptTests(unittest.TestCase):
         self.assertEqual(self.session.callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
         self.start()
         self.selection = self.session.current
-        self.view = ResumeView('profile_A', FIXTURE, 'cut', 7200, NOW - timedelta(hours=2), REMOTE)
+        self.view = ResumeView('profile_A', FIXTURE, 'cut', 7200, NOW - timedelta(hours=2), REMOTE, 'cut')
         self.dialog = Mock(return_value=0)
 
     def start(self):
@@ -40,7 +40,8 @@ class ResumePromptTests(unittest.TestCase):
 
     def test_rewind_is_a_suggestion_only_and_consumes_local_transfer(self):
         self.assertEqual(self.offer(), ('resume', 2400))
-        choice, actions = self.dialog.call_args.args
+        choice, actions, times = self.dialog.call_args.args
+        self.assertEqual(times, (('trakt', NOW),))
         self.assertEqual(choice.options, (('trakt', 2400),))
         self.assertEqual(actions, ('beginning', 'cancel'))
         self.assertIsNone(self.selection.snapshot().position)
@@ -55,6 +56,23 @@ class ResumePromptTests(unittest.TestCase):
         choice = self.dialog.call_args.args[0]
         self.assertEqual(choice.state, 'ask')
         self.assertEqual(choice.options, (('local', 3900), ('trakt', 2400)))
+
+        self.assertEqual(self.dialog.call_args.args[2], (('local', None), ('trakt', NOW)))
+
+    def test_replaced_edition_with_matching_file_and_duration_needs_review(self):
+        self.view = replace(self.view, stopped_edition='other cut')
+        self.assertEqual(self.offer(), ('review_media', None))
+        self.dialog.assert_not_called()
+
+    def test_unverified_previous_edition_never_inherits_current_edition(self):
+        self.view = replace(self.view, stopped_edition=None)
+        self.assertEqual(self.offer(), ('review_media', None))
+        self.dialog.assert_not_called()
+
+    def test_future_time_is_hidden(self):
+        self.view = replace(self.view, stopped_at=NOW + timedelta(days=1))
+        self.assertEqual(self.offer(), ('resume', 3900))
+        self.assertEqual(self.dialog.call_args.args[2], (('local', None), ('trakt', NOW)))
 
     def test_offline_local_point_can_be_declined(self):
         self.view = replace(self.view, trakt=None)

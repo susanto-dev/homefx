@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from tools.native_session import RecordingSession
-from tools.resume_choice import Activity, recommend
+from tools.resume_choice import Activity, ResumeChoice, _utc, _edition, recommend
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -15,6 +15,7 @@ class ResumeView:
     duration: float
     stopped_at: datetime | None
     trakt: Activity | None
+    stopped_edition: str | None = None  # Attested for the predecessor, never inferred.
 
 
 def prompt_resume(session, selection, *, account, as_of, read, prompt):
@@ -43,7 +44,9 @@ def prompt_resume(session, selection, *, account, as_of, read, prompt):
         local = None
         if (bookmark and bookmark['identity'] == selection._identity
                 and bookmark['fixture'] == view.fixture and bookmark['generation'] == selection._generation):
-            local = Activity(account, selection._generation, selection._identity, view.edition,
+            if not _edition(view.stopped_edition):
+                return (view, None, ResumeChoice('review_media')) if active() else None
+            local = Activity(account, selection._generation, selection._identity, view.stopped_edition,
                              bookmark['duration'], view.stopped_at, bookmark['position'], True)
         choice = recommend(selection._identity, account, selection._generation,
                            view.edition, view.duration, as_of=as_of, local=local, trakt=view.trakt)
@@ -64,7 +67,12 @@ def prompt_resume(session, selection, *, account, as_of, read, prompt):
         if choice.state not in ('suggest', 'ask'):
             result = (choice.state, None)
             return False
-        answer = prompt(choice, ('beginning', 'cancel'))
+        view, local, _ = snapshot
+        # Display only verified timestamps for the options on screen.
+        times = tuple((origin, item.at if _utc(item.at) and item.at <= as_of else None)
+                      for origin, item in (('local', local), ('trakt', view.trakt))
+                      if item and any(label in (origin, 'both') for label, _ in choice.options))
+        answer = prompt(choice, ('beginning', 'cancel'), times)
         if type(answer) is str and answer == 'cancel':
             result = ('cancelled', None)
             return False
