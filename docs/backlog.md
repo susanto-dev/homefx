@@ -7,6 +7,15 @@ and [R8B and R9C](decisions.md#2026-12-29--r8b-and-r9c) settle direction. The [f
 track implementation and verification within existing items. Keep live
 actions disabled and MIT unchanged pending the relevant checks.
 
+### Changes during confirmation
+
+For R2, [retry after restart](../tests/test_list_restart.py) checks whether
+the original add landed or ownership changed during confirmation. A blocked
+retry leaves the uncertainty visible until a separate membership check.
+For R4 and R5, [source handoff](../tests/test_source_handoff.py) must keep
+the same title and provider profile from selection through resolution.
+These are offline checks. Live list changes and playback remain disabled.
+
 ### Resume and Next follow-up
 
 P05 and P06 now have [offline handoff checks](playback-plan.md#completion-and-resume-evidence).

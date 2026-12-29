@@ -3,6 +3,7 @@ from threading import Lock
 
 from tools.cloud_handoff import CloudFixture, prepare_cloud
 from tools.direct_media import media_session, play_supplied
+from tools.direct_selection import _title
 from tools.direct_session import DirectRecordingSession
 from tools.native_playback import _blocked_owner
 from tools.native_session import RecordingSession
@@ -10,6 +11,22 @@ from tools.native_tracks import pick_track
 from tools.personal_sources import choose_source
 from tools.resume_handoff import record_resume
 from tools.viewing_evidence import ViewingEvidence
+
+
+class _DispatchGuard:
+    """Check the live menu identity only while its reservation is held."""
+
+    def __init__(self, cancelled):
+        self.cancelled = cancelled
+        self.choice = None
+
+    def __call__(self):
+        stop = self.cancelled()
+        choice = self.choice
+        if stop is not False or choice is None:
+            return stop
+        identity, title = choice
+        return _title(identity) != title
 
 
 class SourceHandoff:
@@ -33,21 +50,25 @@ class SourceHandoff:
         self._resume_account = resume_account
         self._landing = self._previous_local = None
         self._last_local = False
+        self._dispatch_guard = _DispatchGuard(cancelled)
         read_file = getattr(local_player, 'getPlayingFile', None)
-        self._local = RecordingSession(local_player, generation, cancelled, current_generation,
+        self._local = RecordingSession(local_player, generation, self._dispatch_guard, current_generation,
                                        playing_file=read_file if callable(read_file) else None)
         self._media_player = media_player
         self._has_local = callable(getattr(local_player, 'play', None))
-        self._media = media_session(media_player, generation, cancelled, current_generation)
+        self._media = media_session(media_player, generation, self._dispatch_guard, current_generation)
         self._cloud = None
         self._cloud_fixture = cloud_fixture if type(cloud_fixture) is CloudFixture else None
         self._provider = provider
         self._host = None
         if provider is not None and callable(host_player):
+            guard, profile = self._dispatch_guard, self._cloud_fixture
+
             def stop_host():
                 # Keep a late account change from authorizing a different grant.
-                return (_blocked_owner(cancelled, current_generation, generation) is not None
-                        or _blocked_owner(cancelled, provider.current_generation, generation) is not None)
+                return (_blocked_owner(guard, current_generation, generation) is not None
+                        or _blocked_owner(guard, provider.current_generation, generation) is not None
+                        or (profile is not None and profile.current_owner() is not profile.owner))
 
             self._host = DirectRecordingSession(provider, host_player, stop_host, track_player=host_player)
 
@@ -177,6 +198,10 @@ class SourceHandoff:
 
             def selected(title, generation, origin, route, fixture):
                 nonlocal status, ticket
+                if _title(identity) != title:
+                    status = 'changed'
+                    return
+                self._dispatch_guard.choice = identity, title
                 if origin == route == 'local' and self._has_local:
                     # The validated menu supplied exactly the viewer's choice.
                     candidate = dict(identity=title, fixture=fixture, authorized=True)
@@ -204,6 +229,9 @@ class SourceHandoff:
                         status = self._cloud.choose(title, [candidate], lambda _: 0).value
                 elif origin == 'supplied' and route == 'host' and self._host and callable(confirm):
                     status, choice, owner = self._host.prepare(title, fixture, confirm)
+                    if _title(identity) != title:
+                        status = 'changed'
+                        return
                     if status == 'ready':
                         if owner != generation:
                             status = 'changed'
@@ -220,6 +248,7 @@ class SourceHandoff:
                 configured=configured, enabled=enabled)
             return (status, ticket) if state == 'selected' else (state, None)
         finally:
+            self._dispatch_guard.choice = None
             self._lock.release()
 
     def play_host(self, ticket, identity):
@@ -231,9 +260,11 @@ class SourceHandoff:
                 return 'unavailable'
             _, choice = self._pending
             self._pending = None
+            self._dispatch_guard.choice = identity, _title(identity)
             status = self._host.play(choice, identity, self._generation).value
             if status in ('accepted', 'start_uncertain'):
                 self._last_local = False
             return status
         finally:
+            self._dispatch_guard.choice = None
             self._lock.release()

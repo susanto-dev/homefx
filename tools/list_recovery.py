@@ -112,8 +112,9 @@ class ListRecovery:
             return 'cancelled'
         if not self._same_account(change):
             return 'stale'
-        if self._verify_dialog:
-            # A positive answer is only valid for what the viewer saw.
+        if self._verify_dialog or self._pending is not None:
+            # Even a direct retry can race the original submission during
+            # consent. Keep its pending checkpoint until explicit readback.
             try:
                 fresh = self._read(change)
             except Exception:
