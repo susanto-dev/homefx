@@ -43,6 +43,40 @@ class DirectRestartTests(DebridFixture, unittest.TestCase):
         self.assertEqual(len(self.network.calls), before)
         self.player.assert_not_called()
 
+    def test_shutdown_during_post_journal_status_stops_remaining_steps(self):
+        for stage in (2, 3, 4):
+            with self.subTest(stage=stage):
+                self.restart()
+                read = self.provider._read_row
+                clock = self.provider._session._clock
+                reads, cancelled = [], []
+
+                def inspect():
+                    row = read()
+                    reads.append(True)
+                    return row
+
+                def tick():
+                    if len(reads) == stage:
+                        cancelled.append(True)
+                    return clock()
+
+                def poll():
+                    return bool(cancelled)
+
+                if stage > 2:
+                    self.network.responses.append(ACCOUNT)
+                self.confirm.reset_mock()
+                before = len(self.network.calls)
+                session = DirectRecordingSession(self.provider, self.player, poll)
+                with patch.object(self.provider, '_read_row', inspect), patch.object(
+                        self.provider._session, '_clock', tick):
+                    state, _, _ = session.prepare(EPISODE, SOURCE, self.confirm)
+                self.assertTrue(cancelled)
+                self.assertEqual(state, 'cancelled')
+                self.assertEqual(len(self.network.calls) - before, int(stage > 2))
+                self.assertEqual(self.confirm.call_count, int(stage == 4))
+
     def test_account_change_during_final_shutdown_poll_withdraws_approval(self):
         reads = []
         read = self.provider._read_row

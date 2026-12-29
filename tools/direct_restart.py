@@ -88,6 +88,12 @@ class DirectRestart(PrivateCheckpoint):
             # before releasing an idle reservation so a nested picker cannot
             # slip in an unacknowledged resolution during this final check.
             if state == 'idle' and cancelled is not None:
+                # A slow journal read can cross the refresh margin. Account
+                # preparation alone may refresh, never a confirmation check.
+                status = self._session.status()
+                if (status['generation'] != identity[1]
+                        or expected_generation is not None and status['state'] != 'ready'):
+                    return 'changed'
                 try:
                     stop = cancelled()
                 except Exception:
@@ -95,8 +101,10 @@ class DirectRestart(PrivateCheckpoint):
                 if stop is not False:
                     return 'cancelled' if stop is True else 'unavailable'
                 # The shutdown poll can itself switch the provider account.
-                if self._identity() != identity:
-                    return 'changed'
+                try:
+                    self._session._ready_generation(identity[1])
+                except AuthError as error:
+                    return 'changed' if error.args == ('session_changed',) else 'unavailable'
             return state
 
         return self._transaction(inspect)
