@@ -58,3 +58,21 @@ class SourceGrants:
         except ValueError:
             self._stale = True
         return not self._stale
+
+
+class FixtureRecorder:
+    """Only fabricated paths reach this sink. No player or file access."""
+
+    def __init__(self):
+        self.items = []
+        self.confirm = None
+
+    def play(self, *, item):
+        # One last selection check after the native generation probes. An
+        # interrupted call is uncertain and must not be replayed.
+        if self.confirm is None or not self.confirm():
+            raise ValueError('selection_lost')
+        self.items.append(item)
+
+    def getPlayingFile(self):
+        return self.items[-1] if self.items else ''

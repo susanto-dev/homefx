@@ -1,0 +1,234 @@
+"""Personal choices from synthetic Development Video widgets, independent of skin."""
+from unittest import TestCase
+from unittest.mock import Mock
+
+import test_trakt_episode_filter as episodes
+from widget_fixtures import WidgetDirectoryFixture
+from tools.episode_origin import EpisodeOrigin
+from tools.list_origin import ListOrigin
+from tools.source_discovery import DiscoveryTiming
+from tools.widget_source import WidgetSource
+from resources.lib.trakt_auth import TokenSet
+
+
+FILE = '/homefx-rehearsal/one.mkv'
+MEDIA = 'https://media.example/one.mp4'
+
+
+class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.ref = self.library.widget_sources()['items'][0]['ref']
+        self.movie = ListOrigin(self.ref, self.library.widget_list(self.ref), 0)
+        self.generation = 4
+        self.now = 0
+        self.reads = []
+        self.picker = Mock(return_value=0)
+        self.source_menu = WidgetSource(4, lambda: self.abort, lambda: self.generation, clock=lambda: self.now)
+        self.calls.clear()
+
+    def reader(self, group, wait, fixture):
+        def read(title):
+            self.reads.append((group, title.copy()))
+            self.now += wait
+            return [dict(identity=title, authorized=True, fixture=fixture, generation=4)]
+        return read
+
+    def discover(self, origin=None, **overrides):
+        args = dict(requested=True, picker=self.picker, local=self.reader('local', 3, FILE),
+                    supplied=self.reader('supplied', 7, MEDIA), cloud=self.reader('cloud', 90, 'cloud:one'))
+        return self.source_menu.discover(self.movie if origin is None else origin, **dict(args, **overrides))
+
+    def episode_view(self):
+        data = episodes.EpisodeFilterTests()
+        self.addCleanup(data.doCleanups)
+        data.setUp()
+        route = data.ref, data.item, 1, 'aired_unwatched'
+        return data, route, EpisodeOrigin(route, data.library.widget_episodes(*route), 0)
+
+    def assert_no_recording(self):
+        self.assertEqual((self.source_menu.recorded, self.source_menu.media_recorded), ((), ()))
+        self.assertEqual((self.source_menu.timing.automatic_calls, self.source_menu.timing.manual_calls), (0, 0))
+
+    def test_saved_movie_local_choice_consumes_reordered_focus_only_after_stop_delivery(self):
+        menu = self.source_menu
+        self.assertEqual(self.discover(requested=1), 'ignored')
+        self.assertEqual(self.discover(scope='external'), 'invalid')
+        self.assertEqual(self.reads, [])
+        self.assertEqual(self.discover(scope='local'), 'accepted')
+        self.assertEqual(self.reads, [('local', dict(kind='movie', trakt_id=10))])
+        self.assertEqual(menu.timing, DiscoveryTiming(3, 3, 3, 3))
+        self.assertEqual(menu.recorded, (FILE,))
+        self.assertEqual(menu.media_recorded, ())
+        self.assertEqual(self.calls, [])
+        handle = menu.local_callbacks
+        handle.callback('onAVStarted')()
+        stop = handle.callback('onPlayBackStopped')
+        self.items.reverse()
+        fresh = self.reopen().widget_list(self.ref)
+        self.calls.clear()
+        self.assertIsNone(menu.take_focus(handle, self.ref, fresh))
+        self.assertEqual(self.discover(scope='supplied'), 'busy')
+        self.assertEqual(len(self.reads), 1)
+        stop()
+        self.assertEqual(menu.take_focus(handle, self.ref, fresh), 1)
+        self.assertIsNone(menu.take_focus(handle, self.ref, fresh))
+        self.assertEqual(self.calls, [])
+
+    def test_combined_episode_menu_times_only_readers_and_restores_new_progress_position(self):
+        data, route, origin = self.episode_view()
+        menu = self.source_menu
+        data.calls.clear()
+
+        def choose(*_):
+            self.now += 5000
+            return 1
+
+        self.picker.side_effect = choose
+        self.assertEqual(self.discover(origin), 'accepted')
+        title = dict(kind='episode', show_trakt_id=22, season=1, episode=3)
+        self.assertEqual(self.reads, [(name, title) for name in ('local', 'supplied', 'cloud')])
+        labels = (('local', 'local', 0), ('supplied', 'direct', 1), ('cloud', 'cloud', 2))
+        self.picker.assert_called_once_with(labels, (), False)
+        self.assertEqual(menu.timing, DiscoveryTiming(3, 100, 100, 100))
+        self.assertEqual(menu.media_recorded, (MEDIA,))
+        self.assertEqual(menu.recorded, ())
+        handle = menu.media_callbacks
+        handle.callback('onAVStarted')()
+        handle.callback('onPlayBackStopped')()
+        self.assertEqual(data.calls, [])
+        data.pauses.clear()
+        data.library.clear()
+        fresh = data.library.widget_episodes(*route)
+        data.calls.clear()
+        index = menu.take_focus(handle, route, fresh)
+        self.assertIn(index, range(1, len(fresh['items'])))
+        self.assertEqual(fresh['items'][index]['episode'], 3)
+        self.assertIsNone(menu.take_focus(handle, route, fresh))
+        self.assertEqual(data.calls, [])
+
+    def test_missing_episode_never_selects_a_neighbour_or_reuses_old_results(self):
+        data, route, origin = self.episode_view()
+        menu = self.source_menu
+        old = data.library.widget_episodes(*route)
+        self.assertEqual(self.discover(origin, scope='local'), 'accepted')
+        handle = menu.local_callbacks
+        handle.callback('onAVStarted')()
+        handle.callback('onPlayBackEnded')()
+        data.progress[2]['completed'] = True
+        data.library.clear()
+        fresh = data.library.widget_episodes(*route)
+        self.assertNotIn(3, [row['episode'] for row in fresh['items']])
+        self.assertIsNone(menu.take_focus(handle, route, fresh))
+        self.assertIsNone(menu.take_focus(handle, route, old))
+
+    def test_withdrawing_list_inside_episode_picker_stops_recording(self):
+        data, _, origin = self.episode_view()
+
+        def withdraw(*_):
+            data.library.select_lists([])
+            return 0
+
+        self.picker.side_effect = withdraw
+        self.assertNotEqual(self.discover(origin, scope='supplied'), 'accepted')
+        self.picker.assert_called_once()
+        self.assertFalse(origin.valid())
+        self.assert_no_recording()
+
+    def test_token_replacement_in_local_reader_prevents_later_readers_and_dialog(self):
+        def replace(title):
+            self.store.install(TokenSet('synthetic-b', 'synthetic-refresh-b', 10000))
+            return self.reader('local', 3, FILE)(title)
+
+        self.assertNotEqual(self.discover(local=replace), 'accepted')
+        self.assertEqual(self.reads, [('local', self.movie.identity)])
+        self.picker.assert_not_called()
+        self.assert_no_recording()
+
+    def test_late_source_revocation_blocks_combined_menu(self):
+        grant = dict(identity=self.movie.identity, authorized=True, generation=4, fixture=FILE)
+
+        def revoke(_):
+            grant['authorized'] = False
+            return []
+
+        self.assertNotEqual(self.discover(local=lambda _: [grant], cloud=revoke), 'accepted')
+        self.assertFalse(grant['authorized'])
+        self.picker.assert_not_called()
+        self.assert_no_recording()
+
+    def test_scope_failure_and_unresolved_provider_never_fall_back(self):
+        self.assertEqual(self.discover(scope='supplied', supplied=lambda _: []), 'empty')
+        self.picker.assert_not_called()
+        failed = Mock(side_effect=TimeoutError('private'))
+        self.picker.return_value = -1
+        self.assertEqual(self.discover(scope='supplied', supplied=failed), 'cancelled')
+        failed.assert_called_once_with(self.movie.identity)
+        self.picker.assert_called_once_with((), ('supplied',), False)
+        self.assertEqual(self.reads, [])
+        self.picker.return_value = 0
+        self.assertEqual(self.discover(scope='cloud'), 'unavailable')
+        self.assertEqual(self.reads, [('cloud', self.movie.identity)])
+        self.assert_no_recording()
+
+    def test_saved_view_guard_cannot_reenter_the_menu_or_replace_return_focus(self):
+        view = self.library.widget_list(self.ref)
+        nested = []
+        original = view['guard']
+        armed = False
+
+        def probe():
+            nonlocal armed
+            original()
+            if armed:
+                armed = False
+                nested.append(self.discover(scope='cloud'))
+
+        view['guard'] = probe
+        origin = ListOrigin(self.ref, view, 0)
+        armed = True
+        self.assertEqual(self.discover(origin, scope='supplied'), 'accepted')
+        self.assertEqual(nested, ['busy'])
+        self.assertEqual(self.source_menu.timing, DiscoveryTiming(7, 7, 7, 7))
+        handle = self.source_menu.media_callbacks
+        handle.callback('onAVStarted')()
+        handle.callback('onPlayBackStopped')()
+        armed = True
+        self.assertEqual(self.source_menu.take_focus(handle, self.ref, view), 0)
+        self.assertEqual(nested, ['busy', 'busy'])
+        self.assertEqual(self.reads, [('supplied', self.movie.identity)])
+
+    def test_other_profile_cannot_take_focus_after_a_valid_stop(self):
+        menu = self.source_menu
+        self.assertEqual(self.discover(scope='local'), 'accepted')
+        handle = menu.local_callbacks
+        handle.callback('onAVStarted')()
+        handle.callback('onPlayBackStopped')()
+        fresh = self.reopen().widget_list(self.ref)
+        self.generation += 1
+        self.assertIsNone(menu.take_focus(handle, self.ref, fresh))
+        self.generation -= 1
+        self.assertIsNone(menu.take_focus(handle, self.ref, fresh))
+
+    def test_old_movie_handle_cannot_take_the_following_episode_focus(self):
+        menu = self.source_menu
+        self.assertEqual(self.discover(scope='supplied'), 'accepted')
+        old = menu.media_callbacks
+        old.callback('onAVStarted')()
+        old.callback('onPlayBackStopped')()
+        data, route, origin = self.episode_view()
+        self.assertEqual(self.discover(origin, scope='local'), 'accepted')
+        current = menu.local_callbacks
+        current.callback('onAVStarted')()
+        current.callback('onPlayBackStopped')()
+        self.assertIsNone(menu.take_focus(old, self.ref, self.reopen().widget_list(self.ref)))
+        self.assertEqual(menu.take_focus(current, route, data.library.widget_episodes(*route)), 0)
+
+    def test_paged_selection_must_return_to_the_original_page_shape(self):
+        page = self.reopen().widget_list_page(self.ref, 1)
+        self.assertEqual(self.discover(ListOrigin(self.ref, page, 0), scope='supplied'), 'accepted')
+        handle = self.source_menu.media_callbacks
+        handle.callback('onAVStarted')()
+        handle.callback('onPlayBackStopped')()
+        self.assertIsNone(self.source_menu.take_focus(handle, self.ref, self.reopen().widget_list(self.ref)))
+        self.assertIsNone(self.source_menu.take_focus(handle, self.ref, page))

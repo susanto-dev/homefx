@@ -3,7 +3,7 @@ from copy import copy
 from unittest import TestCase
 from unittest.mock import Mock
 
-from tools.skin_readers import SourceGrants
+from tools.source_grants import SourceGrants
 from tools.source_discovery import SourceDiscovery
 
 
