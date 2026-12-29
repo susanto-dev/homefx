@@ -249,14 +249,13 @@ once. No further policy choice blocks offline work. Device evidence, service
 consent and rights clearance remain separate from passing automated tests.
 
 - **R5** — [Source menu scenarios](../tests/test_personal_sources.py) cover
-  completed personal checks. A match or an unknown cloud result avoids
-  automatic external search. [Reader timings](../tests/test_source_discovery.py)
-  separate each simulated wait. An explicit local-only choice skips all
-  other readers. [Cloud selection](../tests/test_cloud_selection.py) checks
-  the same download before and after title and rights confirmation.
-  [Supplied media](../tests/test_direct_media.py)
-  goes directly to a recording player for the supported synthetic HTTPS
-  fixtures. Host links still require separate confirmation.
+  personal checks. Matches and unknown Cloud results block automatic
+  external search. [Timed local-only selection](../tests/test_source_discovery.py)
+  skips other readers. [Cloud selection](../tests/test_cloud_selection.py)
+  checks the download before and after confirmation. [Cloud callbacks](../tests/test_cloud_handoff.py)
+  survive menu row reuse after dispatch while owner and rights checks continue.
+  [Supplied synthetic media](../tests/test_direct_media.py) goes directly
+  to a recorder. Host links require separate confirmation.
   [Provider rehearsals](playback-plan.md#provider-handoff-rehearsals)
   check existing cloud media in a recorder and block replay of an
   uncertain host request after restart. Live cloud playback remains off.

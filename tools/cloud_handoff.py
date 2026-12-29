@@ -5,7 +5,6 @@ from tools.cloud_selection import CloudReads, cloud_choice
 from tools.direct_restart import DirectRestart
 from resources.lib.debrid_session import Session
 from tools.direct_readiness import check_account, recheck
-from tools.direct_selection import _title
 from tools.native_session import RecordingSession
 from tools.native_playback import _blocked_owner
 
@@ -61,11 +60,13 @@ def prepare_cloud(fixture, session, identity, title, generation, reference, canc
     """
     # Both provider wrappers retain this guard for every page of both
     # traversals. Once the dialog returns, also require ongoing rights.
+    # The caller checks the live row through dispatch. Playback may outlive
+    # that row, but still requires the original owner and ongoing rights.
     prompted = False
 
     def blocked():
         return (_blocked_owner(cancelled, current_generation, generation) is not None
-                or fixture.current_owner() is not fixture.owner or _title(identity) != title
+                or fixture.current_owner() is not fixture.owner
                 or (prompted and fixture.authorized(title.copy(), reference) is not True))
 
     status = recheck(session, blocked, generation)
