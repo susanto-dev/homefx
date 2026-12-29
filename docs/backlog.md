@@ -98,14 +98,10 @@ alone never triggers external search.
 
 ### Package capacity
 
-The 0.17.96 candidate preserves the prior inventory and leaves 18 slots
-if published. See the [archive check](licence-review.md#preview-01796-candidate).
-
-[PR #245](https://github.com/susanto-dev/homefx/pull/245) published Preview
-0.17.95. [Pages](https://github.com/susanto-dev/homefx/actions/runs/52444017532)
-verified all 454 public files. The 109 packages leave 19 of 128 slots for future
-releases and rollback. See the [candidate comparison](licence-review.md#candidate-comparison)
-for source and notice checks.
+Preview 0.17.96 is published. The 110 packages leave 18 of 128 slots
+for releases and rollback. [Pages for #251](https://github.com/susanto-dev/homefx/actions/runs/52466818380)
+verified 458 public files (62,066,546 bytes). The [skin inventory check](licence-review.md#skin-prototype-and-published-archives)
+confirms that these archives do not include the prototype layout or fonts.
 
 ### Reconciliation after PR #240
 
@@ -163,7 +159,7 @@ consent and rights clearance remain separate from passing automated tests.
   keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
   excludes tagged seek gaps and pauses. Verify Trakt’s exact
   boundary and the cross-device prompt before live use.
-- **R7** — All 109 published packages use MIT. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
+- **R7** — All 110 published packages use MIT. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
   covers add-on names and publisher identification. HomeFX rights remain open. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
   covers all 32 locked names, including separate terms for bundled data. Verify historical notices
   independently of future licence text before considering relicensing.
