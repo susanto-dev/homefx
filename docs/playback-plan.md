@@ -35,12 +35,67 @@ one aired episode through Kodi. It needs no provider account or external add-on.
 | 3. Real-Debrid sessions · D01–D06 | Reuse the private store, transport and refresh logic. Check registration, quotas and recovery before any approved device trial. | Verify denial, expiry, restart, disconnect and account replacement. An uncertain resolution must never trigger an automatic retry. |
 | 4. Source selection · P01, P03 | The [local picker](#offline-local-playback) and [direct link rehearsal](#offline-evidence-for-the-direct-path) check separate source and title choices. Live Real-Debrid links require batch 3. | Check the exact movie or show and episode, reject ambiguous IDs, handle no results and cancellation, and keep links and credentials out of logs and saved routes. |
 | 5. Subtitles · P04 | [Offline manual controls](subtitle-feasibility.md#offline-manual-controls) rehearse track selection and viewer-requested search. Leave credentials in OpenSubtitles.com’s add-on. | Check track identity, visibility, language, delay, cancellation and return focus on TV. Verify privacy before trying search on a provider link. |
-| 6. Resume and next episode · P05, P06, T06 | [Offline offers](#resume-and-next-episode-offers) rehearse one resume decision and one explicit next choice. Live ownership and Trakt reporting remain open. | One resume prompt, no duplicate history, no next offer on cancellation and only an aired next episode after confirmed completion. Remote writes require a separate decision. |
+| 6. Resume and next episode · P05, P06, T06 | [Offline offers](#resume-and-next-episode-offers) rehearse one resume decision and one explicit next choice. HomeFX owns resume and reporting for its own verified sessions (R1). | One resume prompt, no duplicate history, no next offer on cancellation and only an aired next episode after confirmed completion. Remote writes require a separate decision. |
 | 7. TV acceptance · P04–P06, Q04 | After 2–6, exercise the selected path on Kodi 21.2 with the existing skin. Record skipped integrations separately. | Verify picture, audio, subtitles, seek, stop, errors, restart and return focus for a movie and episode. Recheck saved browsing rows with playback disabled. |
 
 An [optional Umbrella trial](umbrella-feasibility.md#4-bounded-tv-experiment)
 can proceed separately. It requires a supported handoff and correlated events
 before integration. Never retry an uncertain dispatch through another player.
+
+### Follow-up batches
+
+Apply the [owner rulings](decisions.md#2026-12-29--owner-rulings-r1-through-r7)
+to the seven batches above. Rehearse with fixtures and a recording player
+first. The following work can proceed independently where indicated.
+
+| Work | Dependencies | Acceptance evidence |
+|---|---|---|
+| R5 picker and search timing · P01, P03 | Extend batch 4 offline alongside batch 3. External integration depends on batch 1. | Exercise the scenarios below. Measure time to first selectable source separately from full search and count external requests. |
+| R4 provider handoff · D01–D06, P03 | Batch 3, then 4, then 2 and 5 on the provider path. Local playback stays independent. | Prove connect, refresh, restart, disconnect and entitlement handling before one authorized resolution. Stop on uncertain response. Verify cancellation, subtitles, resume and return in batch 7. |
+| R1 and R3 history · B06, T06, P05 | Extend batch 6 after correlated callbacks in batch 2. | Ignore unrelated playback and duplicate callbacks. Rehearse two plays of one title, remove one by ID and retain watched status. Block changes if another reporter could duplicate them. |
+| R2 list actions · B05, T06 | Independent of playback. Share recovery checks with R3. | Test Watchlist and owned list adds and removals, reject followed lists, cancel confirmation, switch accounts and lose a response. Keep ambiguous outcomes pending until readback. |
+| R6 access · T08, G02 | After private TV and account recovery checks. | Document production approval, privacy, terms, installation and upgrade evidence before proposing public access. |
+| R7 rights and release identity · G01, G02, R02 | Start the review independently. Hold relicensing until it passes. | Record the review below. Separately test official origin, signed manifest verification, altered packages and rollback. |
+
+### Source selection scenarios
+
+1. Show local media, Enter a link and RD Cloud in Source Selection. Let the
+   viewer choose without waiting for an external search. A matching personal
+   result or explicit choice must produce zero automatic external requests.
+2. Only when every applicable personal check confirms no suitable match may
+   an enabled, configured provider search automatically. On timeout, failed
+   login or uncertain title identity, explain the problem and preserve the
+   manual **Search external sources** action. With discovery disabled, send
+   no external requests. Keep CocoScrapers deferred.
+3. Verify title, episode, account and authorization for the chosen result.
+   A supplied link can refer to an existing cloud item. Its origin alone
+   does not decide resolution. A local file or already playable authorized
+   URL goes straight to Kodi. For a supported host link or cloud item that
+   needs a playable URL, obtain it through RD, then hand it to Kodi once.
+   Never silently switch sources, create a cloud download or retain a link.
+   Stop on cancellation or uncertain handoff.
+
+### Licence compatibility review
+
+**Pending. MIT remains in force.** Record the exact revision, component,
+version, provenance, applicable terms, required notices, evidence, reviewer
+and disposition for each check before proposing a licence change.
+
+- Verify copyright and contributor rights for every file to be relicensed.
+  Preserve historical MIT packages and notices.
+- Compare all direct and transitive Python locks with shipped ZIP contents,
+  bundled code, assets and artwork. Separate tooling from redistributed
+  dependencies. Check source availability and attribution obligations.
+- Check applicable regulations, Kodi distribution requirements, Trakt and
+  Real-Debrid terms, and any other integrated service or library conditions.
+- Review GPLv3 section 7 compatibility of origin notices, fork identification
+  and name/logo policy. Document official repository and add-on IDs, signing
+  and verification instructions and an impersonation reporting channel.
+
+Resolve or exclude incompatible material and repeat affected checks. Unknown
+rights or unresolved obligations block the change. Obtain qualified advice
+where needed. Only after documented clearance may a separate PR update
+LICENSE, manifests, notices and packaging for future releases together.
 
 ## Verified service contract and open questions
 
@@ -98,7 +153,7 @@ local playback trial.
 4. Wire one Kodi player adapter behind an explicit live-mode gate. A callback accepting
    a URL is not evidence that media played. Verify actual audiovisual start, cancellation,
    failure, subtitles, resume and seek on Android/Google TV.
-5. Assign exactly one component ownership of resume and Trakt scrobbling. Test start,
+5. Verify HomeFX is the sole resume and Trakt reporter for its sessions. Test start,
    pause, stop, completion, manual watched correction and the next aired episode policy.
    Existing next-episode preview remains synthetic and does not auto-start media.
 6. Enable only the verified route. Live account support, real source availability and
@@ -365,8 +420,8 @@ the new one. Replacing the account during source selection blocks dispatch.
 Replacing the account during either prompt discards the answer. The
 journey uses a second temporary credential store handle to exercise this
 race without service requests. Before live use, verify callback identity,
-decide which component owns resume and which reports history, and agree
-how to reconcile completion with Trakt. Remote writes remain disabled.
+exclude duplicate reporters and test reconciliation of completed plays
+with Trakt. Remote writes remain disabled.
 
 ## Offline evidence for the direct path
 
