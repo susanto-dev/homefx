@@ -73,6 +73,9 @@ class WidgetTarget:
             try:
                 answer = callback(*args, **kwargs)
             except Exception:
+                # A failed interaction can still have lost access. Retire the
+                # selection before the original account can reappear.
+                self.current()
                 raise ValueError('unavailable') from None
             if self.current() is None:
                 raise ValueError('stale')

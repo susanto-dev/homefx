@@ -96,6 +96,29 @@ class WidgetListTests(WidgetDirectoryFixture, TestCase):
         self.assertEqual(self.actions.check(), 'idle')
         self.record.assert_called_once()
 
+    def test_failed_readback_after_account_change_requires_a_new_selection(self):
+        self.record.side_effect = TimeoutError()
+        self.assertEqual(self.prompt(), 'pending')
+        self.actions = self.open_movie()
+
+        def switch_and_fail(*_):
+            self.source._account = 'synthetic-b'
+            raise TimeoutError()
+
+        self.read.side_effect = switch_and_fail
+        self.assertEqual(self.actions.check(), 'pending')
+        self.source._account = 'synthetic-a'
+        self.read.reset_mock(side_effect=True)
+        self.confirm.reset_mock()
+        self.record.side_effect = None
+        self.assertEqual(self.actions.retry(self.confirm), 'stale')
+        self.read.assert_not_called()
+        self.confirm.assert_not_called()
+        self.record.assert_called_once()
+        self.read.return_value = replace(ABSENT, present=True)
+        self.assertEqual(self.open_movie().check(), 'observed')
+        self.record.assert_called_once()
+
     def test_retry_is_explicit_and_requires_current_ownership_and_escaped_renamed_destination(self):
         self.record.side_effect = [TimeoutError(), ActionResult('confirmed', 'added')]
         self.assertEqual(self.prompt(), 'pending')
