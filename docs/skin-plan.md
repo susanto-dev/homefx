@@ -224,3 +224,16 @@ and recorders. The [cross-dialog tests](../tests/test_skin_actions.py)
 exercise access loss and nested actions. No Trakt changes, live reporting
 or Kodi commands are connected. Rehearse actual remote navigation and
 service acknowledgements separately before activation.
+
+## Measure the first Home row
+
+Run `python3 -m tools.skin_performance` in a standalone process. The cold
+pass builds a catalogue from 100 fabricated public and private lists with
+10,000 mixed titles and restores an in-memory layout. The warm pass reuses
+those rows and checks access again. Both must return the first 20 cards
+and a continuation to the next row. Each reads one page.
+
+Compare elapsed nanoseconds, header reads and profile checks across runs.
+A separate pass traces peak incremental Python allocations so tracing does
+not affect the timing sample. These figures exclude fixture creation,
+disk access, network requests, Kodi startup, artwork and TV rendering.
