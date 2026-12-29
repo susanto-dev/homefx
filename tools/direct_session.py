@@ -89,9 +89,13 @@ class DirectRecordingSession:
         with self._lock:
             observer = self._observer
         try:
-            return observer.snapshot() if observer is not None else None
+            result = observer.snapshot() if observer is not None else None
         except EventError:
             return None
+        # A terminal recording can be retired during the observation probes,
+        # even when the next explicit selection belongs to the same account.
+        with self._lock:
+            return result if self._observer is observer else None
 
     @contextmanager
     def _reserve(self):

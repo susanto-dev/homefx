@@ -110,6 +110,31 @@ class DirectRecordingTests(unittest.TestCase):
         self.player.side_effect = None
         self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
 
+    def test_same_account_replay_during_snapshot_cannot_return_retired_progress(self):
+        replay = []
+        armed = False
+
+        def clock():
+            nonlocal armed
+            if armed:
+                armed = False
+                replay.append(self.play())
+            return self.now
+
+        self.session = DirectRecordingSession(self.provider, self.player, lambda: False, clock=clock)
+        self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
+        original = self.session.callbacks
+        self.assertEqual(original.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertEqual(original.sample(12, 60)(), EventResult.ACCEPTED)
+        self.assertEqual(original.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        armed = True
+        self.assertIsNone(self.session.snapshot())
+        self.assertEqual(replay, [PlaybackResult.ACCEPTED])
+        self.assertIsNot(self.session.callbacks, original)
+        self.assertEqual(self.session.snapshot().state, 'waiting')
+        self.assertEqual(self.provider.unrestrict.call_count, 2)
+        self.assertEqual(self.player.call_count, 2)
+
     def test_account_change_after_accepted_stop_allows_fresh_confirmation(self):
         self.assertEqual(self.play(), PlaybackResult.ACCEPTED)
         old = self.session.callbacks
