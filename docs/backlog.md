@@ -139,9 +139,9 @@ for both Development builds. MIT remains in force.
   when a pause is queued during a playback check. Verify pause delivery
   and the next measured bookmark on device before claiming support.
 - P04 keeps the embedded subtitle choice tied to the recorder control
-  shown at selection. A profile or saved view change cancels the choice
-  before dispatch, even with the same generation. A replacement during dispatch leaves the outcome
-  uncertain. Do not retry automatically.
+  shown at selection. [Check both reader and setter](../tests/test_native_tracks.py).
+  Changing either control, profile or saved view blocks dispatch. A control
+  change during dispatch leaves the outcome uncertain. Never retry automatically.
 - P06 rechecks the completion decision before approving Next and before
   opening its source picker. If refreshing the successor invalidates the
   original list, stop before reading series progress again. Losing reporting

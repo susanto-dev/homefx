@@ -53,6 +53,22 @@ class PendingTrackTests(unittest.TestCase):
         self.tracks.setSubtitleStream.assert_not_called()
         self.assertEqual(pending[0](), EventResult.ACCEPTED)
 
+    def test_reader_replaced_during_picker_requires_a_fresh_request(self):
+        replacement = Mock(return_value=['eng'])
+
+        def pick(_):
+            self.tracks.getAvailableSubtitleStreams = replacement
+            return 0
+
+        controls = self.session.tracks
+        self.assertEqual(controls.select_subtitle(pick, requested=True), 'stale')
+        replacement.assert_not_called()
+        self.tracks.setSubtitleStream.assert_not_called()
+        self.assertFalse(controls.busy)
+        self.assertEqual(controls.select_subtitle(lambda _: 0, requested=True), 'selected')
+        self.tracks.setSubtitleStream.assert_called_once_with(0)
+        self.provider.unrestrict.assert_called_once()
+
     def test_error_captured_inside_setter_leaves_one_uncertain_change(self):
         pending = []
 
