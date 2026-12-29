@@ -48,8 +48,14 @@ class DirectRestart(PrivateCheckpoint):
 
     def cloud_reads(self, generation, cancelled):
         """Block a pending resolution even during a multi-page traversal."""
-        return CloudReads(self._session, generation,
-                          lambda: self.recovery() != 'idle' or cancelled() is not False)
+        def blocked():
+            # Skip the view probe for an existing barrier. A probe can itself
+            # run another session, so check its durable outcome before the GET.
+            return (self.recovery(expected_generation=generation) != 'idle'
+                    or cancelled() is not False
+                    or self.recovery(expected_generation=generation) != 'idle')
+
+        return CloudReads(self._session, generation, blocked)
 
     @staticmethod
     def _state(identity, row):
