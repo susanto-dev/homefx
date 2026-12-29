@@ -38,6 +38,23 @@ def assert_terminal_veto(case, source, handle, *, deliver):
         player.setSubtitleStream(1)
 
 
+def assert_replaced_recorder_veto(case, source, handle, replace):
+    """The same file and labels on another player cannot transfer the choice."""
+    player = source.track_player(handle)
+    other = TrackRecorder(player.tracks.copy())
+    other.items = player.items.copy()
+
+    def redirect(_):
+        replace(other)
+        return 1
+
+    picker = Mock(side_effect=redirect)
+    result = select_subtitle(source, handle, picker, requested=True)
+    picker.assert_called_once()
+    case.assertEqual((player.selected, other.selected), ([], []))
+    case.assertEqual(result, 'stale')
+
+
 class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
     def setUp(self):
         super().setUp()
@@ -89,6 +106,14 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
             for action in (select_subtitle, search_subtitles):
                 self.assertEqual(action(self.source, handle, dialog, requested=True), 'stale')
         dialog.assert_not_called()
+
+    def test_picker_cannot_replace_the_local_selection_player(self):
+        handle = self.start()
+
+        def replace(other):
+            self.source._menu._local.current._player = other
+
+        assert_replaced_recorder_veto(self, self.source, handle, replace)
 
     def test_withdrawal_after_picker_vetoes_the_actual_setter(self):
         handle = self.start()

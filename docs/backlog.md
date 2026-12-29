@@ -145,7 +145,7 @@ for both Development builds. MIT remains in force.
   Verify pause and bookmark delivery on device.
 - P04 keeps the embedded subtitle choice tied to the recorder control
   shown at selection. [Check both reader and setter](../tests/test_native_tracks.py).
-  Changing either control, profile or saved view blocks dispatch. A control
+  Changing controls, recorder, file reader, profile or view vetoes dispatch. A control
   change during dispatch leaves the outcome uncertain. Never retry automatically.
 - P06 rechecks completion before approving Next and before
   opening its source picker. If a refresh invalidates the

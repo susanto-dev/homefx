@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 from test_debrid_readiness import ACCOUNT, DebridFixture, download_page
 from test_widget_cloud import _Movie
-from test_widget_subtitles import assert_terminal_veto
+from test_widget_subtitles import assert_replaced_recorder_veto, assert_terminal_veto
 from tools.cloud_handoff import CloudFixture
 from tools.direct_restart import DirectRestart
 from tools.list_origin import ListOrigin
@@ -82,6 +82,22 @@ class WidgetProviderTrackTests(DebridFixture, TestCase):
         self.assertEqual(self.source._media.selected, [1])
         self.assertIs(type(self.cloud.player), FixtureRecorder)
         self.assertIsNone(self.cloud.player.confirm)
+
+    def test_picker_cannot_redirect_the_direct_file_probe(self):
+        handle = self.choose()
+
+        def replace(other):
+            self.source._menu._media._player._read_file = other.getPlayingFile
+
+        assert_replaced_recorder_veto(self, self.source, handle, replace)
+
+    def test_picker_cannot_replace_the_cloud_recorder(self):
+        handle = self.choose(cloud=True)
+
+        def replace(other):
+            self.source._menu._cloud._player._player = other
+
+        assert_replaced_recorder_veto(self, self.source, handle, replace)
 
     def test_direct_file_change_is_terminal_for_controls_even_after_restoration(self):
         handle = self.choose()

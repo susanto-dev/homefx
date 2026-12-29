@@ -80,16 +80,9 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
         original = FixtureRecorder.getPlayingFile(player)
         streams = _snapshot(player.tracks) if track else None
 
-        if callbacks is source.local_callbacks:
-            def connected():
-                return callbacks is source.local_callbacks and player is source._local is menu._local._player
-        elif callbacks is source.media_callbacks:
-            def connected():
-                return callbacks is source.media_callbacks and player is source._media is menu._media_player
-        else:
-            def connected():
-                return (callbacks is source.cloud_callbacks
-                        and player is source._sink is menu._cloud_fixture.player is source._cloud.player)
+        connected = source._recording_guard(menu, callbacks, callbacks._selection, player)
+        if not connected():
+            return 'stale'
 
         def unchanged():
             try:
@@ -104,7 +97,7 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
             # The last generation probe in resolve can withdraw a saved
             # row. A second view check can itself pump a stop or reorder
             # the streams again. Reject changes on either side of it.
-            return (attached() and resolve() is player and unchanged()
+            return (attached() and connected() and resolve() is player and unchanged()
                     and binding[1].valid() and not source._stopped() and unchanged())
 
         def show(*args):
