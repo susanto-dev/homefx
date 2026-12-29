@@ -1,0 +1,110 @@
+"""Explicit regular-episode choices for a synthetic Home show card."""
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from tools.native_series import _identity
+from tools.skin_details import CardDetails
+from tools.skin_home import HomeRows
+from tools.skin_playlists import _identifier
+from resources.lib import trakt_views
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class SeriesSnapshot:
+    """A complete, unfiltered synthetic series view for one profile."""
+    account: str
+    generation: int
+    as_of: datetime
+    series: list
+
+
+def _episodes(rows, details, read):
+    """Validate the whole series before projecting any selectable labels."""
+    kind, show, _ = details.card(rows)
+    if kind != 'show':
+        return ()
+    view = read()
+    if (type(view) is not SeriesSnapshot or type(view.as_of) is not datetime
+            or view.as_of.tzinfo is not timezone.utc or type(view.series) is not list
+            or not rows._read(lambda source: source.belongs_to(view.account, view.generation))):
+        return ()
+    # Reading series or probing the profile may withdraw the original card.
+    details.card(rows)
+    if len(view.series) > 5000:
+        return ()
+    for item in view.series:
+        if (type(item) is not dict or type(item.get('kind')) is not str
+                or not _identifier(item.get('show_id')) or item['show_id'] != show
+                or not _identifier(item.get('trakt_id'))
+                or ('show_trakt_id' in item and (
+                    not _identifier(item['show_trakt_id']) or item['show_trakt_id'] != show))
+                or ('id' in item and (type(item['id']) is not str
+                                      or item['id'] != f"trakt:episode:{item['trakt_id']}"))
+                or type(item.get('watched')) is not bool or type(item.get('release_status')) is not str
+                or type(item.get('release_at')) is not datetime or item['release_at'].tzinfo is not timezone.utc):
+            return ()
+        aired = item['release_at'] <= view.as_of
+        if (item['release_status'] != ('aired' if aired else 'upcoming')
+                or item.get('aired_unwatched') is not (aired and not item['watched'])):
+            return ()
+    # Reuse the series validator for duplicate IDs, ambiguous numbering and
+    # invalid progress, then filter by the playback model's season range.
+    return sorted((item['season'], item['episode'], item['trakt_id'], item['watched'], item['release_at'])
+                  for item in trakt_views._regular_progress(view.series)
+                  if item['release_status'] == 'aired' and item['season'] <= 999)
+
+
+class EpisodeChoice:
+    """Recheck a selected episode, never infer a successor or grant playback."""
+
+    __slots__ = ('_details', '_episode', '_read', '_checking')
+
+    def __init__(self):
+        raise TypeError('use_choose_episode')
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_episode_choice')
+
+    def identity(self, rows, details):
+        """Return detached playback metadata only while the exact choice remains valid."""
+        if (type(rows) is not HomeRows or details is not self._details
+                or self._checking or self._read is None):
+            return None
+        self._checking = True
+        try:
+            if self._episode in _episodes(rows, details, self._read):
+                season, episode = self._episode[:2]
+                return _identity(dict(show_id=details._title_id, season=season, episode=episode))
+        except Exception:  # Omit private fixture errors.
+            self._read = None
+            return None
+        finally:
+            self._checking = False
+        self._read = None
+        return None
+
+
+def choose_episode(rows, details, read, picker):
+    """Present known aired episodes in story order. Back or stale data returns None.
+
+    Unlike a Next offer, an explicit choice can revisit watched episodes.
+    Read and picker are synchronous offline fixture callbacks only.
+    """
+    if (type(rows) is not HomeRows or type(details) is not CardDetails
+            or not callable(read) or not callable(picker)):
+        return None
+    try:
+        options = _episodes(rows, details, read)
+        if not options:
+            return None
+        labels = tuple(f"S{season}E{number} · {'Watched' if watched else 'Unwatched'}"
+                       for season, number, _, watched, _ in options)
+        index = picker(labels)
+        if type(index) is not int or not 0 <= index < len(options):
+            return None
+        choice = object.__new__(EpisodeChoice)
+        choice._details, choice._episode = details, options[index]
+        choice._read, choice._checking = read, False
+        return choice if choice.identity(rows, details) is not None else None
+    except Exception:  # Omit private fixture errors.
+        return None

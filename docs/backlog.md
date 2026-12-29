@@ -7,6 +7,8 @@
 S04 maps focus to synthetic playlist rows. [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
 check explicit public previews, withdrawn pins and visible rows.
 [S07](skin-plan.md#return-from-details) connects offline card selection to resume and Next.
+[Explicit local selection](skin-plan.md#record-a-local-choice) now exercises the recording player
+and returns to the original filtered card after a correlated stop.
 Kodi rendering,
 real Trakt discovery, saved row recovery and distribution remain open.
 

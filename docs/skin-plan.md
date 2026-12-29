@@ -97,5 +97,23 @@ displaying the result, even after reading the progress fixture.
 
 [Panel tests](../tests/test_skin_panel.py) simulate a correction, revocation
 and profile change. This display does not request a source or start a player.
-The recording-player journey, Kodi controls and on-device Back behaviour
-still need integration checks.
+
+## Record a local choice
+
+In the S07 [offline handoff](../tools/skin_source.py), a separate user
+action opens a picker for authorized local fixtures only. For a show,
+[first choose an episode](../tools/skin_episodes.py) from an account-bound
+snapshot of aired regular episodes. A watched episode can be selected again.
+The source chooser checks the episode before and after the picker and once
+more at the recorder. A withdrawn choice cannot start another source.
+An uncertain dispatch stays blocked without replay.
+
+Hold the dispatch callback handle. After its terminal event is accepted,
+consume the [return to Home](../tests/test_skin_return.py) once. A delayed
+callback from a different attempt cannot take focus. Clear the panel on
+loss of access. Never restore a neighbouring title when the row disappears.
+
+All paths are fabricated. The recorder saves the chosen fixture in memory
+without opening a file. This exercise covers neither online discovery nor
+Kodi rendering. TV navigation, persistent preferences and real timing
+remain unverified.
