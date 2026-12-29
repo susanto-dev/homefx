@@ -1,13 +1,15 @@
 """One synthetic resume offer from a guarded Video widget. No seek or write."""
 from dataclasses import dataclass, replace
 from datetime import datetime
+from inspect import getattr_static
+from types import MethodType
 
 from tools.direct_selection import _title
 from tools.native_playback import _playback_interruption
 from tools.resume_choice import Activity, _utc, recommend
 from tools.resume_prompt import ResumeView
 from tools.source_grants import FixtureRecorder
-from tools.widget_source import WidgetSource
+from tools.widget_source import WidgetSource, _READ_FILE
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -109,6 +111,34 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             return source._media if route == 'direct' else source._sink
 
         player = recorder()
+        session = menu._resume_session(callbacks, provider)
+        cloud = source._cloud
+        adapter = selection._player
+        probe = selection._playing_file
+        reader = getattr_static(adapter, '_read_file', None) if route == 'direct' else probe
+
+        def attached():
+            # The last saved-row probe can replace only the menu side of
+            # the binding. Matching filenames alone cannot transfer a sample.
+            if (session is None or source._menu is not menu or recorder() is not player
+                    or getattr_static(player, 'getPlayingFile', None) is not _READ_FILE
+                    or menu._resume_session(callbacks, provider) is not session
+                    or session.current is not selection or selection._player is not adapter
+                    or session._player is not adapter or selection._playing_file is not probe
+                    or session._playing_file is not probe or type(probe) is not MethodType
+                    or probe.__self__ is not adapter):
+                return False
+            if route == 'cloud':
+                return (cloud is not None and menu._cloud_fixture is source._cloud is cloud
+                        and cloud.player is player and getattr_static(adapter, '_player', None) is player)
+            if type(reader) is not MethodType or reader.__self__ is not player or reader.__func__ is not _READ_FILE:
+                return False
+            if not provider:
+                return session._player is player
+            return menu._media_player is player and getattr_static(adapter, '_read_file', None) is reader
+
+        if not attached():
+            return stale
         recorded = FixtureRecorder.getPlayingFile(player)
         if type(recorded) is not str or not recorded:
             return stale
@@ -131,7 +161,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
                 return False
             item = FixtureRecorder.getPlayingFile(player)
             return (source._return is binding and _bound(source, account)
-                    and recorder() is player and type(item) is str
+                    and attached() and type(item) is str
                     and item == recorded
                     and not callbacks.terminal_captured and selection._sequence == callbacks.sequence
                     and (not startup or not selection._resume_closed and selection._sequence == 1))

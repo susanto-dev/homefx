@@ -192,6 +192,87 @@ class WidgetProviderResumeTests(DebridFixture, TestCase):
         self.assertFalse(accepted)
         self.assertFalse(observe_landing(self.source, self.handle, 2))
 
+    def test_local_landing_rejects_swapped_selection_player(self):
+        self.check_swapped_adapter('local')
+
+    def test_direct_landing_rejects_swapped_file_reader(self):
+        self.check_swapped_adapter('direct')
+
+    def test_cloud_landing_rejects_swapped_adapter_receiver(self):
+        self.check_swapped_adapter('cloud')
+
+    def check_swapped_adapter(self, route):
+        self.start(route)
+        action = resume_local if route == 'local' else resume_provider
+        self.assertEqual(self.decide(action), ('resume', 2400))
+        session = self.source._menu._resume_session(self.handle, route != 'local')
+        player = {'local': self.source._local, 'direct': self.source._media, 'cloud': self.source._sink}[route]
+        other = FixtureRecorder()
+        other.items = player.items.copy()
+        if route == 'local':
+            session.current._player = other
+        elif route == 'direct':
+            session._player._read_file = other.getPlayingFile
+        else:
+            session._player._player = other
+        self.sample()
+        self.assertFalse(observe_landing(self.source, self.handle, 1))
+        self.assertFalse(observe_landing(self.source, self.handle, 2))
+
+    def test_local_landing_rejects_replaced_session_player(self):
+        self.check_replaced_recorder('local')
+
+    def test_direct_landing_rejects_replaced_media_player(self):
+        self.check_replaced_recorder('direct')
+
+    def test_cloud_landing_rejects_replaced_fixture_player(self):
+        self.check_replaced_recorder('cloud')
+
+    def check_replaced_recorder(self, route):
+        guard = self.movie._guard
+        probes = Mock(wraps=guard)
+
+        def prepare():
+            if route == 'local':
+                # A replay on the same recorder would also offer its local stop.
+                self.source = WidgetSource(self.generation, lambda: False, lambda: self.generation, account=PROFILE)
+            self.start(route)
+            action = resume_local if route == 'local' else resume_provider
+            self.assertEqual(self.decide(action), ('resume', 2400))
+            self.sample()
+            probes.reset_mock()
+            self.movie._guard = probes
+
+        # Calibrate the final saved-view check on the same route.
+        prepare()
+        self.assertTrue(observe_landing(self.source, self.handle, 1))
+        last = probes.call_count
+        self.assertEqual(self.handle.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        prepare()
+        menu = self.source._menu
+        player = {'local': self.source._local, 'direct': self.source._media, 'cloud': self.source._sink}[route]
+        other = FixtureRecorder()
+        other.items = player.items.copy()
+
+        def swap():
+            guard()
+            if probes.call_count == last:
+                if route == 'local':
+                    menu._local._player = other
+                elif route == 'direct':
+                    menu._media_player = other
+                else:
+                    menu._cloud_fixture = replace(menu._cloud_fixture, player=other)
+
+        probes.side_effect = swap
+        accepted = observe_landing(self.source, self.handle, 1)
+        if route == 'cloud':
+            self.assertIs(menu._cloud_fixture.player, other)
+        else:
+            self.assertIs(menu._local._player if route == 'local' else menu._media_player, other)
+        self.assertFalse(accepted)
+        self.assertFalse(observe_landing(self.source, self.handle, 2))
+
     def test_deselection_after_direct_offer_blocks_landing_read(self):
         self.start()
         self.assertEqual(self.decide(), ('resume', 2400))

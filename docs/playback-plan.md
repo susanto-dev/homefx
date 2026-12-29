@@ -649,13 +649,14 @@ file, edition and duration. Suppress stale prompts on a new stop, account
 or file change, even offline. Never mix in a prior in-memory position
 or take positions from the media reader.
 
-For [R9C](../tests/test_widget_restart_comparison.py), an optional local
-probe supplies verified synthetic Trakt activity for this profile and
-title without service calls. Omit it offline. Explicit absence allows a
-local offer. Reject malformed or changing evidence. Use the latest verified
-activity, including rewinds and completions. Ask if clocks conflict.
-Recheck available evidence before display, after the prompt and at the
-independent landing sample. A position never authorizes access or a seek.
+[R9C](../tests/test_widget_restart_comparison.py) optionally reads verified
+synthetic Trakt activity for this profile and title offline. Explicit absence
+allows a local offer. Reject malformed or changing evidence. Use the
+latest activity including rewinds and completions. Ask if clocks conflict.
+Recheck evidence before display, after the prompt and at independent
+landing. Local, supplied and Cloud samples stay bound to the original
+session, callback and recorder even for identical files. A position
+never authorizes access or a seek.
 Verify restart, storage isolation and landing separately on device.
 
 When reporting the terminal event in the rehearsal, pass the same private
