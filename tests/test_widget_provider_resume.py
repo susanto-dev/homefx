@@ -124,6 +124,41 @@ class WidgetProviderResumeTests(DebridFixture, TestCase):
         self.read.assert_called_once()
         self.assertFalse(observe_landing(self.source, self.handle, 1))
 
+    def test_deselection_on_final_generation_probe_hides_private_progress(self):
+        self.check_withdrawal('read')
+
+    def test_deselection_on_final_generation_probe_hides_resume_prompt(self):
+        self.check_withdrawal('prompt')
+
+    def check_withdrawal(self, boundary):
+        # Calibrate the boundary on a fresh recording, independent of probe count.
+        probe = Mock(return_value=self.generation)
+        entered = []
+        self.source = WidgetSource(self.generation, lambda: False, probe, account=PROFILE)
+        self.start()
+        if boundary == 'read':
+            self.read.side_effect = lambda: entered.append(probe.call_count) or self.view
+        else:
+            self.prompt.side_effect = lambda *_: entered.append(probe.call_count) or 0
+        self.assertEqual(self.decide(), ('resume', 2400))
+        self.handle.callback('onPlayBackStopped')()
+
+        def withdraw():
+            if probe.call_count == entered[0]:
+                self.data.preferences.save(PROFILE, [])
+            return self.generation
+
+        probe.reset_mock()
+        probe.side_effect = withdraw
+        self.read.reset_mock()
+        self.prompt.reset_mock()
+        self.source = WidgetSource(self.generation, lambda: False, probe, account=PROFILE)
+        self.start()
+        self.assertEqual(self.decide(), STALE)
+        self.assertFalse(self.movie.valid())
+        self.assertEqual(self.read.call_count, int(boundary == 'prompt'))
+        self.prompt.assert_not_called()
+
     def test_deselection_after_direct_offer_blocks_landing_read(self):
         self.start()
         self.assertEqual(self.decide(), ('resume', 2400))

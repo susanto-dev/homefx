@@ -100,18 +100,39 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             offer = menu.resume_local
         if selection is None or selection._resume_closed:
             return stale
+        binding = source._return
+
+        def recorder():
+            if not provider:
+                return source._local
+            return source._media if route == 'direct' else source._sink
+
+        player = recorder()
+        recorded = FixtureRecorder.getPlayingFile(player)
+        if type(recorded) is not str or not recorded:
+            return stale
         if restart is not None:
             from tools.local_restart import LocalRestart
             if (provider or type(restart) is not LocalRestart or previous is not None
                     or selection._attempt_id != 1 or selection._resume_source is not None):
                 return stale
-            binding = source._return
-            player = source._local
             origin = binding[1]
             episode = origin._item[-1] if origin.identity['kind'] == 'episode' else None
         view = None
         withdrawn = False
         startup = True
+
+        def visible():
+            # The last owner probe can withdraw the saved row. Finish with
+            # the original local view before exposing progress or a prompt.
+            if source._return is not binding or not binding[1].valid():
+                return False
+            item = FixtureRecorder.getPlayingFile(player)
+            return (source._return is binding and _bound(source, account)
+                    and recorder() is player and type(item) is str
+                    and item == recorded
+                    and not callbacks.terminal_captured and selection._sequence == callbacks.sequence
+                    and (not startup or not selection._resume_closed and selection._sequence == 1))
 
         def active():
             current = source.provider_active(callbacks) is selection if provider else source.active(callbacks)
@@ -154,7 +175,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
         def fresh():
             nonlocal view
             view = None
-            if withdrawn or not eligible():
+            if withdrawn or not eligible() or not visible():
                 return None
             progress = read()
             if not eligible():
@@ -175,7 +196,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             nonlocal observation
             # Called after each validated view, including the separate
             # landing observation. Never carry the previous offset forward.
-            if view is None or withdrawn or not eligible():
+            if view is None or withdrawn or not eligible() or not visible():
                 return None
             observation = checkpoint()
             return observation if eligible() else None
@@ -190,7 +211,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
 
         def guarded_prompt(*args):
             # The final view probe may have replaced a local-only stop too.
-            if not eligible() or restart is not None and not unchanged():
+            if not eligible() or not visible() or (restart is not None and not unchanged()):
                 return None
             return prompt(*args)
 
@@ -208,8 +229,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
         # Completion suppresses the offer without a prompt, so it still
         # needs a final comparison against any newer measured rewind.
         verify = restart is not None and (accepted or decision[0] == 'completed')
-        withdrawn = (not active() or (verify and not unchanged())
-                     or callbacks.sequence != 1)
+        withdrawn = not active() or not visible() or (verify and not unchanged()) or callbacks.sequence != 1
         return stale if withdrawn else decision
     finally:
         source._lock.release()

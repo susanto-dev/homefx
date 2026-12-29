@@ -41,9 +41,9 @@ on saved movies and selected episodes. P05 also covers manual embedded
 track selection on supplied media and existing Cloud recordings offline.
 Keep search local and verify [provider controls](playback-plan.md#manual-tracks-on-supplied-media-and-cloud)
 without an extra provider request. R9C now rehearses [Trakt resume](playback-plan.md#resume-on-supplied-media-and-cloud)
-on both routes with separate evidence of the landing position. Local
-bookmarks stay on the local route. Confirm real seek timing, subtitle
-visibility, focus and cancellation on the Android device separately.
+on both routes. Recheck saved rows before progress reads and prompts.
+Keep local bookmarks local. Verify landing, subtitles, focus and
+cancellation separately on Android.
 P04 and P05 also cover [a measured local stop across a simulated restart](playback-plan.md#reopen-a-local-recording-after-restart).
 A new stop saved during the last view check cancels the outdated resume
 prompt even when offline. Verify a restart and local resume on the Galaxy S23 after
