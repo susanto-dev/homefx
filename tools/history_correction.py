@@ -152,7 +152,8 @@ class HistoryCorrection:
                     self._closed = True
                     return 'still_watched' if intent.stays_watched else 'confirmed'
         except Exception:
-            pass
+            # The recorder may have accepted the change before losing the reply.
+            return 'pending'
         return 'pending'
 
     def check(self, *, retry_removal=None):
