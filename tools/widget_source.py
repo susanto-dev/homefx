@@ -46,7 +46,7 @@ class WidgetSource:
         self._preparing = self._pending_host = None
         self._host_titles = []
         self._generation, self._cancelled, self._current = generation, cancelled, current_generation
-        self._account = account
+        self._account = self._initial_account = account
         self._lock = Lock()
         self._return = self._grants = None
         self._restart_check = None
@@ -107,11 +107,22 @@ class WidgetSource:
     def host_ticket(self):
         return self._pending_host[0] if self._pending_host else None
 
+    def _same_account(self):
+        # A different profile can have the same generation. A menu opened
+        # anonymously must remain anonymous, including a deferred host action.
+        original = self._initial_account
+        return ((original is None or type(original) is str)
+                and type(self._account) is type(self._menu._resume_account) is type(original)
+                and self._account == self._menu._resume_account == original)
+
+    def _cloud_owned(self):
+        return self._cloud.current_owner() is self._cloud.owner and self._same_account()
+
     def _host_ready(self):
-        return (self._owned() and self._cloud.current_owner() is self._cloud.owner
+        return (self._owned() and self._cloud_owned()
                 and recheck(self._provider, self._stopped, self._generation) == 'ready'
                 and _blocked_owner(self._stopped, self._provider.current_generation, self._generation) is None
-                and self._owned() and self._cloud.current_owner() is self._cloud.owner)
+                and self._owned() and self._cloud_owned())
 
     def _record_host(self, _url, title, resume):
         # Never retain the resolved fixture URL. The original source grants
@@ -159,11 +170,14 @@ class WidgetSource:
     def _stopped(self):
         # During preparation CloudReads polls cancellation between pages.
         # Keep profile probes out of the later player callback path.
-        if self._preparing is not None and (not self._preparing.valid()
+        if self._preparing is not None and (not self._same_account() or not self._preparing.valid()
                                             or self._cloud.current_owner() is not self._cloud.owner):
             self._lost = True
-        return (self._lost or self._cancelled() is not False
-                or self._grants is not None and not self._grants.current())
+        if self._lost or self._cancelled() is not False:
+            return True
+        if self._grants is not None and (not self._same_account() or not self._grants.current()):
+            self._lost = True
+        return self._lost
 
     def _owned(self):
         return _blocked_owner(self._stopped, self._current, self._generation) is None
@@ -313,10 +327,10 @@ class WidgetSource:
                 return answer if _title(metadata) == title and self._host_ready() else None
 
             def approve(metadata, reference, size):
-                if not self._owned() or self._cloud.current_owner() is not self._cloud.owner:
+                if not self._owned() or not self._cloud_owned():
                     return None
                 answer = confirm_cloud(metadata, reference, size)
-                if not self._owned() or self._cloud.current_owner() is not self._cloud.owner:
+                if not self._owned() or not self._cloud_owned():
                     return None
 
                 def record():
@@ -325,8 +339,9 @@ class WidgetSource:
                             and recheck(self._provider, self._stopped, self._generation) == 'ready'
                             and confirmed()
                             and _blocked_owner(self._stopped, self._provider.current_generation, self._generation) is None
-                            and self._cloud.current_owner() is self._cloud.owner
-                            and self._cloud.authorized(title.copy(), reference) is True)
+                            and self._cloud_owned()
+                            and self._cloud.authorized(title.copy(), reference) is True
+                            and self._same_account())
 
                 self._sink.confirm = record
                 return answer
@@ -384,6 +399,8 @@ class WidgetSource:
             self._return = None
 
             def owned():
+                if not self._same_account():
+                    return False
                 if callbacks is self.cloud_callbacks or callbacks is self.host_callbacks:
                     try:
                         if (self._cloud.current_owner() is not self._cloud.owner
@@ -392,7 +409,7 @@ class WidgetSource:
                             return False
                     except Exception:
                         return False
-                return self._owned()
+                return self._owned() and self._same_account()
 
             if owned():
                 return origin.locate(source_ref, result, final_check=owned)

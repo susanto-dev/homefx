@@ -61,15 +61,10 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
     player = None
     dispatched = vetoed = False
     try:
-        menu, binding, account = source._menu, source._return, source._account
+        menu, binding = source._menu, source._return
 
         def attached():
-            # A new profile can share the generation and even the same file.
-            # Keep anonymous recordings anonymous through the entire dialog.
-            return (source._menu is menu and source._return is binding
-                    and (account is None or type(account) is str)
-                    and type(source._account) is type(menu._resume_account) is type(account)
-                    and source._account == menu._resume_account == account)
+            return source._menu is menu and source._return is binding and source._same_account()
 
         if not attached():
             return 'stale'
