@@ -4,9 +4,36 @@
 
 The [seven rulings](decisions.md#2026-12-29--owner-rulings-r1-through-r7)
 settle direction. The [follow-up batches](playback-plan.md#follow-up-batches)
-track implementation and verification within existing items. Start personal
-source selection, offline list recovery and the licence review in parallel.
-Keep live actions disabled and MIT unchanged pending the relevant checks.
+track implementation and verification within existing items. Keep live
+actions disabled and MIT unchanged pending the relevant checks.
+
+### Reconciliation after PR #240
+
+[Main at f0044c2](https://github.com/susanto-dev/homefx/commit/f0044c274ad272e55b45fb5670a150bcdfe87c51)
+contains Preview 0.17.94 and 108 of 128 package records. Preserve the
+remaining 20 slots for releases and rollback. Since #234, saved rows use
+less cache memory, Trakt validates pages before fetching more, and offline
+provider and playback checks handle interrupted sign-in, stale resume and
+subtitle events, and cancellation before resolution.
+
+| Work remaining | Items | Next evidence |
+|---|---:|---|
+| Device and browsing checks | 18 | Restore one saved row, compare lists and history with consent, then test Preview upgrades on a disposable profile. |
+| Native playback and provider sessions | 10 | Connect the selected source to one simulated handoff. Verify local media on TV before trying an authorized provider link. |
+| Lists, corrections and reporting | 4 | Rehearse two plays of one title, preserve the earlier play during correction and suppress duplicate reports. |
+| Access, optional adapters and rights | 4 | Complete the [licence review](licence-review.md). Keep Trakt private and Umbrella optional. |
+| Release and security safeguards | 5 | Maintain dependency audits and rollback checks. Verify private findings when available. |
+
+The [item mapping](#what-remains-across-the-41-active-items) counts each item
+once. No further policy choice blocks offline work. Device evidence, service
+consent and rights clearance remain separate from passing automated tests.
+
+- **R5** — [Source menu scenarios](../tests/test_personal_sources.py) cover
+  completed personal checks. A match or an unknown cloud result avoids
+  automatic external search. Measure end-to-end latency separately on TV.
+- **R2** — [List recovery](../tests/test_list_recovery.py) covers explicit
+  movie changes and fresh membership checks before manual retry. Pending
+  state is in memory. Verify restart recovery before enabling writes.
 
 ## Source checkpoint after PR #234
 
