@@ -187,6 +187,25 @@ class CatalogueTests(unittest.TestCase):
         with self.assertRaises(PreferencesError):
             result['guard']()
 
+    def test_search_membership_keeps_saved_positions_and_rejects_stale_views(self):
+        self.choose(2, 1)
+        membership = self.library.search_catalogue('series')['membership']
+        self.session.calls.clear()
+        # Same Trakt ID, movie shared and show only in the second selected list.
+        self.assertEqual(membership(1), ((1, True, 'List 2'), (2, True, 'List 1')))
+        self.assertEqual(membership(2), ((2, True, 'List 1'),))
+        for bad in (True, -1, 4):
+            with self.assertRaises(ApiError):
+                membership(bad)
+        self.assertEqual(self.session.calls, [])
+        self.choose(1, 2)
+        with self.assertRaises(PreferencesError):
+            membership(1)
+        fresh = self.library.search_catalogue('series')['membership']
+        self.session.generation += 1
+        with self.assertRaises(AuthError):
+            fresh(1)
+
     def test_local_search_links_only_the_chosen_identity_under_the_original_guard(self):
         result = self.library.search_catalogue('series')
         folder = result['folder']

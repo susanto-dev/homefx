@@ -51,8 +51,14 @@ def _sample(client, scope, size=50):
     service.sockets.clear()
     reads = []
     count = 50 if scope == 0 else 25
-    ok, screen = client.invoke('?action=find_continue', search_text=_QUERY, search_answers=[scope, count - 1, -1],
-                               on_search_select=lambda _: reads.append(len(service.requests)))
+    queries = iter(['Private miss', _QUERY, _QUERY + (' 02' if scope == 2 else ' 01')])
+
+    def observe(dialog):
+        reads.append(len(service.requests))
+        dialog.input = lambda heading: next(queries)
+
+    ok, screen = client.invoke('?action=find_continue', search_answers=[scope, 0, count - 1, count, -1],
+                               on_search_select=observe)
     client.assertCountEqual(service.requests, [('api.trakt.tv', 'GET', path, None)
                                                for path in ['/users/settings', *expected]])
     client.assertEqual(len(service.sockets), len(service.requests))
@@ -66,14 +72,17 @@ def _sample(client, scope, size=50):
         return dict(gets=len(service.requests), matches=0)
 
     client.assertTrue(ok)
-    client.assertEqual(reads, [0, len(expected) + 1, len(expected) + 1])
-    _, matches, back = [e for e in screen.events if e[0] == 'search_select']
-    client.assertEqual(len(matches[2]), count)
+    client.assertEqual(reads, [0] + [len(expected) + 1] * 4)
+    _, miss, matches, back, narrowed = [e for e in screen.events if e[0] == 'search_select']
+    client.assertEqual(miss[2], ('Change search',))
+    client.assertEqual(matches[2][-1], 'Change search')
+    client.assertEqual(len(matches[2]) - 1, count)
+    client.assertEqual(narrowed[2:], (matches[2][-2:], 0))
     client.assertEqual(back[2:], (matches[2], count - 1))
     [(_, detail)] = screen.details
     client.assertIn('Synthetic pause 02' if scope == 2 else 'Synthetic pause 01', detail)
     client.assertNotIn(_QUERY, repr((screen.events, screen.details)))
-    return dict(gets=len(service.requests), matches=len(matches[2]),
+    return dict(gets=len(service.requests), matches=len(matches[2]) - 1,
                 navigation_gets=len(service.requests) - reads[1])
 
 

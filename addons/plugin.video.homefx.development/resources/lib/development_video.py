@@ -358,29 +358,43 @@ class _ContinueFinder(TraktSearchUI):
         self._close()
         if cancelled or self.cancelled():
             return ListResult('cancelled')
-        sources['guard']()
-        rows, guard = result['items'], result['guard']
+
+        def guard():
+            sources['guard']()
+            result['guard']()
+
+        rows = result['items']
         matches = self._matches(rows, needle, feed)
         guard()
         if self.cancelled():
             return ListResult('cancelled')
-        if not matches:
-            self._dialog.textviewer(TITLE, 'No matching titles in Continue watching.' if rows else
-                                    'No eligible pauses in this view.')
+        if not rows:
+            self._dialog.textviewer(TITLE, 'No eligible pauses in this view.')
             guard()
             return ListResult('cancelled' if self.cancelled() else 'ready')
 
-        labels = [label for label, _ in matches]
         focus = 0
         while not self.cancelled():
-            focus = self._dialog.select('Continue watching — newest pauses first', labels, preselect=focus)
+            heading = ('Continue watching — newest pauses first' if matches else
+                       'No matching titles in Continue watching')
+            labels = [label for label, _ in matches] + ['Change search']
+            focus = self._dialog.select(heading, labels, preselect=focus)
             guard()
             if self.cancelled():
                 return ListResult('cancelled')
-            if type(focus) is not int or not -1 <= focus < len(matches):
+            if type(focus) is not int or not -1 <= focus <= len(matches):
                 raise ValueError('invalid_ui_result')
             if focus == -1:
                 return ListResult('ready')
+            if focus == len(matches):
+                query = self._dialog.input('Find by title (query stays local)')
+                guard()
+                if self.cancelled() or (type(query) is str and not query.strip()):
+                    return ListResult('cancelled')
+                matches = self._matches(rows, search_arguments(query)[0].casefold(), feed)
+                guard()
+                focus = 0
+                continue
             self._dialog.textviewer('HomeFX — Continue watching', matches[focus][1])
             guard()
         return ListResult('cancelled')

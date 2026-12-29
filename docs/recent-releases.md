@@ -613,10 +613,18 @@ limits and identity checks. The offline recorder blocks resume seeks
 while it verifies a possible file change. Preview stays synthetic and
 Development stays read-only.
 
-## Checking Trakt pages before further reads (0.17.94 candidate)
+## Checking Trakt pages before further reads (0.17.94)
 
 Development checks each page of lists, search results and related movies
 before requesting the next one. Invalid data stops the read without
 showing partial results. The offline Real-Debrid rehearsal checks for
 cancellation before sending a link for resolution. Preview stays
 synthetic and Development stays read-only.
+
+## Reusing search results (0.17.95 candidate)
+
+Development Video can change a Continue watching query within the same
+scope, including after a miss. Combined saved-list search shows personal
+and liked memberships in title details. Both reuse the loaded results.
+The separate containing-lists folder still requests fresh membership.
+No account data or query text is added to links. Preview stays synthetic.

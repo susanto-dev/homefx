@@ -151,7 +151,10 @@ See the [10,000-match workload](catalogue-workloads.md#local-search-by-date).
 
 In the combined search, select a title to choose an action.
 
-- **Title details** displays metadata. Close it to resume at the same result.
+- **Title details** shows metadata and **Lists at search time**. The
+  personal and liked lists come from the loaded search, in saved order.
+  Close details to resume at the same result. Use **Show containing lists**
+  when you need to check whether membership has changed.
 - **Show containing lists** opens the currently selected lists containing the
   title. It checks membership in All, so a title can still appear in one list
   after you found it in Shared.

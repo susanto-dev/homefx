@@ -7,6 +7,14 @@ and [R8B and R9C](decisions.md#2026-12-29--r8b-and-r9c) settle direction. The [f
 track implementation and verification within existing items. Keep live
 actions disabled and MIT unchanged pending the relevant checks.
 
+### Read-only search follow-up
+
+B02, B04, B07 and T07 share two device checks. Correct a typo with
+[Change search](continue-widget.md#find-a-paused-title) and verify the
+scope and focus. In [combined search](selected-catalogue.md), compare
+Lists at search time with a fresh containing-lists folder. Check Back
+from details before opening the folder, which ends the search.
+
 ### Reconciliation after PR #240
 
 [Main at f0044c2](https://github.com/susanto-dev/homefx/commit/f0044c274ad272e55b45fb5670a150bcdfe87c51)

@@ -25,6 +25,10 @@ On newer Development Video builds, choose **Find in Continue watching
    watched status and unfinished percentage. Unknown watch status can occur
    for episodes. Press **Back** to return to the selection. Reopen the
    finder to refresh.
+4. To fix a typo or try another title, choose **Change search** at the
+   end of the results or after a miss. This reuses the same scope and
+   paused titles. Back or a blank replacement ends the search. If there
+   are no eligible pauses, there is nothing to search again.
 
 When the latest pause includes a valid series name, the finder can match it
 and the widget and details show it before the episode number. For example,
@@ -33,7 +37,7 @@ and **River City — S1E1 — Pilot**. If the name is missing or unusable, look
 for the episode title. HomeFX makes no extra request for the series name.
 
 HomeFX keeps the query on the device and saves no search history.
-Each search still reads account-wide pauses and loads history and metadata
+Opening the finder and submitting the first query reads account-wide pauses and loads history and metadata
 for the chosen media types before matching. A narrower query alone cannot
 reduce these requests. The finder uses the same eligibility rules as the
 rows below. Opening details uses the loaded snapshot and offers no playback.

@@ -3,9 +3,69 @@ import unittest
 from urllib.parse import unquote_plus, urlsplit
 
 import test_development_video as dev
+from tools import benchmark_catalogue_limits as benchmark
 
 
 class CatalogueSearchJourneyTests(unittest.TestCase):
+    def test_details_reuse_all_five_lists_and_keep_filtered_page_at_the_entry_limit(self):
+        with benchmark._saved_lists() as client:
+            service = client.service
+            # Share 25 shows across all five full lists. Change the service
+            # after loading so a fresh lookup would lose the last membership.
+            shows = service.lists[benchmark.LISTS[0]][1:51:2]
+            for path in benchmark.LISTS[1:]:
+                service.lists[path][:25] = shows
+            service.requests.clear()
+
+            def changed(_):
+                service.lists[benchmark.LISTS[-1]].clear()
+
+            # Filter → Shared → Next page → last show → Title details → Back.
+            ok, screen = client.invoke('?action=search_catalogue', search_text='synthetic title',
+                                       search_answers=[22, 3, 20, 4, 0, -1], on_search_select=changed)
+            self.assertTrue(ok)
+            self.assertFalse(screen.folders)
+            dialogs = [event for event in screen.events if event[0] == 'search_select']
+            self.assertIn('Shared (25) — page 2', dialogs[-1][1])
+            self.assertEqual(dialogs[-1][1:3], dialogs[3][1:3])
+            self.assertEqual(dialogs[-1][-1], 4)
+            [(_, detail)] = screen.details
+            self.assertIn(dialogs[-1][2][4], detail)
+            self.assertEqual(detail.splitlines()[1:7], ['Lists at search time',
+                '1. Personal — Synthetic list 1', '2. Personal — Synthetic list 2',
+                '3. Personal — Synthetic list 3', '4. Personal — Synthetic list 4',
+                '5. Liked — Synthetic liked a'])
+            self.assertEqual(service.requests, [('api.trakt.tv', 'GET', path, None)
+                                                for path in benchmark.ACCOUNT + benchmark.PAGES])
+
+    def test_back_from_details_rechecks_selection_before_redisplaying_results(self):
+        client = dev.DevelopmentVideoTests()
+        self.addCleanup(client.doCleanups)
+        client.setUp()
+        client.catalogue_fixture()
+        original = client.service.hook
+
+        def named(host, method, path):
+            if path.startswith('/users/me/lists?'):
+                return 200, [{'ids': {'trakt': 1}, 'name': '[B]Private[/B]'}]
+            return original(host, method, path)
+
+        client.service.hook = named
+
+        def setup(screen):
+            def details(title, text):
+                screen.details.append((title, text))
+                client.invoke('?action=choose', setup_screen=lambda ui: setattr(ui, 'answer', [0]))
+
+            screen.textviewer = details
+
+        ok, screen = client.invoke('?action=search_catalogue', search_text='twin', search_answers=[1, 0, -1],
+                                   setup_screen=setup)
+        self.assertFalse(ok)
+        self.assertIn('1. Personal — (B)Private(/B)', screen.details[0][1])
+        self.assertEqual(sum(event[0] == 'search_select' for event in screen.events), 2)
+        self.assertFalse(screen.folders)
+
     def test_shared_search_follows_show_into_one_list_then_rejects_same_id_movie(self):
         client = dev.DevelopmentVideoTests()
         self.addCleanup(client.doCleanups)
