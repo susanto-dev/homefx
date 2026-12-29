@@ -59,6 +59,20 @@ first. The following work can proceed independently where indicated.
 | R6 access · T08, G02 | After private TV and account recovery checks. | Document production approval, privacy, terms, installation and upgrade evidence before proposing public access. |
 | R7 rights and release identity · G01, G02, R02 | Start the review independently. Hold relicensing until it passes. | Record the review below. Separately test official origin, signed manifest verification, altered packages and rollback. |
 
+### Completion and resume evidence
+
+At the same synthetic 80% stop, [completion review](../tools/completion_review.py)
+treats a simulated scrobble as watched, a pause as resumable and an unknown
+reply as pending. The fixture must attest actual viewing independently of
+seeks. Verify that evidence on Kodi before enabling reporting.
+
+[Resume choice](../tools/resume_choice.py) compares verified observations
+without changing either source. The rehearsal requires matching edition and
+duration for a direct suggestion. Before applying a choice, recheck the
+account, file and title. On TV, verify that a deliberate rewind wins when
+newer, that ambiguous positions show no default, and that Cancel leaves
+both records intact.
+
 ### Source selection scenarios
 
 1. Show local media, Enter a link and RD Cloud in Source Selection. Let the

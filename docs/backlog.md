@@ -48,9 +48,10 @@ consent and rights clearance remain separate from passing automated tests.
   preserve earlier plays. [History recovery](../tests/test_history_restart.py)
   checks a private checkpoint against fresh history after restart. Never
   replay an uncertain mark. Reporting state still lives in memory.
-- **R8B and R9C** — Check completion evidence and cross-device resume
-  independently. Verify Trakt’s exact completion boundary before live use.
-  Test a deliberate rewind, conflicting clocks and a later completion.
+- **R8B and R9C** — [Recorded stops](../tests/test_completion_review.py) at
+  identical progress follow the simulated Trakt reply. [Resume choices](../tests/test_resume_choice.py)
+  cover rewinds, clock conflicts and later completion. Verify Trakt’s exact
+  boundary and the cross-device prompt before live use.
 - **R7** — All 108 retained packages use MIT. Verify historical notices
   independently of future licence text before considering relicensing.
 
