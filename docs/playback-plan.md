@@ -535,6 +535,25 @@ must use pure synchronous owner and cancellation probes. Preserve the
 callback handle from dispatch and supply fresh rows after terminal
 delivery. A new choice supersedes an unclaimed return.
 
+### Local Video controls after AV start
+
+The [resume rehearsal](../tools/widget_resume.py) uses the saved movie
+or selected episode and the original local callback handle. The trusted
+fixture supplies the same synthetic account and generation as the guarded
+view. Recheck the exact title, file, edition and observation time. Local
+progress requires a measured stop on the preceding recording. The prompt
+only records a decision. A separate position sample is required to
+verify the landing.
+
+[Manual subtitles](../tools/widget_subtitles.py) use synthetic embedded
+streams. The recorder retains the chosen index only after checking the
+original view, stream order and file again. Search opens a separate
+zero-argument fixture dialog only on request. A captured stop vetoes
+controls before delivery. The dialogs share a reservation with the source
+menu and return lookup. Starting a manual subtitle interaction closes
+the startup resume window. These controls cannot seek, call a subtitle
+service or activate Kodi playback. Direct links remain outside this path.
+
 ### Return to Continue
 
 The [offline return journey](../tests/test_native_return_journey.py) starts

@@ -14,6 +14,9 @@ also checks changing progress, filtered return and disconnected saved links.
 Compare the cost of opening seasons and episodes separately on TV.
 P01 and P03 now connect [personal source selection](playback-plan.md#personal-sources-from-a-saved-video-row)
 to both Video routes offline. Actual Kodi dispatch and provider access remain disabled.
+P04 and P05 now exercise [local Video controls](playback-plan.md#local-video-controls-after-av-start)
+on saved movies and selected episodes. Confirm real seek timing, subtitle
+visibility, focus and cancellation on the Android device separately.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.
