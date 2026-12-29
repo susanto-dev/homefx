@@ -2,6 +2,11 @@
 
 ## Owner rulings and next work
 
+[HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
+[skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.
+S04 maps focus to synthetic playlist rows. Kodi rendering,
+real Trakt discovery, saved row recovery and distribution remain open.
+
 The [first seven rulings](decisions.md#2026-12-29--owner-rulings-r1-through-r7)
 and [R8B and R9C](decisions.md#2026-12-29--r8b-and-r9c) settle direction. The [follow-up batches](playback-plan.md#follow-up-batches)
 track implementation and verification within existing items. Keep live
@@ -565,7 +570,7 @@ remain pending. See the [release record](releases.md).
 | B07 | Title search | [Local matching](selected-catalogue.md) keeps the query on device. Offline, [one saved list](catalogue-workloads.md#search-one-saved-list) took 23 GETs for 2,000 matches versus 103 for 10,000 across five lists. [Trakt metadata searches](title-search.md#offline-workload) send the query to Trakt and took 21 GETs for 2,000 titles offline. Paging added none | Check keyboard and list picker cancellation, result focus and paging on TV. Verify folder actions recheck references and end local search |
 | B08 | Similar movies | [Related movie lookup](title-discovery.md) shipped in 0.17.19. Results are metadata only | Check relevance, entitlement and return navigation on TV |
 | B09 | Release dates and sorting | [UTC date views](selected-catalogue.md) include separate movie and show rows. Both local searches can split mixed upcoming and released matches by kind without another read | Check filter focus, missing dates and the inclusive 30-day boundary. Decide regional release rules separately from source availability |
-| B10 | Skin and home layout | Existing skin retained. [Row setup](widgets.md) targets Arctic Zephyr Reloaded 3.0.3 | Check chooser labels, focus and clickable headings. Use a separate list shortcut if needed |
+| B10 | Skin and home layout | [Four-tab prototype and playlist batches](skin-plan.md) alongside [existing widgets](widgets.md) | Connect public and private rows, check focus and account isolation. Keep existing skin support and verify chooser labels on TV |
 | B11 | Upcoming personal episode calendar | The [personal calendar](calendar-widget.md) supports the whole account or selected shows only. The [day picker](calendar-widget.md#browse-by-utc-date) supports local week search and page jumps. Offline checks covered 1,000 episodes and 112 matches without another request | Check date and episode focus on TV, entitlement and coverage. A selected-show intersection cannot establish a complete schedule |
 
 ### Concurrent local demo edits (published in 0.17.2)

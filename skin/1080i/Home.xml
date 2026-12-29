@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Kodi 21 layout study. Focus changes the sample content without running actions. -->
+<window>
+    <defaultcontrol always="true">101</defaultcontrol>
+    <controls>
+        <control type="label">
+            <left>104</left><top>72</top><width>390</width><height>84</height>
+            <font>HomeFXTitle</font><textcolor>FF59F0C7</textcolor><aligny>center</aligny>
+            <label>HomeFX</label>
+        </control>
+        <control type="label">
+            <left>104</left><top>915</top><width>1660</width><height>84</height>
+            <font>HomeFXText</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+            <label>Sample data     /     Left and Right to explore     /     Down to enter     /     Up to return</label>
+        </control>
+        <control type="button" id="101">
+            <left>520</left><top>72</top><width>308</width><height>84</height>
+            <font>HomeFXMenu</font><aligny>center</aligny>
+            <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+            <label>Home</label>
+            <onup>101</onup><ondown>201</ondown>
+            <onleft>104</onleft><onright>102</onright>
+        </control>
+        <control type="button" id="102">
+            <left>855</left><top>72</top><width>308</width><height>84</height>
+            <font>HomeFXMenu</font><aligny>center</aligny>
+            <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+            <label>My List</label>
+            <onup>102</onup><ondown>301</ondown>
+            <onleft>101</onleft><onright>103</onright>
+        </control>
+        <control type="button" id="103">
+            <left>1190</left><top>72</top><width>308</width><height>84</height>
+            <font>HomeFXMenu</font><aligny>center</aligny>
+            <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+            <label>Search</label>
+            <onup>103</onup><ondown>401</ondown>
+            <onleft>102</onleft><onright>104</onright>
+        </control>
+        <control type="button" id="104">
+            <left>1525</left><top>72</top><width>308</width><height>84</height>
+            <font>HomeFXMenu</font><aligny>center</aligny>
+            <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+            <label>Settings</label>
+            <onup>104</onup><ondown>501</ondown>
+            <onleft>103</onleft><onright>101</onright>
+        </control>
+
+        <!-- Home -->
+        <control type="group">
+            <visible>Control.HasFocus(101) | Control.HasFocus(201) | Control.HasFocus(202) | Control.HasFocus(203)</visible>
+            <control type="label">
+                <left>104</left><top>232</top><width>1680</width><height>84</height>
+                <font>HomeFXTitle</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>Continue watching</label>
+            </control>
+            <control type="button" id="201">
+                <left>104</left><top>380</top><width>250</width><height>84</height>
+                <font>HomeFXMenu</font><aligny>center</aligny>
+                <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+                <label>All</label>
+                <onup>101</onup><ondown>201</ondown>
+                <onleft>203</onleft><onright>202</onright>
+            </control>
+            <control type="button" id="202">
+                <left>370</left><top>380</top><width>250</width><height>84</height>
+                <font>HomeFXMenu</font><aligny>center</aligny>
+                <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+                <label>Movies</label>
+                <onup>101</onup><ondown>202</ondown>
+                <onleft>201</onleft><onright>203</onright>
+            </control>
+            <control type="button" id="203">
+                <left>666</left><top>380</top><width>250</width><height>84</height>
+                <font>HomeFXMenu</font><aligny>center</aligny>
+                <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+                <label>Series</label>
+                <onup>101</onup><ondown>203</ondown>
+                <onleft>202</onleft><onright>201</onright>
+            </control>
+            <control type="label">
+                <left>104</left><top>554</top><width>1680</width><height>84</height>
+                <font>HomeFXText</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>Glass Harbor    /    Movie    /    42 min left</label>
+                <visible>!Control.HasFocus(203)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>674</top><width>1680</width><height>84</height>
+                <font>HomeFXText</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>Quiet Meridian    /    Series    /    S1 E3</label>
+                <visible>!Control.HasFocus(202)</visible>
+            </control>
+        </control>
+
+        <!-- My List -->
+        <control type="group">
+            <visible>Control.HasFocus(102) | Control.HasFocus(301) | Control.HasFocus(302) | Control.HasFocus(303) | Control.HasFocus(304) | Control.HasFocus(305)</visible>
+            <control type="label">
+                <left>104</left><top>232</top><width>1680</width><height>84</height>
+                <font>HomeFXTitle</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>Saved titles</label>
+            </control>
+            <control type="button" id="301">
+                <left>104</left><top>380</top><width>250</width><height>84</height>
+                <font>HomeFXMenu</font><aligny>center</aligny>
+                <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+                <label>All</label>
+                <onup>102</onup><ondown>301</ondown>
+                <onleft>305</onleft><onright>302</onright>
+            </control>
+            <control type="button" id="302">
+                <left>370</left><top>380</top><width>250</width><height>84</height>
+                <font>HomeFXMenu</font><aligny>center</aligny>
+                <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+                <label>Movies</label>
+                <onup>102</onup><ondown>302</ondown>
+                <onleft>301</onleft><onright>303</onright>
+            </control>
+            <control type="button" id="303">
+                <left>666</left><top>380</top><width>250</width><height>84</height>
+                <font>HomeFXMenu</font><aligny>center</aligny>
+                <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+                <label>Series</label>
+                <onup>102</onup><ondown>303</ondown>
+                <onleft>302</onleft><onright>304</onright>
+            </control>
+            <control type="button" id="304">
+                <left>962</left><top>380</top><width>407</width><height>84</height>
+                <font>HomeFXMenu</font><aligny>center</aligny>
+                <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+                <label>Public playlists</label>
+                <onup>102</onup><ondown>304</ondown>
+                <onleft>303</onleft><onright>305</onright>
+            </control>
+            <control type="button" id="305">
+                <left>1392</left><top>380</top><width>407</width><height>84</height>
+                <font>HomeFXMenu</font><aligny>center</aligny>
+                <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+                <label>Private playlists</label>
+                <onup>102</onup><ondown>305</ondown>
+                <onleft>304</onleft><onright>301</onright>
+            </control>
+            <control type="label">
+                <left>104</left><top>554</top><width>1680</width><height>84</height>
+                <font>HomeFXText</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>Paper Aurora    /    Movie</label>
+                <visible>!Control.HasFocus(304) + !Control.HasFocus(305) + !Control.HasFocus(303)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>674</top><width>1680</width><height>84</height>
+                <font>HomeFXText</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>Harbor Lights West    /    Series</label>
+                <visible>!Control.HasFocus(304) + !Control.HasFocus(305) + !Control.HasFocus(302)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>554</top><width>1680</width><height>84</height>
+                <font>HomeFXText</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>Coastal stories    /    Public    /    2 titles</label>
+                <visible>Control.HasFocus(304)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>554</top><width>1680</width><height>84</height>
+                <font>HomeFXText</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>Sunday picks    /    Private    /    3 titles</label>
+                <visible>Control.HasFocus(305)</visible>
+            </control>
+        </control>
+
+        <!-- Search -->
+        <control type="group">
+            <visible>Control.HasFocus(103) | Control.HasFocus(401) | Control.HasFocus(402) | Control.HasFocus(403)</visible>
+            <control type="label">
+                <left>104</left><top>232</top><width>1680</width><height>84</height>
+                <font>HomeFXTitle</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>Search results for “Harbor”</label>
+            </control>
+            <control type="button" id="401">
+                <left>104</left><top>380</top><width>250</width><height>84</height>
+                <font>HomeFXMenu</font><aligny>center</aligny>
+                <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+                <label>All</label>
+                <onup>103</onup><ondown>401</ondown>
+                <onleft>403</onleft><onright>402</onright>
+            </control>
+            <control type="button" id="402">
+                <left>370</left><top>380</top><width>250</width><height>84</height>
+                <font>HomeFXMenu</font><aligny>center</aligny>
+                <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+                <label>Movies</label>
+                <onup>103</onup><ondown>402</ondown>
+                <onleft>401</onleft><onright>403</onright>
+            </control>
+            <control type="button" id="403">
+                <left>666</left><top>380</top><width>250</width><height>84</height>
+                <font>HomeFXMenu</font><aligny>center</aligny>
+                <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+                <label>Series</label>
+                <onup>103</onup><ondown>403</ondown>
+                <onleft>402</onleft><onright>401</onright>
+            </control>
+            <control type="label">
+                <left>104</left><top>554</top><width>1680</width><height>84</height>
+                <font>HomeFXText</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>Glass Harbor    /    Movie</label>
+                <visible>!Control.HasFocus(403)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>674</top><width>1680</width><height>84</height>
+                <font>HomeFXText</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>Harbor Lights West    /    Series</label>
+                <visible>!Control.HasFocus(402)</visible>
+            </control>
+        </control>
+
+        <!-- Settings -->
+        <control type="group">
+            <visible>Control.HasFocus(104) | Control.HasFocus(501) | Control.HasFocus(502)</visible>
+            <control type="label">
+                <left>104</left><top>232</top><width>1680</width><height>84</height>
+                <font>HomeFXTitle</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>Preview settings</label>
+            </control>
+            <control type="button" id="501">
+                <left>104</left><top>380</top><width>250</width><height>84</height>
+                <font>HomeFXMenu</font><aligny>center</aligny>
+                <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+                <label>Display</label>
+                <onup>104</onup><ondown>501</ondown>
+                <onleft>502</onleft><onright>502</onright>
+            </control>
+            <control type="button" id="502">
+                <left>370</left><top>380</top><width>250</width><height>84</height>
+                <font>HomeFXMenu</font><aligny>center</aligny>
+                <textcolor>FFBCCBDC</textcolor><focusedcolor>FF59F0C7</focusedcolor>
+                <label>Privacy</label>
+                <onup>104</onup><ondown>502</ondown>
+                <onleft>501</onleft><onright>501</onright>
+            </control>
+            <control type="label">
+                <left>104</left><top>554</top><width>1680</width><height>84</height>
+                <font>HomeFXText</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>1920 × 1080    /    Focus shown in mint</label>
+                <visible>!Control.HasFocus(502)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>554</top><width>1680</width><height>84</height>
+                <font>HomeFXText</font><textcolor>FFE6EDF5</textcolor><aligny>center</aligny>
+                <label>Sample data only    /    No connected accounts</label>
+                <visible>Control.HasFocus(502)</visible>
+            </control>
+        </control>
+    </controls>
+</window>

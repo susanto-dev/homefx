@@ -21,6 +21,10 @@ to a title and silently assume identity. Do not silently fall back between provi
 
 ## Implementation batches
 
+The [HomeFX Skin batches](skin-plan.md#parallel-batches) run alongside these
+seven batches. S07 uses the same recording player and explicit selection
+rules. Changing tabs or focusing a card must never start source discovery.
+
 The [native playback decision](decisions.md#2026-12-25--native-homefx-playback)
 sets the direction. These batches group [existing backlog items](backlog.md#sources-and-playback).
 The source and subtitle reviews are complete. Continue the offline player
