@@ -173,6 +173,18 @@ class WidgetCompletionTests(TestCase):
     def test_callback_in_last_origin_probe_blocks_unsent_report(self):
         self._supersede_submission()
 
+    def test_failed_correction_check_after_reservation_releases_unsent_report(self):
+        with TemporaryDirectory() as folder:
+            restart = ReportingRestart(Path(folder), lambda: ('synthetic-account', 4))
+            self.source = WidgetSource(4, lambda: False, lambda: 4, account='synthetic-account')
+            self.review = self.reviewer(restart)
+            self.finish()
+            self.unchanged.side_effect = [True, True, ValueError('synthetic probe failure')]
+            self.assertEqual(self.report(), ('unverified', False))
+            self.assertEqual(restart.recovery(), 'idle')
+            self.outcome.assert_not_called()
+            self.prompt.assert_not_called()
+
     def test_callback_after_reservation_releases_unsent_journal(self):
         with TemporaryDirectory() as folder:
             restart = ReportingRestart(Path(folder), lambda: ('synthetic-account', 4))

@@ -67,14 +67,11 @@ class CompletionReview:
                         and probe(self._unmodified) is True and current())
 
             def ready():
-                if not eligible():
-                    return False
-                if self._before_submit is None:
-                    return True
-                # A final view check can capture a delayed notification. Veto
-                # before entering the sink so an unsent reservation can clear.
+                # A final view check can capture a delayed notification or
+                # fail. Veto before the sink so an unsent reservation can clear.
                 try:
-                    return probe(self._before_submit) is True and current()
+                    return eligible() and (self._before_submit is None
+                                           or probe(self._before_submit) is True and current())
                 except Exception:
                     return False
 
@@ -82,7 +79,10 @@ class CompletionReview:
                 check = eligible if self._restart is not None else ready
                 if probe(self._played) is not True or not check():
                     return 'unverified'
+            except Exception:
+                return 'unverified'
 
+            try:
                 # Only an explicit simulated service decision acknowledges
                 # the stop. Do not infer completion from a percentage.
                 decision = 'pending'
