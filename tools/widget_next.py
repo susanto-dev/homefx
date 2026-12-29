@@ -114,11 +114,19 @@ class WidgetNext:
 
     def rows(self, show_id):
         """Supply fresh evidence to the native offer. A failed read retires the proposal."""
+        return self._read_rows(show_id, self._origin.valid)
+
+    def _after_policy(self, show_id):
+        # review_and_offer just validated this exact origin, then checked
+        # exclusive ownership and corrections. No intervening view poll.
+        return self._read_rows(show_id, None)
+
+    def _read_rows(self, show_id, check_origin):
         if not self._lock.acquire(blocking=False):
             return None
         try:
             if (self._read is None or not _integer(show_id, 1) or show_id != self._completed['show_trakt_id']
-                    or not self._origin.valid()):
+                    or check_origin is not None and not check_origin()):
                 raise ValueError
             snapshot = self._read(show_id)
             if (type(snapshot) is not WidgetSeries or not _integer(snapshot.generation, 1)

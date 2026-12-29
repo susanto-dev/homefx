@@ -163,7 +163,7 @@ class WidgetCompletionTests(TestCase):
                 self.rows[1].update(watched=False, aired_unwatched=True)
                 original_guard = self.origin._guard
                 self.following = WidgetNext(self.origin, 4, NEXT, 104, self.read)
-                read_rows = self.following.rows
+                read_rows = self.following._after_policy
                 projected = []
 
                 def project(show):
@@ -176,7 +176,7 @@ class WidgetCompletionTests(TestCase):
                     if len(projected) == stage:
                         self.rows[1].update(watched=True, aired_unwatched=False)
 
-                self.following.rows = project
+                self.following._after_policy = project
                 self.origin._guard = replace_progress
                 try:
                     self.assertEqual(self.report(), ('watched', False))
@@ -184,3 +184,26 @@ class WidgetCompletionTests(TestCase):
                     self.origin._guard = original_guard
                 self.assertEqual(self.prompt.call_count, stage - 1)
                 self.assertTrue(self.rows[1]['watched'])
+
+    def test_last_view_poll_precedes_exclusivity_check_on_both_series_reads(self):
+        self.finish()
+        original = self.origin._guard
+        polls, checked, reads = [], [], []
+
+        def poll():
+            original()
+            polls.append(True)
+
+        def exclusive():
+            checked.append(len(polls))
+            return True
+
+        def read(show):
+            reads.append((show, checked[-1] == len(polls)))
+            return self.read.return_value
+
+        self.origin._guard = poll
+        self.exclusive.side_effect = exclusive
+        self.read.side_effect = read
+        self.assertEqual(self.report(), ('watched', True))
+        self.assertEqual(reads, [(22, True), (22, True)])

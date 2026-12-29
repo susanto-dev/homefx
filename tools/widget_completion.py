@@ -81,7 +81,7 @@ class WidgetCompletion:
 
             try:
                 status, approved = review_and_offer(self._review, selection, following.successor,
-                                                    following.rows, confirm)
+                                                    following._after_policy, confirm)
                 return status, approved and following.retained()
             finally:
                 # review_and_offer normally leaves an approval for choose_next.
