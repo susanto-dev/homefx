@@ -1,0 +1,175 @@
+"""Saved Video items can rehearse one existing synthetic download without resolution."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import Mock
+
+import test_trakt_episode_filter as episodes
+from test_debrid_readiness import ACCOUNT, DebridFixture, download_page
+from widget_fixtures import WidgetDirectoryFixture
+from tools.cloud_handoff import CloudFixture
+from tools.direct_restart import DirectRestart
+from tools.episode_origin import EpisodeOrigin
+from tools.list_origin import ListOrigin
+from tools.source_grants import FixtureRecorder
+from tools.widget_source import WidgetSource
+
+
+class _Movie(WidgetDirectoryFixture, TestCase):
+    pass
+
+
+class WidgetCloudTests(DebridFixture, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.data = _Movie()
+        self.addCleanup(self.data.doCleanups)
+        self.data.setUp()
+        self.ref = self.data.library.widget_sources()['items'][0]['ref']
+        self.movie = ListOrigin(self.ref, self.data.library.widget_list(self.ref), 0)
+        self.data.calls.clear()
+        profile = TemporaryDirectory()
+        self.addCleanup(profile.cleanup)
+        self.session = self.open().session
+        self.provider = DirectRestart(Path(profile.name), self.session)
+        self.generation = self.initial.generation
+        self.owner = object()
+        self.rights = Mock(return_value=True)
+        self.cloud = CloudFixture(FixtureRecorder(), self.owner, lambda: self.owner, self.rights)
+        self.source = self.build(self.provider, self.cloud)
+        self.confirm = Mock(return_value=(True, True))
+        self.before = len(self.network.sockets)
+
+    def build(self, provider, fixture):
+        return WidgetSource(self.generation, lambda: False, lambda: self.generation,
+                            provider=provider, cloud_fixture=fixture)
+
+    def tearDown(self):
+        for sock in self.network.sockets[self.before:]:
+            self.assertTrue(b''.join(sock.sent).startswith(b'GET /rest/1.0/'))
+        self.assertEqual((self.source.recorded, self.source.media_recorded), ((), ()))
+        self.assertIsNone(self.cloud.player.confirm)
+        super().tearDown()
+
+    def discover(self, origin=None, *, scope='cloud', **kwargs):
+        def existing(title):
+            self.row = dict(identity=title, fixture='cloud:42', authorized=True, generation=self.generation)
+            return [self.row]
+
+        options = dict(local=self.fail, supplied=self.fail, cloud=self.fail, picker=lambda *_: 0,
+                       confirm_cloud=self.confirm, requested=True)
+        options[scope] = existing
+        options.update(kwargs)
+        return self.source.discover(origin or self.movie, scope=scope, **options)
+
+    def load(self):
+        self.network.responses.extend([ACCOUNT, download_page([1, 42], 2), download_page([42, 1], 2)])
+
+    def test_movie_reordered_focus_waits_for_matching_terminal_delivery(self):
+        self.load()
+        self.assertEqual(self.discover(), 'accepted')
+        self.confirm.assert_called_once_with(self.movie.identity, 'cloud:42', 100)
+        self.assertEqual(self.source.cloud_recorded, ('https://cdn.example/private/42',))
+        self.assertEqual(self.data.calls, [])
+        handle = self.source.cloud_callbacks
+        guard = self.movie._guard
+        self.movie._guard = Mock(wraps=guard)
+        handle.callback('onAVStarted')()
+        stop = handle.callback('onPlayBackStopped')
+        self.data.items.reverse()
+        fresh = self.data.reopen().widget_list(self.ref)
+        self.assertIsNone(self.source.take_focus(handle, self.ref, fresh))
+        self.assertEqual(self.discover(), 'busy')
+        stop()
+        self.movie._guard.assert_not_called()
+        self.assertEqual(self.source.take_focus(handle, self.ref, fresh), 1)
+        self.assertIsNone(self.source.take_focus(handle, self.ref, fresh))
+        self.assertEqual(self.provider.recovery(), 'idle')
+
+    def test_supplied_episode_reference_follows_changed_progress(self):
+        self.load()
+        data = episodes.EpisodeFilterTests()
+        self.addCleanup(data.doCleanups)
+        data.setUp()
+        route = data.ref, data.item, 1, 'aired_unwatched'
+        origin = EpisodeOrigin(route, data.library.widget_episodes(*route), 0)
+        self.assertEqual(self.discover(origin, scope='supplied'), 'accepted')
+        self.confirm.assert_called_once_with(origin.identity, 'cloud:42', 100)
+        handle = self.source.cloud_callbacks
+        handle.callback('onAVStarted')()
+        handle.callback('onPlayBackEnded')()
+        data.pauses.clear()
+        data.library.clear()
+        fresh = data.library.widget_episodes(*route)
+        index = self.source.take_focus(handle, route, fresh)
+        self.assertIn(index, range(1, len(fresh['items'])))
+        self.assertEqual(fresh['items'][index]['episode'], 3)
+
+    def test_access_loss_between_download_pages_stops_traversal(self):
+        self.network.responses.extend([ACCOUNT, download_page(range(1, 101), 101)])
+        request = self.session._api
+
+        def revoke(*args):
+            result = request(*args)
+            if len(self.network.calls) - self.before == 2:
+                self.data.reopen().select_lists([])
+            return result
+
+        self.session._api = revoke
+        self.assertNotEqual(self.discover(), 'accepted')
+        self.assertEqual(len(self.network.calls) - self.before, 2)
+        self.confirm.assert_not_called()
+        self.assertEqual(self.source.cloud_recorded, ())
+
+    def test_confirmation_grant_loss_blocks_readback_and_reentry(self):
+        self.network.responses.extend([ACCOUNT, download_page([42], 1)])
+        nested = []
+
+        def revoke(*args):
+            nested.append(self.discover())
+            self.row['authorized'] = False
+            return True, True
+
+        self.confirm.side_effect = revoke
+        self.assertNotEqual(self.discover(), 'accepted')
+        self.assertEqual(nested, ['busy'])
+        self.assertEqual(len(self.network.calls) - self.before, 2)
+        self.confirm.assert_called_once()
+        self.assertEqual(self.source.cloud_recorded, ())
+
+    def test_last_readiness_probe_can_withdraw_rights_despite_recorder_mutation(self):
+        self.load()
+        status = self.provider.status
+
+        def withdraw():
+            if len(self.network.calls) - self.before == 3:
+                self.rights.return_value = False
+            return status()
+
+        self.provider.status = withdraw
+        self.cloud.player.confirm = lambda: True
+        try:
+            self.assertEqual(self.discover(), 'start_uncertain')
+            self.assertEqual(self.source.cloud_recorded, ())
+        finally:
+            self.cloud.player.confirm = None
+
+    def test_owner_change_after_stop_prevents_focus(self):
+        self.load()
+        self.assertEqual(self.discover(), 'accepted')
+        handle = self.source.cloud_callbacks
+        handle.callback('onAVStarted')()
+        handle.callback('onPlayBackEnded')()
+        self.owner = object()
+        fresh = self.data.reopen().widget_list(self.ref)
+        self.assertIsNone(self.source.take_focus(handle, self.ref, fresh))
+
+    def test_cloud_requires_exact_offline_dependencies_and_explicit_confirmation(self):
+        other = CloudFixture(Mock(), self.owner, lambda: self.owner, self.rights)
+        for provider, fixture in ((None, self.cloud), (self.provider, None),
+                                  (self.session, self.cloud), (self.provider, other)):
+            with self.assertRaises(ValueError):
+                self.build(provider, fixture)
+        self.assertNotEqual(self.discover(confirm_cloud=None), 'accepted')
+        self.assertEqual(len(self.network.sockets), self.before)
+        self.assertEqual(self.source.cloud_recorded, ())

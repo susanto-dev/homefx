@@ -1,7 +1,11 @@
 """Offline personal discovery from a selected Video widget or directory."""
+from dataclasses import replace
 from threading import Lock
 from time import monotonic_ns
 
+from tools.cloud_handoff import CloudFixture
+from tools.direct_readiness import recheck
+from tools.direct_restart import DirectRestart
 from tools.episode_origin import EpisodeOrigin
 from tools.list_origin import ListOrigin
 from tools.native_playback import _blocked_owner
@@ -17,9 +21,22 @@ class WidgetSource:
     readers. No Kodi calls, external search, provider resolution or real URLs.
     """
 
-    def __init__(self, generation, cancelled, current_generation, *, clock=monotonic_ns, account=None, tracks=None):
+    def __init__(self, generation, cancelled, current_generation, *, clock=monotonic_ns, account=None, tracks=None,
+                 provider=None, cloud_fixture=None):
         if not _integer(generation, 1) or not all(map(callable, (cancelled, current_generation, clock))):
             raise ValueError('invalid_widget_session')
+        self._sink = None
+        if provider is not None or cloud_fixture is not None:
+            if (type(provider) is not DirectRestart or type(cloud_fixture) is not CloudFixture
+                    or type(cloud_fixture.player) is not FixtureRecorder):
+                raise ValueError('invalid_widget_cloud')
+            # Own the veto privately. A fixture callback must not replace it
+            # by mutating the supplied recorder during the second traversal.
+            self._sink = FixtureRecorder()
+            self._sink.items = cloud_fixture.player.items
+            cloud_fixture = replace(cloud_fixture, player=self._sink)
+        self._provider, self._cloud = provider, cloud_fixture
+        self._preparing = None
         self._generation, self._cancelled, self._current = generation, cancelled, current_generation
         self._account = account
         self._lock = Lock()
@@ -33,7 +50,7 @@ class WidgetSource:
         self._media = FixtureRecorder()
         self._menu = SourceDiscovery(generation, self._stopped, current_generation, clock=clock,
                                      local_player=self._local, media_player=self._media,
-                                     resume_account=account)
+                                     resume_account=account, provider=provider, cloud_fixture=cloud_fixture)
 
     def __reduce__(self):
         raise TypeError('noncopyable_widget_source')
@@ -58,7 +75,19 @@ class WidgetSource:
     def media_callbacks(self):
         return self._menu.media_callbacks
 
+    @property
+    def cloud_callbacks(self):
+        return self._menu.cloud_callbacks
+
+    @property
+    def cloud_recorded(self):
+        return tuple(self._sink.items) if self._sink else ()
+
     def _stopped(self):
+        # During preparation CloudReads polls cancellation between pages.
+        # Keep profile probes out of the later player callback path.
+        if self._preparing is not None and not self._preparing.valid():
+            self._lost = True
         return (self._lost or self._cancelled() is not False
                 or self._grants is not None and not self._grants.current())
 
@@ -85,7 +114,7 @@ class WidgetSource:
         except Exception:
             return False
 
-    def discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None):
+    def discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None, confirm_cloud=None):
         if requested is not True:
             return 'ignored'
         if type(origin) not in (ListOrigin, EpisodeOrigin) or not callable(picker):
@@ -94,7 +123,7 @@ class WidgetSource:
             return 'busy'
         try:
             if any(h is not None and not h.terminal_accepted
-                   for h in (self.local_callbacks, self.media_callbacks)):
+                   for h in (self.local_callbacks, self.media_callbacks, self.cloud_callbacks)):
                 return 'busy'
             # Even Back on a newer choice supersedes a prior return target.
             self._return = None
@@ -122,20 +151,50 @@ class WidgetSource:
                 if not confirmed():
                     return -1
                 answer = picker(*args)
-                return answer if confirmed() else -1
+                if not confirmed():
+                    return -1
+                labels = args[0]
+                if (self._sink is not None and type(answer) is int and 0 <= answer < len(labels)
+                        and labels[answer][1] == 'cloud'):
+                    self._preparing = origin
+                return answer
+
+            def approve(metadata, reference, size):
+                if not self._owned() or self._cloud.current_owner() is not self._cloud.owner:
+                    return None
+                answer = confirm_cloud(metadata, reference, size)
+                if not self._owned() or self._cloud.current_owner() is not self._cloud.owner:
+                    return None
+
+                def record():
+                    self._preparing = None
+                    return (confirmed()
+                            and recheck(self._provider, self._stopped, self._generation) == 'ready'
+                            and self._owned() and self._cloud.current_owner() is self._cloud.owner
+                            and self._cloud.authorized(title.copy(), reference) is True)
+
+                self._sink.confirm = record
+                return answer
 
             self._local.confirm = self._media.confirm = confirmed
             previous = self.media_callbacks
+            previous_cloud = self.cloud_callbacks
             status, _ = self._menu.choose(title, local=reader('local', local),
                                           supplied=reader('supplied', supplied),
-                                          cloud=reader('cloud', cloud), picker=pick, scope=scope)
+                                          cloud=reader('cloud', cloud), picker=pick, scope=scope,
+                                          confirm_cloud=approve if callable(confirm_cloud) else None)
             if status == 'accepted':
                 handle = self.media_callbacks if self.media_callbacks is not previous else self.local_callbacks
+                if self.cloud_callbacks is not previous_cloud:
+                    handle = self.cloud_callbacks
                 self._return = handle, origin
             return status
         except Exception:
             return 'unavailable'
         finally:
+            self._preparing = None
+            if self._sink is not None:
+                self._sink.confirm = None
             self._local.confirm = self._media.confirm = self._grants = None
             self._lost = False
             self._lock.release()
@@ -150,8 +209,20 @@ class WidgetSource:
                 return None
             _, origin = self._return
             self._return = None
-            if self._owned():
-                return origin.locate(source_ref, result, final_check=self._owned)
+
+            def owned():
+                if callbacks is self.cloud_callbacks:
+                    try:
+                        if (self._cloud.current_owner() is not self._cloud.owner
+                                or _blocked_owner(self._stopped, self._provider.current_generation,
+                                                  self._generation) is not None):
+                            return False
+                    except Exception:
+                        return False
+                return self._owned()
+
+            if owned():
+                return origin.locate(source_ref, result, final_check=owned)
         finally:
             self._lock.release()
         return None

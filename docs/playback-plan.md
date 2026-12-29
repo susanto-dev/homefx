@@ -527,13 +527,33 @@ The [fixture tests](../tests/test_widget_discovery.py) inject waits of
 waits 100 ns before selection. These are synthetic costs, excluding
 viewer deliberation and any actual TV or service latency.
 
-Only an authorized local fixture or directly playable fabricated link
-can reach the recorder. Failed reads stay unknown. Host and cloud choices
-cannot fall through to another source. The reader, picker and recorder
+An authorized local fixture or directly playable fabricated link can
+reach the recorder. An [existing Cloud download](#existing-cloud-download-from-video)
+requires a separate confirmation. Failed reads stay unknown. Host and
+cloud choices cannot fall through to another source. The reader, picker and recorder
 boundaries check the saved selection and mutable grants. The harness
 must use pure synchronous owner and cancellation probes. Preserve the
 callback handle from dispatch and supply fresh rows after terminal
 delivery. A new choice supersedes an unclaimed return.
+
+### Existing Cloud download from Video
+
+Select an existing fabricated download from Cloud or supply its explicit
+reference. Both routes use the [same rehearsal](../tests/test_widget_cloud.py).
+The fixture must bind the original Video selection, a private resolution
+journal and a recording player. A pending resolution blocks access. A local
+selection needs no provider read.
+
+Check the synthetic account and the complete downloads listing. Ask the
+viewer to confirm the title and their right to use that specific item.
+Keep filenames and URLs out of the prompt. Check permission through the
+second traversal and require the same download before recording. Release
+the return target only after delivery of the matching terminal callback.
+
+This path only exercises an already playable fixture. It cannot create
+a download, resolve a host link, refresh credentials or try another source.
+Before a device trial, verify the provider session and playback callback
+identity separately.
 
 ### Local Video controls after AV start
 

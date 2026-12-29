@@ -59,33 +59,37 @@ def prepare_cloud(fixture, session, identity, title, generation, reference, canc
     Read the fabricated account and check the same existing download across
     confirmation. The provider must never resolve, create or retry a link.
     """
-    def stale():
-        return (_blocked_owner(cancelled, current_generation, generation) is not None
-                or fixture.current_owner() is not fixture.owner or _title(identity) != title)
+    # Both provider wrappers retain this guard for every page of both
+    # traversals. Once the dialog returns, also require ongoing rights.
+    prompted = False
 
-    status = recheck(session, stale, generation)
+    def blocked():
+        return (_blocked_owner(cancelled, current_generation, generation) is not None
+                or fixture.current_owner() is not fixture.owner or _title(identity) != title
+                or (prompted and fixture.authorized(title.copy(), reference) is not True))
+
+    status = recheck(session, blocked, generation)
     if status != 'ready':
         return status, None
     if type(session) is DirectRestart:
-        session = session.cloud_reads(generation, stale)
+        session = session.cloud_reads(generation, blocked)
     elif type(session) is Session:
-        session = CloudReads(session, generation, stale)
+        session = CloudReads(session, generation, blocked)
     else:
         return 'unavailable', None
 
-    status, checked = check_account(session, stale)
+    status, checked = check_account(session, blocked)
     if status != 'ready' or checked != generation:
         return (status if status != 'ready' else 'changed'), None
 
-    def blocked():
-        return stale() or fixture.authorized(title.copy(), reference) is not True
-
     def approve(metadata, ref, size):
+        nonlocal prompted
         answer = confirm(metadata, ref, size)
+        prompted = True
         # Do not start another traversal on a grant that now needs refresh.
         return answer if recheck(session, blocked, generation) == 'ready' else None
 
-    group = cloud_choice(identity, generation, reference, session=session, cancelled=stale, confirm=approve)
+    group = cloud_choice(identity, generation, reference, session=session, cancelled=blocked, confirm=approve)
     if group is None:
         return 'unavailable', None
     status = recheck(session, blocked, generation)

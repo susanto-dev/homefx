@@ -178,3 +178,41 @@ class DirectRestartTests(DebridFixture, unittest.TestCase):
         self.assertEqual(self.confirm.call_count, 2)
         self.assertEqual(len(self.network.calls), before + 1)
         self.player.assert_not_called()
+
+    def test_pending_resolution_blocks_saved_cloud_but_allows_explicit_local_choice(self):
+        from test_widget_cloud import _Movie
+        from tools.cloud_handoff import CloudFixture
+        from tools.list_origin import ListOrigin
+        from tools.source_grants import FixtureRecorder
+        from tools.widget_source import WidgetSource
+
+        selection = self.prepare()
+        self.network.responses.append(RESOLVED[:-5])
+        self.assertEqual(self.session.play_with_recovery(*selection), (PlaybackResult.RESOLVE_FAILED, 'uncertain'))
+        self.restart()
+        before = len(self.network.calls)
+        data = _Movie()
+        self.addCleanup(data.doCleanups)
+        data.setUp()
+        ref = data.library.widget_sources()['items'][0]['ref']
+        origin = ListOrigin(ref, data.library.widget_list(ref), 0)
+        owner = object()
+        fixture = CloudFixture(FixtureRecorder(), owner, lambda: owner, lambda *_: True)
+        menu = WidgetSource(selection[2], lambda: False, lambda: selection[2],
+                            provider=self.provider, cloud_fixture=fixture)
+
+        def reader(key):
+            return lambda title: [dict(identity=title, authorized=True, generation=selection[2], fixture=key)]
+
+        local = Mock(side_effect=reader('/homefx-rehearsal/file.mkv'))
+        confirm = Mock(return_value=(True, True))
+        options = dict(requested=True, picker=lambda *_: 0, local=local, supplied=None,
+                       cloud=reader('cloud:42'), confirm_cloud=confirm)
+        self.assertEqual(menu.discover(origin, scope='cloud', **options), 'unavailable')
+        local.assert_not_called()
+        confirm.assert_not_called()
+        self.assertEqual(menu.cloud_recorded, ())
+        self.assertEqual(menu.discover(origin, scope='local', **options), 'accepted')
+        self.assertEqual(menu.recorded, ('/homefx-rehearsal/file.mkv',))
+        self.assertEqual(len(self.network.calls), before)
+        self.assertEqual(self.provider.recovery(), 'uncertain')
