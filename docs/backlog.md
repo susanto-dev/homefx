@@ -1,22 +1,22 @@
 # Complete project backlog
 
-## Source checkpoint after PR #223
+## Source checkpoint after PR #234
 
-[PR #223](https://github.com/susanto-dev/homefx/pull/223) merged on
-28 December 2026 UTC at [`cd1822e`](https://github.com/susanto-dev/homefx/commit/cd1822eb50b9b33ff51de39b11aace38cfbeca96).
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/52379290102)
-matched all **382 public files** (49,415,281 bytes).
-The [inventory at that commit](https://github.com/susanto-dev/homefx/blob/cd1822eb50b9b33ff51de39b11aace38cfbeca96/releases/inventory.json)
-contains synthetic Preview **0.17.77** and repository **0.2.0**.
-It uses **91 of 128** package records, leaving **37** for releases and rollbacks.
+[PR #234](https://github.com/susanto-dev/homefx/pull/234) merged on
+28 December 2026 UTC at [`9e13a7b`](https://github.com/susanto-dev/homefx/commit/9e13a7bd55a9bf12c9bca1d78501ea8ff4a32f27).
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/52412464645)
+matched all **426 public files** (56,720,707 bytes).
+The [inventory at that commit](https://github.com/susanto-dev/homefx/blob/9e13a7bd55a9bf12c9bca1d78501ea8ff4a32f27/releases/inventory.json)
+contains synthetic Preview **0.17.88** and repository **0.2.0**.
+It uses **102 of 128** package records, leaving **26** for releases and rollbacks.
 Development Video remains a separate, read-only Trakt build.
 
 Jump to the [next TV checks](#next-checks-in-order),
-[changes since PR #202](#changes-since-pr-202), [detailed backlog](#how-to-read-the-backlog),
+[changes since PR #223](#changes-since-pr-223), [detailed backlog](#how-to-read-the-backlog),
 [recent Development Video changes](#recent-development-video-changes)
 or [milestone archive](milestone-archive.md).
 
-## Readiness after PR #223
+## Readiness after PR #234
 
 **TV checks are deferred.** The owner saved a real list and browsed more than
 100 movies in Development Video. The next device milestone is restoring one
@@ -66,7 +66,40 @@ resume and history reporting before enabling writes. Public Trakt access
 and a [Real-Debrid device trial](playback-plan.md#next-bounded-real-debrid-milestone)
 each need separate approval. [TMDB artwork](tmdb-artwork.md) remains deferred.
 
-### Changes since PR #202
+### Changes since PR #223
+
+- **Large lists.** Development uses less memory to [find a title’s lists](catalogue-workloads.md#finding-the-lists-that-contain-a-title)
+  and open filtered pages. In separate offline samples, peak Python allocations
+  for page one fell from 7.24 to 3.70 MB across [10,000 movies](progress-workloads.md#memory-for-large-combined-movie-lists)
+  and from 4.61 to 1.24 MB across [5,000 episodes](progress-workloads.md#memory-for-selected-episode-pages).
+  Both views still check all titles. TV load times remain unverified.
+- **Saved widgets.** [Calendar and Continue watching](../tests/test_feed_series.py)
+  check episode numbers against the source feed and use one time for the
+  entire folder, even across midnight. Switching accounts during a read
+  stops old [list choices](../tests/test_trakt_list_journey.py) from replacing
+  the new account’s selections or mixing watch history.
+- **Sign-in and playback.** Trakt and the offline Real-Debrid flow discard
+  device codes that arrive expired. The recording player rejects [resume
+  positions from another session](../tests/test_native_resume_lineage.py)
+  and [late Next prompts](../tests/test_native_series_journey.py). These tests
+  do not establish live provider access or Kodi playback.
+
+### Build and publication evidence
+
+#### Source checkpoint after PR #223
+
+[PR #223](https://github.com/susanto-dev/homefx/pull/223) merged at
+[`cd1822e`](https://github.com/susanto-dev/homefx/commit/cd1822eb50b9b33ff51de39b11aace38cfbeca96).
+The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/52379290102)
+matched 382 public files (49,415,281 bytes). The [inventory](https://github.com/susanto-dev/homefx/blob/cd1822eb50b9b33ff51de39b11aace38cfbeca96/releases/inventory.json)
+used 91 records for Preview 0.17.77 and repository 0.2.0.
+
+#### Readiness after PR #223
+
+The first TV check still required a full Kodi restart with one saved row.
+Account switching and playback recovery had only been exercised offline.
+
+#### Changes since PR #202
 
 - **Continue watching and episode history.** [Opening a paused title](continue-widget.md)
   now loads metadata only for that title. With 50 synthetic pauses, a detail
@@ -89,7 +122,7 @@ each need separate approval. [TMDB artwork](tmdb-artwork.md) remains deferred.
   reject files offered for the previous episode. A lost startup acknowledgement
   leaves the outcome uncertain. No live playback or automatic retry is enabled.
 
-### Changes since PR #191
+#### Changes since PR #191
 
 - **Trakt sign-in and navigation** ([#192](https://github.com/susanto-dev/homefx/pull/192),
   [#195](https://github.com/susanto-dev/homefx/pull/195),
@@ -112,8 +145,6 @@ each need separate approval. [TMDB artwork](tmdb-artwork.md) remains deferred.
   deadlines. Device-code expiry blocks late authorization. An unusable
   success response after link submission leaves the outcome uncertain
   and never triggers an automatic retry.
-
-### Build and publication evidence
 
 #### Source checkpoint after PR #202
 

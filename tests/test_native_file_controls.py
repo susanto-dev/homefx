@@ -1,4 +1,6 @@
 """An unchanged attempt tag cannot excuse a change of recorded file."""
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 import unittest
 from unittest.mock import Mock
 
@@ -81,6 +83,50 @@ class FileControlTests(unittest.TestCase):
                 self.assertEqual(path, FIXTURE)
                 self.assertEqual(dialog.call_count, int(stage == 'setter'))
                 self.player.setSubtitleStream.assert_not_called()
+
+    def test_pending_file_change_during_final_owner_check_blocks_subtitle_action(self):
+        for stage, reads in (('search', 0), ('setter', 4)):
+            with self.subTest(stage=stage):
+                self.player.getAvailableSubtitleStreams.reset_mock()
+                checking, release = Event(), Event()
+                pending = []
+                probes = 0
+
+                # The control checks the file twice. The pause callback
+                # begins its own file check before ownership returns.
+                def playing_file(target=reads):
+                    nonlocal probes
+                    if self.player.getAvailableSubtitleStreams.call_count == target:
+                        probes += 1
+                        if probes == 3:
+                            checking.set()
+                            release.wait(5)
+                            return FIXTURE
+                    return SECOND
+
+                def owner():
+                    if probes == 2 and not pending:
+                        pending.append(worker.submit(self.session.callbacks.callback('onPlayBackPaused')))
+                        checking.wait(5)
+                    return 4
+
+                self.session = RecordingSession(self.player, 4, lambda: False, owner, playing_file=playing_file)
+                self.start()
+                probes = 0
+                controls = self.session.controls
+                action = controls.search_subtitles if stage == 'search' else controls.select_subtitle
+                dialog = Mock(return_value=0)
+                with ThreadPoolExecutor(max_workers=1) as worker:
+                    try:
+                        result = action(dialog, requested=True)
+                        self.assertTrue(checking.is_set())
+                        self.assertFalse(pending[0].done())
+                    finally:
+                        release.set()
+                    self.assertEqual(pending[0].result(), EventResult.STALE)
+                self.assertEqual(dialog.call_count, int(stage == 'setter'))
+                self.player.setSubtitleStream.assert_not_called()
+                self.assertEqual(result, 'stale')
 
     def test_shutdown_during_file_confirmation_blocks_search(self):
         stopped = False

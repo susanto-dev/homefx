@@ -596,3 +596,11 @@ Development stops measuring a list once it exceeds the cache limit and
 still validates every title. The offline Real-Debrid sign-in flow checks
 for account changes, cancellation and timeout when a device code request
 fails. Preview stays synthetic and Development stays read-only.
+
+## Checking Continue watching links after a refresh (0.17.92 candidate)
+
+When history refreshes during season browsing, Development checks that
+the episode selected in Continue watching still has an unfinished pause
+and has not been marked watched. The offline recorder blocks subtitle
+changes while it verifies a possible file switch. Preview stays synthetic
+and Development stays read-only.

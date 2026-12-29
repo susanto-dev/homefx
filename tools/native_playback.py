@@ -320,10 +320,12 @@ class LocalSelection:
     def _file_and_owner_active(self):
         if not self._attached() or self._terminal_captured or self._check_file() is not None:
             return False
-        # Ownership probes can pump a terminal callback after the snapshot.
+        # An ownership probe can start a callback still checking a changed
+        # file before the observer sees the event. Never wait or act on it.
         return (self._control_owner()
-                and not self._finished and not self._terminal_captured and not self._file_lost
-                and self._selected._still_observed('playing', 'paused'))
+                and not self._finished and not self._terminal_captured
+                and self._selected._still_observed('playing', 'paused')
+                and not self._file_lock.locked() and not self._file_lost)
 
     def _subtitle_active(self):
         # An ownership check can switch the file without a tagged stop.
