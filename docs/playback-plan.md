@@ -527,6 +527,13 @@ The [fixture tests](../tests/test_widget_discovery.py) inject waits of
 waits 100 ns before selection. These are synthetic costs, excluding
 viewer deliberation and any actual TV or service latency.
 
+A stop or error captured during the last access check vetoes the
+recording even before event delivery. Local, supplied, Cloud and host
+fixtures share the same [capture guard](../tools/native_capture.py).
+Only the in-memory append runs under the capture lock. A lost start
+acknowledgment never authorizes replay or a second resolution. Real Kodi
+callback attribution still requires separate device evidence.
+
 An authorized local fixture or directly playable fabricated link can
 reach the recorder. An [existing Cloud download](#existing-cloud-download-from-video)
 requires a separate confirmation. Failed reads stay unknown. Host and
