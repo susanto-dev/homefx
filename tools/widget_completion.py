@@ -1,5 +1,5 @@
 """Guard a synthetic completion review and optional Next dialog for Video."""
-from tools.completion_next import review_and_offer
+from tools.completion_next import _review_and_offer
 from tools.completion_review import CompletionReview
 from tools.personal_sources import _group
 from tools.reporting_restart import ReportingRestart
@@ -31,6 +31,7 @@ class WidgetCompletion:
         self._account = source._account
         self._restart = restart
         self._exclusive = exclusive
+        self.local_retired = None
         self._binding = None
         self._approved = None
         self._session = source._menu._local
@@ -61,22 +62,51 @@ class WidgetCompletion:
                 and self._exclusive() is True and (self._restart is None
                     or self._restart.matches(self._account, source._generation) is True))
 
-    def report(self, callbacks, *, following=None, prompt=None):
-        """Return (fixture status, approved). Approval never authorizes playback."""
+    def report(self, callbacks, *, following=None, prompt=None, local_stop=None, edition=None, at=None):
+        """Return (fixture status, approved). Approval never authorizes playback.
+
+        Supply the private checkpoint and trusted edition and UTC observation
+        time on the terminal report only. local_retired is separate evidence.
+        A failed local write must never replay a confirmed service outcome.
+        """
         source = self._source
         if not source._lock.acquire(blocking=False):
             return 'busy', False
         try:
             self._approved = None
+            self.local_retired = None
             binding = source._return
             if (callbacks is None or binding is None or binding[0] is not callbacks
                     or callbacks is not source.local_callbacks):
                 return 'stale', False
             self._binding = binding
             selection = self._session.current
+            def retire():
+                if local_stop is None:
+                    return
+                from tools.local_restart import LocalRestart
+                self.local_retired = False
+                if type(local_stop) is not LocalRestart:
+                    return
+                try:
+                    sample = selection.snapshot()
+
+                    def current():
+                        return (self._session.current is selection and self._exclusive() is True
+                                and type(source._account) is str and self._account == source._account
+                                and self._binding is source._return
+                                and (self._restart is None or self._restart.owns(selection._generation))
+                                and self._review._unmodified(dict(selection._identity), selection._generation,
+                                                            selection._attempt_id, sample) is True)
+
+                    self.local_retired = local_stop._retire(source, callbacks, edition=edition, at=at,
+                                                            current=current)
+                except Exception:
+                    self.local_retired = False
+
             if (type(following) is not WidgetNext or following.origin is not binding[1]
                     or following.generation != source._generation or not callable(prompt)):
-                return self._review.report(selection), False
+                return _review_and_offer(self._review, selection, None, None, None, on_watched=retire)
 
             def confirm(identity):
                 # A view guard can replace series facts after the detached
@@ -85,8 +115,8 @@ class WidgetCompletion:
                         and identity == following.successor and following.retained())
 
             try:
-                status, approved = review_and_offer(self._review, selection, following.successor,
-                                                    following._after_policy, confirm)
+                status, approved = _review_and_offer(self._review, selection, following.successor,
+                                                    following._after_policy, confirm, on_watched=retire)
                 if approved and following.retained():
                     self._approved = binding, selection, following
                     return status, True
