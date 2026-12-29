@@ -131,6 +131,8 @@ Device checks remain open.
 For R2, [retry after restart](../tests/test_list_restart.py) checks whether
 the original add landed or ownership changed during confirmation. A blocked
 retry leaves the uncertainty visible until a separate membership check.
+New pending records detect accidental changes to the destination, title,
+kind or operation before recovery reads any list.
 For R4 and R5, [source handoff](../tests/test_source_handoff.py) must keep
 the same title and provider profile from selection through resolution.
 These are offline checks. Live list changes and playback remain disabled.
@@ -245,7 +247,8 @@ consent and rights clearance remain separate from passing automated tests.
   keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
   excludes tagged seek gaps and pauses. Verify Trakt’s exact
   boundary and the cross-device prompt before live use.
-- **R7** — All 111 published packages use MIT. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
+- **R7** — All 111 published packages use MIT. The [source comparison](licence-review.md#retained-source-comparison)
+  matched 4,454 members and identifies the earlier source for Preview 0.8.0. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
   covers add-on names and publisher identification. HomeFX rights remain open. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
   covers all 32 locked names, including separate terms for bundled data. Verify historical notices
   independently of future licence text before considering relicensing.
@@ -716,7 +719,7 @@ Real-Debrid recovery offline. TV testing remains deferred.
 | P03 | Native playback coordination | [Local rehearsal](playback-plan.md#offline-local-playback) checks single dispatch, lost acknowledgement, account changes, stale events and the selected file. [Continue return](playback-plan.md#return-to-continue) finds a moved row offline | Verify the Kodi adapter can match real callbacks to the correct selection and account, including cancellation |
 | P04 | Playback, subtitles, seek/resume, cancellation/errors | [Offline subtitle controls](subtitle-feasibility.md#offline-manual-controls) cover manual selection, search cancellation and pending stop, end or error during track choice | Check picture, sound, track identity and visibility, manual search, delay, seek, stop, errors and return navigation on TV |
 | P05 | Resume and Trakt scrobbling ownership | [Offline resume prompt](playback-plan.md#resume-and-next-episode-offers) requires a measured stop from the preceding session dispatch with matching title, file and account | R1, R8B and R9C · Verify sole reporting, Trakt completion semantics, manual corrections and account-bound resume conflicts |
-| P06 | Next aired episode / offer next aired unwatched | [Offline next offer](playback-plan.md#resume-and-next-episode-offers) requires a tagged end, a reconciled episode pair and a separate source choice. Fresh simulated series reads recheck watched state after approval and source selection | R8B · Reconcile completion before offering an aired successor. Check cancellation, failure and seek-only stops on TV |
+| P06 | Next aired episode / offer next aired unwatched | [Offline next offer](playback-plan.md#resume-and-next-episode-offers) requires a tagged end, a reconciled episode pair and a separate source choice. Recheck watched state after approval and source selection. A series revision lost during confirmation withdraws Next without undoing completion | R8B · Reconcile completion before offering an aired successor. Check cancellation, failure and seek-only stops on TV |
 
 ## Distribution, quality and governance
 

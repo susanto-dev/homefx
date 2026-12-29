@@ -710,8 +710,13 @@ reopen the selection. A display name or saved URL grants no edit rights.
   and again before recording the decision. Removing one viewing can leave
   the title watched.
 
-Use the same private restart journals as the Home rehearsal. After an
-uncertain result, check the exact selection by readback only. A retry
+Use the same private restart journals as the Home rehearsal. Check the
+checksum on new pending list records before reading membership. If a
+field changes accidentally, preserve the damaged record and block both
+readback and retry. Older v1 and v2 records lack this check. A checksum
+cannot authenticate a journal supplied by someone else.
+
+After an uncertain result, check the exact selection by readback only. A retry
 requires separate consent and fresh evidence. For a viewing removal,
 reconstruct the original set of plays, confirm the exact viewing and
 read the set again after the dialog. A changed set blocks resubmission.
@@ -734,7 +739,10 @@ Only a confirmed synthetic scrobble on a tagged episode end can lead to
 a [Next prompt](../tools/widget_next.py). Supply a known successor and
 complete series evidence. A filtered widget can omit watched episodes.
 Check both Trakt episode IDs, watched state and air dates again after
-acceptance. Approval alone never opens the source menu.
+acceptance. If that read invalidates the series revision used for the
+prompt, keep the confirmed completion and withdraw Next. Matching episode
+IDs in the replacement snapshot cannot restore the approval. Approval
+alone never opens the source menu.
 
 For a [separate local choice](../tests/test_widget_next_choice.py), select
 the exact successor from the same saved list, show and filter. A season

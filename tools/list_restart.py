@@ -4,10 +4,18 @@ Callbacks are trusted synthetic code. The fixture directory and its ancestors
 must stay under the harness's control. This records no names or credentials.
 A lost or damaged journal requires investigation, never automatic redelivery.
 """
+from hashlib import sha256
+import json
+
 from tools.list_recovery import ListChange, ListRecovery, ListRef, WATCHLIST
 from tools.list_prompt import choose_destination, describe
 from tools.private_checkpoint import PrivateCheckpoint
 from resources.lib.trakt_preferences import PreferencesError
+
+
+def _digest(fields):
+    # Detect accidental changes in new pending rows, not malicious replacement.
+    return sha256(json.dumps(fields, sort_keys=True, allow_nan=False).encode('ascii')).hexdigest()
 
 
 class RestartRecovery(PrivateCheckpoint):
@@ -30,6 +38,8 @@ class RestartRecovery(PrivateCheckpoint):
             kind = 'movie'
         elif len(row) == 7 and row[0] == 'v2':
             _, key, generation, destination, kind, trakt_id, operation = row
+        elif len(row) == 8 and row[0] == 'v3' and _digest(row[:-1]) == row[-1]:
+            _, key, generation, destination, kind, trakt_id, operation, _ = row
         else:
             raise ValueError
         if (key, generation) != identity:
@@ -79,8 +89,8 @@ class RestartRecovery(PrivateCheckpoint):
                     if type(destination) is ListRef:
                         destination = destination.trakt_id
                     try:
-                        self._save(['v2', *identity, destination, change.kind,
-                                    change.trakt_id, change.operation])
+                        row = ['v3', *identity, destination, change.kind, change.trakt_id, change.operation]
+                        self._save([*row, _digest(row)])
                     except OSError:
                         save_failed = True
                         return None
