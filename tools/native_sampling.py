@@ -24,7 +24,10 @@ class PositionSampler:
             sequence = callbacks.sequence
 
             def active():
-                return (callbacks.sequence == sequence and selection._recording_active()
+                # The snapshot's owner or clock probe can capture a pause.
+                # Check its sequence before probing a possibly absent file.
+                return (callbacks.sequence == sequence and selection._recording_started()
+                        and callbacks.sequence == sequence and selection._file_and_owner_active()
                         and callbacks.sequence == sequence)
 
             # Do not probe the playing file while a captured notification

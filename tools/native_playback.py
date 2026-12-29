@@ -322,10 +322,11 @@ class LocalSelection:
         return (_blocked_owner(self._cancelled, self._current, self._generation) is None
                 and self._attached())
 
+    def _recording_started(self):
+        return self._dispatched and self._attached() and self.snapshot().state in {'playing', 'paused'}
+
     def _recording_active(self):
-        if not self._dispatched or not self._attached() or self.snapshot().state not in {'playing', 'paused'}:
-            return False
-        return self._file_and_owner_active()
+        return self._recording_started() and self._file_and_owner_active()
 
     def _file_and_owner_active(self):
         if not self._attached() or self._terminal_captured or self._check_file() is not None:
