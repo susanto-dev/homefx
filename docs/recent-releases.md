@@ -621,7 +621,11 @@ showing partial results. The offline Real-Debrid rehearsal checks for
 cancellation before sending a link for resolution. Preview stays
 synthetic and Development stays read-only.
 
-## Reusing search results (0.17.95 candidate)
+## Reusing search results (0.17.95)
+
+[PR #245](https://github.com/susanto-dev/homefx/pull/245) merged as
+`1ddb17df9c0c80387a919ec86906cde34963c7cf`. [Pages verification](https://github.com/susanto-dev/homefx/actions/runs/52444017532)
+matched all 454 published files.
 
 Development Video can change a Continue watching query within the same
 scope, including after a miss. Combined saved-list search shows personal

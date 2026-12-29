@@ -137,13 +137,32 @@ CC BY 4.0. The wheel includes `cc-by-4.0.LICENSE`. If redistributing
 this data, review attribution, source and licence links and indicate
 modifications. Check generated reports separately for included data.
 
+## Kodi branding and distribution
+
+On 2026-12-29, checked the [Kodi trademark policy](https://kodi.wiki/view/Official%3ATrademark_Policy)
+under Third Party Addons and Repos. It restricts Kodi and XBMC wordmarks
+in names outside the official repository and prohibits misleading claims
+of affiliation or endorsement. All four HomeFX manifests name susanto-dev
+as provider. Their names are HomeFX Preview, HomeFX Preview Repository,
+HomeFX Development Video and HomeFX Development Test. None includes
+either wordmark.
+
+Kodi [documents independent ZIPs and repositories](https://kodi.wiki/view/About_Add-ons).
+HomeFX distributes add-ons through its own Pages source. It does not
+distribute Kodi itself. The download page identifies the publisher,
+separates the free Kodi download and warns about copied pages before
+installation. This is an origin check, not a digital signature.
+Review any proposed logos against the [visual identity guidelines](https://kodi.wiki/view/Official%3AVisual_Identity_Guidelines)
+and refer ambiguous uses to the XBMC Foundation. This review establishes
+no trademark rights in the HomeFX name or artwork.
+
 ## Evidence still required
 
 | Area | Evidence and next check |
 |---|---|
 | Rights | Full Git history through 0363282 has 336 non-merge commits with one author name, Susanto Budi Nugroho, and two author addresses. No Co-authored-by trailers were found. Confirm the rights of the named copyright holder, susanto-dev, including any contributions, employer claims or imported material. Git attribution alone cannot establish those rights. |
 | Artwork | The README describes original placeholders. The poster and fanart date to `c4286e1`. Only the icon changed in `cff39d2`. Verify creation records and reuse rights for each image. Keep separate evidence for logo and name rights. |
-| Kodi and services | Review current Kodi branding and distribution rules for the intended channel. The [checker evaluation](tooling-licenses.md) is incomplete. Confirm [Trakt access](trakt-authentication.md), [Real-Debrid terms](playback-plan.md#security-terms-and-costs), [subtitle service conditions](subtitle-feasibility.md), applicable privacy rules and attribution before expanding use. No service permission follows from a code licence. |
+| Kodi and services | Recheck Kodi branding for channel or artwork changes. The [checker evaluation](tooling-licenses.md) is incomplete. Confirm [Trakt access](trakt-authentication.md), [Real-Debrid terms](playback-plan.md#security-terms-and-costs), [subtitle service conditions](subtitle-feasibility.md), applicable privacy rules and attribution before expanding use. No service permission follows from a code licence. |
 | Distribution | Review proposed origin and modification notices and trademark reservations against [GPLv3 section 7](https://opensource.org/license/gpl-3-0). Check corresponding source delivery and distinguish official releases from forks. SHA-256 alone cannot authenticate a publisher. Verify signing, official IDs and reporting instructions separately. |
 
 For each open item, record the applicable version and terms, evidence,

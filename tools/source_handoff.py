@@ -8,6 +8,8 @@ from tools.native_playback import _blocked_owner
 from tools.native_session import RecordingSession
 from tools.native_tracks import pick_track
 from tools.personal_sources import choose_source
+from tools.resume_handoff import record_resume
+from tools.viewing_evidence import ViewingEvidence
 
 
 class SourceHandoff:
@@ -21,12 +23,16 @@ class SourceHandoff:
     """
 
     def __init__(self, generation, cancelled, current_generation, *, local_player=None,
-                 provider=None, host_player=None, media_player=None, cloud_fixture=None):
+                 provider=None, host_player=None, media_player=None, cloud_fixture=None,
+                 resume_account=None):
         self._generation = generation
         self._cancelled = cancelled
         self._current = current_generation
         self._lock = Lock()
         self._pending = None
+        self._resume_account = resume_account
+        self._landing = self._previous_local = None
+        self._last_local = False
         read_file = getattr(local_player, 'getPlayingFile', None)
         self._local = RecordingSession(local_player, generation, cancelled, current_generation,
                                        playing_file=read_file if callable(read_file) else None)
@@ -63,6 +69,45 @@ class SourceHandoff:
     @property
     def cloud_callbacks(self):
         return self._cloud.callbacks if self._cloud else None
+
+    def resume_local(self, callbacks, *, started_ns, as_of, read, prompt):
+        """After tagged AV start, rehearse one choice for this profile. Never seek.
+
+        Bind resume_account at construction. Replace the coordinator on profile
+        changes. The fixture supplies the original AV start time in nanoseconds.
+        """
+        if not self._lock.acquire(blocking=False):
+            return 'busy', None
+        try:
+            if (callbacks is None or callbacks is not self.local_callbacks or callbacks.terminal_captured
+                    or self._landing is not None or type(self._resume_account) is not str):
+                return 'stale', None
+            selection = self._local.current
+            evidence = ViewingEvidence(self._local)
+            if not evidence.observe(selection, 'start', started_ns):
+                return 'stale', None
+            decision, landing = record_resume(self._local, selection, account=self._resume_account,
+                                              as_of=as_of, read=read, prompt=prompt)
+            self._previous_local = None
+            if landing is not None:
+                self._landing = callbacks, evidence, landing
+            return decision
+        finally:
+            self._lock.release()
+
+    def observe_local_landing(self, callbacks, at_ns):
+        """Consume the next separately delivered sample, never manufacture it."""
+        if not self._lock.acquire(blocking=False):
+            return False
+        try:
+            if self._landing is None or callbacks is not self._landing[0]:
+                return False
+            _, evidence, landing = self._landing
+            self._landing = None
+            return (callbacks is self.local_callbacks and not callbacks.terminal_captured
+                    and landing.observe(evidence, at_ns))
+        finally:
+            self._lock.release()
 
     def select_subtitle(self, callbacks, picker, *, requested, preferred=None):
         """Use the original event handle, even when replaying the same item.
@@ -126,6 +171,7 @@ class SourceHandoff:
                 if handle is not None and not handle.terminal_accepted:
                     return 'busy', None
 
+            self._landing = self._previous_local = None
             status = 'unavailable'
             ticket = None
 
@@ -134,7 +180,18 @@ class SourceHandoff:
                 if origin == route == 'local' and self._has_local:
                     # The validated menu supplied exactly the viewer's choice.
                     candidate = dict(identity=title, fixture=fixture, authorized=True)
+                    # Retain just the immediate predecessor for its weak
+                    # bookmark link, independent of old callback handles.
+                    if self._resume_account is not None and self._last_local:
+                        self._previous_local = self._local.current
                     status = self._local.choose(title, [candidate], lambda _: 0).value
+                    current = self._local.current
+                    if self._resume_account is not None and current is not None and self._previous_local is None:
+                        # A different route supersedes the last local dispatch,
+                        # even when an old dialog still holds its callbacks.
+                        with current._lock:
+                            current._resume_source = None
+                    self._last_local = status in ('accepted', 'start_uncertain')
                 elif origin == 'supplied' and route == 'direct' and self._media:
                     status = play_supplied(self._media, title, fixture)
                 elif (origin in ('supplied', 'cloud') and route == 'cloud' and self._cloud_fixture
@@ -153,6 +210,8 @@ class SourceHandoff:
                             return
                         ticket = object()
                         self._pending = (ticket, choice)
+                if origin != 'local' and status in ('accepted', 'start_uncertain'):
+                    self._last_local = False
 
             state = choose_source(
                 identity, self._generation, local=local, supplied=supplied, cloud=cloud,
@@ -172,6 +231,9 @@ class SourceHandoff:
                 return 'unavailable'
             _, choice = self._pending
             self._pending = None
-            return self._host.play(choice, identity, self._generation).value
+            status = self._host.play(choice, identity, self._generation).value
+            if status in ('accepted', 'start_uncertain'):
+                self._last_local = False
+            return status
         finally:
             self._lock.release()
