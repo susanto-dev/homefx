@@ -87,7 +87,8 @@ class SourceDiscovery(SourceHandoff):
             self.timing = replace(self.timing, total_ns=elapsed if _integer(elapsed) else None)
 
     def choose(self, identity, *, local, supplied, cloud, picker, local_only=False, scope=None,
-               confirm=None, confirm_cloud=None, search=None, reviewed=False, configured=False, enabled=False):
+               confirm=None, confirm_cloud=None, search=None, reviewed=False, configured=False, enabled=False,
+               before_picker=None):
         if not self._menu.acquire(blocking=False):
             return 'busy', None
         try:
@@ -95,13 +96,15 @@ class SourceDiscovery(SourceHandoff):
                 return 'busy', None
             self._interruption = None
             self._pending = None
-            self.waits_ns = {}
-            self.timing = DiscoveryTiming()
             if any(handle is not None and not handle.terminal_accepted for handle in
                    (self.local_callbacks, self.media_callbacks, self.host_callbacks, self.cloud_callbacks)):
                 return 'busy', None
+            # A busy request did no work. Keep the active selection's measurements.
+            self.waits_ns = {}
+            self.timing = DiscoveryTiming()
             title = _title(identity)
-            if title is None or type(local_only) is not bool or not callable(picker):
+            if (title is None or type(local_only) is not bool or not callable(picker)
+                    or before_picker is not None and not callable(before_picker)):
                 return 'invalid', None
             readers = dict(local=local, supplied=supplied, cloud=cloud)
             if scope is not None and (local_only or type(scope) is not str or scope not in readers):
@@ -131,6 +134,10 @@ class SourceDiscovery(SourceHandoff):
             def guarded_picker(labels, unknown, can_search):
                 nonlocal manual
                 if self._interruption is not None or _title(identity) != title:
+                    return -1
+                # A saved view can disappear during the last read. Count
+                # access only once the view permits opening the real picker.
+                if before_picker is not None and (before_picker() is not True or _title(identity) != title):
                     return -1
                 if labels and self.timing.first_selectable_ns is None:
                     personal = any(origin != 'external' for origin, _, _ in labels)
