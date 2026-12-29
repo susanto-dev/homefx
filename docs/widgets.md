@@ -101,7 +101,7 @@ even when the title is outside your lists.
 ## Add one row
 
 These English labels are from **Arctic: Zephyr - Reloaded 3.0.3**, using
-**Vertical Multi Widget Netflix** on Kodi 21.2. They still need checking on
+a vertical multi-widget layout on Kodi 21.2. They still need checking on
 the TV. Language and Skin Shortcuts version can change the labels.
 
 1. Go to **Skin settings → Home → Customise home menu**.

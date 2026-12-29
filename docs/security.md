@@ -363,3 +363,50 @@ bytes. [Filelock 4.3.0](https://pypi.org/project/filelock/4.3.0/) retains the MI
 licence and supports Python 3.11 or later. No new dependency, service subscription
 or paid scanner is introduced. Future scans must continue to query current
 advisories; a clean run is time-specific, not a guarantee of vulnerability absence.
+
+## Brand and release review
+
+On 29 December 2026 the review of main at `841ea7a` covered 639 tracked
+files including tests, fixtures and skin XML, all 4,454 members of 111
+retained ZIPs, and a default local build of 456 files with 8,950 ZIP
+members across distribution paths. The build excluded optional Development
+configuration. The separate [Video changes](https://github.com/susanto-dev/homefx/pull/262)
+affect tests, offline tools and plans only.
+
+- Searched filenames and decoded text for a bounded set of entertainment
+  service names, inline images, SVG, embedded fonts and long encoded
+  strings. Six uses of a branded layout label appeared across five guides.
+  Public checks found two in `install.html` and one in `widgets.html`.
+  Describe the vertical multi-widget layout generically at the same URLs.
+  After normal publication, recheck both pages. The skin version, provider
+  setup names and optional dependency in the Umbrella review are factual
+  compatibility references. No endorsement is intended.
+- Grouped binary content by SHA-256 and visually inspected all four distinct
+  PNGs. The striped poster, fanart and former square icon trace to
+  `c4286e1`. The house and TV icon dates to `cff39d2`. No matching
+  branded label, bundled fonts or copied interface captures were found
+  in the inspected packages. The [artwork evidence](licence-review.md#evidence-still-required)
+  still needs creation and rights records. This check cannot determine
+  authorship or clear trademarks. The [artwork candidate](tmdb-artwork.md)
+  stays blocked while its attribution requires third-party branding.
+- Verified all retained hashes. The inventory used 24,069 of 65,536 bytes,
+  111 of 128 records and 30,554,073 of 67,108,864 ZIP bytes. The largest
+  ZIP was 334,563 bytes against 16 MiB. The default site used 61,746,474
+  of 134,217,728 bytes, 456 of 536 files and 462 of 544 filesystem entries.
+  Recheck configured output separately. Reserve one revert record per
+  changed add-on and check byte limits before grouping reviewed changes
+  into a Preview milestone. These guide edits consume no package slot.
+
+Keep earlier grants, hashes, URLs and history intact. If retained content
+is disputed, document the affected versions and seek a rights decision
+before changing distribution. Prefer a corrected new version where permitted.
+
+For changes at a trust boundary, require focused regression evidence for
+that boundary. Review provenance and pinned dependencies, secret exposure,
+TLS and response validation, untrusted input, account separation, private
+storage, redaction and update integrity using existing checks and manual
+triage. On `841ea7a` run 52509614819 reported 32 tooling dependencies,
+zero advisories and zero skipped. The runtime inventory was empty. The SBOM
+included all 32 pins and five Action commits plus the previously recorded
+stale filelock entry. Dependabot, code scanning and secret scanning alert
+reads returned HTTP 403. Their findings remain unknown.

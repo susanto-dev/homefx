@@ -103,10 +103,10 @@ Provider documentation inspected on 14 November 2026:
 
 - [TMDB API FAQ](https://developer.themoviedb.org/docs/faq): non-commercial use is
   free with attribution; commercial use needs a licence discussion. Registration
-  requires the owner to accept service terms. Its required approved logo and
-  non-endorsement notice belong in an About/Credits surface before activation.
-  Recommend this provider for posters/backdrops, matched by IDs rather than title
-  guesses, after reviewing credential distribution and image/cache requirements.
+  requires the owner to accept service terms. The reviewed logo requirement
+  conflicts with the [HomeFX brand rules](decisions.md#original-homefx-identity).
+  Keep this candidate blocked, including display of posters and backdrops.
+  A non-endorsement notice alone cannot resolve that conflict.
 - [IMDb non-commercial datasets](https://developer.imdb.com/non-commercial-datasets/):
   personal/non-commercial subsets include title IDs and ratings, but the listed
   datasets do not supply poster images or plot summaries. Their terms do not grant

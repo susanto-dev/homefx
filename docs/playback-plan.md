@@ -883,3 +883,24 @@ The first Real-Debrid device exercise should stop at account lifecycle checks. O
 source selection and the account and transport gates pass should one explicitly
 authorized link reach a reviewed player adapter. Establish AV start and
 termination on TV before considering resume persistence or history writes.
+
+## Phone airplane mode check
+
+Reuse the controlled local milestone under P01, P03–P06. This is a future
+Galaxy S23 acceptance check after approval of the local Kodi adapter and
+device trial. It does not authorize a download implementation.
+
+1. Use an explicitly authorized local fixture. Enable airplane mode,
+   confirm Wi-Fi and other connectivity are off, then fully restart Kodi.
+2. Open the item through Video without sign-in, online metadata or provider
+   discovery. Confirm picture, sound and correct file identity. Missing or
+   incomplete copies must never appear ready or trigger external fallback.
+3. Stop at a measured position, restart Kodi offline and select the same
+   item. Verify the local resume offer and actual position after acceptance.
+   Check Start over and Cancel. Keep another profile isolated. No remote write.
+
+Only after this evidence, assess permitted sources, storage limits, progress,
+interruption, cancellation, expiry and reconciliation. Remove only the managed
+copy and verify the original survives. Keep R1, R4–R6, R8B and R9C in force.
+Provider downloads, remote Trakt writes, DRM and expiry handling each require
+separate clearance. Never bypass account, IP, copyright or provider restrictions.
