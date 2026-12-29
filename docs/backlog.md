@@ -11,7 +11,8 @@ check explicit public previews, withdrawn pins and visible rows.
 and returns to the original filtered card after a correlated stop.
 The [recording controls](skin-plan.md#resume-and-subtitles-on-the-same-recording) now coordinate
 resume and manual subtitle requests. Kodi rendering,
-real Trakt discovery, saved row recovery and distribution remain open.
+real Trakt discovery and distribution remain open. [Saved rows](skin-plan.md#reopen-a-saved-home)
+now survive a synthetic restart. Check device storage and disconnect cleanup separately.
 
 The [first seven rulings](decisions.md#2026-12-29--owner-rulings-r1-through-r7)
 and [R8B and R9C](decisions.md#2026-12-29--r8b-and-r9c) settle direction. The [follow-up batches](playback-plan.md#follow-up-batches)
