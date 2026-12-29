@@ -190,3 +190,23 @@ class WidgetDownloadTests(WidgetDirectoryFixture, TestCase):
         self.assertIsNone(self.menu.titles(manage=True))
         self.grant.assert_not_called()
         self.confirm.assert_not_called()
+
+    def test_stop_before_final_verification_blocks_offline_recording(self):
+        self.assertEqual(self.save(), 'saved')
+        for deliver in (False, True):
+            with self.subTest(deliver=deliver):
+                self.open_offline()
+                row, = self.menu.titles()
+                play = self.source._local.play
+                observed = []
+
+                def interrupt(*, item):
+                    event = self.source.local_callbacks.callback('onPlayBackStopped')
+                    observed.append(event() if deliver else 'queued')
+                    return play(item=item)
+
+                self.source._local.play = interrupt
+                status = self.choose(row)
+                self.assertEqual(observed, [EventResult.ACCEPTED if deliver else 'queued'])
+                self.assertEqual(self.source.recorded, ())
+                self.assertEqual(status, 'start_uncertain')

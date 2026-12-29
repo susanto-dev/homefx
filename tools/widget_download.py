@@ -138,8 +138,12 @@ class WidgetDownloads:
                 return current() and self._authorized(title.copy(), episode, key) is True
 
             def verified():
+                selection, handle = source._menu._local.current, source.local_callbacks
                 return (allowed() and self._store.fixture(title, episode_id=episode, rights_key=key,
-                                                         offline_grant=allowed) == version)
+                                                         offline_grant=allowed) == version
+                        and selection.snapshot().state == 'waiting' and unchanged() and allowed()
+                        and selection is source._menu._local.current and handle is source.local_callbacks
+                        and selection._selected._still_observed('waiting') and not handle.terminal_captured)
 
             def pick(*args):
                 if not unchanged() or not allowed():
