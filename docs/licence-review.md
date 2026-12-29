@@ -6,6 +6,23 @@ It supplies evidence for [G01 and G02](playback-plan.md#licence-compatibility-re
 It grants no legal clearance. Confirm the scope and repeat the checks on
 the proposed release before any licence change.
 
+## Skin prototype and published archives
+
+At [4365175](https://github.com/susanto-dev/homefx/tree/4365175b38d491bbeff5625ae27865ed4a48097f),
+the only tracked skin file was [Home.xml](../skin/1080i/Home.xml), introduced
+in [51cd337](https://github.com/susanto-dev/homefx/commit/51cd337885dc89ccc0182b9c924ddb7fe7f5e37b).
+HomeFXMenu, HomeFXText and HomeFXTitle are font references. The prototype
+supplies no font binaries. Before S08 packaging, record the source, version,
+redistribution terms and required notices for each actual font and asset.
+Repository history establishes when a file entered the tree. Authorship
+and permission to relicense still need separate evidence.
+
+Rechecked all 110 [inventory](../releases/inventory.json) SHA-256 values
+against the ZIPs and compared each package's LICENSE bytes with the root MIT
+notice and its addon.xml licence declaration with MIT. All matched. No ZIP
+member was named Home.xml or ended in .ttf or .otf. The offline skin tools
+remain outside the add-ons. This check covers the published archives only.
+
 ## Preview 0.17.96 candidate
 
 The candidate adds one ZIP to the 109 published records. Its SHA-256 is
