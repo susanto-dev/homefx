@@ -80,14 +80,21 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
         original = FixtureRecorder.getPlayingFile(player)
         streams = _snapshot(player.tracks) if track else None
 
-        def current():
-            # Origin validation may pump a stop, file change or stream refresh.
-            if not attached() or resolve() is not player or FixtureRecorder.getPlayingFile(player) != original:
-                return False
+        def unchanged():
             try:
-                return (not track or _bound(player) and _snapshot(player.tracks) == streams) and attached()
+                return (attached() and not callbacks.terminal_captured
+                        and FixtureRecorder.getPlayingFile(player) == original
+                        and (not track or _bound(player) and _snapshot(player.tracks) == streams)
+                        and attached() and not callbacks.terminal_captured)
             except ValueError:
                 return False
+
+        def current():
+            # The last generation probe in resolve can withdraw a saved
+            # row. A second view check can itself pump a stop or reorder
+            # the streams again. Reject changes on either side of it.
+            return (attached() and resolve() is player and unchanged()
+                    and binding[1].valid() and unchanged())
 
         def show(*args):
             nonlocal vetoed

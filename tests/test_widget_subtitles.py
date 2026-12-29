@@ -132,6 +132,41 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
         self.assertEqual(select_subtitle(self.source, handle, redirect, requested=True), 'stale')
         self.assertEqual(self.source._local.selected, [])
 
+    def test_withdrawal_on_last_generation_check_prevents_local_search(self):
+        handle = self.start()
+        probe = Mock(return_value=4)
+        self.source._current = probe
+        counts = []
+        search_subtitles(self.source, handle, lambda: counts.append(probe.call_count), requested=True)
+        self.assertEqual(len(counts), 1)
+        probe.reset_mock()
+
+        def withdraw():
+            if probe.call_count == counts[0]:
+                self.preferences.save('synthetic-a', [])
+            return 4
+
+        probe.side_effect = withdraw
+        dialog = Mock()
+        self.assertEqual(search_subtitles(self.source, handle, dialog, requested=True), 'stale')
+        dialog.assert_not_called()
+        self.assertFalse(self.movie.valid())
+
+    def test_generation_check_after_track_choice_cannot_apply_to_withdrawn_list(self):
+        handle = self.start()
+        picker = Mock(return_value=1)
+
+        def generation():
+            if picker.called:
+                self.preferences.save('synthetic-a', [])
+            return 4
+
+        self.source._current = generation
+        self.assertEqual(select_subtitle(self.source, handle, picker, requested=True), 'stale')
+        picker.assert_called_once()
+        self.assertEqual(self.source._local.selected, [])
+        self.assertFalse(self.movie.valid())
+
     def test_profile_change_in_last_view_probe_blocks_local_search(self):
         handle = self.start()
         guard = self.movie._guard
