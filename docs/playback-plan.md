@@ -205,6 +205,18 @@ acknowledgement after a known resolution is a separate uncertainty.
 
 ### Measuring discovery waits
 
+The [grant checks](../tests/test_source_grants.py) exercise 50 polls of
+three groups of 20 sources. The grant tracker classifies each group once
+and compares exact fixture strings on later polls. It still checks order,
+title, generation and authorization for every row. A changed observation
+invalidates the menu even if a subsequent read would restore it.
+
+In a local timing sample, a full poll fell from about 302 to 156 microseconds
+(median of five runs of 500 calls to `SourceGrants.current` with 20 local
+movie files, 20 supplied host links and 20 Cloud references). This measures
+only the offline guard. Use the operation count for regression checks and
+measure device latency separately.
+
 Run `python3 tools/benchmark_personal_sources.py` with the build
 dependencies available. The fixture adds reader durations only, excluding
 time spent in the picker. It counts calls to the external reader, not
@@ -606,6 +618,35 @@ menu and return lookup. Starting a manual subtitle interaction closes
 the startup resume window. These controls cannot seek, call a subtitle
 service or activate Kodi playback.
 
+### Reopen a local recording after restart
+
+Use the [private stop checkpoint](../tools/local_restart.py) only in a
+disposable synthetic profile. Before returning focus, save one partial
+sample from a tagged, stopped local recording. A newer stop can replace it.
+The private record contains an account namespace, generation, target digest,
+timestamp, position, duration and checksum. It contains no source path,
+raw account name or media bytes. The checksum detects accidental damage
+and cannot establish trust in a supplied file.
+
+[Restart checks](../tests/test_widget_local_restart.py) construct a fresh
+Video recorder. The viewer must select the authorized local fixture again.
+Require the same profile, generation, title, episode ID where applicable,
+file, edition and duration. Only the first local attempt can consult the
+checkpoint. Recheck it after the prompt and for the independent position
+sample. Do not mix it with an in-memory predecessor or a Trakt observation.
+A saved position never grants file access or starts a seek. Device restart,
+storage isolation and actual landing still require separate acceptance.
+
+When reporting the terminal event in the rehearsal, pass the same private
+checkpoint to [WidgetCompletion](../tools/widget_completion.py) with the
+verified edition and UTC activity time. Only a newer confirmed watched
+result can retire a matching pause. Keep the completion time without an
+offset so a late save cannot restore an older position. A percentage,
+end callback, uncertain response or different edition cannot clear it.
+Check `local_retired` separately before trusting the next reopen. False
+means retirement was unconfirmed, including when storage failed. Do not
+retry the report. The Next choice is independent of this local result.
+
 ### Manual tracks on supplied media and Cloud
 
 After AV start, a directly playable supplied fixture or an existing Cloud
@@ -742,7 +783,7 @@ blocks the seek. If both checks pass, the recorder requests a seek to
 during the seek could still describe the old position. The recorder drops
 it even if delivery occurs after the seek returns or raises an error. Only
 a fresh sample after the call can supply the next bookmark. Stop and error
-notifications still apply during the seek. No bookmark is stored on disk.
+notifications still apply during the seek. This in-session transfer stores no bookmark on disk.
 This rehearsal exercises neither a real Kodi seek nor TV playback.
 
 The [replay journey](../tests/test_native_replay_journey.py) selects the

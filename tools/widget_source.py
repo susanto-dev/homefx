@@ -49,6 +49,7 @@ class WidgetSource:
         self._account = account
         self._lock = Lock()
         self._return = self._grants = None
+        self._restart_check = None
         self._lost = False
         self._local = FixtureRecorder() if tracks is None else TrackRecorder(tracks)
         self._media = FixtureRecorder() if media_tracks is None else TrackRecorder(media_tracks)

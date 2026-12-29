@@ -1,0 +1,166 @@
+"""Offline local replay with fresh synthetic recorders and a private measured stop."""
+from dataclasses import replace
+from datetime import timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import Mock
+
+import test_widget_resume as fixture
+from tools.local_restart import LocalRestart
+from tools.native_playback import EventResult
+from tools.widget_resume import observe_landing, resume_local
+
+
+STOP = fixture.NOW - timedelta(minutes=15)
+
+
+class WidgetLocalRestartTests(TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.profile = Path(folder.name)
+        self.scope = fixture.ACCOUNT, 4
+        self.case = fixture.WidgetResumeTests()
+        self.addCleanup(self.case.doCleanups)
+        self.case.setUp()
+        self.stamp = STOP
+        self.save(3700)
+        self.restart = self.open_checkpoint()
+        self.restart.read = Mock(wraps=self.restart.read)
+
+    def tearDown(self):
+        self.assertEqual(self.case.calls, [])
+
+    def open_checkpoint(self):
+        return LocalRestart(self.profile, lambda: self.scope)
+
+    def save(self, position):
+        # A separate recorder can replace the checkpoint while a dialog
+        # or independent landing verification is outstanding.
+        writer = fixture.WidgetResumeTests()
+        writer.origin = self.case.origin
+        writer.abort, writer.generation = False, 4
+        writer.start()
+        writer.sample(position)
+        self.assertEqual(writer.handle.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.assertTrue(self.open_checkpoint().save(writer.menu, writer.handle, edition='cut', at=self.stamp))
+        self.stamp += timedelta(seconds=1)
+
+    def reopen(self, **kwargs):
+        self.case.start(**kwargs)
+        self.case.view = replace(self.case.view, trakt=None)
+
+    def decide(self):
+        case = self.case
+        return resume_local(case.menu, case.handle, started_ns=0, as_of=case.view.as_of,
+                            read=case.read, prompt=case.prompt, restart=self.restart)
+
+    def land(self):
+        return observe_landing(self.case.menu, self.case.handle, 1)
+
+    def test_reopened_position_needs_consent_and_independent_matching_sample(self):
+        self.reopen()
+        self.assertEqual(self.decide(), ('resume', 3700))
+        choice, _, times = self.case.prompt.call_args.args
+        self.assertEqual(choice.options, (('local', 3700),))
+        self.assertEqual(times, (('local', STOP),))
+        self.assertIsNone(self.case.menu._menu._local.current.snapshot().position)
+        self.assertEqual(self.restart.read.call_count, 3)
+        self.case.sample(3700)
+        self.assertTrue(self.land())
+        self.assertFalse(self.land())
+        self.assertEqual(self.restart.read.call_count, 5)
+        self.assertEqual(self.case.menu.recorded, (fixture.FILE,))
+
+    def test_rejects_injected_progress_and_live_predecessor_before_checkpoint_read(self):
+        self.case.start()
+        supplied = self.case.view.trakt
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.reopen()
+        self.case.view = replace(self.case.view, local=supplied)
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.case.replay()
+        self.case.view = replace(self.case.view, local=None, trakt=None)
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.restart.read.assert_not_called()
+        self.case.prompt.assert_not_called()
+
+    def test_different_file_duration_edition_or_future_stop_never_prompts(self):
+        self.reopen(fixture='/homefx-rehearsal/two.mkv')
+        self.assertEqual(self.decide(), fixture.STALE)
+        for change in (dict(duration=7201), dict(edition='other'), dict(as_of=STOP - timedelta(seconds=1))):
+            self.reopen()
+            self.case.view = replace(self.case.view, **change)
+            self.assertEqual(self.decide(), fixture.STALE)
+        self.case.prompt.assert_not_called()
+
+    def test_changed_stop_during_confirmation_withdraws_answer(self):
+        self.reopen()
+        nested = []
+
+        def change(*_):
+            nested.append(self.decide())
+            self.save(3100)
+            return 0
+
+        self.case.prompt.side_effect = change
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.assertEqual(nested, [fixture.STALE])
+        self.assertEqual(self.restart.read.call_count, 2)
+        self.case.sample(3700)
+        self.assertFalse(self.land())
+
+    def test_changed_checkpoint_rejects_landing_once_even_after_restoration(self):
+        self.reopen()
+        self.assertEqual(self.decide(), ('resume', 3700))
+        self.save(3200)
+        self.case.sample(3700)
+        self.assertFalse(self.land())
+        self.save(3700)
+        self.assertFalse(self.land())
+        self.assertEqual(self.restart.read.call_count, 4)
+
+    def test_replaced_account_or_queued_stop_cannot_expose_position(self):
+        self.reopen()
+        self.scope = 'synthetic-b', 4
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.scope = fixture.ACCOUNT, 4
+        self.reopen()
+        read = self.open_checkpoint().read
+
+        def interrupted(*args, **kwargs):
+            activity = read(*args, **kwargs)
+            self.case.handle.callback('onPlayBackStopped')
+            return activity
+
+        self.restart.read.side_effect = interrupted
+        self.assertEqual(self.decide(), fixture.STALE)
+        self.assertTrue(self.case.handle.terminal_captured)
+        self.case.prompt.assert_not_called()
+
+    def test_final_origin_probe_switches_checkpoint_owner(self):
+        self.reopen()
+        self.assertEqual(self.decide(), ('resume', 3700))
+        self.case.sample(3700)
+        guard = self.case.origin._guard
+        probes = []
+
+        def switch():
+            guard()
+            if self.restart.read.call_count == 4:
+                probes.append(True)
+                if len(probes) == 2:
+                    self.scope = 'synthetic-b', 4
+
+        self.case.origin._guard = switch
+        self.assertFalse(self.land())
+        self.assertEqual(len(probes), 2)
+
+    def test_public_resume_cannot_inject_an_unverified_offset(self):
+        self.case.start()
+        with self.assertRaises(TypeError):
+            self.case.menu._menu.resume_local(self.case.handle, started_ns=0, as_of=fixture.NOW,
+                                              read=self.case.read, prompt=self.case.prompt,
+                                              restart_read=lambda: self.case.view.trakt)
+        self.case.prompt.assert_not_called()
