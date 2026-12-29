@@ -13,8 +13,8 @@ def _snapshot(values):
     return tuple(values)
 
 
-def _read_streams(player, active):
-    values = player.getAvailableSubtitleStreams()
+def _read_streams(read, active):
+    values = read()
     snapshot = _snapshot(values)
     # The ownership probe can pump a callback that edits a shared stream list.
     if active() is not True or _snapshot(values) != snapshot:
@@ -22,11 +22,11 @@ def _read_streams(player, active):
     return snapshot
 
 
-def _streams(player, active):
+def _streams(read, active):
     # A detached list cannot reveal changes to the player during the first
     # ownership check. Take one more guarded sample, never poll or retry.
-    streams = _read_streams(player, active)
-    if streams and _read_streams(player, active) != streams:
+    streams = _read_streams(read, active)
+    if streams and _read_streams(read, active) != streams:
         return None
     return streams
 
@@ -62,23 +62,30 @@ def pick_track(player, picker, active, preferred=None):
     try:
         if active() is not True:
             return 'stale'
+        setter = getattr_static(player, 'setSubtitleStream', None)
+        getter = getattr_static(player, 'getAvailableSubtitleStreams', None)
+        # A descriptor can redirect either half of the interaction without
+        # changing its binding. Reject it before invoking the lookup.
+        for binding in (setter, getter):
+            if type(binding) is not FunctionType and getattr_static(type(binding), '__get__', None) is not None:
+                return 'stale'
         select = player.setSubtitleStream
         if not callable(select):
             return 'unavailable'
-        binding = getattr_static(player, 'setSubtitleStream', None)
-        # A dynamic descriptor can redirect to another recorder during the
-        # last stream read without changing the descriptor itself.
-        if type(binding) is not FunctionType and getattr_static(type(binding), "__get__", None) is not None:
-            return "stale"
+        read = player.getAvailableSubtitleStreams
+        if not callable(read):
+            return 'unavailable'
 
         def current():
-            # Even the final ownership probe may replace the recorder control.
-            # Inspect the binding without invoking another property callback.
-            return active() is True and getattr_static(player, 'setSubtitleStream', None) is binding
+            # Even a final ownership probe may replace the stream reader
+            # with one returning old labels for a different track order.
+            return (active() is True
+                    and getattr_static(player, 'setSubtitleStream', None) is setter
+                    and getattr_static(player, 'getAvailableSubtitleStreams', None) is getter)
 
         if not current():
             return 'stale'
-        streams = _streams(player, current)
+        streams = _streams(read, current)
         if streams is None:
             return 'stale'
         if not streams:
@@ -96,7 +103,7 @@ def pick_track(player, picker, active, preferred=None):
         control = player.setSubtitleStream
         if not callable(control):
             return 'unavailable'
-        if not _same_control(select, control) or not current() or _streams(player, current) != streams:
+        if not _same_control(select, control) or not current() or _streams(read, current) != streams:
             return 'stale'
     except Exception:  # noqa: BLE001 - never expose player or picker exception text
         return 'unavailable'
@@ -105,7 +112,7 @@ def pick_track(player, picker, active, preferred=None):
         if select(choice) is not None or active() is not True:
             return 'uncertain'
         # The stream at this index can change during the void setter.
-        if _same_control(select, player.setSubtitleStream) and current() and _streams(player, current) == streams:
+        if _same_control(select, player.setSubtitleStream) and current() and _streams(read, current) == streams:
             return 'selected'
     except Exception:  # noqa: BLE001 - the setter may already have applied the change
         return 'uncertain'

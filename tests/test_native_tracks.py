@@ -137,6 +137,39 @@ class ManualTrackTests(unittest.TestCase):
         self.assertEqual(self.pick(lambda _: 0), 'uncertain')
         self.select.assert_called_once_with(0)
 
+    def test_reader_swap_during_last_probe_cannot_hide_a_changed_track_order(self):
+        for stage, reads in (('picker', 2), ('setter', 4), ('result', 6)):
+            with self.subTest(stage=stage):
+                order = ['eng', 'spa']
+                recorder = Mock()
+                original = recorder.getAvailableSubtitleStreams
+                original.side_effect = order.copy
+                replacement = Mock(return_value=order.copy())
+                applied = []
+                recorder.setSubtitleStream.side_effect = lambda index: applied.append(order[index])
+                picker = Mock(return_value=0)
+
+                def active():
+                    if original.call_count == reads:
+                        order.reverse()
+                        recorder.getAvailableSubtitleStreams = replacement
+                    return True
+
+                result = pick_track(recorder, picker, active)
+                self.assertEqual(result, 'uncertain' if stage == 'result' else 'stale')
+                self.assertEqual(applied, ['eng'] if stage == 'result' else [])
+                self.assertEqual(picker.call_count, int(stage != 'picker'))
+                replacement.assert_not_called()
+
+    def test_dynamic_stream_property_cannot_establish_a_stable_reader(self):
+        getter = PropertyMock(return_value=self.read)
+        type(self.player).getAvailableSubtitleStreams = getter
+        picker = Mock(return_value=0)
+        self.assertEqual(self.pick(picker), 'stale')
+        getter.assert_not_called()
+        picker.assert_not_called()
+        self.select.assert_not_called()
+
     def test_replacement_during_last_stream_read_blocks_both_controls(self):
         replacement = Mock(return_value=None)
 

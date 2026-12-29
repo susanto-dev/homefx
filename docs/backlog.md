@@ -131,10 +131,10 @@ for both Development builds. MIT remains in force.
   profile’s focus or reading resume data for its callback, even when both
   profiles share a generation. Keep external
   wait time separate from discovery.
-- P04 keeps the embedded subtitle choice tied to the recorder control
-  shown at selection. A profile or saved view change cancels the choice
-  before dispatch, even with the same generation. A replacement during dispatch leaves the outcome
-  uncertain. Do not retry automatically.
+- P04 [checks both subtitle controls](../tests/test_native_tracks.py).
+  A change to the stream reader, setter, profile or saved view before
+  dispatch blocks selection. If a control changes during dispatch,
+  leave the outcome uncertain and never retry automatically.
 - P06 rechecks the completion decision before approving Next and before
   opening its source picker. If refreshing the successor invalidates the
   original list, stop before reading series progress again. Losing reporting
