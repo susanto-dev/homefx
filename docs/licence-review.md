@@ -1,10 +1,39 @@
 # R7 compatibility review
 
-**Pending as of 2026-12-29. Keep MIT.** This inventory covers
+**Pending as of 2026-12-29. Keep MIT.** The initial inventory covers
 [PR #240 at f0044c2](https://github.com/susanto-dev/homefx/tree/f0044c274ad272e55b45fb5670a150bcdfe87c51).
 It supplies evidence for [G01 and G02](playback-plan.md#licence-compatibility-review).
 It grants no legal clearance. Confirm the scope and repeat the checks on
 the proposed release before any licence change.
+
+## Retained source comparison
+
+At [01b4323](https://github.com/susanto-dev/homefx/tree/01b4323b15d1233439849ff7434666c238506e3b)
+on 29 December 2026, all 111 ZIPs matched their [inventory hashes](../releases/inventory.json)
+and their bytes at first inclusion on main. The first-parent history of
+`releases/archives/*.zip` showed 111 additions and no modifications or
+deletions. All 4,454 member contents matched the corresponding Git blobs
+under `addons/`, including the MIT notices.
+
+To repeat the comparison, find each archive's first main revision with
+`git log --first-parent --diff-filter=A 01b4323 -- <archive>`. Compare
+each uncompressed member with `git show <revision>:addons/<member>`.
+Use these revision details when tracing a report or checking rollback.
+
+- Preview 0.8.0 entered the archive alongside 0.9.0 in
+  [#8](https://github.com/susanto-dev/homefx/pull/8). Six members differ
+  from the newer source there. Use the earlier [3468381](https://github.com/susanto-dev/homefx/tree/346838145b1161c673d4c1bd3558c0aad5ba6bff)
+  for all 0.8.0 members.
+- Preview 0.14.1, 0.17.11 and 0.17.52 changed during review before landing
+  in [#16](https://github.com/susanto-dev/homefx/pull/16),
+  [#44](https://github.com/susanto-dev/homefx/pull/44) and
+  [#190](https://github.com/susanto-dev/homefx/pull/190), respectively.
+  The first feature branch copies differ from the retained ZIPs. Use
+  the merged revisions for all three.
+
+This comparison establishes source matches for archived files only.
+It cannot authenticate a publisher, prove ownership, verify every past
+deployment or establish complete corresponding source for a future licence.
 
 ## Skin prototype and published archives
 
@@ -202,7 +231,7 @@ no trademark rights in the HomeFX name or artwork.
 
 | Area | Evidence and next check |
 |---|---|
-| Rights | Full Git history through a83d144 has 354 non-merge commits with one author name, Susanto Budi Nugroho, and two author addresses. No Co-authored-by trailers were found. Confirm the rights of the named copyright holder, susanto-dev, including any contributions, employer claims or imported material. Git attribution alone cannot establish those rights. |
+| Rights | Full Git history through 01b4323 has 408 non-merge commits with one author name, Susanto Budi Nugroho, and two author addresses. No Co-authored-by trailers were found. Confirm the rights of the named copyright holder, susanto-dev, including any contributions, employer claims or imported material. Git attribution alone cannot establish those rights. |
 | Artwork | The README describes original placeholders. The poster and fanart date to `c4286e1`. Only the icon changed in `cff39d2`. Verify creation records and reuse rights for each image. Keep separate evidence for logo and name rights. |
 | Kodi and services | Recheck Kodi branding for channel or artwork changes. The [checker evaluation](tooling-licenses.md) is incomplete. Confirm [Trakt access](trakt-authentication.md), [Real-Debrid terms](playback-plan.md#security-terms-and-costs), [subtitle service conditions](subtitle-feasibility.md), applicable privacy rules and attribution before expanding use. No service permission follows from a code licence. |
 | Distribution | Review proposed origin and modification notices and trademark reservations against [GPLv3 section 7](https://opensource.org/license/gpl-3-0). Check corresponding source delivery and distinguish official releases from forks. SHA-256 alone cannot authenticate a publisher. Verify signing, official IDs and reporting instructions separately. |

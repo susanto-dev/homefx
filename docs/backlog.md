@@ -239,7 +239,8 @@ consent and rights clearance remain separate from passing automated tests.
   keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
   excludes tagged seek gaps and pauses. Verify Trakt’s exact
   boundary and the cross-device prompt before live use.
-- **R7** — All 111 published packages use MIT. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
+- **R7** — All 111 published packages use MIT. The [source comparison](licence-review.md#retained-source-comparison)
+  matched 4,454 members and identifies the earlier source for Preview 0.8.0. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
   covers add-on names and publisher identification. HomeFX rights remain open. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
   covers all 32 locked names, including separate terms for bundled data. Verify historical notices
   independently of future licence text before considering relicensing.
