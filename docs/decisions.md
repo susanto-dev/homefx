@@ -517,3 +517,14 @@ Target portability across Kodi platforms for all HomeFX add-ons. Verify
 capabilities per feature before claiming support. Preserve private storage
 and verified TLS requirements. Keep platform audits outside Android startup,
 widget refresh and playback paths. See the [verification plan](development.md#platform-verification).
+
+## 2026-12-29 — Video downloads for offline use
+
+The owner wants movies and episodes available while travelling without
+internet, across Kodi platforms. Prioritise Android with the existing
+Arctic skin. Keep the feature accessible through ordinary Video folders.
+
+[Batch P07](playback-plan.md#video-downloads-for-offline-use) starts with
+synthetic copies. Permission to stream or access a Cloud item alone
+cannot authorize retaining a copy. Actual provider eligibility, storage
+and device trials remain open. No real transfers or playback are enabled.

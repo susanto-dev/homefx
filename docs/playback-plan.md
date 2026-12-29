@@ -536,6 +536,30 @@ must use pure synchronous owner and cancellation probes. Preserve the
 callback handle from dispatch and supply fresh rows after terminal
 delivery. A new choice supersedes an unclaimed return.
 
+### Video downloads for offline use
+
+P07 is separate from browsing downloads held in a remote Cloud account.
+A traveller needs the bytes and enough local information to choose the
+right title while disconnected. Keep startup and widget refresh free of
+download scans. Use ordinary Video actions regardless of skin.
+
+1. **Save a selected movie or episode.** Require an explicit offline grant
+   and confirmation. Check private storage and space before accepting
+   chunks. Only publish a complete copy with matching length and digest.
+   [Store tests](../tests/test_offline_download.py) use invented bytes in
+   memory. The fixture limits are test bounds, not media size policy.
+2. **Reopen offline.** Use the same private backing and local authorization
+   evidence. [Video checks](../tests/test_widget_download.py) must work
+   without contacting Trakt or a provider. Require a separate choice
+   before the recording player runs. Missing access or a changed copy
+   stops the action without a network fallback.
+3. **Qualify storage and playback.** A new fixture reader is not a device
+   restart. Verify persistent storage, cancellation, disk exhaustion,
+   interrupted writes, deletion and profile isolation before enabling
+   real downloads. Test in airplane mode after a full Kodi restart on
+   Android first. Repeat on Linux, macOS and Windows. Require an approved
+   source with offline rights and a reviewed local Kodi adapter.
+
 ### Existing Cloud download from Video
 
 Select an existing fabricated download from Cloud or supply its explicit

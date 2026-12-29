@@ -69,6 +69,19 @@ def _storage(os_name, fchmod, sqlite):
     return 'requires profile permission and SQLite transaction checks'
 
 
+def download_storage(*, private, atomic, writable, free_bytes, reserve_bytes, quota):
+    """Simulate an empty private volume. Never probe a host path on widget startup."""
+    from tools.offline_download import MAX_QUOTA, PrivateStorage
+
+    if private is not True or atomic is not True or writable is not True:
+        return None
+    if (any(type(n) is not int or n < 0 for n in (free_bytes, reserve_bytes, quota))
+            or quota > MAX_QUOTA):
+        return None
+    budget = min(quota, free_bytes - reserve_bytes)
+    return PrivateStorage(budget) if budget > 0 else None
+
+
 def audit():
     return {
         'source_manifests': manifests(),

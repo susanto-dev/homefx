@@ -5,6 +5,8 @@
 **Video first.** Keep [existing Arctic widgets](widgets.md) on Android as the
 first acceptance path. Check [platform compatibility](development.md#platform-verification)
 under B10 and Q04. Optional skin work must not delay the plugin.
+P07 adds [offline viewing](decisions.md#2026-12-29--video-downloads-for-offline-use)
+to the Video plan. The updated count includes this new scope.
 
 B10, P04 and Q04 now cover a [selected movie return](playback-plan.md#return-to-a-selected-list)
 and a first-open versus reopen comparison for saved widgets and paged
@@ -163,12 +165,12 @@ subtitle events, and cancellation before resolution.
 | Work remaining | Items | Next evidence |
 |---|---:|---|
 | Device and browsing checks | 18 | Restore one saved row, compare lists and history with consent, then test Preview upgrades on a disposable profile. |
-| Native playback and provider sessions | 10 | Check callback identity across local, supplied and provider routes. Verify local media on TV before trying an authorized provider link. |
+| Native playback, offline copies and provider sessions | 11 | Check callback identity across local, supplied and provider routes. Verify local media on TV before trying an authorized provider link. |
 | Lists, corrections and reporting | 4 | Verify corrections and reporting across restarts without replaying uncertain actions. |
 | Access, optional adapters and rights | 4 | Complete the [licence review](licence-review.md). Keep Trakt private and Umbrella optional. |
 | Release and security safeguards | 5 | Maintain dependency audits and rollback checks. Verify private findings when available. |
 
-The [item mapping](#what-remains-across-the-41-active-items) counts each item
+The [item mapping](#what-remains-across-the-42-active-items) counts each item
 once. No further policy choice blocks offline work. Device evidence, service
 consent and rights clearance remain separate from passing automated tests.
 
@@ -238,7 +240,7 @@ after a full Kodi restart. Preserve the working login, list selections and
 Arctic Zephyr Reloaded 3.0.3 layout. The separate Development program passed
 its own account lifecycle.
 
-### What remains across the 41 active items
+### What remains across the 42 active items
 
 Each item appears once below under its main remaining check or decision.
 The item counts include ongoing safeguards and do not measure completion.
@@ -249,6 +251,7 @@ The item counts include ongoing safeguards and do not measure completion.
 | Check browsing and performance | B03, B04, B07, B08, B09, B11, T02, T04, T05, T07 | Compare two lists and [filtered search](../tests/test_catalogue_search_journey.py). Check [movie filters](progress-workloads.md#combined-movie-filters) and [episode rows](progress-workloads.md#saved-episode-rows-across-midnight) against known history. Test account switching separately with consent. |
 | Verify Preview upgrades | B01, R03 | Preview 0.17.4 passed private storage on TV. [Old demo URLs reopen offline](../tests/test_preview_restart.py). [Check origin and updates](testing-on-tv.md#repository-update-checkpoint) on a disposable profile. |
 | Verify native playback | P01, P03, P04, P06 | Review a gated Kodi adapter before any device trial. The [recording player](playback-plan.md#offline-local-playback) cannot establish actual callback identity, subtitle visibility or return focus. |
+| Verify offline copies | P07 | Check storage isolation, interrupted saves, offline restart and removal on each supported platform. |
 | Prepare a Real-Debrid trial | D01–D06 | Confirm registration, entitlement, storage, quota and recovery before approval. [Simulated direct links](playback-plan.md#offline-evidence-for-the-direct-path) do not establish live access. |
 | Verify list and history changes | B05, B06, T06, P05 | Verify explicit consent, single-play correction, readback after lost responses and HomeFX-only reporting for its sessions. Remote writes stay disabled. |
 | Review public access and third-party use | T08, P02, G01, G02 | Confirm licensing and service terms before widening access. Umbrella remains optional. |
@@ -677,6 +680,7 @@ Real-Debrid recovery offline. TV testing remains deferred.
 | P04 | Playback, subtitles, seek/resume, cancellation/errors | [Offline subtitle controls](subtitle-feasibility.md#offline-manual-controls) cover manual selection, search cancellation and pending stop, end or error during track choice | Check picture, sound, track identity and visibility, manual search, delay, seek, stop, errors and return navigation on TV |
 | P05 | Resume and Trakt scrobbling ownership | [Offline resume prompt](playback-plan.md#resume-and-next-episode-offers) requires a measured stop from the preceding session dispatch with matching title, file and account | R1, R8B and R9C · Verify sole reporting, Trakt completion semantics, manual corrections and account-bound resume conflicts |
 | P06 | Next aired episode / offer next aired unwatched | [Offline next offer](playback-plan.md#resume-and-next-episode-offers) requires a tagged end, a reconciled episode pair and a separate source choice. Fresh simulated series reads recheck watched state after approval and source selection | R8B · Reconcile completion before offering an aired successor. Check cancellation, failure and seek-only stops on TV |
+| P07 | Download for offline viewing | [Synthetic save and reopen](playback-plan.md#video-downloads-for-offline-use) for an authorized movie or episode | Verify durable private storage, explicit download rights, free space, restart without connectivity, local playback and deletion on each platform |
 
 ## Distribution, quality and governance
 
