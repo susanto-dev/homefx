@@ -9,6 +9,8 @@ from pathlib import Path
 import sys
 from threading import Lock
 
+from tools.action_reply import definitive_rejection
+
 _ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
 if _ADDON not in sys.path:
     sys.path.insert(0, _ADDON)
@@ -146,12 +148,13 @@ class HistoryCorrection:
             # A competing reporter can change the remaining history while
             # the recorder handles this intent. Keep the checkpoint until
             # an exclusive read confirms the exact delta.
-            if self._sole() is True and self._account() and type(result) is ActionResult:
-                if first and result.outcome in ('failed', 'not_found'):
+            if (self._sole() is True and self._account() and type(result) is ActionResult
+                    and type(result.outcome) is str and type(result.reason) is str):
+                if first and definitive_rejection(result):
                     self._closed = True
                     return result.outcome
                 reasons = ('removed',) if intent.viewing_id else ('added', 'updated')
-                if result.outcome == 'confirmed' and result.reason in reasons:
+                if result.outcome == 'confirmed' and result.reason in reasons and result.retry_after is None:
                     self._closed = True
                     return 'still_watched' if intent.stays_watched else 'confirmed'
         except Exception:

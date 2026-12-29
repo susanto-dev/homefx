@@ -9,6 +9,8 @@ from pathlib import Path
 import sys
 from threading import Lock
 
+from tools.action_reply import definitive_rejection
+
 _ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
 if _ADDON not in sys.path:
     sys.path.insert(0, _ADDON)
@@ -68,19 +70,6 @@ class Membership:
         # Both references must be writable and owned. A rename keeps the list ID.
         return (type(change.destination) is ListRef
                 and self.destination.trakt_id == change.destination.trakt_id)
-
-
-def _definitive_rejection(result):
-    # Match the action adapter's complete reply. An outcome alone cannot
-    # establish that a lost write is safe to submit again.
-    if result.outcome == 'not_found':
-        return result.reason == 'item_not_found' and result.retry_after is None
-    if result.outcome != 'failed':
-        return False
-    if result.reason == 'rate_limit':
-        return type(result.retry_after) is int and 1 <= result.retry_after <= 3600
-    return (result.retry_after is None and result.reason in
-            ('rejected', 'reauthenticate', 'forbidden', 'unavailable', 'account_limit'))
 
 
 class ListRecovery:
@@ -151,7 +140,7 @@ class ListRecovery:
                 change.operation == 'add' and result == ActionResult('already_present', 'already_in_list')):
             self._pending = None
             return result.outcome
-        if _definitive_rejection(result):
+        if definitive_rejection(result):
             # A rejected retry says nothing about the first missing reply.
             self._pending = previous
             return 'pending' if previous else result.outcome
