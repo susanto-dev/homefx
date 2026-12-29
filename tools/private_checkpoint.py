@@ -29,6 +29,12 @@ class PrivateCheckpoint:
     def _identity(self):
         try:
             account, generation = self._current()
+            return self._checkpoint_identity(account, generation)
+        except Exception:
+            return None
+
+    def _checkpoint_identity(self, account, generation):
+        try:
             if type(account) is str and type(generation) is int and 0 <= generation < 2 ** 63:
                 key = _account_key(account)
                 # Namespace only. The directory is private, not tamper-proof.

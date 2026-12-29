@@ -1,0 +1,140 @@
+"""The saved episode and the proposed successor both need stable provider IDs."""
+from dataclasses import replace
+from datetime import datetime, timezone
+from unittest import TestCase
+from unittest.mock import Mock, call
+
+from test_native_next import NEXT
+from test_native_playback import EPISODE, FIXTURE, RecordingPlayer
+from test_native_selection import source
+from test_native_series import row
+from tools.episode_origin import EpisodeOrigin
+from tools.native_playback import PlaybackResult
+from tools.native_session import RecordingSession
+from tools.widget_next import WidgetNext, WidgetSeries
+
+
+NOW = datetime(2026, 12, 29, tzinfo=timezone.utc)
+SHOW = EPISODE['show_trakt_id']
+
+
+class WidgetNextTests(TestCase):
+    def setUp(self):
+        self.guard = Mock(return_value=None)
+        original = dict(row(EPISODE, False, 31), id='trakt:episode:31', show_trakt_id=SHOW)
+        view = dict(items=[original], guard=self.guard, unsupported_count=0)
+        self.origin = EpisodeOrigin(('a' * 64, 'b' * 64, 2, 'aired_unwatched'), view, 0)
+        self.series_guard = Mock(return_value=None)
+        self.completed = row(EPISODE, True, 31)
+        self.following = row(NEXT, False, 32)
+        self.snapshot = WidgetSeries(4, NOW, [self.following, self.completed], self.series_guard)
+        self.read = Mock(return_value=self.snapshot)
+        self.proposal = WidgetNext(self.origin, 4, NEXT, 32, self.read)
+
+    def offer(self, confirm):
+        player = RecordingPlayer()
+        session = RecordingSession(player, 4, lambda: False, lambda: 4)
+        self.assertEqual(session.choose(EPISODE, [source(identity=EPISODE)], lambda _: 0,
+                                        origin=self.origin), PlaybackResult.ACCEPTED)
+        for event in ('onAVStarted', 'onPlayBackEnded'):
+            session.callbacks.callback(event)()
+        approved = session.offer_from_series(session.current, self.proposal.successor, self.proposal.rows, confirm)
+        self.assertEqual(player.items, [FIXTURE])
+        return approved
+
+    def test_cross_season_approval_rechecks_and_never_starts_the_successor(self):
+        self.read.assert_not_called()
+        prompt = Mock(return_value=True)
+        self.assertTrue(self.offer(prompt))
+        prompt.assert_called_once_with(NEXT)
+        self.assertEqual(self.read.call_args_list, [call(SHOW), call(SHOW)])
+        self.assertEqual(self.series_guard.call_count, 2)
+
+    def test_mutating_detached_fields_cannot_change_the_proposal(self):
+        following = dict(NEXT)
+        proposal = WidgetNext(self.origin, 4, following, 32, self.read)
+        following.clear()
+        proposal.successor.clear()
+        self.following['private'] = ['sensitive']
+        detached = proposal.rows(SHOW)
+        self.assertNotIn('private', detached[0])
+        detached[0].clear()
+        self.assertEqual(proposal.rows(SHOW)[0]['trakt_id'], 32)
+        self.assertEqual(proposal.successor, NEXT)
+
+    def test_original_id_replacement_before_first_read_prevents_prompt(self):
+        self.completed['trakt_id'] = 33
+        prompt = Mock()
+        self.assertFalse(self.offer(prompt))
+        prompt.assert_not_called()
+
+    def test_successor_replacement_in_prompt_cannot_be_approved_or_retried(self):
+        def confirm(_):
+            self.following['trakt_id'] = 33
+            return True
+        self.assertFalse(self.offer(confirm))
+        self.following['trakt_id'] = 32
+        self.assertIsNone(self.proposal.rows(SHOW))
+        self.assertEqual(self.read.call_count, 2)
+
+    def test_final_list_guard_changes_show_without_changing_episode_id(self):
+        def replace_show():
+            self.following['show_trakt_id'] = SHOW + 1
+        self.guard.side_effect = lambda: replace_show() if self.read.called else None
+        self.assertIsNone(self.proposal.rows(SHOW))
+
+    def test_ambiguous_or_outdated_series_never_establishes_a_relationship(self):
+        for snapshot in (replace(self.snapshot, generation=4.0), replace(self.snapshot, generation=5),
+                         replace(self.snapshot, as_of=NOW.replace(year=2025)),
+                         replace(self.snapshot, rows=[self.completed, dict(self.following, watched=None)]),
+                         replace(self.snapshot, rows=self.snapshot.rows + [row(dict(EPISODE, episode=1), False, 30)]),
+                         replace(self.snapshot, rows=[self.completed, dict(self.following, id='trakt:episode:37')]),
+                         replace(self.snapshot, guard=lambda: False), RuntimeError('private')):
+            with self.subTest(snapshot=type(snapshot)):
+                proposal = WidgetNext(self.origin, 4, NEXT, 32, Mock(side_effect=[snapshot]))
+                self.assertIsNone(proposal.rows(SHOW))
+
+    def test_origin_loss_or_wrong_show_blocks_data_access(self):
+        self.assertIsNone(self.proposal.rows(SHOW + 1))
+        self.guard.side_effect = RuntimeError('private')
+        self.assertIsNone(WidgetNext(self.origin, 4, NEXT, 32, self.read).rows(SHOW))
+        self.read.assert_not_called()
+
+    def test_explicit_regular_successor_required(self):
+        for following, ident in ((None, 32), (dict(NEXT, show_trakt_id=90), 32),
+                                  (NEXT, 32.0), (NEXT, 31), (EPISODE, 32)):
+            with self.assertRaises(ValueError):
+                WidgetNext(self.origin, 4, following, ident, self.read)
+        self.read.assert_not_called()
+
+    def test_retention_veto_is_local_and_does_not_replace_a_fresh_read(self):
+        self.assertFalse(self.proposal.retained())
+        self.assertTrue(self.proposal.rows(SHOW))
+        self.guard.reset_mock()
+        self.series_guard.reset_mock()
+        self.assertTrue(self.proposal.retained())
+        self.following['trakt_id'] = 33
+        self.assertFalse(self.proposal.retained())
+        self.following['trakt_id'] = 32
+        self.assertFalse(self.proposal.retained())
+        self.assertIsNone(self.proposal.rows(SHOW))
+        self.read.assert_called_once_with(SHOW)
+        self.guard.assert_not_called()
+        self.assertEqual(self.series_guard.call_count, 2)
+
+    def test_revision_loss_without_row_changes_retires_the_proposal(self):
+        self.assertTrue(self.proposal.rows(SHOW))
+        self.series_guard.return_value = False
+        self.assertFalse(self.proposal.retained())
+        self.series_guard.return_value = None
+        self.assertFalse(self.proposal.retained())
+        self.assertIsNone(self.proposal.rows(SHOW))
+        self.read.assert_called_once_with(SHOW)
+
+    def test_revision_is_sampled_after_the_last_origin_interaction(self):
+        def withdraw():
+            if self.read.called:
+                self.series_guard.return_value = False
+        self.guard.side_effect = withdraw
+        self.assertIsNone(self.proposal.rows(SHOW))
+        self.read.assert_called_once_with(SHOW)

@@ -1,0 +1,156 @@
+"""Widget-origin subtitle requests remain bound to one local recording."""
+from unittest import TestCase
+from unittest.mock import Mock
+
+from widget_fixtures import WidgetDirectoryFixture
+from tools.list_origin import ListOrigin
+from tools.widget_source import WidgetSource
+from tools.widget_subtitles import search_subtitles, select_subtitle
+
+
+class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.ref = self.library.widget_sources()['items'][0]['ref']
+        self.movie = ListOrigin(self.ref, self.library.widget_list(self.ref), 0)
+        self.tracks = ['private-file.srt', 'en', 'id']
+        self.source = WidgetSource(4, lambda: self.abort, lambda: 4, tracks=self.tracks)
+        self.calls.clear()
+
+    def choose(self, scope='local'):
+        def reader(identity):
+            fixture = '/homefx-rehearsal/movie.mkv' if scope == 'local' else 'https://media.example/one.mp4'
+            return [dict(identity=identity, authorized=True, generation=4, fixture=fixture)]
+        result = self.source.discover(self.movie, requested=True, local=reader, supplied=reader,
+                                      cloud=None, scope=scope, picker=lambda *_: 0)
+        self.assertEqual(result, 'accepted')
+        return self.source.local_callbacks if scope == 'local' else self.source.media_callbacks
+
+    def start(self):
+        handle = self.choose()
+        handle.callback('onAVStarted')()
+        return handle
+
+    def test_manual_paused_choice_redacts_paths_and_keeps_duplicate_language_slots(self):
+        handle = self.start()
+        self.tracks.append('EN')
+        handle.callback('onPlayBackPaused')()
+        picker = Mock(return_value=3)
+        self.assertEqual(select_subtitle(self.source, handle, picker, preferred='en', requested=True), 'selected')
+        picker.assert_called_once_with(('1. Unknown', '2. en (preferred)', '3. id', '4. en (preferred)'))
+        self.assertEqual(self.source._local.selected, [3])
+        self.assertEqual(self.source._menu._local.current.snapshot().state, 'paused')
+        self.assertEqual(self.calls, [])
+        with self.assertRaises(ValueError):
+            self.source._local.setSubtitleStream(3)
+
+    def test_rejects_before_start_implicit_old_or_direct_media_controls(self):
+        old = self.choose()
+        dialog = Mock()
+        for action in (select_subtitle, search_subtitles):
+            self.assertEqual(action(self.source, old, dialog, requested=True), 'stale')
+        old.callback('onAVStarted')()
+        for action in (select_subtitle, search_subtitles):
+            self.assertEqual(action(self.source, old, dialog, requested=1), 'ignored')
+        old.callback('onPlayBackStopped')()
+        current = self.choose('supplied')
+        current.callback('onAVStarted')()
+        for handle in (old, current):
+            for action in (select_subtitle, search_subtitles):
+                self.assertEqual(action(self.source, handle, dialog, requested=True), 'stale')
+        dialog.assert_not_called()
+
+    def test_withdrawal_after_picker_vetoes_the_actual_setter(self):
+        handle = self.start()
+
+        def withdraw(labels):
+            self.preferences.save('synthetic-a', [])
+            return 1
+
+        self.assertEqual(select_subtitle(self.source, handle, withdraw, requested=True), 'stale')
+        self.assertEqual(self.source._local.selected, [])
+
+    def test_final_origin_probe_cannot_retarget_a_track(self):
+        handle = self.start()
+        guard = self.movie._guard
+        picked = False
+
+        def choose(labels):
+            nonlocal picked
+            picked = True
+            return 0
+
+        def reorder():
+            if picked:
+                self.tracks.reverse()
+            return guard()
+
+        self.movie._guard = reorder
+        self.assertEqual(select_subtitle(self.source, handle, choose, requested=True), 'stale')
+        self.assertEqual(self.source._local.selected, [])
+
+    def test_cancellation_and_empty_list_do_not_trigger_search(self):
+        handle = self.start()
+        self.assertEqual(select_subtitle(self.source, handle, lambda _: -1, requested=True), 'cancelled')
+        self.tracks.clear()
+        picker = Mock()
+        self.assertEqual(select_subtitle(self.source, handle, picker, requested=True), 'unavailable')
+        picker.assert_not_called()
+        self.assertEqual(self.source._local.selected, [])
+
+    def test_search_never_sends_metadata_or_exposes_private_answers(self):
+        handle = self.start()
+        for answer, state in ((401, 'login_required'), (429, 'throttled'), ('no_match', 'no_match'),
+                              ('private', 'unavailable'), (RuntimeError('private'), 'unavailable')):
+            dialog = Mock(side_effect=[answer])
+            self.assertEqual(search_subtitles(self.source, handle, dialog, requested=True), state)
+            dialog.assert_called_once_with()
+        self.assertEqual(self.source._local.selected, [])
+        self.assertEqual(self.calls, [])
+
+    def test_stop_drops_search_result_and_reserves_focus_until_dialog_closes(self):
+        handle = self.start()
+        fresh = self.reopen().widget_list(self.ref)
+        observed = []
+
+        def dialog():
+            handle.callback('onPlayBackStopped')()
+            observed.append(select_subtitle(self.source, handle, Mock(), requested=True))
+            observed.append(self.source.take_focus(handle, self.ref, fresh))
+            return 'selected'
+
+        self.assertEqual(search_subtitles(self.source, handle, dialog, requested=True), 'stale')
+        self.assertEqual(observed, ['busy', None])
+        self.assertEqual(self.source.take_focus(handle, self.ref, fresh), 0)
+
+    def test_post_dispatch_access_loss_is_uncertain_and_never_retried(self):
+        handle = self.start()
+        guard = self.movie._guard
+
+        def withdraw():
+            if self.source._local.selected:
+                self.preferences.save('synthetic-a', [])
+            return guard()
+
+        self.movie._guard = withdraw
+        picker = Mock(return_value=2)
+        self.assertEqual(select_subtitle(self.source, handle, picker, requested=True), 'uncertain')
+        self.assertEqual(select_subtitle(self.source, handle, picker, requested=True), 'stale')
+        picker.assert_called_once()
+        self.assertEqual(self.source._local.selected, [2])
+
+    def test_stop_captured_during_final_origin_check_blocks_search(self):
+        handle = self.start()
+        guard = self.movie._guard
+        probes = []
+
+        def stop():
+            probes.append(len(probes))
+            if len(probes) == 2:
+                handle.callback('onPlayBackStopped')
+            return guard()
+
+        self.movie._guard = stop
+        dialog = Mock(return_value='selected')
+        self.assertEqual(search_subtitles(self.source, handle, dialog, requested=True), 'stale')
+        dialog.assert_not_called()

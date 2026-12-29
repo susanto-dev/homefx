@@ -535,6 +535,44 @@ must use pure synchronous owner and cancellation probes. Preserve the
 callback handle from dispatch and supply fresh rows after terminal
 delivery. A new choice supersedes an unclaimed return.
 
+### Local Video controls after AV start
+
+The [resume rehearsal](../tools/widget_resume.py) uses the saved movie
+or selected episode and the original local callback handle. The trusted
+fixture supplies the same synthetic account and generation as the guarded
+view. Recheck the exact title, file, edition and observation time. Local
+progress requires a measured stop on the preceding recording. The prompt
+only records a decision. A separate position sample is required to
+verify the landing.
+
+[Manual subtitles](../tools/widget_subtitles.py) use synthetic embedded
+streams. The recorder retains the chosen index only after checking the
+original view, stream order and file again. Search opens a separate
+zero-argument fixture dialog only on request. A captured stop vetoes
+controls before delivery. The dialogs share a reservation with the source
+menu and return lookup. Starting a manual subtitle interaction closes
+the startup resume window. These controls cannot seek, call a subtitle
+service or activate Kodi playback. Direct links remain outside this path.
+
+### Completion from a saved Video row
+
+Use one [completion reviewer](../tools/widget_completion.py) for the local
+recorder. Deliver AV start and the terminal event to the same callback
+handle and review each before consuming the return target. Require
+independent evidence of time played and an unchanged history entry.
+A simulated pause preserves resume eligibility. A lost reply with a
+[private checkpoint](../tests/test_widget_reporting_restart.py) blocks
+another submission even after restarting the recorder. Bind the checkpoint
+to the same synthetic account and generation. No real history is written.
+
+Only a confirmed synthetic scrobble on a tagged episode end can lead to
+a [Next prompt](../tools/widget_next.py). Supply a known successor and
+complete series evidence. A filtered widget can omit watched episodes.
+Check both Trakt episode IDs, watched state and air dates again after
+acceptance. Discard the approval before returning control to the widget.
+No automatic selection, source lookup or dispatch follows. A separate
+source choice and another series check remain for a later handoff.
+
 ### Return to Continue
 
 The [offline return journey](../tests/test_native_return_journey.py) starts

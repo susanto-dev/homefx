@@ -17,16 +17,23 @@ class WidgetSource:
     readers. No Kodi calls, external search, provider resolution or real URLs.
     """
 
-    def __init__(self, generation, cancelled, current_generation, *, clock=monotonic_ns):
+    def __init__(self, generation, cancelled, current_generation, *, clock=monotonic_ns, account=None, tracks=None):
         if not _integer(generation, 1) or not all(map(callable, (cancelled, current_generation, clock))):
             raise ValueError('invalid_widget_session')
         self._generation, self._cancelled, self._current = generation, cancelled, current_generation
+        self._account = account
         self._lock = Lock()
         self._return = self._grants = None
         self._lost = False
-        self._local, self._media = FixtureRecorder(), FixtureRecorder()
+        if tracks is None:
+            self._local = FixtureRecorder()
+        else:
+            from tools.widget_subtitles import TrackRecorder
+            self._local = TrackRecorder(tracks)
+        self._media = FixtureRecorder()
         self._menu = SourceDiscovery(generation, self._stopped, current_generation, clock=clock,
-                                     local_player=self._local, media_player=self._media)
+                                     local_player=self._local, media_player=self._media,
+                                     resume_account=account)
 
     def __reduce__(self):
         raise TypeError('noncopyable_widget_source')
@@ -57,6 +64,26 @@ class WidgetSource:
 
     def _owned(self):
         return _blocked_owner(self._stopped, self._current, self._generation) is None
+
+    def active(self, callbacks):
+        """Check one local attempt under the caller's dialog reservation.
+
+        Local controls verify the actual recorded file separately. A captured
+        stop vetoes an interaction even before its delivery releases focus.
+        """
+        binding = self._return
+        if (callbacks is None or binding is None or callbacks is not binding[0]
+                or callbacks is not self.local_callbacks or callbacks.terminal_captured):
+            return False
+        try:
+            current = self._menu._local.current
+            return (current.snapshot().state in ('playing', 'paused')
+                    and binding[1].valid() and self._owned()
+                    and FixtureRecorder.getPlayingFile(self._local) == current._selected._fixture
+                    and binding is self._return and callbacks is self.local_callbacks
+                    and not callbacks.terminal_captured)
+        except Exception:
+            return False
 
     def discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None):
         if requested is not True:
