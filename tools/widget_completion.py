@@ -36,13 +36,12 @@ class WidgetCompletion:
         self._approved = None
         self._session = source._menu._local
 
-        def submit(title, generation, attempt, sample):
-            if self._current() and unmodified(title.copy(), generation, attempt, sample) is True:
-                return outcome(title, generation, attempt, sample)
-            return None
+        def before_submit(title, generation, attempt, sample):
+            return self._current() and unmodified(title, generation, attempt, sample) is True
 
         self._review = CompletionReview(self._session, exclusive=self._current, played_through=played_through,
-                                        unmodified=unmodified, outcome=submit, restart=restart)
+                                        unmodified=unmodified, outcome=outcome, restart=restart,
+                                        before_submit=before_submit)
 
     def __reduce__(self):
         raise TypeError('noncopyable_widget_review')

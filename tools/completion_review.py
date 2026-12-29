@@ -14,7 +14,8 @@ class CompletionReview:
     attempt ID and immutable observation. No probe performs I/O or updates history.
     """
 
-    def __init__(self, session, *, exclusive, played_through, unmodified, outcome, restart=None):
+    def __init__(self, session, *, exclusive, played_through, unmodified, outcome, restart=None,
+                 before_submit=None):
         if restart is not None and type(restart) is not ReportingRestart:
             raise ValueError('invalid_reporting_checkpoint')
         # _capture is purely local. Reserve the checkpoint around the actual
@@ -24,6 +25,7 @@ class CompletionReview:
         self._played = played_through
         self._unmodified = unmodified
         self._outcome = outcome
+        self._before_submit = before_submit
         self._busy = Lock()
         self._sample = None
 
@@ -56,16 +58,31 @@ class CompletionReview:
                 return callback(dict(selection._identity), selection._generation,
                                 selection._attempt_id, sample)
 
-            def eligible():
-                return (probe(self._unmodified) is True and self._reporter._owned(selection)
-                        and probe(self._unmodified) is True
-                        and selection._verified_observation(sample.state)
+            def current():
+                return (selection._verified_observation(sample.state)
                         and selection._sequence == selection._selected._events._sequence)
 
-            try:
-                if probe(self._played) is not True or not eligible():
-                    return 'unverified'
+            def eligible():
+                return (probe(self._unmodified) is True and self._reporter._owned(selection)
+                        and probe(self._unmodified) is True and current())
 
+            def ready():
+                # A final view check can capture a delayed notification or
+                # fail. Veto before the sink so an unsent reservation can clear.
+                try:
+                    return eligible() and (self._before_submit is None
+                                           or probe(self._before_submit) is True and current())
+                except Exception:
+                    return False
+
+            try:
+                check = eligible if self._restart is not None else ready
+                if probe(self._played) is not True or not check():
+                    return 'unverified'
+            except Exception:
+                return 'unverified'
+
+            try:
                 # Only an explicit simulated service decision acknowledges
                 # the stop. Do not infer completion from a percentage.
                 decision = 'pending'
@@ -78,7 +95,7 @@ class CompletionReview:
                     return decision != 'pending'
 
                 if self._restart is not None:
-                    result = self._restart._deliver(selection._generation, eligible, submit, eligible)
+                    result = self._restart._deliver(selection._generation, ready, submit, eligible)
                     if result != 'recorded':
                         return 'unverified' if result == 'stale' else 'pending'
                 else:
