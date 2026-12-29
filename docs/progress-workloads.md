@@ -128,6 +128,26 @@ These local Python 3.12 measurements use separate `tracemalloc` samples
 and median process time per open across seven groups of three opens.
 They exclude network and TV rendering time.
 
+## Cache sizing for large saved lists
+
+Using the same fixture and timing method, a separate cold open of
+`Library.widget_list_page` loaded 2,000 fabricated movies from one saved
+list. Each movie had identifiers, title, year, release date, genres, rating,
+votes and an ASCII overview. All three cases read 23 simulated GETs and
+returned the same first 20 titles as before, with the same final guard.
+
+| Overview length | Cache result for titles | Peak Python allocations before → after | CPU time before → after |
+|---|---|---:|---:|
+| 80 | Retained | 2.04 → 2.04 MB | 35.1 → 32.0 ms |
+| 700 | Over budget | 1.93 → 0.21 MB | 29.7 → 26.5 ms |
+| 3,000 | Over budget | 6.99 → 0.41 MB | 43.2 → 25.9 ms |
+
+The cache sizes 100 rows at a time and stops counting once the serialized
+payload exceeds its budget. [Page validation](../tests/test_paged_titles.py)
+still checks every title, including duplicates past the cutoff. No partial
+entry survives. The main benefit is lower peak allocation for oversized
+results. Timings for lists that fit varied between runs.
+
 ## Mixed lists in show and movie views
 
 The [selected show test](../tests/test_selected_series.py) uses five lists of

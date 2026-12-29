@@ -37,8 +37,9 @@ class MemoryCacheTests(unittest.TestCase):
 
     def test_list_records_keep_aliases_private_at_encoded_byte_limit(self):
         ref = ListRef(7, 'me', 'Café 🎬', True)
-        value = [ref, ref]
-        size = len(json.dumps([vars(ref)] * 2, ensure_ascii=True).encode("utf-8"))
+        # Span two full sizing chunks and one partial chunk.
+        value = [ref] * 201
+        size = len(json.dumps([vars(ref)] * len(value), ensure_ascii=True).encode("utf-8"))
         small = MemoryCache(max_bytes=size - 1)
         small.put('key', value)
         self.assertEqual(small.get('key'), (False, None))
@@ -50,9 +51,19 @@ class MemoryCacheTests(unittest.TestCase):
             found, rows = cache.get('key')
             self.assertTrue(found)
             self.assertEqual(rows, value)
-            self.assertIs(rows[0], rows[1])
+            self.assertIs(rows[0], rows[-1])
             self.assertIsNot(rows[0], previous)
             previous = rows[0]
+
+    def test_sizing_stops_without_retaining_a_prefix_when_over_budget(self):
+        cache = MemoryCache(max_bytes=1024)
+        cache.put('key', ['previous'])
+        rows = [{'overview': 'x' * 100}] * 501
+        with patch('resources.lib.trakt_library.json.dumps', wraps=json.dumps) as encode:
+            cache.put('key', rows)
+        self.assertEqual(encode.call_count, 1)
+        self.assertLess(len(encode.call_args.args[0]), len(rows))
+        self.assertEqual(cache.get('key'), (False, None))
 
     def test_nonstandard_list_record_keeps_deep_copy_semantics(self):
         cache = MemoryCache()

@@ -247,6 +247,16 @@ class PagedTitleTests(WidgetDirectoryFixture, unittest.TestCase):
             self.assertEqual(issue.call_count, 1)
         self.assertEqual(self.library.widget_details(self.ref, show['item_ref'])['items'], [show])
 
+    def test_oversized_list_still_validates_titles_beyond_the_cache_budget(self):
+        self.library._cache = MemoryCache(max_bytes=1024)
+        page = self.library.widget_list_page(self.ref, 1)
+        self.assertEqual(page['total_items'], 101)
+        self.items[-1] = self.items[0]
+        self.calls.clear()
+        with self.assertRaisesRegex(ApiError, 'invalid_metadata'):
+            self.library.widget_list_page(self.ref, 1)
+        self.assertEqual(sum('/items?' in path for path in self.calls), 2)
+
     def test_uncached_page_uses_one_discovery_for_the_complete_list(self):
         self.library._cache = MemoryCache(ttl=0)
         for mode in (None, 'all'):

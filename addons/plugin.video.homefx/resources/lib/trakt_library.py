@@ -137,9 +137,17 @@ class MemoryCache:
 
         try:
             # ASCII output occupies one UTF-8 byte per character.
-            size = len(json.dumps(value, default=encode, allow_nan=False, ensure_ascii=True))
-            if size > self._max_bytes:
-                return
+            # Size large result sets a page at a time and stop once over budget.
+            # Each adjacent pair of "][" costs the same as the separating ", ".
+            if type(value) is list and len(value) > 100:
+                chunks = (value[i:i + 100] for i in range(0, len(value), 100))
+            else:
+                chunks = (value,)
+            size = 0
+            for chunk in chunks:
+                size += len(json.dumps(chunk, default=encode, allow_nan=False, ensure_ascii=True))
+                if size > self._max_bytes:
+                    return
             copied = _cache_copy(value, {})
         except (ValueError, TypeError, OverflowError, RecursionError):
             return
