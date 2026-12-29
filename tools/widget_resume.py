@@ -121,11 +121,20 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             return (active() and selection._sequence == callbacks.sequence
                     and (not startup or not selection._resume_closed and selection._sequence == 1))
 
+        def owns_progress():
+            return (source._owned() and _bound(source, account)
+                    and restart._owns(account, selection._generation)
+                    and selection._sequence == callbacks.sequence)
+
         def compared(media):
             if read_trakt is None:
                 return media
             try:
+                if not owns_progress():
+                    return None
                 activity = read_trakt()
+                if not owns_progress():
+                    return None
                 if activity is not None and (type(activity) is not Activity
                                              or activity.at is not None and not _utc(activity.at)):
                     return None
@@ -169,8 +178,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             # verifier. Only the pure owner probe and private read come last.
             return (observation is not None and compared(view) == view
                     and checkpoint() == observation
-                    and (read_trakt is None or source._owned() and _bound(source, account)
-                         and selection._sequence == callbacks.sequence))
+                    and (read_trakt is None or owns_progress()))
 
         def guarded_prompt(*args):
             if not eligible() or read_trakt is not None and not unchanged():

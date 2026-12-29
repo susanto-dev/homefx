@@ -149,3 +149,24 @@ class RestartComparisonTests(TestCase):
         self.assertFalse(self.replay.land())
         self.assertEqual(verified, [True])
         self.assertTrue(self.remote.completed)
+
+    def test_owner_switch_after_landing_blocks_final_activity_read(self):
+        self.assertEqual(self.decide(), ('resume', 1200))
+        self.case.sample(1200)
+        menu = self.case.menu._menu
+        observe = menu.observe_local_landing
+        owners = []
+
+        def switch(*args):
+            accepted = observe(*args)
+            self.replay.scope = ('synthetic-b', 4)
+            return accepted
+
+        def read():
+            owners.append(self.replay.scope)
+            return self.remote
+
+        menu.observe_local_landing = switch
+        self.read_trakt.side_effect = read
+        self.assertFalse(self.replay.land())
+        self.assertEqual(owners, [(ACCOUNT, 4)])
