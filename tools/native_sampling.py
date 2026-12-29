@@ -1,7 +1,19 @@
 """Read one position from a file-checked local recording, without scheduling polls."""
+from inspect import getattr_static
+from types import FunctionType
+
 from tools.native_capture import CapturedCallbacks
 from tools.native_playback import EventResult, PlaybackEvents
 from resources.lib.playback_events import EventError
+
+
+def _reader(player, name, source):
+    # Bind ordinary recorder methods without executing a dynamic lookup.
+    if type(source) is FunctionType and getattr_static(type(player), name, None) is source:
+        return source.__get__(player)
+    if type(source) is not FunctionType and getattr_static(type(source), '__get__', None) is not None:
+        return None
+    return source
 
 
 class PositionSampler:
@@ -22,25 +34,39 @@ class PositionSampler:
             return EventResult.BUSY
         try:
             sequence = callbacks.sequence
+            player = selection._player
+            # A timer callback can replace the other reader without changing
+            # the file or emitting a player event. Pin both for this pair.
+            time_source = getattr_static(player, 'getTime')
+            total_source = getattr_static(player, 'getTotalTime')
+            read_time = _reader(player, 'getTime', time_source)
+            read_total = _reader(player, 'getTotalTime', total_source)
+            if not callable(read_time) or not callable(read_total):
+                return EventResult.INVALID
+
+            def bound():
+                return (selection._player is player
+                        and getattr_static(player, 'getTime', None) is time_source
+                        and getattr_static(player, 'getTotalTime', None) is total_source)
 
             def active():
                 # The snapshot's owner or clock probe can capture a pause.
                 # Check its sequence before probing a possibly absent file.
                 return (callbacks.sequence == sequence and selection._recording_started()
                         and callbacks.sequence == sequence and selection._file_and_owner_active()
-                        and callbacks.sequence == sequence)
+                        and callbacks.sequence == sequence and bound())
 
             # Do not probe the playing file while a captured notification
             # still needs delivery. A failed probe permanently retires the file.
             if (selection._selected is None or selection._selected._events._sequence != sequence
                     or not active()):
                 return EventResult.STALE
-            position = selection._player.getTime()
+            position = read_time()
             if not PlaybackEvents._sample(position, None):
                 return EventResult.INVALID
             if not active():
                 return EventResult.STALE
-            duration = selection._player.getTotalTime()
+            duration = read_total()
             if not active():
                 return EventResult.STALE
             if type(duration) in (int, float) and duration == 0:
