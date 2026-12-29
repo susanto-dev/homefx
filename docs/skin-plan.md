@@ -80,3 +80,22 @@ With 100 synthetic lists of 100 entries each, the first two rows required
 two local preview calls and returned 40 cards. This bounds presentation
 work after loading the catalogue. It does not measure network, rendering,
 cache or TV startup time.
+
+## Return from details
+
+S07 uses the [original visible card](../tools/skin_details.py) to open a
+[details panel](../tools/skin_panel.py). Back restores the same filtered
+window, row and card. If the card is ambiguous, the list changes or the
+profile loses access, clear the panel and return to the chooser.
+
+The [progress view](../tools/skin_progress.py) uses the same resume choice
+as Video. A corrected snapshot replaces the old position. Conflicting
+positions and incompatible editions show a prompt without an offset.
+For a series, show Next only after reconciling a completed episode with
+the supplied successor and series snapshot. Recheck row access before
+displaying the result, even after reading the progress fixture.
+
+[Panel tests](../tests/test_skin_panel.py) simulate a correction, revocation
+and profile change. This display does not request a source or start a player.
+The recording-player journey, Kodi controls and on-device Back behaviour
+still need integration checks.

@@ -67,6 +67,8 @@ class HomeWindow:
     state: str
     rows: tuple = ()
     next_id: int | None = None
+    revision: object = None
+    control: int | None = None
 
 
 def home_window(rows, control, *, first=None, count=2):
@@ -101,4 +103,5 @@ def home_window(rows, control, *, first=None, count=2):
     except PlaylistError:
         return HomeWindow('unavailable')
     end = start + len(visible)
-    return HomeWindow('ready', tuple(visible), headers[end].id if end < len(headers) else None)
+    return HomeWindow('ready', tuple(visible), headers[end].id if end < len(headers) else None,
+                      revision, control)
