@@ -136,3 +136,80 @@ class ManualTrackTests(unittest.TestCase):
         self.select.side_effect = TimeoutError('private')
         self.assertEqual(self.pick(lambda _: 0), 'uncertain')
         self.select.assert_called_once_with(0)
+
+    def test_replacement_during_last_stream_read_blocks_both_controls(self):
+        replacement = Mock(return_value=None)
+
+        def streams():
+            if self.read.call_count == 4:
+                self.player.setSubtitleStream = replacement
+            return ['eng']
+
+        self.read.side_effect = streams
+        self.assertEqual(self.pick(lambda _: 0), 'stale')
+        self.select.assert_not_called()
+        replacement.assert_not_called()
+
+    def test_replacement_during_setter_is_uncertain_and_never_retried(self):
+        replacement = Mock(return_value=None)
+
+        def swap(_):
+            self.player.setSubtitleStream = replacement
+
+        self.select.side_effect = swap
+        self.assertEqual(self.pick(lambda _: 0), 'uncertain')
+        self.select.assert_called_once_with(0)
+        replacement.assert_not_called()
+
+    def test_repeated_bound_method_lookup_keeps_the_same_recorder(self):
+        calls = []
+
+        class Recorder:
+            def getAvailableSubtitleStreams(self):
+                return ['eng']
+
+            def setSubtitleStream(self, index):
+                calls.append(index)
+
+        self.assertEqual(pick_track(Recorder(), lambda _: 0, lambda: True), 'selected')
+        self.assertEqual(calls, [0])
+
+    def test_final_ownership_check_cannot_swap_control(self):
+        replacement = Mock(return_value=None)
+
+        def active():
+            if self.read.call_count == 4:
+                self.player.setSubtitleStream = replacement
+            return True
+
+        self.assertEqual(pick_track(self.player, lambda _: 0, active), 'stale')
+        self.select.assert_not_called()
+        replacement.assert_not_called()
+
+    def test_unchanged_property_can_redirect_to_a_different_recorder(self):
+        replacement = Mock(return_value=None)
+        type(self.player).setSubtitleStream = PropertyMock(side_effect=[self.select, replacement])
+        self.assertEqual(self.pick(lambda _: 0), 'stale')
+        self.select.assert_not_called()
+        replacement.assert_not_called()
+
+    def test_dynamic_setter_may_redirect_during_last_stream_read(self):
+        original, replacement = Mock(return_value=None), Mock(return_value=None)
+
+        class Recorder:
+            control = original
+            reads = 0
+
+            @property
+            def setSubtitleStream(self):
+                return self.control
+
+            def getAvailableSubtitleStreams(self):
+                self.reads += 1
+                if self.reads == 4:
+                    self.control = replacement
+                return ['eng']
+
+        self.assertEqual(pick_track(Recorder(), lambda _: 0, lambda: True), 'stale')
+        original.assert_not_called()
+        replacement.assert_not_called()

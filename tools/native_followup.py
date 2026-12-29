@@ -11,8 +11,15 @@ class NextOffer:
         self._recheck = recheck
         self.local_policy = local_policy
 
+    def permitted(self):
+        """Check the completion policy without another series read."""
+        try:
+            return self.local_policy is None or self.local_policy() is True
+        except Exception:
+            return False
+
     def pick(self, picker, labels):
-        if not self.previous._eligible('ended'):
+        if not self.previous._eligible('ended') or not self.permitted():
             return -1
         choice = picker(labels)
         if type(choice) is not int or not 0 <= choice < len(labels):

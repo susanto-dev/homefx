@@ -98,10 +98,16 @@ class HistoryRestart(PrivateCheckpoint):
                 return 'unavailable'
             if start:
                 return 'pending'
-            if generation() != version:
-                return 'stale'
+            # The first read reconstructs the baseline before the
+            # in-memory correction session exists. Guard it here too.
             try:
+                if self._sole() is not True:
+                    return 'blocked'
+                if generation() != version:
+                    return 'stale'
                 fresh = self._read(version, kind, title)
+                if self._sole() is not True:
+                    return 'blocked'
             except Exception:
                 return 'pending'
             if (generation() != version or type(fresh) is not HistoryView

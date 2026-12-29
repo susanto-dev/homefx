@@ -13,7 +13,7 @@ The candidate adds one ZIP to the 109 published records. Its SHA-256 is
 All 42 members match the Preview source. Compared with 0.17.95, the
 manifest version and two search and library modules changed. There are
 no new imports, artwork or licence changes. The separate Development
-Video entry point also changed. Review its configured ZIP separately.
+Video entry point also changed. The offline check below uses fabricated settings.
 
 ## Candidate comparison
 
@@ -50,7 +50,7 @@ for byte. Both manifests declare MIT and both notices match [LICENSE](../LICENSE
 
 ## Offline Development package check
 
-At `791fbb2`, built both 0.1.0 ZIPs in temporary directories with
+At `149b9e1`, built both 0.1.0 ZIPs in temporary directories with
 [the fabricated configuration](../tests/test_development_download.py) and
 [the offline builder](../tools/build_development_test.py). Both SHA-256
 sidecars and CRC checks passed. Deployment configuration can change these ZIPs.
@@ -61,12 +61,16 @@ sidecars and CRC checks passed. Deployment configuration can change these ZIPs.
 | Development video | 41 (36 Python files, three PNGs, manifest and licence) | Configuration JSON and build JSON |
 
 Both manifests declare MIT. Both configurations matched the fixture. The
-video build record identified 0.17.95 and matched an independent calculation
+video build record identified 0.17.96 and matched an independent calculation
 of the runtime fingerprint from the sorted, length-prefixed paths and bytes.
+The runtime SHA-256 was
+`c69457f723b6d5f0f367d427bef307a5c91b8e11d356387800f097ee6ebe0c96`.
+This identifies the packaged source before adding the build and
+configuration records. Verify the configured download separately.
 
 ## Release compatibility blocker
 
-All 109 archives in the 0.17.95 candidate matched their inventory hashes.
+All 110 archives in the 0.17.96 candidate matched their inventory hashes.
 Each had one licence file matching the current root notice and an MIT
 manifest declaration. [Repository generation](../tools/repository.py)
 and [verification](../tools/verify_repository.py) compare historical notices

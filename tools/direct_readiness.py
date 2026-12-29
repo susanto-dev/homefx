@@ -2,6 +2,8 @@
 import sys
 from pathlib import Path
 
+from tools.direct_restart import DirectRestart
+
 _ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
 if _ADDON not in sys.path:
     sys.path.insert(0, _ADDON)
@@ -72,7 +74,14 @@ def recheck(session, cancelled, generation):
         blocked = _interruption(cancelled)
         if blocked:
             return blocked
-        return 'ready' if _integer(latest, 1) and latest == generation else 'changed'
+        if not _integer(latest, 1) or latest != generation:
+            return 'changed'
+        # Another recording may have lost its acknowledgement during the
+        # account read or confirmation without changing the grant. Do not
+        # offer a blocked choice. The eventual submission checks again.
+        if isinstance(session, DirectRestart) and session.recovery(expected_generation=generation) != 'idle':
+            return 'unavailable'
+        return 'ready'
     except AuthError as error:
         return 'changed' if error.args == ('session_changed',) else 'unavailable'
     except Exception:  # noqa: BLE001 - keep local state failures private

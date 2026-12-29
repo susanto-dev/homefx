@@ -46,9 +46,15 @@ class DirectRestart(PrivateCheckpoint):
             return 'unavailable'
         return 'uncertain' if tuple(row[2:]) == identity else 'stale'
 
-    def recovery(self):
-        """Consult only local state. A pending record proves no definitive result."""
-        return self._transaction(self._state)
+    def recovery(self, *, expected_generation=None):
+        """Check the journal and optional grant together without a provider read."""
+        def inspect(identity, row):
+            if expected_generation is not None and (
+                    not _integer(expected_generation, 1) or identity[1] != expected_generation):
+                return 'stale'
+            return self._state(identity, row)
+
+        return self._transaction(inspect)
 
     def unrestrict(self, link, *, expected_generation, cancelled):
         """Spend a confirmed synthetic request through the original grant guards."""

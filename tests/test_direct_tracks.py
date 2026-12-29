@@ -87,3 +87,18 @@ class EmbeddedTracksTests(unittest.TestCase):
         self.assertEqual(states, [True])
         self.player.getAvailableSubtitleStreams.assert_not_called()
         self.assertFalse(self.tracks.busy)
+
+    def test_replaced_control_requires_a_new_choice_even_for_identical_streams(self):
+        original = self.player.setSubtitleStream
+        replacement = Mock(return_value=None)
+
+        def swap(_):
+            self.player.setSubtitleStream = replacement
+            return 0
+
+        self.assertEqual(self.tracks.select_subtitle(swap, requested=True), 'stale')
+        original.assert_not_called()
+        replacement.assert_not_called()
+        self.assertFalse(self.tracks.busy)
+        self.assertEqual(self.tracks.select_subtitle(lambda _: 1, requested=True), 'selected')
+        replacement.assert_called_once_with(1)

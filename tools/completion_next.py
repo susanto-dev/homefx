@@ -38,11 +38,17 @@ def review_and_offer(review, selection, successor, read_rows, prompt):
                                                    selection._attempt_id, sample) is True
                 and (restart is None or restart.owns(selection._generation)))
 
+    def approval_policy():
+        # Keep both checkpoints current through approval, source choice
+        # and final dispatch without another series read.
+        return policy() and (restart is None or restart.recovery() == 'idle')
+
     def current():
         # At the final series read the session has already reserved the
         # successor. Check the original attempt, never session.current.
-        return (policy() and selection._eligible('ended')
-                and (restart is None or restart.recovery() == 'idle'))
+        # Ownership probes can also process corrections. Verify policy
+        # after the probe before sharing the series ID with the reader.
+        return policy() and selection._eligible('ended') and approval_policy()
 
     def series(show):
         if not current():
@@ -51,13 +57,7 @@ def review_and_offer(review, selection, successor, read_rows, prompt):
         return rows if current() else None
 
     def confirm(identity):
-        return current() and policy() and prompt(identity) is True
-
-    def dispatch_policy():
-        # The last owner probe can finish a manual correction after the
-        # third series read. Recheck both local journals under their common
-        # reservation before dispatch. Never fetch another series snapshot.
-        return policy() and (restart is None or restart.recovery() == 'idle')
+        return current() and prompt(identity) is True
 
     session = review._reporter._session
-    return status, session.offer_from_series(selection, following, series, confirm, local_policy=dispatch_policy)
+    return status, session.offer_from_series(selection, following, series, confirm, local_policy=approval_policy)

@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
+from test_account_assembly_workflows import response
 from test_debrid_readiness import ACCOUNT, THROTTLED, DebridFixture
 from test_direct_journey import EPISODE, MEDIA, RESOLVED, SOURCE
 from test_direct_readiness_journey import YES
@@ -117,3 +118,63 @@ class DirectRestartTests(DebridFixture, unittest.TestCase):
         self.assertEqual(len(self.network.calls), before)
         self.provider._path.unlink()
         self.assert_blocked('unavailable')
+
+    def test_pending_resolution_during_prompt_invalidates_the_open_choice(self):
+        first = self.session
+        selection = self.prepare()
+        self.restart()
+        before = len(self.network.calls)
+        self.network.responses.extend([ACCOUNT, RESOLVED[:-5]])
+        outcomes = []
+
+        def confirm(_):
+            outcomes.append(first.play_with_recovery(*selection))
+            return YES
+
+        self.assertEqual(self.session.prepare(EPISODE, SOURCE, confirm), ('unavailable', None, None))
+        self.assertEqual(outcomes, [(PlaybackResult.RESOLVE_FAILED, 'uncertain')])
+        self.assertEqual(len(self.network.calls), before + 2)
+        self.assert_blocked('uncertain')
+
+    def test_pending_resolution_during_account_read_prevents_prompt(self):
+        first = self.session
+        selection = self.prepare()
+        self.restart()
+        before = len(self.network.calls)
+        self.network.responses.extend([ACCOUNT, RESOLVED[:-5]])
+        outcomes = []
+        account = self.provider._session.account
+        self.confirm.reset_mock()
+
+        def competing_read(**kwargs):
+            result = account(**kwargs)
+            outcomes.append(first.play_with_recovery(*selection))
+            return result
+
+        with patch.object(self.provider._session, 'account', competing_read):
+            self.assertEqual(self.session.prepare(EPISODE, SOURCE, self.confirm), ('unavailable', None, None))
+        self.confirm.assert_not_called()
+        self.assertEqual(outcomes, [(PlaybackResult.RESOLVE_FAILED, 'uncertain')])
+        self.assertEqual(len(self.network.calls), before + 2)
+        self.assert_blocked('uncertain')
+
+    def test_definitive_reauth_survives_restart_and_requires_fresh_confirmation(self):
+        selection = self.prepare()
+        before = len(self.network.calls)
+        self.network.responses.append(response({'error': 'private'}, 401))
+        self.assertEqual(self.session.play_with_recovery(*selection), (PlaybackResult.RESOLVE_FAILED, 'reauth'))
+        self.restart()
+        self.assertEqual(self.provider.recovery(), 'idle')
+        self.assertEqual(self.session.prepare(EPISODE, SOURCE, self.confirm), ('disconnected', None, None))
+        self.assertEqual(len(self.network.calls), before + 1)
+        self.login('replacement')
+        self.restart()
+        before = len(self.network.calls)
+        self.assertEqual(self.provider.recovery(expected_generation=selection[2]), 'stale')
+        self.assertEqual(self.session.play(*selection), PlaybackResult.SOURCE_MISSING)
+        self.assertEqual(len(self.network.calls), before)
+        fresh = self.prepare()
+        self.assertNotEqual(fresh[2], selection[2])
+        self.assertEqual(self.confirm.call_count, 2)
+        self.assertEqual(len(self.network.calls), before + 1)
+        self.player.assert_not_called()
