@@ -63,6 +63,45 @@ class WidgetNextChoiceTests(TestCase):
         index = self.case.source.take_focus(current, self.case.route, view)
         self.assertEqual(view['items'][index]['trakt_id'], 104)
 
+    def _withdraw_previous_during_read(self, number):
+        case = self.case
+        previous = Mock(return_value=None)
+        snapshot = case.read.return_value
+
+        def read(_):
+            if case.read.call_count == number - 1:
+                return replace(snapshot, guard=previous)
+            if case.read.call_count == number:
+                previous.return_value = False
+            return replace(snapshot)
+
+        case.read.side_effect = read
+        return previous
+
+    def test_post_prompt_refresh_cannot_replace_revoked_proposal(self):
+        case = self.case
+        previous = self._withdraw_previous_during_read(2)
+        self.assertEqual(case.report(), ('watched', False))
+        case.prompt.assert_called_once_with(fixture.NEXT)
+        previous.return_value = None
+        self.assertEqual(case.report(), ('duplicate', False))
+        case.outcome.assert_called_once()
+        self.assertEqual(self.choose(), 'unavailable')
+        self.assertIsNone(case.following.rows(22))
+        self.assertEqual(case.read.call_count, 2)
+        self.local.assert_not_called()
+        self.assertEqual(case.source.recorded, (fixture.FILE,))
+
+    def test_final_refresh_cannot_replace_revoked_approval(self):
+        previous = self._withdraw_previous_during_read(3)
+        self.approve()
+        self.assertNotEqual(self.choose(), 'accepted')
+        previous.return_value = None
+        self.assertEqual(self.choose(), 'unavailable')
+        self.assertEqual(self.case.read.call_count, 3)
+        self.case.outcome.assert_called_once()
+        self.assertEqual(self.case.source.recorded, (fixture.FILE,))
+
     def test_back_spends_approval_without_third_read(self):
         self.approve()
         self.picker.return_value = -1

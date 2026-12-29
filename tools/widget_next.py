@@ -145,7 +145,6 @@ class WidgetNext:
             return False
         try:
             self._candidate(origin)
-            previous = self._latest
             if policy is not None and policy() is not True:
                 raise ValueError
             snapshot = self._fresh(self._completed['show_trakt_id'])
@@ -153,9 +152,7 @@ class WidgetNext:
                 raise ValueError
             # Both views can process a late revision. Only pure checks may
             # follow their final probes, including a check of the old offer.
-            self._checked(previous)
-            self._checked(snapshot)
-            self._latest = snapshot
+            self._retain(snapshot)
             self._read = None
             return True
         except Exception:
@@ -163,6 +160,15 @@ class WidgetNext:
             return False
         finally:
             self._lock.release()
+
+    def _retain(self, snapshot):
+        # A refresh or view probe can invalidate the evidence the viewer saw.
+        # Check it before replacement, scanning a shared snapshot only once.
+        if self._latest is not None and self._latest is not snapshot:
+            self._checked(self._latest)
+        rows = self._checked(snapshot)
+        self._latest = snapshot
+        return rows
 
     def _fresh(self, show_id):
         snapshot = self._read(show_id)
@@ -187,12 +193,7 @@ class WidgetNext:
             if (self._read is None or not _integer(show_id, 1) or show_id != self._completed['show_trakt_id']
                     or check_origin is not None and not check_origin()):
                 raise ValueError
-            snapshot = self._fresh(show_id)
-            # The origin guard may process a revision or row change.
-            # Sample the pure revision flag after that interaction.
-            rows = self._checked(snapshot)
-            self._latest = snapshot
-            return rows
+            return self._retain(self._fresh(show_id))
         except Exception:
             self._read = self._latest = None
             return None
