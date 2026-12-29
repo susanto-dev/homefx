@@ -83,6 +83,11 @@ actions disabled and MIT unchanged pending the relevant checks.
 
 ### Recovery after interrupted confirmation
 
+R2 and R3 [reject nested access](playback-plan.md#recovery-during-confirmation)
+to the same journal on the dialog thread. A synthetic second list choice
+took a median 254 ms before and 0.03 ms after the change across five local
+runs. Measure actual dialog responsiveness separately on Android.
+
 R2 and R3 now share [saved Video actions](playback-plan.md#account-actions-from-saved-video-rows)
 with the offline recovery checks. Select a whole show directly from a list
 for R2. For R3, recheck the original viewing before offering a manual
