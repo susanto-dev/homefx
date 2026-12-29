@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import gc
 from threading import Event, get_ident
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 from test_direct_playback import LINK, MEDIA, MOVIE
 from test_direct_prepare import YES
@@ -150,7 +150,7 @@ class DirectRecordingTests(unittest.TestCase):
         confirm.assert_called_once_with(MOVIE)
         self.provider.unrestrict.assert_called_once()
         self.assertEqual(self.session.play(choice, MOVIE, generation), PlaybackResult.ACCEPTED)
-        self.provider.unrestrict.assert_called_with(LINK, expected_generation=8)
+        self.provider.unrestrict.assert_called_with(LINK, expected_generation=8, cancelled=ANY)
         self.assertEqual(old.callback('onPlayBackError')(), EventResult.TERMINAL)
         self.assertEqual(self.play(), PlaybackResult.ALREADY_ATTEMPTED)
 

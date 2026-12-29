@@ -2,7 +2,7 @@
 import copy
 import pickle
 import unittest
-from unittest.mock import Mock
+from unittest.mock import ANY, Mock
 
 from test_direct_playback import MOVIE, LINK, MEDIA
 from tools.direct_playback import play_selected
@@ -50,7 +50,7 @@ class PreparationTests(unittest.TestCase):
         self.provider.unrestrict.assert_not_called()
         self.player.assert_not_called()
         self.assertEqual(self.recording.play(selection, MOVIE, generation), PlaybackResult.ACCEPTED)
-        self.provider.unrestrict.assert_called_once_with(LINK, expected_generation=7)
+        self.provider.unrestrict.assert_called_once_with(LINK, expected_generation=7, cancelled=ANY)
         self.player.assert_called_once_with(MEDIA, MOVIE, 0)
 
     def assert_spent(self, selection, generation):
@@ -77,7 +77,7 @@ class PreparationTests(unittest.TestCase):
                     duplicate(self.recording)
         self.assertEqual(self.recording.play(selection, MOVIE, generation), PlaybackResult.ACCEPTED)
         self.assertEqual(self.prepare(lambda _: YES), ('busy', None, None))
-        self.provider.unrestrict.assert_called_once_with(LINK, expected_generation=generation)
+        self.provider.unrestrict.assert_called_once_with(LINK, expected_generation=generation, cancelled=ANY)
         self.player.assert_called_once_with(MEDIA, MOVIE, 0)
 
     def test_sharing_provider_and_player_does_not_share_approval(self):
@@ -200,4 +200,4 @@ class PreparationTests(unittest.TestCase):
         self.provider.unrestrict.assert_called_once()
         self.assertEqual(self.recording.play(selection, MOVIE, generation), PlaybackResult.ACCEPTED)
         self.assertEqual(self.provider.unrestrict.call_count, 2)
-        self.provider.unrestrict.assert_called_with(LINK, expected_generation=8)
+        self.provider.unrestrict.assert_called_with(LINK, expected_generation=8, cancelled=ANY)

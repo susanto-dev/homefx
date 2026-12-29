@@ -7,7 +7,7 @@ credential deletion is not service-side revocation or backup erasure.
 from threading import Lock
 import time
 
-from .debrid_auth import AuthError, DeviceLogin, RefreshDeferred, _number, _text, _wall, refresh
+from .debrid_auth import AuthError, DeviceLogin, RefreshDeferred, _cancelled, _number, _text, _wall, refresh
 from .debrid_client import Client, DebridError, validate_url
 
 
@@ -310,7 +310,7 @@ class Session:
             raise AuthError("refresh_required")
         return snapshot
 
-    def _execute(self, operation, link=None, *, expected_generation=None):
+    def _execute(self, operation, link=None, *, expected_generation=None, cancelled=lambda: False):
         if not self._operation_lock.acquire(blocking=False):
             raise AuthError("action_in_progress")
         attempted = False
@@ -326,8 +326,10 @@ class Session:
                 if method == "POST":
                     try:
                         self._resolution_snapshot(generation)
-                        # The margin clock can pump a disconnect, replacement or
-                        # refresh. Read durable ownership last before dispatch.
+                        if _cancelled(cancelled):
+                            raise AuthError("cancelled")
+                        # The margin clock and shutdown probe can both pump a
+                        # replacement. Check durable ownership last.
                         self._ready_generation(generation)
                     except AuthError as error:
                         # Client treats callback failures as uncertain POSTs.
@@ -385,11 +387,13 @@ class Session:
     def downloads(self):
         return self._execute("downloads")
 
-    def unrestrict(self, link, *, expected_generation):
+    def unrestrict(self, link, *, expected_generation, cancelled=lambda: False):
         """Resolve once under the confirmed generation, without implicit refresh.
 
         Prepare with account() before capturing the generation for playback.
         A stale or near-expiry session needs a new explicit attempt.
+        Check cancellation before transport handoff, never to infer whether
+        an issued request was processed.
         """
         return self._execute("unrestrict", validate_url(link),
-                             expected_generation=expected_generation)
+                             expected_generation=expected_generation, cancelled=cancelled)
