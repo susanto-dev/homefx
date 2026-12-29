@@ -102,7 +102,10 @@ with private restart checkpoints. Verify real service and device behavior separa
 
 - R3 keeps a correction pending when a competing reporter appears during
   the action or readback. Verify the exact remaining plays after restart
-  with exclusive reporting restored.
+  with exclusive reporting restored. If the last reporter check fails
+  before the first submission, release the unsent reservation only for
+  the same profile. A vetoed retry retains the original uncertain result.
+  [Restart tests](../tests/test_history_restart.py) also cover failed cleanup.
 - R4 checks for a pending resolution during account lookup and confirmation.
   A blocked choice cannot authorize a second submission. A second picker
   [checks the durable marker](../tests/test_direct_overlap.py) during the
