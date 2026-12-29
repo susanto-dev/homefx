@@ -83,6 +83,11 @@ actions disabled and MIT unchanged pending the relevant checks.
 
 ### Recovery after interrupted confirmation
 
+R2 and R3 [reject nested access](playback-plan.md#recovery-during-confirmation)
+to the same journal on the dialog thread. A synthetic second list choice
+took a median 254 ms before and 0.03 ms after the change across five local
+runs. Measure actual dialog responsiveness separately on Android.
+
 R2 and R3 now share [saved Video actions](playback-plan.md#account-actions-from-saved-video-rows)
 with the offline recovery checks. Select a whole show directly from a list
 for R2. For R3, recheck the original viewing before offering a manual
@@ -361,9 +366,12 @@ Account switching and playback recovery had only been exercised offline.
   and [Next aired folders](../tests/test_feed_series.py) check the account
   again before showing results. [Provider checks](playback-plan.md#offline-evidence-for-the-direct-path)
   distinguish a local wait that preserves a grant from a failed refresh that
-  requires signing in again.
+  requires signing in again. D05 checks for a new pending resolution
+  during the final view check before a Cloud read.
 - **Offline playback.** The recording player rechecks the account and file
-  before subtitle changes or a resume seek. [Next episode offers](playback-plan.md#resume-and-next-episode-offers)
+  before subtitle changes or a resume seek. P04 also checks for a terminal
+  callback between the final validation and recording a track choice.
+  [Next episode offers](playback-plan.md#resume-and-next-episode-offers)
   reject files offered for the previous episode. A lost startup acknowledgement
   leaves the outcome uncertain. No live playback or automatic retry is enabled.
 

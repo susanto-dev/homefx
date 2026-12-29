@@ -86,13 +86,20 @@ class CapturedCallbacks:
             return self._terminal_accepted
 
     def _record_fixture(self, items, item):
+        return self._record(items, item, 'waiting')
+
+    def _record_track(self, selected, index):
+        """Widget subtitle controls require the same active recording at commit."""
+        return self._selection is not None and self._record(selected, index, 'playing', 'paused')
+
+    def _record(self, items, item, *states):
         """Serialize one in-memory append with capture. Never run a probe under this lock."""
         if type(items) is not list or not self._lock.acquire(blocking=False):
             return False
         try:
             if self._closed or self._terminal_captured:
                 return False
-            if self._selection is not None and not self._selection._selected._still_observed('waiting'):
+            if self._selection is not None and not self._selection._selected._still_observed(*states):
                 return False
             items.append(item)
             return True

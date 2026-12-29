@@ -6,12 +6,16 @@ from pathlib import Path
 import sqlite3
 import stat
 import sys
+from threading import local
 
 _ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
 if _ADDON not in sys.path:
     sys.path.insert(0, _ADDON)
 from resources.lib.state import _check_existing_target, _check_parent_chain, _locked, _lock_path, _save
 from resources.lib.trakt_preferences import _account_key, PreferencesError
+
+
+_transactions = local()
 
 
 class PrivateCheckpoint:
@@ -61,6 +65,19 @@ class PrivateCheckpoint:
         return json.loads(raw.decode('ascii'))
 
     def _transaction(self, action):
+        # Dialogs can pump another recorder on the same thread. It cannot
+        # acquire this journal until its own caller returns. Keep SQLite
+        # arbitration for other threads, processes and distinct journals.
+        active = getattr(_transactions, 'active', ())
+        if self._path in active:
+            return 'unavailable'
+        try:
+            _transactions.active = (*active, self._path)
+            return self._locked_transaction(action)
+        finally:
+            _transactions.active = active
+
+    def _locked_transaction(self, action):
         try:
             if os.name != 'posix' or _check_parent_chain(self._path):
                 return 'unavailable'

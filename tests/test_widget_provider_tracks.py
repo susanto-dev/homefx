@@ -6,6 +6,7 @@ from unittest.mock import Mock
 
 from test_debrid_readiness import ACCOUNT, DebridFixture, download_page
 from test_widget_cloud import _Movie
+from test_widget_subtitles import assert_terminal_veto
 from tools.cloud_handoff import CloudFixture
 from tools.direct_restart import DirectRestart
 from tools.list_origin import ListOrigin
@@ -194,3 +195,9 @@ class WidgetProviderTrackTests(DebridFixture, TestCase):
         with self.assertRaises(ValueError):
             WidgetSource(1, lambda: False, lambda: 1, provider=self.provider, cloud_fixture=wrong,
                          cloud_tracks=['en'])
+
+    def test_terminal_capture_after_setter_probe_blocks_direct_and_cloud_tracks(self):
+        for cloud in (False, True):
+            for deliver in (False, True):
+                with self.subTest(cloud=cloud, deliver=deliver):
+                    assert_terminal_veto(self, self.source, self.choose(cloud), deliver=deliver)

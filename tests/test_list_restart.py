@@ -1,4 +1,5 @@
 """Synthetic list mutations survive interruption without automatic replay."""
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -6,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
+from tools import private_checkpoint
 from tools.list_restart import RestartRecovery
 from tools.list_recovery import ListChange, ListRef, Membership, WATCHLIST
 from resources.lib.trakt_actions import ActionResult
@@ -166,9 +168,51 @@ class RestartTests(unittest.TestCase):
         self.record.assert_not_called()
         self.assertEqual(self.start().check(), 'stale')
 
-    def test_concurrent_session_cannot_record_during_confirmation(self):
+    def test_dialog_reentry_refuses_another_session_before_sqlite(self):
+        attempts = []
+
         def confirm(change):
-            self.assertEqual(self.start().choose(change, self.confirm), 'unavailable')
+            attempts.append(self.start().choose(change, self.confirm))
             return True
-        self.assertEqual(self.start().choose(ADD, confirm), 'pending')
+
+        with patch.object(private_checkpoint, '_locked', wraps=private_checkpoint._locked) as lock:
+            self.assertEqual(self.start().choose(ADD, confirm), 'pending')
+            self.assertEqual(lock.call_count, 1)
+        self.assertEqual(attempts, ['unavailable'])
+        self.confirm.assert_not_called()
         self.record.assert_called_once_with(ADD)
+        self.assertEqual(self.start().check(), 'observed')
+
+    def test_distinct_profiles_can_nest_and_keep_outer_journal_reserved(self):
+        with TemporaryDirectory() as directory:
+            second = RestartRecovery(directory, lambda: self.account, self.record, self.read)
+            observations = []
+
+            def inner(_):
+                observations.append(self.start().check())
+                return False
+
+            def outer(change):
+                observations.append(second.choose(change, inner))
+                observations.append(self.start().check())
+                return False
+
+            self.assertEqual(self.start().choose(ADD, outer), 'cancelled')
+            self.assertEqual(observations, ['unavailable', 'cancelled', 'unavailable'])
+            self.assertEqual(self.start().check(), 'idle')
+            self.assertEqual(second.check(), 'idle')
+            self.record.assert_not_called()
+
+    def test_other_thread_still_uses_the_database_lock(self):
+        observations = []
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            def confirm(_):
+                observations.append(pool.submit(self.start().check).result(timeout=5))
+                return False
+
+            with patch.object(private_checkpoint, '_locked', wraps=private_checkpoint._locked) as lock:
+                self.assertEqual(self.start().choose(ADD, confirm), 'cancelled')
+                self.assertEqual(lock.call_count, 2)
+        self.assertEqual(observations, ['unavailable'])
+        self.assertEqual(self.start().check(), 'idle')
+        self.record.assert_not_called()
