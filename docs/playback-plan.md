@@ -593,7 +593,35 @@ zero-argument fixture dialog only on request. A captured stop vetoes
 controls before delivery. The dialogs share a reservation with the source
 menu and return lookup. Starting a manual subtitle interaction closes
 the startup resume window. These controls cannot seek, call a subtitle
-service or activate Kodi playback. Direct links remain outside this path.
+service or activate Kodi playback.
+
+### Manual tracks on supplied media and Cloud
+
+After AV start, a directly playable supplied fixture or an existing Cloud
+download can offer embedded tracks through the same picker. Only the
+original recorder can accept the index. Recheck the saved selection,
+file, session and rights across the dialog. A changed stream list or
+captured terminal event cancels selection. Cloud checks use local state
+without repeating provider reads. Subtitle search stays local. A host
+resolution ticket alone has no playing file and cannot offer tracks.
+
+[Provider scenarios](../tests/test_widget_provider_tracks.py) exercise
+these boundaries with fabricated streams and a recording player.
+
+### Resume on supplied media and Cloud
+
+After a tagged AV start, [Video resume](../tools/widget_resume.py) can
+offer a verified synthetic Trakt position on the original supplied media
+or Cloud recording. The same opaque file key can occur on both routes.
+Require the route, account, generation, title and file to match before
+showing a position. Never transfer a local bookmark to either route.
+A host ticket alone cannot supply playback evidence.
+
+Recheck the saved row, owner and file through the prompt and again for
+the next independent position sample. A stop or change of rights vetoes
+the decision. [Resume scenarios](../tests/test_widget_provider_resume.py)
+use a recording player. No seek, provider lookup or progress write follows
+from accepting the suggestion.
 
 ### Account actions from saved Video rows
 
@@ -635,9 +663,17 @@ Only a confirmed synthetic scrobble on a tagged episode end can lead to
 a [Next prompt](../tools/widget_next.py). Supply a known successor and
 complete series evidence. A filtered widget can omit watched episodes.
 Check both Trakt episode IDs, watched state and air dates again after
-acceptance. Discard the approval before returning control to the widget.
-No automatic selection, source lookup or dispatch follows. A separate
-source choice and another series check remain for a later handoff.
+acceptance. Approval alone never opens the source menu.
+
+For a [separate local choice](../tests/test_widget_next_choice.py), select
+the exact successor from the same saved list, show and filter. A season
+change is allowed. Spend the approval once, even on Back. Check the
+original profile and history before offering authorized local fixtures.
+Read the full series again after a valid choice. A different episode ID,
+new watched state or lost access stops the handoff. Only a fresh recording
+can receive the successor's callbacks. A veto inside the recorder returns
+`start_uncertain` and blocks replay even if the fixture recorded nothing.
+No autoplay or external fallback.
 
 ### Return to Continue
 

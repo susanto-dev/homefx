@@ -112,6 +112,65 @@ class WidgetNext:
         finally:
             self._lock.release()
 
+    def _candidate(self, origin):
+        source, show, _, selection = self._origin._source
+        route = source, show, self._successor['season'], selection
+        if (self._read is None or self._latest is None or type(origin) is not EpisodeOrigin
+                or origin is self._origin or origin._source != route
+                or origin.identity != self._successor or origin._item[-1] != self._ids[1]
+                or not self._origin.valid() or not origin.valid()):
+            raise ValueError
+        self._checked(self._latest)
+
+    def candidate(self, origin):
+        """Preflight the explicit selection without consuming it or reading series data."""
+        if not self._lock.acquire(blocking=False):
+            return False
+        try:
+            self._candidate(origin)
+            return True
+        except Exception:
+            return False
+        finally:
+            self._lock.release()
+
+    def matches(self, origin, *, policy=None):
+        """Check one explicit selection against the retained proposal and fresh facts.
+
+        The caller must independently hold the approval for the original view.
+        An optional pure policy checks current ownership and corrections.
+        Matching never selects a source or authorizes playback.
+        """
+        if not self._lock.acquire(blocking=False):
+            return False
+        try:
+            self._candidate(origin)
+            previous = self._latest
+            if policy is not None and policy() is not True:
+                raise ValueError
+            snapshot = self._fresh(self._completed['show_trakt_id'])
+            if not origin.valid() or policy is not None and policy() is not True:
+                raise ValueError
+            # Both views can process a late revision. Only pure checks may
+            # follow their final probes, including a check of the old offer.
+            self._checked(previous)
+            self._checked(snapshot)
+            self._latest = snapshot
+            self._read = None
+            return True
+        except Exception:
+            self._read = self._latest = None
+            return False
+        finally:
+            self._lock.release()
+
+    def _fresh(self, show_id):
+        snapshot = self._read(show_id)
+        if (type(snapshot) is not WidgetSeries or not _integer(snapshot.generation, 1)
+                or snapshot.generation != self._generation or not self._origin.valid()):
+            raise ValueError
+        return snapshot
+
     def rows(self, show_id):
         """Supply fresh evidence to the native offer. A failed read retires the proposal."""
         return self._read_rows(show_id, self._origin.valid)
@@ -128,10 +187,7 @@ class WidgetNext:
             if (self._read is None or not _integer(show_id, 1) or show_id != self._completed['show_trakt_id']
                     or check_origin is not None and not check_origin()):
                 raise ValueError
-            snapshot = self._read(show_id)
-            if (type(snapshot) is not WidgetSeries or not _integer(snapshot.generation, 1)
-                    or snapshot.generation != self._generation or not self._origin.valid()):
-                raise ValueError
+            snapshot = self._fresh(show_id)
             # The origin guard may process a revision or row change.
             # Sample the pure revision flag after that interaction.
             rows = self._checked(snapshot)
