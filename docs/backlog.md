@@ -47,6 +47,9 @@ visibility, focus and cancellation on the Android device separately.
 P04 and P05 also cover [a measured local stop across a simulated restart](playback-plan.md#reopen-a-local-recording-after-restart).
 Verify an actual offline restart and local resume on the Galaxy S23 after
 device approval. Managed copies remain deferred.
+R9C also [compares a reopened stop](../tests/test_widget_restart_comparison.py)
+with a separate synthetic Trakt observation when available. Verify actual
+device timing and cross-device freshness separately.
 For R9C, [completion checks](../tests/test_widget_retirement.py) now reopen
 the local profile after a verified completion, pause or ambiguous result.
 Verify storage failures and the actual resume prompt separately on device.
@@ -79,6 +82,11 @@ track implementation and verification within existing items. Keep live
 actions disabled and MIT unchanged pending the relevant checks.
 
 ### Recovery after interrupted confirmation
+
+R2 and R3 [reject nested access](playback-plan.md#recovery-during-confirmation)
+to the same journal on the dialog thread. A synthetic second list choice
+took a median 254 ms before and 0.03 ms after the change across five local
+runs. Measure actual dialog responsiveness separately on Android.
 
 R2 and R3 now share [saved Video actions](playback-plan.md#account-actions-from-saved-video-rows)
 with the offline recovery checks. Select a whole show directly from a list

@@ -142,6 +142,14 @@ through the separate source choice. A pending outcome never opens Next.
 
 ### Recovery during confirmation
 
+A dialog may invoke a second recorder on its own thread. Refuse a nested
+request for the same private journal before it tries to acquire the SQLite
+lock held by its caller. Keep the original reservation through the dialog.
+Other profiles and distinct journal files still acquire their own locks.
+Other threads and processes still use SQLite arbitration. The [list checks](../tests/test_list_restart.py)
+count lock attempts and verify that a pending action remains available for
+readback after the original recorder exits.
+
 [History corrections](../tests/test_history_restart.py) need exclusive
 reporting through readback. If another reporter becomes active, preserve
 the checkpoint. After restart check which plays remain before clearing it.
@@ -639,7 +647,15 @@ Video recorder. The viewer must select the authorized local fixture again.
 Require the same profile, generation, title, episode ID where applicable,
 file, edition and duration. Only the first local attempt can consult the
 checkpoint. Recheck it after the prompt and for the independent position
-sample. Do not mix it with an in-memory predecessor or a Trakt observation.
+sample. Never mix this evidence with an in-memory predecessor. The media
+reader cannot supply either position. For [R9C comparisons](../tests/test_widget_restart_comparison.py),
+an optional independent local probe can supply verified synthetic Trakt
+activity for that title and profile. Use the latest verified activity,
+including deliberate rewinds and confirmed completion. Ask on conflicting
+clocks. Recheck both observations before showing or accepting a position
+and when verifying the landing. Omit the probe for offline use. An explicit
+absence permits a local offer, while malformed or changing evidence stops
+the decision. Never perform a service request in the probe.
 A saved position never grants file access or starts a seek. Device restart,
 storage isolation and actual landing still require separate acceptance.
 

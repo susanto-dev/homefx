@@ -61,9 +61,9 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
         local = None
         if restart_read is not None:
             # The saved Video adapter reopens private evidence with each view.
-            # A fresh recorder has no live predecessor or provider progress.
+            # A fresh recorder has no in-memory predecessor.
             local = restart_read()
-            if (source is not None or view.trakt is not None or type(local) is not Activity
+            if (source is not None or type(local) is not Activity
                     or local.completed is not False or not _utc(local.at) or local.at > as_of
                     or local.edition != view.edition or local.duration != view.duration):
                 return None
