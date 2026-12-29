@@ -120,6 +120,29 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
         self.assertIsNone(menu.take_focus(handle, route, fresh))
         self.assertEqual(data.calls, [])
 
+    def test_withdrawal_during_final_generation_probe_hides_source_choices(self):
+        # Locate the last probe without assuming a fixed number of guard calls.
+        probe = Mock(return_value=4)
+        self.source_menu = WidgetSource(4, lambda: self.abort, probe, clock=lambda: self.now)
+        opened = []
+        self.assertEqual(self.discover(picker=lambda *_: opened.append(probe.call_count) or -1),
+                         'cancelled')
+
+        def withdraw():
+            if probe.call_count == opened[0]:
+                self.preferences.save('synthetic-a', [])
+            return 4
+
+        self.now = 0
+        probe.reset_mock()
+        probe.side_effect = withdraw
+        self.source_menu = WidgetSource(4, lambda: self.abort, probe, clock=lambda: self.now)
+        self.assertEqual(self.discover(), 'cancelled')
+        self.assertFalse(self.movie.valid())
+        self.picker.assert_not_called()
+        self.assertEqual(self.source_menu.timing, DiscoveryTiming(first_match_ns=3, total_ns=100))
+        self.assert_no_recording()
+
     def test_withdrawn_view_on_last_reader_tick_never_counts_as_selectable(self):
         def clock():
             if self.now == 100:

@@ -88,7 +88,7 @@ class SourceDiscovery(SourceHandoff):
 
     def choose(self, identity, *, local, supplied, cloud, picker, local_only=False, scope=None,
                confirm=None, confirm_cloud=None, search=None, reviewed=False, configured=False, enabled=False,
-               before_picker=None):
+               before_picker=None, view_current=None):
         if not self._menu.acquire(blocking=False):
             return 'busy', None
         try:
@@ -104,7 +104,8 @@ class SourceDiscovery(SourceHandoff):
             self.timing = DiscoveryTiming()
             title = _title(identity)
             if (title is None or type(local_only) is not bool or not callable(picker)
-                    or before_picker is not None and not callable(before_picker)):
+                    or before_picker is not None and not callable(before_picker)
+                    or view_current is not None and not callable(view_current)):
                 return 'invalid', None
             readers = dict(local=local, supplied=supplied, cloud=cloud)
             if scope is not None and (local_only or type(scope) is not str or scope not in readers):
@@ -135,10 +136,14 @@ class SourceDiscovery(SourceHandoff):
                 nonlocal manual
                 if self._interruption is not None or _title(identity) != title:
                     return -1
-                # Revalidating a saved view can itself process cancellation or
-                # an account change. Check the title last, after the owner probe.
-                if before_picker is not None and (before_picker() is not True or self._blocked() is not None
-                                                  or _title(identity) != title):
+                # View preparation can change ownership. The ownership probe
+                # can in turn withdraw the saved view. Finish with a view-only
+                # check so no further player poll precedes display.
+                if before_picker is not None and (before_picker() is not True or self._blocked() is not None):
+                    return -1
+                if view_current is not None and view_current() is not True:
+                    return -1
+                if _title(identity) != title:
                     return -1
                 if labels and self.timing.first_selectable_ns is None:
                     personal = any(origin != 'external' for origin, _, _ in labels)

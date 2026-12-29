@@ -363,6 +363,7 @@ class WidgetSource:
             status, ticket = self._menu.choose(
                 title, local=reader('local', local), supplied=reader('supplied', supplied),
                 cloud=reader('cloud', cloud), picker=pick, scope=scope, before_picker=confirmed,
+                view_current=lambda: origin.valid() and self._same_account(),
                 confirm=approve_host if callable(confirm_host) else None,
                 confirm_cloud=approve if callable(confirm_cloud) else None)
             if status == 'ready' and ticket is not None:
