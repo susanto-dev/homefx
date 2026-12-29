@@ -237,3 +237,10 @@ Compare elapsed nanoseconds, header reads and profile checks across runs.
 A separate pass traces peak incremental Python allocations so tracing does
 not affect the timing sample. These figures exclude fixture creation,
 disk access, network requests, Kodi startup, artwork and TV rendering.
+
+## Future offline entry
+
+Keep the [phone trial](playback-plan.md#phone-airplane-mode-check) in Video.
+If later approved, expose its Downloads or Offline Library folder through
+an optional My List shortcut. Keep all four existing tabs. Do not scan
+storage or start transfers when Home or a widget loads.

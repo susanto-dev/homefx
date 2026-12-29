@@ -128,9 +128,10 @@ fixtures where possible; do not damage live tokens or change the TV clock.
 3. Review private device-side credential delivery before live wiring. An application
    read token is still a credential; putting it in a GitHub secret and then a public
    ZIP exposes it. No packaged shared token is an approved solution here.
-4. Add the approved TMDB logo and required prominent non-endorsement notice in
-   About/Credits before displaying TMDB artwork. Verify exact asset provenance and
-   the current terms; do not modify the HomeFX logo to imply endorsement.
+4. Keep artwork disabled. The reviewed attribution terms require a provider
+   logo, which conflicts with the [HomeFX brand rules](decisions.md#original-homefx-identity).
+   Do not omit required attribution or add the logo. Reconsider only if
+   documented rights and terms satisfy both requirements.
 5. Complete image retention and cancellable first-load UI, then deliberately test
    one Development list on TV. No paid plan or public/Production activation is implied.
 
