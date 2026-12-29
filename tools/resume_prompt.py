@@ -18,6 +18,15 @@ class ResumeView:
     stopped_edition: str | None = None  # Attested for the predecessor, never inferred.
 
 
+def _recordable_view(view):
+    """Only UTC or explicitly unknown clocks may reach a recorded decision."""
+    return (type(view) is ResumeView and type(view.account) is str and type(view.fixture) is str
+            and (view.stopped_edition is None or _edition(view.stopped_edition))
+            and (view.stopped_at is None or _utc(view.stopped_at))
+            and (view.trakt is None or type(view.trakt) is Activity
+                 and (view.trakt.at is None or _utc(view.trakt.at))))
+
+
 def prompt_resume(session, selection, *, account, as_of, read, prompt):
     """Offer verified offsets, 'beginning' and 'cancel', without applying a choice.
 
@@ -42,6 +51,8 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
         view = read()
         if (type(view) is not ResumeView or type(view.account) is not str or view.account != account
                 or type(view.fixture) is not str or view.fixture != selection._selected._fixture):
+            return None
+        if recording is not None and not _recordable_view(view):
             return None
         previous = source() if source else None
         bookmark = previous.stopped_bookmark() if previous is not None else None
@@ -88,7 +99,7 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
             result = ('resume', choice.options[answer][1])
         else:
             return False
-        confirmed = view
+        confirmed = snapshot
         return True
 
     def accept():

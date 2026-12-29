@@ -1,6 +1,7 @@
 """R9C recorded choices and subsequent R8B evidence use separate observations."""
 from copy import copy
 from dataclasses import replace
+from datetime import timedelta, timezone
 import unittest
 from unittest.mock import Mock
 
@@ -99,6 +100,17 @@ class HandoffTests(unittest.TestCase):
                                read=lambda: self.view, prompt=dialog)
         self.assertEqual(result, (('stale', None), None))
         self.assertEqual(self.deliver(), EventResult.ACCEPTED)
+
+    def test_equal_but_invalid_remote_fields_do_not_confirm_landing(self):
+        shifted = NOW.astimezone(timezone(timedelta(hours=1)))
+        for change in ({'verified': 1}, {'completed': 0}, {'generation': 4.0}, {'at': shifted}):
+            with self.subTest(change=change):
+                self.new_session()
+                _, pending = self.decide()
+                self.view = replace(self.view, trakt=replace(REMOTE, **change))
+                self.assertEqual(self.view.trakt, REMOTE)
+                self.sample(2400)
+                self.assertFalse(pending.observe(self.evidence, 1))
 
     def test_no_retry_after_mismatched_or_missing_landing(self):
         for case in ('offset', 'duration', 'edition', 'account', 'file', 'owner', 'queued',

@@ -21,11 +21,17 @@ scope and focus. In [combined search](selected-catalogue.md), compare
 Lists at search time with a fresh containing-lists folder. Check Back
 from details before opening the folder, which ends the search.
 
+### Package capacity
+
+[PR #243](https://github.com/susanto-dev/homefx/pull/243) retained 108
+records. Preview 0.17.95 adds one, leaving 19 of 128 slots for future
+releases and rollback. See the [candidate comparison](licence-review.md#candidate-comparison)
+for source and notice checks.
+
 ### Reconciliation after PR #240
 
 [Main at f0044c2](https://github.com/susanto-dev/homefx/commit/f0044c274ad272e55b45fb5670a150bcdfe87c51)
-contains Preview 0.17.94 and 108 of 128 package records. Preserve the
-remaining 20 slots for releases and rollback. Since #234, saved rows use
+contains Preview 0.17.94 and 108 of 128 package records. Since #234, saved rows use
 less cache memory, Trakt validates pages before fetching more, and offline
 provider and playback checks handle interrupted sign-in, stale resume and
 subtitle events, and cancellation before resolution.

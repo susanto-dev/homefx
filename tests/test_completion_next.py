@@ -15,7 +15,8 @@ from tools.native_session import RecordingSession
 class CompletionNextTests(unittest.TestCase):
     def setUp(self):
         self.player = RecordingPlayer()
-        self.session = RecordingSession(self.player, 4, lambda: False, lambda: 4,
+        self.generation = Mock(return_value=4)
+        self.session = RecordingSession(self.player, 4, lambda: False, self.generation,
                                         playing_file=lambda: FIXTURE)
         self.exclusive = Mock(return_value=True)
         self.unchanged = Mock(return_value=True)
@@ -122,4 +123,18 @@ class CompletionNextTests(unittest.TestCase):
         self.read.side_effect = corrected
         self.assertEqual(self.pick(), PlaybackResult.CANCELLED)
         self.assertEqual(self.pick(), PlaybackResult.ALREADY_ATTEMPTED)
+        self.assertEqual(self.player.items, [FIXTURE])
+
+    def test_owner_probe_after_last_series_read_can_invalidate_completion(self):
+        self.finish()
+        self.assertEqual(self.report(), ('watched', True))
+
+        def generation():
+            if self.read.call_count >= 3:
+                self.unchanged.return_value = False
+            return 4
+
+        self.generation.side_effect = generation
+        self.assertEqual(self.pick(), PlaybackResult.CANCELLED)
+        self.assertEqual(self.read.call_count, 3)
         self.assertEqual(self.player.items, [FIXTURE])

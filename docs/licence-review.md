@@ -6,6 +6,17 @@ It supplies evidence for [G01 and G02](playback-plan.md#licence-compatibility-re
 It grants no legal clearance. Confirm the scope and repeat the checks on
 the proposed release before any licence change.
 
+## Candidate comparison
+
+Compared Preview 0.17.95 at [b0b4b28](https://github.com/susanto-dev/homefx/commit/b0b4b28988afa2ca1ae44db62ba2655457c2fc36)
+with the baseline below. Only the manifest version and two existing
+search and library modules changed in Preview. No new imports or artwork.
+All 42 members and both Repository members match source, and both licence
+files still match MIT. Preview ZIP SHA-256 is
+`e49db8976cf7b5323e1e5a6d11576f9f56d7732b50c2a71fbff191549fc77ad5`.
+Development Video also changed. Repeat its configured archive review
+before any licence proposal.
+
 ## What ships
 
 Compared every member of the two current ZIPs in `releases/archives/` with
@@ -89,7 +100,7 @@ licence compatibility. Recheck changed pins and hashes after upgrades.
 
 | Area | Evidence and next check |
 |---|---|
-| Rights | Full Git history through f0044c2 has 327 non-merge commits with one author name, Susanto Budi Nugroho, and two author addresses. No Co-authored-by trailers were found. Confirm the rights of the named copyright holder, susanto-dev, including any contributions, employer claims or imported material. Git attribution alone cannot establish those rights. |
+| Rights | Full Git history through 0363282 has 336 non-merge commits with one author name, Susanto Budi Nugroho, and two author addresses. No Co-authored-by trailers were found. Confirm the rights of the named copyright holder, susanto-dev, including any contributions, employer claims or imported material. Git attribution alone cannot establish those rights. |
 | Artwork | The README describes original placeholders. The poster and fanart date to `c4286e1`. Only the icon changed in `cff39d2`. Verify creation records and reuse rights for each image. Keep separate evidence for logo and name rights. |
 | Kodi and services | Review current Kodi branding and distribution rules for the intended channel. The [checker evaluation](tooling-licenses.md) is incomplete. Confirm [Trakt access](trakt-authentication.md), [Real-Debrid terms](playback-plan.md#security-terms-and-costs), [subtitle service conditions](subtitle-feasibility.md), applicable privacy rules and attribution before expanding use. No service permission follows from a code licence. |
 | Distribution | Review proposed origin and modification notices and trademark reservations against [GPLv3 section 7](https://opensource.org/license/gpl-3-0). Check corresponding source delivery and distinguish official releases from forks. SHA-256 alone cannot authenticate a publisher. Verify signing, official IDs and reporting instructions separately. |

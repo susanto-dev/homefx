@@ -10,6 +10,8 @@ def review_and_offer(review, selection, successor, read_rows, prompt):
     confirmed scrobble on a tagged end can reach the series reader. The caller
     supplies a known successor and fresh, complete synthetic series rows.
     Approval still requires a separate RecordingSession.choose_next call.
+    Exclusive and correction probes must sample local state synchronously
+    without pumping events or performing I/O, including at final dispatch.
     """
     if type(review) is not CompletionReview:
         raise ValueError('invalid_completion_review')
@@ -30,12 +32,14 @@ def review_and_offer(review, selection, successor, read_rows, prompt):
     exclusive = review._reporter._exclusive
     unmodified = review._unmodified
 
+    def policy():
+        return (exclusive() is True and unmodified(dict(selection._identity), selection._generation,
+                                                   selection._attempt_id, sample) is True)
+
     def current():
         # At the final series read the session has already reserved the
         # successor. Check the original attempt, never session.current.
-        return (exclusive() is True and unmodified(dict(selection._identity), selection._generation,
-                                                   selection._attempt_id, sample) is True
-                and selection._eligible('ended'))
+        return policy() and selection._eligible('ended')
 
     def series(show):
         if not current():
@@ -44,7 +48,7 @@ def review_and_offer(review, selection, successor, read_rows, prompt):
         return rows if current() else None
 
     def confirm(identity):
-        return current() and prompt(identity) is True
+        return current() and policy() and prompt(identity) is True
 
     session = review._reporter._session
-    return status, session.offer_from_series(selection, following, series, confirm)
+    return status, session.offer_from_series(selection, following, series, confirm, local_policy=policy)

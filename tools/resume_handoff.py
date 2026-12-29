@@ -1,9 +1,9 @@
 """Correlate one synthetic R9 decision with the next independently measured sample."""
 from threading import Lock
 
-from tools.resume_prompt import ResumeView, _prompt_resume
+from tools.resume_choice import recommend
+from tools.resume_prompt import _prompt_resume, _recordable_view
 from tools.viewing_evidence import ViewingEvidence
-from resources.lib.playback_events import _seconds, MAX_SECONDS
 
 
 def record_resume(session, selection, *, account, as_of, read, prompt):
@@ -18,14 +18,14 @@ def record_resume(session, selection, *, account, as_of, read, prompt):
                               read=read, prompt=prompt, recording=recording)
     if decision[0] not in ('resume', 'beginning'):
         return decision, None
-    sequence, view = recording[0]
-    return decision, _Landing(selection, sequence, view, decision[1], read)
+    sequence, snapshot = recording[0]
+    return decision, _Landing(selection, sequence, snapshot, decision[1], read, as_of)
 
 
 class _Landing:
-    def __init__(self, selection, sequence, view, position, read):
+    def __init__(self, selection, sequence, snapshot, position, read, as_of):
         self._lock = Lock()
-        self._pending = (selection, sequence + 1, view, position, read)
+        self._pending = (selection, sequence + 1, snapshot, position, read, as_of)
 
     def __reduce__(self):
         raise TypeError('noncopyable_resume_landing')
@@ -36,17 +36,20 @@ class _Landing:
             pending, self._pending = self._pending, None
         if pending is None:
             return False
-        selection, sequence, original, position, read = pending
+        selection, sequence, (original, local, choice), position, read, as_of = pending
         if (type(evidence) is not ViewingEvidence
                 or evidence._session.current is not selection or selection._sequence != sequence):
             return False
         try:
             view = read()
+            # Equality alone accepts e.g. verified=1 and a non-UTC clock
+            # representing the same instant. Revalidate before comparing.
+            if not _recordable_view(view):
+                return False
+            fresh = recommend(selection._identity, original.account, selection._generation,
+                              view.edition, view.duration, as_of=as_of, local=local, trakt=view.trakt)
             sample = selection.snapshot()
-            if (type(view) is not ResumeView or type(view.account) is not str
-                    or type(view.fixture) is not str or type(view.edition) is not str
-                    or not _seconds(view.duration, MAX_SECONDS)
-                    or view != original
+            if (fresh != choice or view != original
                     or sample.duration != view.duration or sample.state != 'playing'
                     or sample.position != (0 if position is None else position)
                     or selection._sequence != sequence):
