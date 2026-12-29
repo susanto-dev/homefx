@@ -184,7 +184,8 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             # A view probe can replace a stop. The independent Trakt
             # observation can also change while the private read waits.
             # Finish with a pure local comparison, never a fetch.
-            return (observation is not None and checkpoint() == observation
+            return (observation is not None and owns_progress()
+                    and checkpoint() == observation
                     and compared(view) == view and owns_progress())
 
         def guarded_prompt(*args):

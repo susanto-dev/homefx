@@ -228,3 +228,20 @@ class RestartComparisonTests(TestCase):
         self.read_trakt.side_effect = read
         self.assertFalse(self.replay.land())
         self.assertEqual(owners, [(ACCOUNT, 4)])
+        self.assertEqual(self.replay.restart.read.call_count, 5)
+
+    def test_video_profile_switch_after_landing_blocks_final_checkpoint_read(self):
+        self.assertEqual(self.decide(), ('resume', 1200))
+        self.case.sample(1200)
+        menu = self.case.menu._menu
+        observe = menu.observe_local_landing
+
+        def switch(*args):
+            accepted = observe(*args)
+            self.case.menu._account = 'synthetic-b'
+            return accepted
+
+        menu.observe_local_landing = switch
+        self.assertFalse(self.replay.land())
+        self.assertEqual(self.replay.restart.read.call_count, 5)
+        self.assertEqual(self.read_trakt.call_count, 5)
