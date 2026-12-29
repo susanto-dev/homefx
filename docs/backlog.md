@@ -7,11 +7,31 @@ and [R8B and R9C](decisions.md#2026-12-29--r8b-and-r9c) settle direction. The [f
 track implementation and verification within existing items. Keep live
 actions disabled and MIT unchanged pending the relevant checks.
 
+### Resume and Next follow-up
+
+P05 and P06 now have [offline handoff checks](playback-plan.md#completion-and-resume-evidence).
+On TV, compare an accepted resume with the first measured position and
+check that correcting watched history during an offer blocks the next start.
+
+### Read-only search follow-up
+
+B02, B04, B07 and T07 share two device checks. Correct a typo with
+[Change search](continue-widget.md#find-a-paused-title) and verify the
+scope and focus. In [combined search](selected-catalogue.md), compare
+Lists at search time with a fresh containing-lists folder. Check Back
+from details before opening the folder, which ends the search.
+
+### Package capacity
+
+[PR #243](https://github.com/susanto-dev/homefx/pull/243) retained 108
+records. Preview 0.17.95 adds one, leaving 19 of 128 slots for future
+releases and rollback. See the [candidate comparison](licence-review.md#candidate-comparison)
+for source and notice checks.
+
 ### Reconciliation after PR #240
 
 [Main at f0044c2](https://github.com/susanto-dev/homefx/commit/f0044c274ad272e55b45fb5670a150bcdfe87c51)
-contains Preview 0.17.94 and 108 of 128 package records. Preserve the
-remaining 20 slots for releases and rollback. Since #234, saved rows use
+contains Preview 0.17.94 and 108 of 128 package records. Since #234, saved rows use
 less cache memory, Trakt validates pages before fetching more, and offline
 provider and playback checks handle interrupted sign-in, stale resume and
 subtitle events, and cancellation before resolution.
@@ -36,8 +56,11 @@ consent and rights clearance remain separate from passing automated tests.
   the same download before and after title and rights confirmation.
   [Supplied media](../tests/test_direct_media.py)
   goes directly to a recording player for the supported synthetic HTTPS
-  fixtures. Host links still require separate confirmation. Cloud playback
-  stays disabled. Measure end-to-end latency separately on TV.
+  fixtures. Host links still require separate confirmation.
+  [Provider rehearsals](playback-plan.md#provider-handoff-rehearsals)
+  check existing cloud media in a recorder and block replay of an
+  uncertain host request after restart. Live cloud playback remains off.
+  Reconciliation still needs reliable provider evidence. Measure end-to-end latency separately on TV.
 - **R2** — [List recovery](../tests/test_list_recovery.py) covers explicit
   movie changes and fresh membership checks before manual retry. The
   [restart rehearsal](../tests/test_list_restart.py) checks pending changes

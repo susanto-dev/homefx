@@ -1,0 +1,60 @@
+"""Correlate one synthetic R9 decision with the next independently measured sample."""
+from threading import Lock
+
+from tools.resume_choice import recommend
+from tools.resume_prompt import _prompt_resume, _recordable_view
+from tools.viewing_evidence import ViewingEvidence
+
+
+def record_resume(session, selection, *, account, as_of, read, prompt):
+    """Return the normal prompt result and, only on acceptance, a one-use verifier.
+
+    The fixture must already have delivered AV start to ViewingEvidence. Supply
+    the next recorded sample independently, then call observe instead of tagging
+    that sample manually. A failed verification leaves a gap in the evidence.
+    """
+    recording = []
+    decision = _prompt_resume(session, selection, account=account, as_of=as_of,
+                              read=read, prompt=prompt, recording=recording)
+    if decision[0] not in ('resume', 'beginning'):
+        return decision, None
+    sequence, snapshot = recording[0]
+    return decision, _Landing(selection, sequence, snapshot, decision[1], read, as_of)
+
+
+class _Landing:
+    def __init__(self, selection, sequence, snapshot, position, read, as_of):
+        self._lock = Lock()
+        self._pending = (selection, sequence + 1, snapshot, position, read, as_of)
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_resume_landing')
+
+    def observe(self, evidence, at_ns):
+        """Match the exact fixture offset. A resumed prefix earns no viewing time."""
+        with self._lock:
+            pending, self._pending = self._pending, None
+        if pending is None:
+            return False
+        selection, sequence, (original, local, choice), position, read, as_of = pending
+        if (type(evidence) is not ViewingEvidence
+                or evidence._session.current is not selection or selection._sequence != sequence):
+            return False
+        try:
+            view = read()
+            # Equality alone accepts e.g. verified=1 and a non-UTC clock
+            # representing the same instant. Revalidate before comparing.
+            if not _recordable_view(view):
+                return False
+            fresh = recommend(selection._identity, original.account, selection._generation,
+                              view.edition, view.duration, as_of=as_of, local=local, trakt=view.trakt)
+            sample = selection.snapshot()
+            if (fresh != choice or view != original
+                    or sample.duration != view.duration or sample.state != 'playing'
+                    or sample.position != (0 if position is None else position)
+                    or selection._sequence != sequence):
+                return False
+            event = 'sample' if position is None else 'seek'
+            return evidence.observe(selection, event, at_ns) and selection._sequence == sequence
+        except Exception:  # Fixture failures must not expose file or account data.
+            return False

@@ -151,6 +151,7 @@ class TraktSearchUI(TraktListUI):
         filters = self._filters(rows) if local and fields else []
         if local:
             folder = result.get('folder')
+            membership = result.get('membership')
             del result
         del rows
         cancelled = self.cancelled()
@@ -255,6 +256,13 @@ class TraktSearchUI(TraktListUI):
                     open_folder(route, **params)
                     return ListResult('ready')
             if local:
+                if membership is not None:
+                    detail += '\nLists at search time'
+                    for position, personal, name in membership(index):
+                        owner = 'Personal' if personal else 'Liked'
+                        detail += f'\n{position}. {owner} — ' + _text(name)
+                    if interrupted():
+                        return ListResult('cancelled')
                 detail += '\nWatched history was not requested.'
             else:
                 detail += '\nType: ' + ('Movie' if kind == 'movie' else 'Show')

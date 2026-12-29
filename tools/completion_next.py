@@ -1,0 +1,54 @@
+"""Coordinate one synthetic Trakt completion review with an explicit Next offer."""
+from tools.completion_review import CompletionReview
+from tools.native_playback import EventError
+
+
+def review_and_offer(review, selection, successor, read_rows, prompt):
+    """Return (report status, approval) after delivery of the original callback.
+
+    Use the same review for AV start and terminal observations. Only a newly
+    confirmed scrobble on a tagged end can reach the series reader. The caller
+    supplies a known successor and fresh, complete synthetic series rows.
+    Approval still requires a separate RecordingSession.choose_next call.
+    Exclusive and correction probes must sample local state synchronously
+    without pumping events or performing I/O, including at final dispatch.
+    """
+    if type(review) is not CompletionReview:
+        raise ValueError('invalid_completion_review')
+    following = dict(successor) if type(successor) is dict else None
+    status = review.report(selection)
+    if status != 'watched' or selection._identity['kind'] != 'episode' or following is None:
+        return status, False
+
+    # A terminal observation cannot accept another sample. Cancellation
+    # or an account change can still invalidate the observer.
+    try:
+        sample = selection.snapshot()
+    except EventError:
+        return status, False
+    if sample.state != 'ended':
+        return status, False
+
+    exclusive = review._reporter._exclusive
+    unmodified = review._unmodified
+
+    def policy():
+        return (exclusive() is True and unmodified(dict(selection._identity), selection._generation,
+                                                   selection._attempt_id, sample) is True)
+
+    def current():
+        # At the final series read the session has already reserved the
+        # successor. Check the original attempt, never session.current.
+        return policy() and selection._eligible('ended')
+
+    def series(show):
+        if not current():
+            return None
+        rows = read_rows(show)
+        return rows if current() else None
+
+    def confirm(identity):
+        return current() and policy() and prompt(identity) is True
+
+    session = review._reporter._session
+    return status, session.offer_from_series(selection, following, series, confirm, local_policy=policy)

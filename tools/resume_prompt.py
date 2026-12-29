@@ -18,6 +18,15 @@ class ResumeView:
     stopped_edition: str | None = None  # Attested for the predecessor, never inferred.
 
 
+def _recordable_view(view):
+    """Only UTC or explicitly unknown clocks may reach a recorded decision."""
+    return (type(view) is ResumeView and type(view.account) is str and type(view.fixture) is str
+            and (view.stopped_edition is None or _edition(view.stopped_edition))
+            and (view.stopped_at is None or _utc(view.stopped_at))
+            and (view.trakt is None or type(view.trakt) is Activity
+                 and (view.trakt.at is None or _utc(view.trakt.at))))
+
+
 def prompt_resume(session, selection, *, account, as_of, read, prompt):
     """Offer verified offsets, 'beginning' and 'cancel', without applying a choice.
 
@@ -25,6 +34,10 @@ def prompt_resume(session, selection, *, account, as_of, read, prompt):
     fresh media and account evidence. Only its predecessor can supply a local
     position. The picker returns an integer option index or an explicit action.
     """
+    return _prompt_resume(session, selection, account=account, as_of=as_of, read=read, prompt=prompt)
+
+
+def _prompt_resume(session, selection, *, account, as_of, read, prompt, recording=None):
     stale = ('stale', None)
     if (type(session) is not RecordingSession or selection is None or selection is not session.current
             or selection._playing_file is None or type(account) is not str):
@@ -38,6 +51,8 @@ def prompt_resume(session, selection, *, account, as_of, read, prompt):
         view = read()
         if (type(view) is not ResumeView or type(view.account) is not str or view.account != account
                 or type(view.fixture) is not str or view.fixture != selection._selected._fixture):
+            return None
+        if recording is not None and not _recordable_view(view):
             return None
         previous = source() if source else None
         bookmark = previous.stopped_bookmark() if previous is not None else None
@@ -53,10 +68,10 @@ def prompt_resume(session, selection, *, account, as_of, read, prompt):
         return (view, local, choice) if active() else None
 
     result = stale
-    source = None
+    source = confirmed = None
 
     def ask():
-        nonlocal result, source
+        nonlocal result, source, confirmed
         # Share the native one-shot dialog and retire its separate local offer.
         with selection._lock:
             source, selection._resume_source = selection._resume_source, None
@@ -84,9 +99,25 @@ def prompt_resume(session, selection, *, account, as_of, read, prompt):
             result = ('resume', choice.options[answer][1])
         else:
             return False
+        confirmed = snapshot
         return True
 
-    accepted = selection._offer('playing', ask, active)
+    def accept():
+        if not active():
+            return False
+        if recording is None:
+            return True
+        # Serialize this one in-memory decision with callback capture.
+        # No player call or invented observation, even on Start over.
+        with selection._lock:
+            if (selection._resume_closed or selection._terminal_captured
+                    or selection._sequence != selection._selected._events._sequence):
+                return False
+            selection._resume_closed = True
+            recording.append((selection._sequence, confirmed))
+            return True
+
+    accepted = selection._offer('playing', ask, accept)
     if result[0] in ('beginning', 'resume') and accepted is not True:
         return stale
     return result

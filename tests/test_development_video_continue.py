@@ -81,8 +81,8 @@ class ContinueTests(DevelopmentVideoTests):
                 self.assert_continue_reads(start, scope)
                 self.assertEqual((screen.rows, screen.folders, screen.ends), ([], [], []))
                 _, before, after = [e for e in screen.events if e[0] == 'search_select']
-                self.assertEqual(before[2], labels)
-                self.assertEqual(after[2:], (labels, select))
+                self.assertEqual(before[2], labels + ('Change search',))
+                self.assertEqual(after[2:], (before[2], select))
                 [(_, detail)] = screen.details
                 self.assertIn(labels[select], detail)
                 if labels[select] == episode:
@@ -116,7 +116,7 @@ class ContinueTests(DevelopmentVideoTests):
         ok, search = self.invoke('?action=find_continue', search_answers=[2, 0, -1], search_text='oRCHarD')
         self.assertTrue(ok)
         first = '(B)Orchard Harbour — S1E1 — Pilot'
-        self.assertEqual([e[2] for e in search.events if e[0] == 'search_select'][1:], [('Episode — ' + first,)] * 2)
+        self.assertEqual([e[2] for e in search.events if e[0] == 'search_select'][1:], [('Episode — ' + first, 'Change search')] * 2)
         self.assertIn(first, search.details[0][1])
         self.assertEqual(len(self.service.requests) - start, 6)
         self.assertNotIn('orchard', repr(self.service.requests[start:]).casefold())
@@ -142,7 +142,7 @@ class ContinueTests(DevelopmentVideoTests):
         self.assertTrue(ok)
         self.assert_continue_reads(start, 0, movie_watched=True)
         _, results = [e for e in screen.events if e[0] == 'search_select']
-        self.assertEqual(results[2], ('Episode — S1E1 — Synthetic episode',))
+        self.assertEqual(results[2], ('Episode — S1E1 — Synthetic episode', 'Change search'))
         self.assertEqual(screen.details, [])
 
     def test_find_continue_literal_escaped_private_match_and_empty_states(self):
@@ -155,22 +155,71 @@ class ContinueTests(DevelopmentVideoTests):
         self.assertTrue(ok)
         self.assert_continue_reads(start, 0)
         results = [event[2] for event in screen.events if event[0] == 'search_select']
-        self.assertEqual(results[1], ('Episode — S1E1 — (B)Straße+Moon',))
+        self.assertEqual(results[1], ('Episode — S1E1 — (B)Straße+Moon', 'Change search'))
         self.assertIn('Unfinished progress: 99.99%.', screen.details[0][1])
         for path in self.profile.rglob('*'):
             if path.is_file():
                 self.assertNotIn(query.lower().encode(), path.read_bytes().lower())
-        for message in ('No matching titles', 'No eligible pauses'):
-            ok, screen = self.invoke('?action=find_continue', search_text='Private absent title', search_answers=[0])
-            self.assertTrue(ok)
-            self.assertEqual(len([e for e in screen.events if e[0] == 'search_select']), 1)
-            self.assertIn(message, screen.details[0][1])
-            self.assertNotIn('Private absent title', repr((screen.events, screen.details)))
-            paused.clear()
+        paused.clear()
+        ok, screen = self.invoke('?action=find_continue', search_text='Private absent title', search_answers=[0])
+        self.assertTrue(ok)
+        self.assertEqual(len([e for e in screen.events if e[0] == 'search_select']), 1)
+        self.assertIn('No eligible pauses', screen.details[0][1])
+        self.assertNotIn('Private absent title', repr((screen.events, screen.details)))
+
+    def test_change_continue_search_reuses_scope_and_resets_focus_after_miss(self):
+        self.continue_fixture()
+        start = len(self.service.requests)
+        queries = iter(['Private absent title', 'sYNTHetic', 'mOviE'])
+
+        def change(screen):
+            screen.input = lambda heading: next(queries)
+
+        ok, screen = self.invoke('?action=find_continue', search_answers=[0, 0, 1, 2, -1], on_search_select=change)
+        self.assertTrue(ok)
+        self.assert_continue_reads(start, 0)
+        _, miss, both, back, movie = [e for e in screen.events if e[0] == 'search_select']
+        self.assertIn('No matching titles', miss[1])
+        self.assertEqual(miss[2:], (('Change search',), 0))
+        self.assertEqual(both[3], 0)
+        self.assertEqual(back[2:], (both[2], 1))
+        self.assertIn('Synthetic movie', screen.details[0][1])
+        self.assertEqual(movie[2:], (('Movie — Synthetic movie', 'Change search'), 0))
+        for query in ('Private absent title', 'sYNTHetic', 'mOviE'):
+            self.assertNotIn(query, repr((screen.events, screen.details)))
+            for path in self.profile.rglob('*'):
+                if path.is_file():
+                    self.assertNotIn(query.encode(), path.read_bytes())
+
+    def test_change_continue_search_checks_account_and_abort_during_replacement_input(self):
+        self.continue_fixture()
+        for case in ('blank', 'invalid', 'abort', 'disconnect'):
+            def configure(screen):
+                if len([e for e in screen.events if e[0] == 'search_select']) == 2:
+                    def replacement(heading):
+                        if case == 'abort':
+                            screen.abort = True
+                        elif case == 'disconnect':
+                            self.assertTrue(self.invoke('?action=disconnect')[0])
+                        return {'blank': '  ', 'invalid': 'x' * 129}.get(case, 'Synthetic')
+                    screen.input = replacement
+
+            start = len(self.service.requests)
+            ok, screen = self.invoke('?action=find_continue', search_text='absent', search_answers=[1, 0],
+                                     on_search_select=configure)
+            self.assertFalse(ok)
+            self.assertEqual(len([e for e in screen.events if e[0] == 'search_select']), 2)
+            self.assertNotIn('Synthetic movie', repr((screen.events, screen.details)))
+            if case == 'disconnect':
+                self.assertIn('changed', screen.details[0][1])
+            else:
+                self.assert_continue_reads(start, 1)
+                if case != 'invalid':
+                    self.assertEqual(screen.details, [])
 
     def test_find_continue_suppresses_stale_invalid_or_aborted_metadata(self):
         self.continue_fixture()
-        for case, choice in (('invalid', True), ('range', 2), ('abort', 0), ('disconnect', 1)):
+        for case, choice in (('invalid', True), ('range', 3), ('abort', 0), ('disconnect', 1)):
             def change(screen):
                 if len([e for e in screen.events if e[0] == 'search_select']) == 2:
                     if case == 'abort':

@@ -23,9 +23,10 @@ class ContinueSearchWorkloadTests(unittest.TestCase):
             'movies': dict(gets=28, matches=25, navigation_gets=0),
             'episodes': dict(gets=32, matches=25, navigation_gets=0),
             'over_limit': dict(gets=2, matches=0)})
-        (_, mixed, _), (_, movies, _), (_, episodes, _), (scope,) = sessions
+        (_, _, mixed, _, _), (_, _, movies, _, _), (_, _, episodes, _, _), (scope,) = sessions
         self.assertEqual(scope[1], 'Movies only')
         for labels, order in ((mixed, range(50, 0, -1)), (movies, range(49, 0, -2)), (episodes, range(50, 0, -2))):
-            for label, index in zip(labels, order, strict=True):
+            self.assertEqual(labels[-1], 'Change search')
+            for label, index in zip(labels[:-1], order, strict=True):
                 self.assertIn(f'Synthetic pause {index:02}', label)
                 self.assertTrue(label.startswith('Movie' if index % 2 else 'Episode'))

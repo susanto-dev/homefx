@@ -1,6 +1,7 @@
 """Route one synthetic menu choice to a profile's offline recording sessions."""
 from threading import Lock
 
+from tools.cloud_handoff import CloudFixture, prepare_cloud
 from tools.direct_media import media_session, play_supplied
 from tools.direct_session import DirectRecordingSession
 from tools.native_playback import _blocked_owner
@@ -19,7 +20,7 @@ class SourceHandoff:
     """
 
     def __init__(self, generation, cancelled, current_generation, *, local_player=None,
-                 provider=None, host_player=None, media_player=None):
+                 provider=None, host_player=None, media_player=None, cloud_fixture=None):
         self._generation = generation
         self._cancelled = cancelled
         self._current = current_generation
@@ -28,6 +29,9 @@ class SourceHandoff:
         self._local = RecordingSession(local_player, generation, cancelled, current_generation)
         self._has_local = callable(getattr(local_player, 'play', None))
         self._media = media_session(media_player, generation, cancelled, current_generation)
+        self._cloud = None
+        self._cloud_fixture = cloud_fixture if type(cloud_fixture) is CloudFixture else None
+        self._provider = provider
         self._host = None
         if provider is not None and callable(host_player):
             def stop_host():
@@ -52,19 +56,24 @@ class SourceHandoff:
     def host_callbacks(self):
         return self._host.callbacks if self._host else None
 
-    def choose(self, identity, *, local, supplied, cloud, picker, confirm=None,
+    @property
+    def cloud_callbacks(self):
+        return self._cloud.callbacks if self._cloud else None
+
+    def choose(self, identity, *, local, supplied, cloud, picker, confirm=None, confirm_cloud=None,
                search=None, reviewed=False, configured=False, enabled=False):
         """A fresh menu supersedes a prior host confirmation, even on Back.
 
         Return (status, opaque ticket). Only a supplied supported host can
-        produce a ticket. Cloud and externally discovered sources remain
+        produce a ticket. A cloud reference requires a separate opt-in
+        recording fixture and fresh confirmation. External sources stay
         unavailable. An explicitly supplied playable fixture bypasses RD.
         """
         if not self._lock.acquire(blocking=False):
             return 'busy', None
         try:
             self._pending = None
-            for handle in (self.local_callbacks, self.media_callbacks, self.host_callbacks):
+            for handle in (self.local_callbacks, self.media_callbacks, self.host_callbacks, self.cloud_callbacks):
                 if handle is not None and not handle.terminal_accepted:
                     return 'busy', None
 
@@ -79,6 +88,14 @@ class SourceHandoff:
                     status = self._local.choose(title, [candidate], lambda _: 0).value
                 elif origin == 'supplied' and route == 'direct' and self._media:
                     status = play_supplied(self._media, title, fixture)
+                elif (origin in ('supplied', 'cloud') and route == 'cloud' and self._cloud_fixture
+                      and self._provider is not None and callable(confirm_cloud)):
+                    status, prepared = prepare_cloud(self._cloud_fixture, self._provider, identity, title,
+                                                     generation, fixture, self._cancelled, self._current,
+                                                     confirm_cloud)
+                    if prepared is not None:
+                        self._cloud, candidate = prepared
+                        status = self._cloud.choose(title, [candidate], lambda _: 0).value
                 elif origin == 'supplied' and route == 'host' and self._host and callable(confirm):
                     status, choice, owner = self._host.prepare(title, fixture, confirm)
                     if status == 'ready':

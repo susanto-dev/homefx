@@ -681,20 +681,31 @@ class Library:
                                         'unsupported_count': unsupported}, page)
             sources = dict(zip(selected, refs, strict=True))
             if query is not None:
-                # Capture only matching identities and their first selected sources.
-                # A dialog action can resolve one existing folder without a query URL.
-                matches = tuple((row.kind, row.trakt_id, members[(row.kind, row.trakt_id)][0]) for row in visible)
+                # Reuse shared membership tuples. Retain display data for at most
+                # five selected lists, never the full account directory or index.
+                matches = tuple((row.kind, row.trakt_id, members[(row.kind, row.trakt_id)]) for row in visible)
+                labels = {key: (position, available[key].writable, available[key].name)
+                          for position, key in enumerate(selected, 1)}
                 # Replace private records as we go so a broad search never holds
                 # a second complete set of title rows.
                 for index, title in enumerate(visible):
                     visible[index] = title.display()
 
-                def folder(index, seasons=False):
-                    if type(index) is not int or not 0 <= index < len(matches) or type(seasons) is not bool:
+                def match(index):
+                    if type(index) is not int or not 0 <= index < len(matches):
                         raise ApiError('unavailable_selection')
-                    kind, ident, key = matches[index]
                     guard()
+                    return matches[index]
+
+                def membership(index):
+                    return tuple(labels[key] for key in match(index)[2])
+
+                def folder(index, seasons=False):
+                    if type(seasons) is not bool:
+                        raise ApiError('unavailable_selection')
+                    kind, ident, keys = match(index)
                     if seasons:
+                        key = keys[0]
                         if kind != 'show':
                             raise ApiError('unavailable_selection')
                         item, = self._preferences.widget_item_refs(account, key, [(kind, ident)], epoch)
@@ -706,6 +717,7 @@ class Library:
                     return target
 
                 result['folder'] = folder
+                result['membership'] = membership
             elif containing_lists:
                 # Match the complete filtered identity set. The normalized titles
                 # are no longer needed when deriving the private references.

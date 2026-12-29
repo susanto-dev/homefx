@@ -5,10 +5,11 @@ from tools.native_next import next_identity
 class NextOffer:
     """The recording session owns this decision and consumes it before selection."""
 
-    def __init__(self, previous, identity, recheck):
+    def __init__(self, previous, identity, recheck, *, local_policy=None):
         self.previous = previous
         self.identity = identity
         self._recheck = recheck
+        self.local_policy = local_policy
 
     def pick(self, picker, labels):
         if not self.previous._eligible('ended'):

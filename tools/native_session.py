@@ -65,7 +65,7 @@ class RecordingSession:
         """Bind one approval to the session's exact completed selection."""
         return self._offer_next(previous, prompt, lambda: (candidate, recheck))
 
-    def offer_from_series(self, previous, successor, read_rows, prompt):
+    def offer_from_series(self, previous, successor, read_rows, prompt, *, local_policy=None):
         """Check a supplied successor against fresh synthetic series rows at each decision."""
         def prepare():
             completed = dict(previous._identity)
@@ -92,9 +92,9 @@ class RecordingSession:
 
             return candidate, recheck
 
-        return self._offer_next(previous, prompt, prepare)
+        return self._offer_next(previous, prompt, prepare, local_policy=local_policy)
 
-    def _offer_next(self, previous, prompt, prepare):
+    def _offer_next(self, previous, prompt, prepare, *, local_policy=None):
         with self._lock:
             if (previous is None or previous is not self._current or not self._available()
                     or self._offered or self._last_id >= MAX_ID):
@@ -113,7 +113,7 @@ class RecordingSession:
             if identity is None:
                 return False
             with self._lock:
-                self._pending = NextOffer(previous, identity, recheck)
+                self._pending = NextOffer(previous, identity, recheck, local_policy=local_policy)
             return True
         finally:
             with self._lock:
@@ -208,7 +208,10 @@ class RecordingSession:
                         self._current, self._callbacks, self._controls = selection, callbacks, controls
                 return choice
 
+            # The last series read can pump a correction during its ownership
+            # checks. Recheck local policy at dispatch without rereading the series.
             result = selection.choose(pick, recheck_series=offer.valid if offer is not None else None,
+                                      local_policy=offer.local_policy if offer is not None else None,
                                       final_check=origin.valid if origin is not None else None)
             with self._lock:
                 if result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN):
