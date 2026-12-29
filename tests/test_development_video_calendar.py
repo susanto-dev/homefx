@@ -130,7 +130,7 @@ class CalendarTests(DevelopmentVideoTests):
         self.assertTrue(ok)
         dates, matches, again, back = self.assert_calendar_day_reads(screen, selected=True)
         label = '2027-01-01 01:30 UTC — (B)Show 20 — S1E4 — Straße (CR) + Moon'
-        self.assertEqual(matches[1:], ('Matching episodes', (label,), 0))
+        self.assertEqual(matches[1:], ('Matching episodes', (label, 'Change search…'), 0))
         self.assertEqual(again, matches)
         self.assertEqual(back[1:], (dates[1], dates[2], 7))
         detail, = screen.details
@@ -146,7 +146,7 @@ class CalendarTests(DevelopmentVideoTests):
         for query in ('', '   ', '.*', '2027-01-01', 'private\ntext', 'x' * 129):
             with self.subTest(query=query):
                 self.service.requests.clear()
-                ok, screen = self.invoke('?action=calendar_days', search_text=query, search_answers=[0, 7, -1])
+                ok, screen = self.invoke('?action=calendar_days', search_text=query, search_answers=[0, 7, -1, -1])
                 choices = self.assert_calendar_day_reads(screen)
                 prompts = [e[1] for e in screen.events if e[0] == 'input']
                 self.assertEqual(len(prompts), 1)
@@ -157,12 +157,52 @@ class CalendarTests(DevelopmentVideoTests):
                     self.assertNotIn(query, screen.details[0][1])
                     continue
                 self.assertTrue(ok)
-                dates, back = choices
+                dates, *misses, back = choices
                 self.assertEqual(back[1:], (dates[1], dates[2], 7))
+                self.assertEqual(screen.details, [])
                 if query.strip():
-                    self.assertIn('No matching episodes', screen.details[0][1])
+                    miss, = misses
+                    self.assertIn('No matching episodes', miss[2][0])
+                    self.assertEqual(miss[2][1], 'Change search…')
                 else:
-                    self.assertEqual(screen.details, [])
+                    self.assertEqual(misses, [])
+
+    def test_calendar_retry_miss_then_change_result_without_losing_selected_scope(self):
+        self.calendar_day_fixture(selected=True)
+        queries = iter(['absent', 'Private', ' ', 'show 20'])
+
+        def setup(screen):
+            screen.input = lambda heading: next(queries)
+
+        ok, screen = self.invoke('?action=calendar_days', on_search_select=setup,
+                                 search_answers=[1, 7, 1, 1, 1, 2, -1, -1])
+        self.assertTrue(ok)
+        dates, miss, found, resumed, changed, again, back = self.assert_calendar_day_reads(screen, selected=True)
+        self.assertEqual(miss[2][1], 'Change search…')
+        self.assertIn('Private', found[2][0])
+        self.assertEqual(resumed[2:], (found[2], 1))
+        self.assertEqual(changed[3], 0)
+        self.assertIn('S1E5', changed[2][2])
+        self.assertEqual(again[2:], (changed[2], 2))
+        self.assertIn('S1E5', screen.details[0][1])
+        self.assertEqual(back[2:], (dates[2], 7))
+        self.assertNotIn('absent', repr((screen.events, screen.details)))
+
+    def test_calendar_disconnect_in_replacement_keyboard_never_exposes_matches(self):
+        self.calendar_day_fixture()
+
+        def setup(screen):
+            def replacement(heading):
+                self.assertTrue(self.invoke('?action=disconnect')[0])
+                return 'Private'
+
+            screen.input = replacement
+
+        ok, screen = self.invoke('?action=calendar_days', search_text='absent', search_answers=[0, 7, 1],
+                                 on_search_input=setup)
+        self.assertFalse(ok)
+        self.assertIn('changed', screen.details[0][1])
+        self.assertNotIn('Private', repr((screen.events, screen.details)))
 
     def busy_calendar_fixture(self, selected=False):
         rows = self.calendar_day_fixture(selected)
@@ -182,11 +222,11 @@ class CalendarTests(DevelopmentVideoTests):
         self.assertTrue(ok)
         _, day, _, first, second, last, _ = self.assert_calendar_day_reads(screen)
         self.assertEqual((day[1], len(day[2])), ('2026-12-29 UTC', 20))
-        self.assertEqual(first[2][20:], ('Next page',))
+        self.assertEqual(first[2][20:], ('Next page', 'Change search…'))
         self.assertTrue(second[2][0].startswith('2026-12-30 13:00 UTC'))
-        self.assertEqual(second[2][20:], ('Previous page', 'Next page'))
+        self.assertEqual(second[2][20:], ('Previous page', 'Next page', 'Change search…'))
         self.assertTrue(last[2][19].startswith('2026-12-31 13:19 UTC'))
-        self.assertEqual(last[2][20:], ('Previous page',))
+        self.assertEqual(last[2][20:], ('Previous page', 'Change search…'))
 
     def test_calendar_days_page_day_and_week_matches_without_rereading(self):
         self.busy_calendar_fixture()
@@ -200,15 +240,16 @@ class CalendarTests(DevelopmentVideoTests):
                     self.assert_calendar_day_reads(screen))
                 self.assertEqual(first[1], title + ' — page 1')
                 self.assertEqual(first[2][0], prefix + '12:01 UTC — Busy show — S1E1 — Part 1')
-                self.assertEqual(first[2][20:], ('Next page', 'Go to page…'))
-                self.assertEqual(second[2][20:], ('Previous page', 'Next page', 'Go to page…'))
+                change = ('Change search…',) if index == 7 else ()
+                self.assertEqual(first[2][20:], ('Next page', 'Go to page…') + change)
+                self.assertEqual(second[2][20:], ('Previous page', 'Next page', 'Go to page…') + change)
                 self.assertEqual(jump[2][-1], 'Page 4 — 61–62')
                 self.assertEqual(jump[-1], 1)
                 self.assertEqual(resumed[2:], (second[2], 22))
                 self.assertEqual(retry, jump)
                 self.assertEqual(last[1], title + ' — page 4')
                 self.assertEqual(last[2][1:], (prefix + '13:02 UTC — Busy show — S1E62 — Part 62',
-                                              'Previous page', 'Go to page…'))
+                                              'Previous page', 'Go to page…') + change)
                 self.assertEqual(again[2:], (last[2], 1))
                 self.assertEqual(previous[1], title + ' — page 3')
                 self.assertEqual(back[2:], (dates[2], index))

@@ -536,11 +536,19 @@ class _SnapshotBrowser(TraktListUI):
 
     _default_feed = None
 
-    def _pick(self, heading, labels, focus=0):
+    def _stopped(self, guard):
+        # Kodi can switch profiles during the shutdown poll.
         if self.cancelled():
+            return True
+        if guard is not None:
+            guard()
+        return False
+
+    def _pick(self, heading, labels, focus=0, *, guard=None):
+        if self._stopped(guard):
             return None
         index = self._dialog.select(heading, labels, preselect=focus)
-        if self.cancelled():
+        if self._stopped(guard):
             return None
         if type(index) is not int or not -1 <= index < len(labels):
             raise ValueError('invalid_ui_result')
@@ -579,17 +587,30 @@ class _SnapshotBrowser(TraktListUI):
             return False
 
     def _local_query(self, prompt, guard):
-        if self.cancelled():
+        if self._stopped(guard):
             return None
         query = self._dialog.input(prompt)
         guard()
-        if self.cancelled():
+        if self._stopped(guard):
             return None
         if type(query) is str and not query.strip():
             return ''
         return search_arguments(query)[0].casefold()
 
-    def _titles(self, key, name, entries, guard, *, detail_prefix='', seasons=(), find=None):
+    def _search_titles(self, key, name, rows, guard, *, prompt, no_match, match):
+        def search():
+            needle = self._local_query(prompt, guard)
+            if not needle:
+                return needle
+            return [row for row in rows if match(row, needle)]
+
+        matches = search()
+        if matches is None or matches == '':
+            return matches == ''
+        return _SnapshotBrowser._titles(self, key, name, matches, guard, revise=search, no_match=no_match)
+
+    def _titles(self, key, name, entries, guard, *, detail_prefix='', seasons=(), find=None,
+                revise=None, no_match=None):
         page, focus = 0, 0
         ranges = TraktSearchUI._ranges(len(entries))
         while True:
@@ -597,6 +618,8 @@ class _SnapshotBrowser(TraktListUI):
             # Retain references to the filtered rows, formatting only this page.
             items = [self._format(row, key) for row in entries[start:start + 20]]
             labels = [label for label, _ in items]
+            if not entries and revise is not None:
+                labels.append(no_match)
             previous = len(labels) if page else None
             if previous is not None:
                 labels.append('Previous page')
@@ -612,20 +635,34 @@ class _SnapshotBrowser(TraktListUI):
             search = len(labels) if find is not None else None
             if search is not None:
                 labels.append('Find in this group…')
+            change = len(labels) if revise is not None else None
+            if change is not None:
+                labels.append('Change search…')
             heading = name + f' — page {page + 1}' if self._paged or len(entries) > 20 else name
             guard()
-            choice = self._pick(heading, labels, focus)
+            choice = self._pick(heading, labels, focus, guard=guard)
             guard()
-            if choice is None or self.cancelled():
+            if choice is None or self._stopped(guard):
                 return False
-            if choice == -1:
+            if choice == change:
+                replacement = revise()
+                if replacement is None:
+                    return False
+                if replacement == '':
+                    focus = change
+                else:
+                    entries = replacement
+                    ranges = TraktSearchUI._ranges(len(entries))
+                    page, focus = 0, 0
+                continue
+            if choice == -1 or not entries:
                 return True
             if choice == previous:
                 page, focus = page - 1, 0
             elif choice == following:
                 page, focus = page + 1, 0
             elif choice == jump:
-                destination = self._pick('Go to page', ranges, page)
+                destination = self._pick('Go to page', ranges, page, guard=guard)
                 guard()
                 if destination is None:
                     return False
@@ -636,7 +673,7 @@ class _SnapshotBrowser(TraktListUI):
             elif choice == season_jump:
                 episode = start + (focus if focus < len(items) else 0)
                 current = max(i for i, (offset, _) in enumerate(seasons) if offset <= episode)
-                destination = self._pick('Go to season', [label for _, label in seasons], current)
+                destination = self._pick('Go to season', [label for _, label in seasons], current, guard=guard)
                 guard()
                 if destination is None:
                     return False
@@ -702,20 +739,11 @@ class _CalendarDays(_SnapshotBrowser):
                        '\nReopen the calendar to refresh this snapshot.')
 
     def _find(self, rows, guard):
-        needle = self._local_query('Find show or episode in this week (query stays local)', guard)
-        if not needle:
-            return needle == ''
-        matches = [row for row in rows
-                   if needle in row['show_title'].casefold() or needle in row['title'].casefold()]
-        if matches:
-            return self._titles(True, 'Matching episodes', matches, guard)
-        guard()
-        if self.cancelled():
-            return False
-        self._dialog.textviewer('Matching episodes', 'No matching episodes in this calendar snapshot. '
-                                'Try another show or episode title.')
-        guard()
-        return not self.cancelled()
+        return self._search_titles(
+            True, 'Matching episodes', rows, guard,
+            prompt='Find show or episode in this week (query stays local)',
+            no_match='No matching episodes in this calendar snapshot. Try another show or episode title.',
+            match=lambda row, needle: needle in row['show_title'].casefold() or needle in row['title'].casefold())
 
     def _browse(self, result, feed):
         dates, groups = self._week(result)
@@ -729,10 +757,8 @@ class _CalendarDays(_SnapshotBrowser):
         guard = result['guard']
         day = 0
         while True:
-            guard()
-            day = self._pick(heading, labels, day)
-            guard()
-            if day is None or self.cancelled():
+            day = self._pick(heading, labels, day, guard=guard)
+            if day is None or self._stopped(guard):
                 return False
             if day == -1:
                 return True
@@ -762,22 +788,15 @@ class _ProgressComparison(_SnapshotBrowser):
 
     def _find(self, key, entries, guard):
         kind, subject = ('episodes', 'show or episode title') if self._episodes else ('movies', 'movie title')
-        needle = self._local_query(f'Find {subject} in this group (query stays local)', guard)
-        if not needle:
-            return needle == ''
-        # Preserve this group's order and metadata. Search original titles, not
-        # the numbered labels used to distinguish shows with similar names.
-        matches = [row for row in entries if needle in row['title'].casefold()
-                   or (self._episodes and needle in row['show_title'].casefold())]
-        heading = f'Matching {kind}'
-        if matches:
-            return super()._titles(key, heading, matches, guard)
-        guard()
-        if self.cancelled():
-            return False
-        self._dialog.textviewer(heading, f'No matching {kind} in this group. Try another {subject}.')
-        guard()
-        return not self.cancelled()
+        # Search the original group on every change, including raw show names
+        # instead of their numbered labels for similarly named shows.
+        return self._search_titles(
+            key, f'Matching {kind}', entries, guard,
+            prompt=f'Find {subject} in this group (query stays local)',
+            no_match=f'No matching {kind} in this group. Try another {subject}.',
+            match=lambda row, needle: (needle in row['title'].casefold()
+                                       or (self._episodes and needle in row['show_title'].casefold())),
+        )
 
     def _browse(self, result, feed):
         groups = self._groups(result['items'])
@@ -790,9 +809,8 @@ class _ProgressComparison(_SnapshotBrowser):
         group = 0
         while True:
             guard()
-            group = self._pick(heading, labels, group)
-            guard()
-            if group is None or self.cancelled():
+            group = self._pick(heading, labels, group, guard=guard)
+            if group is None or self._stopped(guard):
                 return False
             if group == -1:
                 return True

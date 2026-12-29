@@ -49,6 +49,14 @@ check that correcting watched history during an offer blocks the next start.
 
 ### Read-only search follow-up
 
+Change a query within the [calendar week](calendar-widget.md),
+[movie group](combined-movies.md) or [episode group](selected-series.md).
+The offline checks cover a new search after a miss and preserving the
+original page. Navigation added no requests after loading 1,000 calendar
+episodes, 9,000 movies or 960 unwatched episodes in separate fixtures.
+On TV, check that cancelling a replacement retains focus and Back returns
+to the original group or day selector.
+
 [Repeat searches](catalogue-workloads.md#repeating-a-search) cover a miss
 and a narrower second query at the single-list and combined limits.
 On TV check memory and focus after cancelling a replacement query. The

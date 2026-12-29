@@ -25,6 +25,9 @@ class MovieComparisonWorkloadTests(unittest.TestCase):
             'all': 9000, 'unwatched': 8900, 'released_unwatched': 4450, 'unfinished': 98,
             'upcoming': 2700, 'watched': 100, 'released_no_pause': 4352, 'undated_unwatched': 1780,
         }))
+        miss = pages.pop(0)
+        self.assertIn('No matching movies', miss[0])
+        self.assertEqual(miss[1], 'Change search…')
         # IDs below 10100 are watched. Only endings 8 and 9 lack dates.
         matches = [f'Synthetic movie {i}' for i in range(10100, 11000) if i % 10 >= 8]
         self.assertEqual([title for page in pages[:-1] for title in page[:20]], matches)
