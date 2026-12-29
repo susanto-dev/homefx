@@ -4,6 +4,8 @@
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.
+[Local Search](skin-plan.md#search-a-title-and-preview-its-lists) can now find a movie or series,
+show its accessible playlists and preview an unpinned list before saving it.
 S04 maps focus to synthetic playlist rows. [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
 check explicit public previews, withdrawn pins and visible rows.
 [S07](skin-plan.md#return-from-details) connects offline card selection to resume and Next.

@@ -156,3 +156,25 @@ a newer [checkpoint](../tools/skin_store.py). On a failed or uncertain save,
 discard the editor and reopen before editing again. Do not retry automatically.
 [Restart tests](../tests/test_skin_restart.py) cover these transitions.
 Real storage, disconnect cleanup and device recovery still need verification.
+
+## Search a title and preview its lists
+
+In the [offline Search adapter](../tools/skin_search.py), use the same
+All, Movies and Series controls for playlist names, creators and title
+queries. Title search checks accessible local entries only. It matches
+literal text without case sensitivity, combines duplicate media IDs within
+each kind and returns up to 20 titles per page. When names differ, display
+the first matching name and include every accessible list for that title.
+A movie and a series can have the same numeric ID.
+
+Select a title to see its containing lists. Choose one to preview that
+list in its own order with the active filter. My List also opens
+[previews](../tools/skin_list_preview.py) directly. Show creator and
+visibility before a separate local pin action. Neither route follows or
+edits a Trakt list. On a lost result or account change, discard the old
+screen. Never substitute a nearby title or a new creator at the old ID.
+
+[Offline journeys](../tests/test_skin_search.py) include an unpinned
+private list, saving the layout and reopening Home. The [catalogue tests](../tests/test_skin_title_search.py)
+cover the 10,000-entry limit. Kodi text input, rendering and online search
+remain outside this rehearsal.

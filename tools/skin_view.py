@@ -15,6 +15,8 @@ class PlaylistView:
     labels: tuple = ()
     focus: int | None = None
     selected_id: int | None = None
+    revision: object = None
+    control: int | None = None
 
 
 def _plain(value):
@@ -52,7 +54,7 @@ def playlist_view(rows, control, *, query='', previous=None):
         index = 0
     if index is None:
         return PlaylistView('selection_lost', labels)
-    return PlaylistView('ready', labels, index, entries[index].id)
+    return PlaylistView('ready', labels, index, entries[index].id, rows.revision, control)
 
 
 @dataclass(frozen=True, repr=False)
