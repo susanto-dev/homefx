@@ -146,7 +146,8 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
                     and (not startup or not selection._resume_closed and selection._sequence == 1))
 
         def owns_progress():
-            return (source._owned() and _bound(source, account)
+            return (source._owned() and restart._owns(account, selection._generation)
+                    and visible() and _bound(source, account)
                     and restart._owns(account, selection._generation)
                     and source._return is binding and source.local_callbacks is callbacks
                     and menu._local.current is selection and source._local is menu._local._player is player
@@ -205,9 +206,12 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             # A view probe can replace a stop. The independent Trakt
             # observation can also change while the private read waits.
             # Finish with a pure local comparison, never a fetch.
-            return (observation is not None and owns_progress()
-                    and checkpoint() == observation
-                    and compared(view) == view and owns_progress())
+            if observation is None or not owns_progress():
+                return False
+            revision = restart._revision()
+            return (revision is not None and checkpoint() == observation
+                    and compared(view) == view and owns_progress()
+                    and revision == restart._revision())
 
         def guarded_prompt(*args):
             # The final view probe may have replaced a local-only stop too.
