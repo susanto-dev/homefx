@@ -178,3 +178,25 @@ screen. Never substitute a nearby title or a new creator at the old ID.
 private list, saving the layout and reopening Home. The [catalogue tests](../tests/test_skin_title_search.py)
 cover the 10,000-entry limit. Kodi text input, rendering and online search
 remain outside this rehearsal.
+
+## Choose a personal source from Home
+
+The [offline picker](../tools/skin_source.py) also rehearses R5 from the
+selected movie or explicitly chosen episode. A scoped request reads only
+Local, Supplied or Cloud. A combined request reads all three in that order.
+Unknown groups remain unavailable. No external reader is installed.
+A changed grant, card or account interrupts selection. A link or playlist
+entry alone cannot authorize recording.
+
+The two recording targets accept authorized local fixtures and already
+playable synthetic media.example links. Direct links bypass resolution.
+Host and Cloud choices stay unavailable here and cannot redirect to a
+local file. Neither recorder opens a file or URL. Both support returning
+to the original card after the matching terminal notification. Resume and
+subtitle controls in this adapter still apply only to the local recorder.
+
+The [timing checks](../tests/test_skin_discovery.py) use a fabricated clock.
+Local, Supplied and Cloud take 3, 5 and 100 simulated nanoseconds. The first
+combined match arrives at 3, but the picker opens at 108. Choosing Supplied
+alone takes 5. These illustrate reader costs and exclude user input time.
+They are not device or network measurements.

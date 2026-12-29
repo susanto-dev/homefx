@@ -9,6 +9,8 @@ show its accessible playlists and preview an unpinned list before saving it.
 S04 maps focus to synthetic playlist rows. [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
 check explicit public previews, withdrawn pins and visible rows.
 [S07](skin-plan.md#return-from-details) connects offline card selection to resume and Next.
+[R5 personal discovery](skin-plan.md#choose-a-personal-source-from-home) now measures scoped and combined
+fixture reads from Home. External discovery and real playback remain disabled.
 [Explicit local selection](skin-plan.md#record-a-local-choice) now exercises the recording player
 and returns to the original filtered card after a correlated stop.
 The [recording controls](skin-plan.md#resume-and-subtitles-on-the-same-recording) now coordinate
