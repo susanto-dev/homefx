@@ -219,11 +219,10 @@ alone never triggers external search.
 
 ### Package capacity
 
-The [0.17.97 release](recent-releases.md#season-folder-memory-01797)
-reduces temporary season folder allocations for B10 and Q04. Verify Android
-memory and focus separately. Its 111 packages leave 17 of 128 slots
-for releases and rollback. [Pages for #258](https://github.com/susanto-dev/homefx/actions/runs/52495686486)
-verified 462 public files (62,737,221 bytes). The [skin inventory check](licence-review.md#skin-prototype-and-published-archives)
+B10 and Q04 [reuse list shortcuts](recent-releases.md#list-menu-commands-01798)
+within a single render. Check first usable render and focus on Android with
+the existing widget URLs. Preview 0.17.98 uses 112 of 128 records. Reserve
+one of the 16 remaining slots for a Video revert. The [skin inventory check](licence-review.md#skin-prototype-and-published-archives)
 confirms that these archives do not include the prototype layout or fonts.
 
 ### Reconciliation after PR #240
