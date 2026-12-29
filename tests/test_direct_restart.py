@@ -43,6 +43,120 @@ class DirectRestartTests(DebridFixture, unittest.TestCase):
         self.assertEqual(len(self.network.calls), before)
         self.player.assert_not_called()
 
+    def test_shutdown_during_post_journal_status_stops_remaining_steps(self):
+        for stage in (2, 3, 4):
+            with self.subTest(stage=stage):
+                self.restart()
+                read = self.provider._read_row
+                clock = self.provider._session._clock
+                reads, cancelled = [], []
+
+                def inspect():
+                    row = read()
+                    reads.append(True)
+                    return row
+
+                def tick():
+                    if len(reads) == stage:
+                        cancelled.append(True)
+                    return clock()
+
+                def poll():
+                    return bool(cancelled)
+
+                if stage > 2:
+                    self.network.responses.append(ACCOUNT)
+                self.confirm.reset_mock()
+                before = len(self.network.calls)
+                session = DirectRecordingSession(self.provider, self.player, poll)
+                with patch.object(self.provider, '_read_row', inspect), patch.object(
+                        self.provider._session, '_clock', tick):
+                    state, _, _ = session.prepare(EPISODE, SOURCE, self.confirm)
+                self.assertTrue(cancelled)
+                self.assertEqual(state, 'cancelled')
+                self.assertEqual(len(self.network.calls) - before, int(stage > 2))
+                self.assertEqual(self.confirm.call_count, int(stage == 4))
+
+    def test_account_change_during_final_shutdown_poll_withdraws_approval(self):
+        reads = []
+        read = self.provider._read_row
+
+        def inspect():
+            row = read()
+            reads.append(True)
+            return row
+
+        def cancel():
+            if len(reads) == 4:
+                self.login('replacement')
+            return False
+
+        self.network.responses.append(ACCOUNT)
+        session = DirectRecordingSession(self.provider, self.player, cancel)
+        with patch.object(self.provider, '_read_row', inspect):
+            state, selection, generation = session.prepare(EPISODE, SOURCE, self.confirm)
+        self.assertEqual(len(reads), 4)
+        self.assertEqual((state, selection is None, generation), ('changed', True, None))
+        self.player.assert_not_called()
+
+    def test_cancellation_while_reading_journal_blocks_each_remaining_prepare_step(self):
+        # Readiness, account entry, pre-confirmation and post-confirmation.
+        for stop_at in range(1, 5):
+            with self.subTest(stop_at=stop_at):
+                self.restart()
+                reads = []
+                read = self.provider._read_row
+
+                def inspect():
+                    row = read()
+                    reads.append(True)
+                    return row
+
+                session = DirectRecordingSession(self.provider, self.player, lambda: len(reads) >= stop_at)
+                before = len(self.network.calls)
+                self.confirm.reset_mock()
+                if stop_at >= 3:
+                    self.network.responses.append(ACCOUNT)
+                with patch.object(self.provider, '_read_row', inspect):
+                    result = session.prepare(EPISODE, SOURCE, self.confirm)
+                self.assertEqual(result, ('cancelled', None, None))
+                self.assertEqual(len(self.network.calls) - before, int(stop_at >= 3))
+                self.assertEqual(self.confirm.call_count, int(stop_at == 4))
+                self.assertEqual(self.provider.recovery(), 'idle')
+                self.player.assert_not_called()
+
+    def test_cancel_after_reservation_but_before_post_releases_only_unsent_request(self):
+        reserved = []
+        save = self.provider._save
+
+        def reserve(row):
+            save(row)
+            if row[0] == 'v2':
+                reserved.append(True)
+
+        self.session = DirectRecordingSession(self.provider, self.player, lambda: bool(reserved))
+        selection = self.prepare()
+        before = len(self.network.calls)
+        with patch.object(self.provider, '_save', reserve):
+            self.assertEqual(self.session.play_with_recovery(*selection), (PlaybackResult.CANCELLED, None))
+        self.assertEqual(reserved, [True])
+        self.assertEqual(self.session.play(*selection), PlaybackResult.SOURCE_MISSING)
+        self.assertEqual(len(self.network.calls), before)
+        self.restart()
+        self.assertEqual(self.provider.recovery(), 'idle')
+        self.player.assert_not_called()
+
+    def test_cancellation_after_post_cannot_clear_a_lost_reply(self):
+        endpoint = self.provider._session
+        self.session = DirectRecordingSession(self.provider, self.player, lambda: endpoint.data_revision > 0)
+        selection = self.prepare()
+        before = len(self.network.calls)
+        self.network.responses.append(RESOLVED[:-5])
+        self.assertEqual(self.session.play_with_recovery(*selection), (PlaybackResult.RESOLVE_FAILED, 'uncertain'))
+        self.assertGreater(endpoint.data_revision, 0)
+        self.assertEqual(len(self.network.calls), before + 1)
+        self.assert_blocked('uncertain')
+
     def test_uncertain_resolution_survives_reopen_and_account_replacement_without_replay(self):
         selection = self.prepare()
         before = len(self.network.calls)
