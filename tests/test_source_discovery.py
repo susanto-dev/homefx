@@ -77,8 +77,16 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(self.menu.waits_ns, {'local': 3})
         self.picker.assert_called_once_with((('local', 'local', 0),), (), False)
         self.player.play.assert_called_once_with(item=FILE)
+        timing = self.menu.timing
         self.assertEqual(self.choose(), 'busy')
         self.assertEqual(self.calls, ['local'])
+        self.assertEqual(self.menu.timing, timing)
+        self.assertEqual(self.menu.waits_ns, {'local': 3})
+
+    def test_invalid_picker_guard_rejects_the_request_before_reading(self):
+        self.assertEqual(self.choose(before_picker=True), 'invalid')
+        self.assertEqual(self.calls, [])
+        self.picker.assert_not_called()
 
     def test_missing_local_choice_never_broadens_search(self):
         self.assertEqual(self.choose(local_only=True), 'empty')

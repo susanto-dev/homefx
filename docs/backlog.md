@@ -124,6 +124,10 @@ for both Development builds. MIT remains in force.
   profile’s focus or reading resume data for its callback, even when both
   profiles share a generation. Keep external
   wait time separate from discovery.
+- P01 and Q04 count a source as selectable only when the saved view
+  permits the picker to open. [Video timing tests](../tests/test_widget_discovery.py)
+  retain the first match and failed reader wait after withdrawal. A busy
+  request preserves the active selection’s measurements.
 - P04 keeps the embedded subtitle choice tied to the recorder control
   shown at selection. A profile or saved view change cancels the choice
   before dispatch, even with the same generation. A replacement during dispatch leaves the outcome

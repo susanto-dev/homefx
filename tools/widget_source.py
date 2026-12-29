@@ -312,8 +312,6 @@ class WidgetSource:
                 return guarded
 
             def pick(*args):
-                if not confirmed():
-                    return -1
                 answer = picker(*args)
                 if not confirmed():
                     return -1
@@ -364,7 +362,7 @@ class WidgetSource:
             previous_cloud = self.cloud_callbacks
             status, ticket = self._menu.choose(
                 title, local=reader('local', local), supplied=reader('supplied', supplied),
-                cloud=reader('cloud', cloud), picker=pick, scope=scope,
+                cloud=reader('cloud', cloud), picker=pick, scope=scope, before_picker=confirmed,
                 confirm=approve_host if callable(confirm_host) else None,
                 confirm_cloud=approve if callable(confirm_cloud) else None)
             if status == 'ready' and ticket is not None:
