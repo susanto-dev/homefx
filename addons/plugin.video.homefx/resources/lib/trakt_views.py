@@ -317,6 +317,13 @@ def _episode_rows(show_id, source, watched, paused, now, *, _feed=None):
         raise ApiError("invalid_metadata")
     if isinstance(paused, _EpisodePauses):
         pauses = paused
+    elif _feed is not None and _feed.continue_id is not None:
+        # A refreshed Continue snapshot still has account-wide limits and
+        # identity checks. Filtering to this show first can hide a moved ID.
+        pauses = _EpisodePauses()
+        candidates = continue_candidates(paused, now, pauses)
+        pauses.latest = {ident: (row["progress"], when)
+                         for (kind, ident), (row, when, _) in candidates.items() if kind == "episode"}
     else:
         pauses = _EpisodePauses()
         pauses.latest = _pause_map(paused, "episode", now, show_id=show_id, episode_index=pauses)
@@ -450,6 +457,52 @@ def episode_window(rows, feed, now):
         aired = [row for row in regular if row['aired_unwatched']]
         return [row for row in aired + future if row['release_at'].date() == now.date()]
     raise ApiError('invalid_feed')
+
+
+def continue_candidates(paused, now, episodes=None):
+    """Validate a complete Continue snapshot before narrowing to a feed or episode."""
+    if not isinstance(paused, list):
+        raise ApiError("invalid_progress")
+    if len(paused) > 100:
+        raise ApiError("continue_limit_exceeded")
+    candidates, events = {}, {}
+    if episodes is None:
+        episodes = _EpisodeIdentities()
+    for row in paused:
+        if (not isinstance(row, dict) or type(row.get("type")) is not str
+                or row["type"] not in {"movie", "episode"}):
+            raise ApiError("invalid_progress")
+        kind = row["type"]
+        item = row.get(kind)
+        ident = _id(item)
+        if ident is None or ident >= 2 ** 63:
+            raise ApiError("invalid_progress")
+        progress, when = row.get("progress"), _stamp(row.get("paused_at"))
+        if (type(progress) not in (int, float) or not 0 <= progress <= 100
+                or when is None or when > now):
+            raise ApiError("invalid_progress")
+        coordinates = None
+        if kind == "episode":
+            show_id = _id(row.get("show"))
+            season, episode = item.get("season"), item.get("number")
+            if (show_id is None or show_id >= 2 ** 63
+                    or type(season) is not int or not 0 <= season <= 10000
+                    or type(episode) is not int or not 1 <= episode <= 10000):
+                raise ApiError("invalid_progress")
+            coordinates = (show_id, season, episode)
+            episodes.identify(show_id, ident, item)
+        key = (kind, ident)
+        previous = candidates.get(key)
+        if events.setdefault((key, when), progress) != progress:
+            raise ApiError("conflicting_progress")
+        if previous is None or when > previous[1]:
+            candidates[key] = (row, when, coordinates)
+    # A more recent zero/complete pause supersedes an older unfinished one.
+    candidates = {key: value for key, value in candidates.items()
+                  if 0 < value[0]["progress"] < 100}
+    if len(candidates) > 50:
+        raise ApiError("continue_limit_exceeded")
+    return candidates
 
 
 def selected_pauses(pauses, now):

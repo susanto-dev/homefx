@@ -262,6 +262,44 @@ class FeedSeriesTests(unittest.TestCase):
                 self.assertEqual(self.session.calls.count(('paused',)), 2)
                 self.assertEqual(self.session.calls.count(('show_progress', 20, False)), 2)
 
+    def test_refreshed_continue_snapshot_has_the_same_checks_for_nested_and_direct_details(self):
+        ref, item = self.source('continue')
+        pause, = self.session.responses[('paused',)]
+        reset = dict(pause, paused_at='2020-01-04T00:00:00Z', progress=0)
+        moved = dict(reset, show={'ids': {'trakt': 30}})
+        clock = [0]
+        library = Library(self.session, preferences=self.preferences, cache=MemoryCache(clock=lambda: clock[0]))
+        for error, refreshed in (
+                ('mismatched_show', [pause, moved]),
+                ('invalid_progress', [pause, dict(reset, paused_at=None)]),
+                ('continue_limit_exceeded', [pause] * 101)):
+            with self.subTest(error=error):
+                self.session.responses[('paused',)] = [pause]
+                self.session.calls.clear()
+
+                def expire(key):
+                    if key == ('season_episodes', 20, 1):
+                        clock[0] += 31
+                        self.session.responses[('paused',)] = refreshed
+
+                self.session.hook = expire
+                with self.assertRaisesRegex(ApiError, error):
+                    library.widget_feed_episode_details('continue', ref, item, 1, 1)
+                self.assertEqual(self.session.calls.count(('paused',)), 2)
+                with self.assertRaisesRegex(ApiError, error):
+                    self.reopen().widget_continue_details(ref, item)
+
+        # A movie with the same numeric ID must not override the episode.
+        movie = {'type': 'movie', 'movie': {'ids': {'trakt': 201}},
+                 'progress': 90, 'paused_at': '2020-01-04T00:00:00Z'}
+        self.session.hook = lambda key: None
+        self.session.responses[('paused',)] = [pause, dict(reset, progress=45), movie]
+        self.session.calls.clear()
+        row, = library.widget_feed_episode_details('continue', ref, item, 1, 1)['items']
+        self.assertEqual(row['progress'], 45)
+        self.assertEqual(self.session.calls.count(('paused',)), 1)
+        self.assertNotIn(('watched_movies',), self.session.calls)
+
     def test_episode_only_continue_checks_new_pause_even_when_browsing_another_season(self):
         feed = 'continue_episodes'
         ref = next(row['ref'] for row in self.library.widget_continue_sources()['items'] if row.get('feed') == feed)

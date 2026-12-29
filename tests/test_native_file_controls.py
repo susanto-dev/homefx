@@ -84,19 +84,21 @@ class FileControlTests(unittest.TestCase):
                 self.assertEqual(dialog.call_count, int(stage == 'setter'))
                 self.player.setSubtitleStream.assert_not_called()
 
-    def test_pending_file_change_during_final_owner_check_blocks_subtitle_action(self):
-        for stage, reads in (('search', 0), ('setter', 4)):
+    def test_pending_file_change_during_final_owner_check_blocks_control(self):
+        for stage, reads in (('search', 0), ('setter', 4), ('resume', 0)):
             with self.subTest(stage=stage):
                 self.player.getAvailableSubtitleStreams.reset_mock()
                 checking, release = Event(), Event()
                 pending = []
                 probes = 0
+                armed = False
+                # Duplicate AV start does not by itself close the resume
+                # window. Its file check overlaps the final ownership probe.
+                event = 'onAVStarted' if stage == 'resume' else 'onPlayBackPaused'
 
-                # The control checks the file twice. The pause callback
-                # begins its own file check before ownership returns.
                 def playing_file(target=reads):
                     nonlocal probes
-                    if self.player.getAvailableSubtitleStreams.call_count == target:
+                    if armed and self.player.getAvailableSubtitleStreams.call_count == target:
                         probes += 1
                         if probes == 3:
                             checking.set()
@@ -106,19 +108,24 @@ class FileControlTests(unittest.TestCase):
 
                 def owner():
                     if probes == 2 and not pending:
-                        pending.append(worker.submit(self.session.callbacks.callback('onPlayBackPaused')))
+                        pending.append(worker.submit(self.session.callbacks.callback(event)))
                         checking.wait(5)
                     return 4
 
                 self.session = RecordingSession(self.player, 4, lambda: False, owner, playing_file=playing_file)
                 self.start()
-                probes = 0
+                previous = self.replay() if stage == 'resume' else None
+                armed = True
                 controls = self.session.controls
-                action = controls.search_subtitles if stage == 'search' else controls.select_subtitle
-                dialog = Mock(return_value=0)
+                dialog = Mock(return_value=True if stage == 'resume' else 0)
+                seek = Mock(return_value=None)
                 with ThreadPoolExecutor(max_workers=1) as worker:
                     try:
-                        result = action(dialog, requested=True)
+                        if stage == 'resume':
+                            result = controls.resume(previous, dialog, seek)
+                        else:
+                            action = controls.search_subtitles if stage == 'search' else controls.select_subtitle
+                            result = action(dialog, requested=True)
                         self.assertTrue(checking.is_set())
                         self.assertFalse(pending[0].done())
                     finally:
@@ -126,7 +133,8 @@ class FileControlTests(unittest.TestCase):
                     self.assertEqual(pending[0].result(), EventResult.STALE)
                 self.assertEqual(dialog.call_count, int(stage == 'setter'))
                 self.player.setSubtitleStream.assert_not_called()
-                self.assertEqual(result, 'stale')
+                seek.assert_not_called()
+                self.assertEqual(result, False if stage == 'resume' else 'stale')
 
     def test_shutdown_during_file_confirmation_blocks_search(self):
         stopped = False
