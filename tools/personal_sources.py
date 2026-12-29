@@ -12,21 +12,27 @@ from tools.native_playback import _blocked_owner, _candidate_files
 from resources.lib.playback_events import _integer
 
 
+def _grant(row, title, generation):
+    """Check mutable source fields before classifying or reusing a fixture."""
+    if type(row) is not dict or len(row) != 4:
+        raise ValueError
+    item = row.copy()
+    if (any(type(key) is not str for key in item)
+            or set(item) != {'identity', 'fixture', 'authorized', 'generation'}
+            or _title(item['identity']) != title or item['authorized'] is not True
+            or type(item['generation']) is not int or item['generation'] != generation
+            or type(item['fixture']) is not str):
+        raise ValueError
+    return item
+
+
 def _group(origin, rows, title, generation):
     """Validate the whole group, separating discovery origin from resolution."""
     if type(rows) not in (tuple, list) or len(rows) > 20:
         raise ValueError
     choices = []
     for row in tuple(rows):
-        if type(row) is not dict:
-            raise ValueError
-        item = row.copy()
-        if (any(type(key) is not str for key in item)
-                or set(item) != {'identity', 'fixture', 'authorized', 'generation'}
-                or _title(item['identity']) != title or item['authorized'] is not True
-                or type(item['generation']) is not int or item['generation'] != generation
-                or type(item['fixture']) is not str):
-            raise ValueError
+        item = _grant(row, title, generation)
         fixture = item['fixture']
         if origin == 'local':
             del item['generation']

@@ -202,12 +202,28 @@ download or fallback is needed for this playable fixture.
 For supported host links the [restart wrapper](../tools/direct_restart.py)
 records a pending marker before the simulated resolution request. Use one
 private directory for each provider store. An interrupted request can leave
-a marker even before dispatch. Block further submissions after reopening
+a marker even before dispatch. Release the journal lock before the provider
+call so a [competing picker](../tests/test_direct_overlap.py) can see the
+pending marker while a reply is outstanding. Require the same attempt
+identifier to clear it after a definitive response. Earlier pending records
+without an identifier still block submission. Block further submissions after reopening
 until the outcome can be established. Neither a new login nor a download
 listing proves the result. There is no automatic reset. A lost player
 acknowledgement after a known resolution is a separate uncertainty.
 
 ### Measuring discovery waits
+
+The [grant checks](../tests/test_source_grants.py) exercise 50 polls of
+three groups of 20 sources. The grant tracker classifies each group once
+and compares exact fixture strings on later polls. It still checks order,
+title, generation and authorization for every row. A changed observation
+invalidates the menu even if a subsequent read would restore it.
+
+In a local timing sample, a full poll fell from about 302 to 156 microseconds
+(median of five runs of 500 calls to `SourceGrants.current` with 20 local
+movie files, 20 supplied host links and 20 Cloud references). This measures
+only the offline guard. Use the operation count for regression checks and
+measure device latency separately.
 
 Run `python3 tools/benchmark_personal_sources.py` with the build
 dependencies available. The fixture adds reader durations only, excluding
@@ -625,7 +641,15 @@ Video recorder. The viewer must select the authorized local fixture again.
 Require the same profile, generation, title, episode ID where applicable,
 file, edition and duration. Only the first local attempt can consult the
 checkpoint. Recheck it after the prompt and for the independent position
-sample. Do not mix it with an in-memory predecessor or a Trakt observation.
+sample. Never mix this evidence with an in-memory predecessor. The media
+reader cannot supply either position. For [R9C comparisons](../tests/test_widget_restart_comparison.py),
+an optional independent local probe can supply verified synthetic Trakt
+activity for that title and profile. Use the latest verified activity,
+including deliberate rewinds and confirmed completion. Ask on conflicting
+clocks. Recheck both observations before showing or accepting a position
+and when verifying the landing. Omit the probe for offline use. An explicit
+absence permits a local offer, while malformed or changing evidence stops
+the decision. Never perform a service request in the probe.
 A saved position never grants file access or starts a seek. Device restart,
 storage isolation and actual landing still require separate acceptance.
 

@@ -47,6 +47,9 @@ visibility, focus and cancellation on the Android device separately.
 P04 and P05 also cover [a measured local stop across a simulated restart](playback-plan.md#reopen-a-local-recording-after-restart).
 Verify an actual offline restart and local resume on the Galaxy S23 after
 device approval. Managed copies remain deferred.
+R9C also [compares a reopened stop](../tests/test_widget_restart_comparison.py)
+with a separate synthetic Trakt observation when available. Verify actual
+device timing and cross-device freshness separately.
 For R9C, [completion checks](../tests/test_widget_retirement.py) now reopen
 the local profile after a verified completion, pause or ambiguous result.
 Verify storage failures and the actual resume prompt separately on device.
@@ -98,7 +101,9 @@ with private restart checkpoints. Verify real service and device behavior separa
   the action or readback. Verify the exact remaining plays after restart
   with exclusive reporting restored.
 - R4 checks for a pending resolution during account lookup and confirmation.
-  A blocked choice cannot authorize a second submission.
+  A blocked choice cannot authorize a second submission. A second picker
+  [checks the durable marker](../tests/test_direct_overlap.py) during the
+  simulated response without waiting on the first request's journal lock.
 
 See the [recovery checks](playback-plan.md#recovery-during-confirmation).
 G01 also has [updated package evidence](licence-review.md#offline-development-package-check)
@@ -106,6 +111,9 @@ for both Development builds. MIT remains in force.
 
 ### Offline selection checks
 
+- P01 and Q04 [check mutable grants](playback-plan.md#measuring-discovery-waits)
+  without repeating path and link parsing on every poll. Measure the full
+  interaction separately on Android before drawing device conclusions.
 - P01 stops a personal or external read when the selected title changes
   during the account check. No extra external wait counts toward discovery.
 - P04 keeps the embedded subtitle choice tied to the recorder control

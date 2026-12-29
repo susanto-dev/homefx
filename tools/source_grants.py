@@ -1,6 +1,6 @@
 """Retain only this synthetic menu's mutable source grants until dispatch."""
 from tools.direct_selection import _title
-from tools.personal_sources import _group
+from tools.personal_sources import _grant, _group
 from resources.lib.playback_events import _integer
 
 
@@ -42,7 +42,7 @@ class SourceGrants:
                 # Failed and malformed groups remain unknown. Other valid
                 # sources may still be presented; never retry this reader.
                 return None
-            self._observations[origin] = rows, choices
+            self._observations[origin] = rows, tuple(fixture for _, _, fixture in choices)
             return rows
 
         return read
@@ -52,9 +52,20 @@ class SourceGrants:
         if self._stale:
             return False
         try:
-            self._stale = (_title(self._original) != self._title or any(
-                _group(origin, rows, self._title, self._generation) != choices
-                for origin, (rows, choices) in self._observations.items()))
+            if _title(self._original) != self._title:
+                raise ValueError
+            for rows, fixtures in self._observations.values():
+                # Readers returned exact lists or tuples. Keep checking every
+                # grant, including order and empty groups. An unchanged exact
+                # string on the same route needs no second path or URL parse.
+                if len(rows) != len(fixtures):
+                    raise ValueError
+                snapshot = tuple(rows)
+                if len(snapshot) != len(fixtures):
+                    raise ValueError
+                for row, fixture in zip(snapshot, fixtures):
+                    if _grant(row, self._title, self._generation)['fixture'] != fixture:
+                        raise ValueError
         except ValueError:
             self._stale = True
         return not self._stale
