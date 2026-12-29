@@ -330,3 +330,23 @@ This is package-size cleanup, not measured TV speed improvement. It does not era
 profiles, migrate credentials, retire the diagnostic program or delete retained
 releases. Reinstallation/file replacement is Kodi's responsibility; do not manually
 delete files from a user's live profile to enforce the package inventory.
+
+## Platform verification
+
+Run `python3 -m tools.platform_readiness` from the checkout for offline
+manifest and simulated capability checks. An all-platform declaration
+describes install eligibility only. Kodi's Python API version and the
+embedded Python interpreter version are separate requirements.
+
+| Target | Next evidence |
+|---|---|
+| Android and Google TV, Kodi 21.2 | Preserve the existing Arctic Zephyr Reloaded layout. Compare one saved row before and after a full restart. Record first usable titles, warm reopen, focus, Back, request counts and peak memory on the same device and dataset. |
+| Linux and macOS | Repeat with a standard Kodi skin and check Python, SQLite, TLS trust, translated profile paths and private file permissions on each build. |
+| Windows | Check synthetic browsing separately. Private stores require POSIX permissions today. Review a Windows access-control implementation and test isolation before enabling account features. |
+| Other Kodi hosts | Check package availability, Python compatibility, storage isolation, TLS and player callbacks individually before advertising support. |
+
+Use ordinary Kodi directories even when a skin lacks custom Home rows.
+Never load platform audits on a widget request. Keep profile checks intact
+and avoid extra background polling. Compare each change against the same
+Android baseline before declaring a speed improvement. Host timings for
+synthetic data do not measure rendering, network latency or playback on TV.

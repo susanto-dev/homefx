@@ -178,3 +178,62 @@ screen. Never substitute a nearby title or a new creator at the old ID.
 private list, saving the layout and reopening Home. The [catalogue tests](../tests/test_skin_title_search.py)
 cover the 10,000-entry limit. Kodi text input, rendering and online search
 remain outside this rehearsal.
+
+## Choose a personal source from Home
+
+The [offline picker](../tools/skin_source.py) also rehearses R5 from the
+selected movie or explicitly chosen episode. A scoped request reads only
+Local, Supplied or Cloud. A combined request reads all three in that order.
+Unknown groups remain unavailable. No external reader is installed.
+A changed grant, card or account interrupts selection. A link or playlist
+entry alone cannot authorize recording.
+
+The two recording targets accept authorized local fixtures and already
+playable synthetic media.example links. Direct links bypass resolution.
+Host and Cloud choices stay unavailable here and cannot redirect to a
+local file. Neither recorder opens a file or URL. Both support returning
+to the original card after the matching terminal notification. Resume and
+subtitle controls in this adapter still apply only to the local recorder.
+
+The [timing checks](../tests/test_skin_discovery.py) use a fabricated clock.
+Local, Supplied and Cloud take 3, 5 and 100 simulated nanoseconds. The first
+combined match arrives at 3, but the picker opens at 108. Choosing Supplied
+alone takes 5. These illustrate reader costs and exclude user input time.
+They are not device or network measurements.
+
+## Check a list or viewing change from Home
+
+The [offline action target](../tools/skin_actions.py) reopens the exact
+movie, show or selected episode on the same account generation before and
+after each fixture prompt. Losing access retires that target. A Home view
+allows one dialog at a time across list, history and source choices.
+
+- [List actions](../tools/skin_lists.py) apply to a movie or whole show.
+  Choose Watchlist or a separately verified owned list. Pinning a public
+  playlist never grants permission to edit it. Confirm the change and
+  check membership after an uncertain result. Any retry requires fresh
+  evidence and a separate confirmation.
+- [History corrections](../tools/skin_history.py) require a movie or an
+  explicitly selected episode, complete viewing history and a single
+  reporter. Check the episode ID independently of the series ID. Recheck
+  remaining plays after a lost acknowledgement. This screen offers no
+  automatic replay or bulk removal.
+
+These simulations use private temporary checkpoints and fabricated readers
+and recorders. The [cross-dialog tests](../tests/test_skin_actions.py)
+exercise access loss and nested actions. No Trakt changes, live reporting
+or Kodi commands are connected. Rehearse actual remote navigation and
+service acknowledgements separately before activation.
+
+## Measure the first Home row
+
+Run `python3 -m tools.skin_performance` in a standalone process. The cold
+pass builds a catalogue from 100 fabricated public and private lists with
+10,000 mixed titles and restores an in-memory layout. The warm pass reuses
+those rows and checks access again. Both must return the first 20 cards
+and a continuation to the next row. Each reads one page.
+
+Compare elapsed nanoseconds, header reads and profile checks across runs.
+A separate pass traces peak incremental Python allocations so tracing does
+not affect the timing sample. These figures exclude fixture creation,
+disk access, network requests, Kodi startup, artwork and TV rendering.

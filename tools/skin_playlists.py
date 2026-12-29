@@ -123,6 +123,11 @@ class PlaylistCatalogue:
         with self._lock:
             self._rows.pop(id, None)
 
+    def _retains(self, list_id):
+        """Final local veto only, after an access check that may pump revocations."""
+        with self._lock:
+            return not self._expired and list_id in self._rows
+
     def _read(self, project):
         # Never hold a lock across the account probe. A callback may revoke
         # access while a page is being prepared. Discard that snapshot.

@@ -505,3 +505,15 @@ Keep account access and data checks in HomeFX Video. Recheck the active
 profile and permissions before showing rows or opening a previous selection.
 Discard withdrawn lists and never show another profile's private choices.
 Use fabricated data until the separate service and device checks pass.
+
+## 2026-12-29 — Video first across Kodi skins and platforms
+
+Prioritise HomeFX Video with the existing Arctic Zephyr Reloaded layout on
+Android. Keep browsing and playback routes independent of any skin. The
+optional four-tab skin can use spare capacity and cannot gate Video releases.
+Keep saved URLs working. Custom widget placement depends on skin support.
+
+Target portability across Kodi platforms for all HomeFX add-ons. Verify
+capabilities per feature before claiming support. Preserve private storage
+and verified TLS requirements. Keep platform audits outside Android startup,
+widget refresh and playback paths. See the [verification plan](development.md#platform-verification).

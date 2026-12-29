@@ -1,0 +1,60 @@
+"""Retain only this synthetic menu's mutable source grants until dispatch."""
+from tools.direct_selection import _title
+from tools.personal_sources import _group
+from resources.lib.playback_events import _integer
+
+
+class SourceGrants:
+    """One synchronous SourceDiscovery pass. Poll current() in its cancellation guard.
+
+    The discovery menu detaches its candidates. Keep the original observations
+    separately so a later fixture callback cannot silently withdraw a grant
+    or change which source a selection denotes. Discard after this choice.
+    """
+
+    def __init__(self, title, generation):
+        self._title = _title(title)
+        if self._title is None or not _integer(generation, 1):
+            raise ValueError('invalid_source_grants')
+        self._original = title
+        self._generation = generation
+        self._used = set()
+        self._observations = {}
+        self._stale = False
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_source_grants')
+
+    def wrap(self, origin, reader):
+        """Return a reader for one personal group. Errors cannot establish absence."""
+        if type(origin) is not str or origin not in ('local', 'supplied', 'cloud'):
+            raise ValueError('invalid_source_group')
+
+        def read(title):
+            if origin in self._used or _title(title) != self._title or not self.current():
+                self._stale = True
+                return None
+            self._used.add(origin)
+            try:
+                rows = reader(title)
+                choices = _group(origin, rows, self._title, self._generation)
+            except Exception:
+                # Failed and malformed groups remain unknown. Other valid
+                # sources may still be presented; never retry this reader.
+                return None
+            self._observations[origin] = rows, choices
+            return rows
+
+        return read
+
+    def current(self):
+        """Revalidate all successful observations, including known empty groups."""
+        if self._stale:
+            return False
+        try:
+            self._stale = (_title(self._original) != self._title or any(
+                _group(origin, rows, self._title, self._generation) != choices
+                for origin, (rows, choices) in self._observations.items()))
+        except ValueError:
+            self._stale = True
+        return not self._stale

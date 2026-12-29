@@ -1,13 +1,13 @@
-"""One offline Home details-to-local-source rehearsal per synthetic profile."""
-from threading import Lock
+"""One offline Home personal source rehearsal per synthetic profile."""
+from time import monotonic_ns
 
 from tools.direct_selection import _title
-from tools.personal_sources import _group
+from tools.skin_readers import SourceGrants
 from tools.skin_details import CardDetails
 from tools.skin_episodes import EpisodeChoice
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
-from tools.source_handoff import SourceHandoff
+from tools.source_discovery import SourceDiscovery
 
 
 class _Recorder:
@@ -31,18 +31,32 @@ class _Recorder:
 class SkinSource:
     """Share the same handoff across selections. Retain the callback at dispatch."""
 
-    def __init__(self, rows, cancelled):
+    def __init__(self, rows, cancelled, *, clock=monotonic_ns):
         if type(rows) is not HomeRows or not callable(cancelled):
             raise PlaylistError('invalid_source')
         self._rows = rows
         self._cancelled = cancelled
         self._scope = rows._snapshot()._scope
-        self._lock = Lock()
+        self._lock = rows._dialog_lock
         self._return = None
         self._recorder = _Recorder()
+        self._media = _Recorder()
         self._check = None
-        self._menu = SourceHandoff(self._scope[1], self._stopped, self._generation,
-                                   local_player=self._recorder, resume_account=self._scope[0])
+        self._menu = SourceDiscovery(self._scope[1], self._stopped, self._generation, clock=clock,
+                                     local_player=self._recorder, media_player=self._media,
+                                     resume_account=self._scope[0])
+
+    @property
+    def timing(self):
+        return self._menu.timing
+
+    @property
+    def media_recorded(self):
+        return tuple(self._media.items)
+
+    @property
+    def media_callbacks(self):
+        return self._menu.media_callbacks
 
     def __reduce__(self):
         raise TypeError('noncopyable_source')
@@ -105,6 +119,22 @@ class SkinSource:
         For movies supply a movie identity. For shows supply the original
         EpisodeChoice. Local entries are the fabricated SourceHandoff fixtures.
         """
+        def local_picker(labels, unknown, can_search):
+            if not labels:
+                # A rejected local fixture has no selectable rows.
+                raise PlaylistError('unavailable')
+            return picker(labels, unknown, can_search)
+
+        return self.discover(selection, identity, requested=requested, local=lambda _: local,
+                             supplied=None, cloud=None, picker=local_picker if callable(picker) else None,
+                             scope='local')
+
+    def discover(self, selection, identity, *, requested, local, supplied, cloud, picker, scope=None):
+        """Read the selected scope or all personal groups. Never initiate external search.
+
+        Only fabricated local paths and already playable media.example links
+        have recording sinks. Other choices cannot start a different route.
+        """
         if requested is not True:
             return 'ignored'
         if type(selection) is not CardDetails or not callable(picker):
@@ -117,21 +147,25 @@ class SkinSource:
             title = self._identity(selection, identity)
             if title is None:
                 return 'invalid'
-            generation = self._scope[1]
-            choices = _group('local', local, title, generation)
+            grants = SourceGrants(title, self._scope[1])
+
+            def granted():
+                # No callback after the final cancellation probe.
+                return (self._rows.revision is selection._revision
+                        and self._rows._snapshot()._retains(selection._row_id)
+                        and (type(identity) is EpisodeChoice or _title(identity) == title)
+                        and grants.current())
 
             def current():
-                # Native callbacks poll often. Keep checking access and the
-                # fixture grant, but do not reread a whole series on each poll.
+                # Frequent native polls need not reload a full episode list.
                 selection.card(self._rows)
-                return ((type(identity) is EpisodeChoice or _title(identity) == title)
-                        and _group('local', local, title, generation) == choices)
+                return granted()
 
             def confirmed():
                 # The series reader can process cancellation while rebuilding
                 # its snapshot. Recheck the card and grant after it returns.
                 return (not self._stopped() and self._identity(selection, identity) == title
-                        and current() and self._cancelled() is False)
+                        and current() and self._cancelled() is False and granted())
 
             def pick(*args):
                 if not confirmed():
@@ -143,15 +177,20 @@ class SkinSource:
 
             self._check = current
             self._recorder.confirm = confirmed
-            status, _ = self._menu.choose(title, local=local, supplied=[], cloud=[], picker=pick)
+            self._media.confirm = confirmed
+            previous = self.media_callbacks
+            status, _ = self._menu.choose(
+                title, scope=scope, local=grants.wrap('local', local),
+                supplied=grants.wrap('supplied', supplied), cloud=grants.wrap('cloud', cloud), picker=pick)
             if status == 'accepted':
-                self._return = self.local_callbacks, selection
+                handle = self.media_callbacks if self.media_callbacks is not previous else self.local_callbacks
+                self._return = handle, selection
             return status
         except Exception:
             # Fixture failures cannot leak private labels or paths.
             return 'unavailable'
         finally:
-            self._recorder.confirm = None
+            self._recorder.confirm = self._media.confirm = None
             self._check = None
             self._lock.release()
 
@@ -161,7 +200,8 @@ class SkinSource:
             return None
         try:
             if (self._return is None or callbacks is not self._return[0]
-                    or callbacks is not self.local_callbacks or not callbacks.terminal_accepted):
+                    or (callbacks is not self.local_callbacks and callbacks is not self.media_callbacks)
+                    or not callbacks.terminal_accepted):
                 return None
             _, selected = self._return
             self._return = None

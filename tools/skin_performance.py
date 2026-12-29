@@ -1,0 +1,95 @@
+"""Measure a synthetic Home first row in a standalone, single-threaded process.
+
+Cold starts with fabricated playlists and a saved layout already in memory.
+Warm reuses the same guarded rows. Neither pass includes I/O or Kodi drawing.
+Run python3 -m tools.skin_performance for local samples, never TV estimates.
+"""
+from collections import Counter
+import json
+from time import perf_counter_ns
+import tracemalloc
+from weakref import proxy
+
+from tools.skin_home import HomeRows
+from tools.skin_layout import encode_layout, restore_layout
+from tools.skin_playlists import Playlist, PlaylistCatalogue, Title
+from tools.skin_view import home_window
+
+
+_SCOPE = ('viewer', 1)
+
+
+def _fixtures():
+    lists = []
+    for key in range(1, 101):
+        items = tuple(Title('show' if i % 2 else 'movie', i, f'Title {i}')
+                      for i in range((key - 1) * 100 + 1, key * 100 + 1))
+        private = key % 2 == 1
+        lists.append(Playlist(key, f'Row {key}', 'viewer' if private else 'creator', private, items))
+    rows = HomeRows(PlaylistCatalogue(*_SCOPE, lists, lambda: _SCOPE))
+    for item in lists:
+        rows.pin(item.id)
+    return lists, encode_layout(rows, 'sample')
+
+
+def _catalogue(lists, counts):
+    def current():
+        counts['profile_probes'] += 1
+        return _SCOPE
+
+    catalogue = PlaylistCatalogue(*_SCOPE, lists, current)
+    source = proxy(catalogue)
+
+    def monitor(method, name):
+        def counted(*args, **kwargs):
+            counts[name] += 1
+            return method(source, *args, **kwargs)
+        return counted
+
+    catalogue.find = monitor(PlaylistCatalogue.find, 'header_reads')
+    catalogue.preview = monitor(PlaylistCatalogue.preview, 'page_reads')
+    return catalogue
+
+
+def _sample(lists, layout, *, memory):
+    counts = Counter()
+    results = {}
+    for phase in ('cold', 'warm'):
+        counts.clear()
+        if memory:
+            tracemalloc.start()
+        try:
+            start = perf_counter_ns()
+            if phase == 'cold':
+                rows = restore_layout(_catalogue(lists, counts), 'sample', layout)
+            window = home_window(rows, 201, count=1)
+            elapsed = perf_counter_ns() - start
+            if memory:
+                peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            if memory:
+                tracemalloc.stop()
+        if (window.state != 'ready' or len(window.rows) != 1 or window.rows[0].list_id != 1
+                or len(window.rows[0].cards) != 20 or window.next_id != 2):
+            raise ValueError('incomplete_home_window')
+        results[phase] = dict(counts, **({'peak_bytes': peak} if memory else {'first_row_ns': elapsed}))
+    return results
+
+
+def measure():
+    """Compare untraced timing with incremental traced Python allocations on a separate pass."""
+    if tracemalloc.is_tracing():
+        raise RuntimeError('existing_memory_trace')
+    lists, layout = _fixtures()
+    timing = _sample(lists, layout, memory=False)
+    allocation = _sample(lists, layout, memory=True)
+    for phase, sample in timing.items():
+        peak = allocation[phase].pop('peak_bytes')
+        if allocation[phase] != {k: v for k, v in sample.items() if k != 'first_row_ns'}:
+            raise ValueError('inconsistent_reads')
+        sample['peak_bytes'] = peak
+    return dict(synthetic=True, playlists=len(lists), titles=sum(len(row.items) for row in lists), **timing)
+
+
+if __name__ == '__main__':
+    print(json.dumps(measure(), indent=2))
