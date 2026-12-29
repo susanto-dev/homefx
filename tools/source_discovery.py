@@ -62,7 +62,7 @@ class SourceDiscovery(SourceHandoff):
             return None
 
     def choose(self, identity, *, local, supplied, cloud, picker, local_only=False,
-               confirm=None, search=None, reviewed=False, configured=False, enabled=False):
+               confirm=None, confirm_cloud=None, search=None, reviewed=False, configured=False, enabled=False):
         if not self._menu.acquire(blocking=False):
             return 'busy', None
         try:
@@ -70,7 +70,7 @@ class SourceDiscovery(SourceHandoff):
             self._pending = None
             self.waits_ns = {}
             if any(handle is not None and not handle.terminal_accepted for handle in
-                   (self.local_callbacks, self.media_callbacks, self.host_callbacks)):
+                   (self.local_callbacks, self.media_callbacks, self.host_callbacks, self.cloud_callbacks)):
                 return 'busy', None
             title = _title(identity)
             if title is None or type(local_only) is not bool or not callable(picker):
@@ -84,6 +84,8 @@ class SourceDiscovery(SourceHandoff):
                 blocked = self._blocked()
                 if blocked is not None:
                     return blocked.value, None
+                if _title(identity) != title:
+                    return 'unavailable', None
 
             def external(request):
                 return self._read('external', search, request)
@@ -92,7 +94,7 @@ class SourceDiscovery(SourceHandoff):
                 return -1 if self._interruption is not None else picker(*args)
 
             result = super().choose(
-                title, **snapshots, picker=guarded_picker, confirm=confirm,
+                identity, **snapshots, picker=guarded_picker, confirm=confirm, confirm_cloud=confirm_cloud,
                 search=external if callable(search) and not local_only else None,
                 reviewed=reviewed, configured=configured, enabled=enabled)
             return (self._interruption.value, None) if self._interruption is not None else result

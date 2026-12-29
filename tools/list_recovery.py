@@ -1,7 +1,7 @@
-"""Rehearse one explicit movie change at a time with synthetic list fixtures.
+"""Rehearse one explicit movie or show change at a time with synthetic list fixtures.
 
 One session owns the pending outcome for one profile generation. The recorder
-receives an intent, never a URL, token or HTTP request. Watchlist and removal
+receives an intent, never a URL, token or HTTP request. Shows, Watchlist and removal
 have no corresponding live transport here.
 """
 from dataclasses import dataclass, replace
@@ -12,7 +12,7 @@ from threading import Lock
 _ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
 if _ADDON not in sys.path:
     sys.path.insert(0, _ADDON)
-from resources.lib.trakt_actions import ActionResult, prepare
+from resources.lib.trakt_actions import ActionResult, _ident
 from resources.lib.trakt_client import ApiError, ListRef, _metadata_text
 
 
@@ -23,23 +23,25 @@ WATCHLIST = 'watchlist'
 class ListChange:
     generation: int
     destination: ListRef | str
-    movie_id: int
+    trakt_id: int
     operation: str
+    kind: str
 
     def valid(self):
-        if (type(self.generation) is not int or self.generation < 0
+        if (type(self.generation) is not int or not 0 <= self.generation < 2 ** 63
+                or type(self.kind) is not str or self.kind not in ('movie', 'show') or not _ident(self.trakt_id)
                 or type(self.operation) is not str or self.operation not in ('add', 'remove')):
             return False
         if type(self.destination) is str:
-            return (self.destination == WATCHLIST and type(self.movie_id) is int
-                    and 0 < self.movie_id < 10 ** 20)
+            return self.destination == WATCHLIST
         if (type(self.destination) is not ListRef or type(self.destination.owner) is not str
+                or self.destination.owner != 'me' or self.destination.writable is not True
+                or not _ident(self.destination.trakt_id)
                 or type(self.destination.name) is not str or len(self.destination.name) > 1000):
             return False
         # Both directions require the same owned-list and title checks.
         try:
             _metadata_text(self.destination.name)
-            prepare('add_movie_to_list', self.destination, self.movie_id)
         except ApiError:
             return False
         return True
@@ -47,17 +49,19 @@ class ListChange:
 
 @dataclass(frozen=True, slots=True, repr=False)
 class Membership:
-    """An uncached, independently identified read of the selected movie."""
+    """An uncached, independently identified read of the selected movie or show."""
     generation: int
     destination: ListRef | str
-    movie_id: int
+    trakt_id: int
     present: bool
     complete: bool
+    kind: str
 
     def matches(self, change):
-        target = ListChange(self.generation, self.destination, self.movie_id, change.operation)
+        target = ListChange(self.generation, self.destination, self.trakt_id, change.operation, self.kind)
         if (self.complete is not True or type(self.present) is not bool or not target.valid()
-                or self.generation != change.generation or self.movie_id != change.movie_id):
+                or self.generation != change.generation or self.kind != change.kind
+                or self.trakt_id != change.trakt_id):
             return False
         if type(self.destination) is str:
             return change.destination == WATCHLIST
@@ -85,7 +89,7 @@ class ListRecovery:
             return False
 
     def choose(self, change, confirm):
-        """The prompt identifies the exact action, movie, account and list."""
+        """The prompt identifies the exact action, title kind and ID, account and list."""
         if not self._busy.acquire(blocking=False):
             return 'busy'
         try:

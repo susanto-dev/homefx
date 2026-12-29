@@ -1,5 +1,6 @@
-"""Consent and readback for fabricated Watchlist and owned-list movies."""
+"""Consent and readback for fabricated Watchlist and owned-list movies and shows."""
 from dataclasses import replace
+from itertools import product
 import unittest
 from unittest.mock import Mock
 
@@ -9,8 +10,8 @@ from resources.lib.trakt_client import ListRef
 
 
 OWN = ListRef(7, 'me', 'Synthetic private list', True)
-ADD = ListChange(1, OWN, 11, 'add')
-SAVED = Membership(1, OWN, 11, True, True)
+ADD = ListChange(1, OWN, 11, 'add', 'movie')
+SAVED = Membership(1, OWN, 11, True, True, 'movie')
 OK = ActionResult('confirmed', 'added')
 REMOVED = ActionResult('confirmed', 'removed')
 LOST = ActionResult('uncertain', 'request_outcome_unknown')
@@ -25,21 +26,25 @@ class RecoveryTests(unittest.TestCase):
         self.session = ListRecovery(lambda: self.account, self.record, self.read)
 
     def test_only_exact_confirmed_title_and_destination_are_recorded(self):
-        for destination in (OWN, WATCHLIST):
-            for operation in ('add', 'remove'):
-                self.record.return_value = OK if operation == 'add' else REMOVED
-                change = ListChange(1, destination, 11, operation)
-                self.assertEqual(self.session.choose(change, self.confirm), 'confirmed')
-                self.confirm.assert_called_with(change)
-                self.record.assert_called_with(change)
-        self.assertEqual(self.record.call_count, 4)
+        for destination, operation, kind in product((OWN, WATCHLIST), ('add', 'remove'), ('movie', 'show')):
+            self.record.return_value = OK if operation == 'add' else REMOVED
+            change = ListChange(1, destination, 11, operation, kind)
+            self.assertEqual(self.session.choose(change, self.confirm), 'confirmed')
+            self.confirm.assert_called_with(change)
+            self.record.assert_called_with(change)
+        self.assertEqual(self.record.call_count, 8)
         self.read.assert_not_called()
 
     def test_followed_lists_and_ambiguous_ids_never_reach_confirmation(self):
         for change in (replace(ADD, destination=replace(OWN, owner='other')),
                        replace(ADD, destination=replace(OWN, writable=False), operation='remove'),
-                       replace(ADD, destination='unknown'), replace(ADD, movie_id=True),
-                       replace(ADD, destination=WATCHLIST, movie_id=-1),
+                       replace(ADD, destination='unknown'), replace(ADD, trakt_id=True),
+                       replace(ADD, destination=WATCHLIST, trakt_id=-1),
+                       replace(ADD, kind='episode'), replace(ADD, kind=None),
+                       replace(ADD, kind='show', destination=replace(OWN, writable=1)),
+                       replace(ADD, kind='show', destination=replace(OWN, owner='other')),
+                       replace(ADD, kind='show', destination=replace(OWN, trakt_id=True)),
+                       replace(ADD, kind='show', trakt_id=10 ** 20),
                        replace(ADD, operation='clear'), replace(ADD, generation=True)):
             self.assertEqual(self.session.choose(change, self.confirm), 'invalid')
         self.confirm.assert_not_called()
@@ -60,7 +65,7 @@ class RecoveryTests(unittest.TestCase):
     def test_lost_owned_reply_reconciles_once_without_replaying_the_request(self):
         client = MutationClient(Mock(side_effect=TimeoutError()), 'fixture', 'synthetic')
         self.record.side_effect = lambda c: client.execute(
-            prepare('add_movie_to_list', c.destination, c.movie_id))
+            prepare('add_movie_to_list', c.destination, c.trakt_id))
         self.assertEqual(self.session.choose(ADD, self.confirm), 'pending')
         self.assertEqual(self.session.choose(ADD, self.confirm), 'pending')
         self.read.side_effect = [TimeoutError(), SAVED]
@@ -83,7 +88,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.session.choose(ADD, self.confirm), 'pending')
         absent = replace(SAVED, present=False)
         for view in (None, replace(absent, complete=False), replace(absent, present=0),
-                     replace(absent, generation=True), replace(absent, movie_id=12),
+                     replace(absent, generation=True), replace(absent, trakt_id=12),
                      replace(absent, destination=replace(OWN, trakt_id=8)),
                      replace(absent, destination=replace(OWN, owner='other')),
                      replace(absent, destination=replace(OWN, name='bad\nlabel')),
@@ -93,6 +98,18 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(self.session.request_retry(self.confirm), 'pending')
         self.record.assert_called_once_with(ADD)
         self.confirm.assert_called_once_with(ADD)
+
+    def test_wrong_media_kind_neither_confirms_nor_authorizes_retry_for_shared_trakt_id(self):
+        show = replace(ADD, kind='show')
+        self.record.return_value = LOST
+        self.assertEqual(self.session.choose(show, self.confirm), 'pending')
+        for present in (True, False):
+            self.read.return_value = replace(SAVED, present=present)
+            self.assertEqual(self.session.request_retry(self.confirm), 'pending')
+        self.confirm.assert_called_once_with(show)
+        self.record.assert_called_once_with(show)
+        self.read.return_value = replace(SAVED, kind='show')
+        self.assertEqual(self.session.check(), 'observed')
 
     def test_renamed_list_can_confirm_membership_without_retry(self):
         self.record.return_value = LOST
@@ -111,7 +128,7 @@ class RecoveryTests(unittest.TestCase):
         self.record.assert_called_with(replace(ADD, destination=renamed))
 
     def test_watchlist_removal_requires_readback_and_fresh_confirmation_each_retry(self):
-        remove = ListChange(1, WATCHLIST, 11, 'remove')
+        remove = ListChange(1, WATCHLIST, 11, 'remove', 'movie')
         self.record.side_effect = [LOST, ActionResult('failed', 'rejected'), REMOVED]
         self.read.return_value = replace(SAVED, destination=WATCHLIST)
         self.assertEqual(self.session.choose(remove, self.confirm), 'pending')

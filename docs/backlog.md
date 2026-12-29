@@ -62,7 +62,8 @@ consent and rights clearance remain separate from passing automated tests.
   uncertain host request after restart. Live cloud playback remains off.
   Reconciliation still needs reliable provider evidence. Measure end-to-end latency separately on TV.
 - **R2** — [List recovery](../tests/test_list_recovery.py) covers explicit
-  movie changes and fresh membership checks before manual retry. The
+  movie and show changes. Fresh membership must match both the media
+  type and Trakt ID before manual retry. The
   [restart rehearsal](../tests/test_list_restart.py) checks pending changes
   in a private fixture without resending them. Verify durable storage and
   account isolation on the device before enabling writes.
@@ -70,14 +71,16 @@ consent and rights clearance remain separate from passing automated tests.
   file identity and [corrections](../tests/test_history_correction.py)
   preserve earlier plays. [History recovery](../tests/test_history_restart.py)
   checks a private checkpoint against fresh history after restart. Never
-  replay an uncertain mark. Reporting state still lives in memory.
+  replay an uncertain mark. The optional [reporting checkpoint](../tools/reporting_restart.py)
+  blocks further reports across a restart after an uncertain acknowledgement.
+  It keeps no media details. Manual review remains necessary.
 - **R8B and R9C** — [Recorded stops](../tests/test_completion_review.py) at
   identical progress follow the simulated Trakt reply. [Resume choices](../tests/test_resume_choice.py)
   cover rewinds, clock conflicts and later completion. The [prompt](../tests/test_resume_prompt.py)
   discards changed positions. [Played time](../tests/test_viewing_evidence.py)
   excludes tagged seek gaps and pauses. Verify Trakt’s exact
   boundary and the cross-device prompt before live use.
-- **R7** — All 108 retained packages use MIT. Verify historical notices
+- **R7** — All 109 candidate packages use MIT. Verify historical notices
   independently of future licence text before considering relicensing.
 
 ## Source checkpoint after PR #234

@@ -59,6 +59,19 @@ first. The following work can proceed independently where indicated.
 | R6 access · T08, G02 | After private TV and account recovery checks. | Document production approval, privacy, terms, installation and upgrade evidence before proposing public access. |
 | R7 rights and release identity · G01, G02, R02 | Start the review independently. Hold relicensing until it passes. | Record the review below. Separately test official origin, signed manifest verification, altered packages and rollback. |
 
+### Interrupted account actions
+
+The [reporting rehearsal](../tests/test_reporting_restart.py) reserves a
+private marker before passing an observation to the recorder. A lost
+acknowledgement blocks further delivery on reopening. Keep a single
+reporter per playback session. The marker cannot reconstruct watched
+state or reconcile an uncertain outcome by itself.
+
+[List recovery](../tests/test_list_restart.py) distinguishes a movie
+from a show with the same numeric ID. Older pending records identify
+movies only. Read back membership in the exact Watchlist or owned list
+before a separate manual retry. These checks use fabricated data only.
+
 ### Completion and resume evidence
 
 At the same synthetic 80% stop, [completion review](../tools/completion_review.py)
@@ -89,6 +102,8 @@ through the separate source choice. A pending outcome never opens Next.
 
 ### Provider handoff rehearsals
 
+The [timed discovery menu](../tools/source_discovery.py) forwards cloud
+confirmation and skips all readers while a cloud recording is active.
 The [source menu](../tools/source_handoff.py) accepts an optional
 [cloud recorder](../tools/cloud_handoff.py) for an existing fabricated
 download. A supplied cloud reference takes the same route as a cloud row.

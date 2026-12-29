@@ -21,15 +21,22 @@ class RestartRecovery(PrivateCheckpoint):
     def _load(identity, row):
         if row == ['v1']:
             return None
-        if type(row) is not list or len(row) != 6 or row[0] != 'v1':
+        if type(row) is not list:
             raise ValueError
-        _, key, generation, destination, movie, operation = row
+        if len(row) == 6 and row[0] == 'v1':
+            # Older rehearsals only supported movies. Never infer a show.
+            _, key, generation, destination, trakt_id, operation = row
+            kind = 'movie'
+        elif len(row) == 7 and row[0] == 'v2':
+            _, key, generation, destination, kind, trakt_id, operation = row
+        else:
+            raise ValueError
         if (key, generation) != identity:
             raise PreferencesError('stale')
         if destination != WATCHLIST:
             # Only the stable ID is saved. A retry needs a fresh owned name.
             destination = ListRef(destination, 'me', 'Pending list', True)
-        change = ListChange(generation, destination, movie, operation)
+        change = ListChange(generation, destination, trakt_id, operation, kind)
         if not change.valid():
             raise ValueError
         return change
@@ -59,7 +66,8 @@ class RestartRecovery(PrivateCheckpoint):
                     if type(destination) is ListRef:
                         destination = destination.trakt_id
                     try:
-                        self._save(['v1', *identity, destination, change.movie_id, change.operation])
+                        self._save(['v2', *identity, destination, change.kind,
+                                    change.trakt_id, change.operation])
                     except OSError:
                         save_failed = True
                         return None
