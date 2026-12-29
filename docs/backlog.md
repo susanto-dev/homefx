@@ -45,11 +45,14 @@ on both routes with separate evidence of the landing position. Local
 bookmarks stay on the local route. Confirm real seek timing, subtitle
 visibility, focus and cancellation on the Android device separately.
 P04 and P05 also cover [a measured local stop across a simulated restart](playback-plan.md#reopen-a-local-recording-after-restart).
-Verify an actual offline restart and local resume on the Galaxy S23 after
+A new stop saved during the last view check cancels the outdated resume
+prompt even when offline. Verify a restart and local resume on the Galaxy S23 after
 device approval. Managed copies remain deferred.
 R9C also [compares a reopened stop](../tests/test_widget_restart_comparison.py)
-with a separate synthetic Trakt observation when available. Verify actual
-device timing and cross-device freshness separately.
+with a separate synthetic Trakt observation when available. A newer local
+rewind can invalidate a completion. A changed activity during a private
+read cancels the pending choice or landing. Verify actual device timing
+and cross-device freshness separately.
 For R9C, [completion checks](../tests/test_widget_retirement.py) now reopen
 the local profile after a verified completion, pause or ambiguous result.
 Verify storage failures and the actual resume prompt separately on device.
@@ -131,6 +134,8 @@ Device checks remain open.
 For R2, [retry after restart](../tests/test_list_restart.py) checks whether
 the original add landed or ownership changed during confirmation. A blocked
 retry leaves the uncertainty visible until a separate membership check.
+New pending records detect accidental changes to the destination, title,
+kind or operation before recovery reads any list.
 For R4 and R5, [source handoff](../tests/test_source_handoff.py) must keep
 the same title and provider profile from selection through resolution.
 These are offline checks. Live list changes and playback remain disabled.
@@ -717,7 +722,7 @@ Real-Debrid recovery offline. TV testing remains deferred.
 | P03 | Native playback coordination | [Local rehearsal](playback-plan.md#offline-local-playback) checks single dispatch, lost acknowledgement, account changes, stale events and the selected file. [Continue return](playback-plan.md#return-to-continue) finds a moved row offline | Verify the Kodi adapter can match real callbacks to the correct selection and account, including cancellation |
 | P04 | Playback, subtitles, seek/resume, cancellation/errors | [Offline subtitle controls](subtitle-feasibility.md#offline-manual-controls) cover manual selection, search cancellation and pending stop, end or error during track choice | Check picture, sound, track identity and visibility, manual search, delay, seek, stop, errors and return navigation on TV |
 | P05 | Resume and Trakt scrobbling ownership | [Offline resume prompt](playback-plan.md#resume-and-next-episode-offers) requires a measured stop from the preceding session dispatch with matching title, file and account | R1, R8B and R9C · Verify sole reporting, Trakt completion semantics, manual corrections and account-bound resume conflicts |
-| P06 | Next aired episode / offer next aired unwatched | [Offline next offer](playback-plan.md#resume-and-next-episode-offers) requires a tagged end, a reconciled episode pair and a separate source choice. Fresh simulated series reads recheck watched state after approval and source selection | R8B · Reconcile completion before offering an aired successor. Check cancellation, failure and seek-only stops on TV |
+| P06 | Next aired episode / offer next aired unwatched | [Offline next offer](playback-plan.md#resume-and-next-episode-offers) requires a tagged end, a reconciled episode pair and a separate source choice. Recheck watched state after approval and source selection. A series revision lost during confirmation withdraws Next without undoing completion | R8B · Reconcile completion before offering an aired successor. Check cancellation, failure and seek-only stops on TV |
 
 ## Distribution, quality and governance
 
