@@ -10,7 +10,7 @@ from tools.direct_restart import DirectRestart
 from tools.direct_selection import _title
 from tools.episode_origin import EpisodeOrigin
 from tools.list_origin import ListOrigin
-from tools.native_playback import _blocked_owner
+from tools.native_playback import _blocked_owner, _playback_interruption
 from tools.source_discovery import SourceDiscovery
 from tools.source_grants import FixtureRecorder, SourceGrants
 from tools.widget_subtitles import TrackRecorder
@@ -303,7 +303,10 @@ class WidgetSource:
                 return True
 
             def view_current():
-                return origin.valid() and self._same_account()
+                # A saved-view check can cancel discovery or revoke an earlier
+                # grant. Do not expose the title or count a choice in that case.
+                return (origin.valid() and _playback_interruption(self._stopped) is None
+                        and self._same_account())
 
             def reader(group, callback):
                 read = self._grants.wrap(group, callback)
