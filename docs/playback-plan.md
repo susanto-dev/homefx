@@ -204,7 +204,9 @@ records a pending marker before the simulated resolution request. Use one
 private directory for each provider store. An interrupted request can leave
 a marker even before dispatch. Release the journal lock before the provider
 call so a [competing picker](../tests/test_direct_overlap.py) can see the
-pending marker while a reply is outstanding. Require the same attempt
+pending marker while a reply is outstanding. A view check can process
+another selection. Check the journal again after that guard before
+allowing the next simulated Cloud read. Require the same attempt
 identifier to clear it after a definitive response. Earlier pending records
 without an identifier still block submission. Block further submissions after reopening
 until the outcome can be established. Neither a new login nor a download
@@ -621,7 +623,11 @@ verify the landing.
 streams. The recorder retains the chosen index only after checking the
 original view, stream order and file again. Search opens a separate
 zero-argument fixture dialog only on request. A captured stop vetoes
-controls before delivery. The dialogs share a reservation with the source
+controls before delivery. For both local and provider recordings, serialize
+the final index append with callback capture. If a terminal callback wins
+after the last view check, leave the selection empty. Never retry a choice
+when the outcome is uncertain. Keep view checks outside the capture lock.
+The dialogs share a reservation with the source
 menu and return lookup. Starting a manual subtitle interaction closes
 the startup resume window. These controls cannot seek, call a subtitle
 service or activate Kodi playback.

@@ -22,7 +22,6 @@ class TrackRecorder(FixtureRecorder):
         accept, self._accept = self._accept, None
         if accept is None or not accept(index):
             raise ValueError('stale_subtitle_choice')
-        self.selected.append(index)
 
 
 _GETTER = TrackRecorder.getAvailableSubtitleStreams
@@ -90,7 +89,10 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
             if track and type(answer) is int and 0 <= answer < len(streams):
                 def accept(index):
                     nonlocal dispatched, vetoed
-                    dispatched = type(index) is int and index == answer and current()
+                    # Keep view and stream probes outside the capture lock.
+                    # A terminal capture can still win after current() returns.
+                    dispatched = (type(index) is int and index == answer and current()
+                                  and callbacks._record_track(player.selected, index))
                     vetoed = not dispatched
                     return dispatched
                 player._accept = accept
