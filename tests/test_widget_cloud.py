@@ -123,7 +123,7 @@ class WidgetCloudTests(DebridFixture, TestCase):
         self.assertEqual(self.source.cloud_recorded, ())
 
     def test_replaced_movie_in_cloud_dialog_stops_before_readback(self):
-        self.load()
+        self.network.responses.extend([ACCOUNT, download_page([1, 42], 2)])
 
         def replace(metadata, *_):
             metadata['trakt_id'] += 1
