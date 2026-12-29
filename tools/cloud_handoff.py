@@ -1,7 +1,9 @@
 """One explicit, already playable synthetic cloud download. No resolution or fallback."""
 from dataclasses import dataclass
 
-from tools.cloud_selection import cloud_choice
+from tools.cloud_selection import CloudReads, cloud_choice
+from tools.direct_restart import DirectRestart
+from resources.lib.debrid_session import Session
 from tools.direct_readiness import check_account, recheck
 from tools.direct_selection import _title
 from tools.native_session import RecordingSession
@@ -64,6 +66,13 @@ def prepare_cloud(fixture, session, identity, title, generation, reference, canc
     status = recheck(session, stale, generation)
     if status != 'ready':
         return status, None
+    if type(session) is DirectRestart:
+        session = session.cloud_reads(generation, stale)
+    elif type(session) is Session:
+        session = CloudReads(session, generation, stale)
+    else:
+        return 'unavailable', None
+
     status, checked = check_account(session, stale)
     if status != 'ready' or checked != generation:
         return (status if status != 'ready' else 'changed'), None

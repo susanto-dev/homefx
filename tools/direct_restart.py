@@ -1,5 +1,6 @@
 """One private, synthetic provider profile. Never persist a link or replay a POST."""
 from tools.direct_selection import _fixture_link
+from tools.cloud_selection import CloudReads
 from tools.private_checkpoint import PrivateCheckpoint
 from resources.lib.debrid_auth import AuthError
 from resources.lib.debrid_client import DebridError, Download
@@ -31,11 +32,10 @@ class DirectRestart(PrivateCheckpoint):
             raise AuthError('resolution_unavailable')
         return self._session.account(expected_generation=expected_generation)
 
-    def downloads(self):
-        """A cloud choice needs its own fresh reads, never a resolution retry."""
-        if self.recovery() != 'idle':
-            raise AuthError('resolution_unavailable')
-        return self._session.downloads()
+    def cloud_reads(self, generation, cancelled):
+        """Block a pending resolution even during a multi-page traversal."""
+        return CloudReads(self._session, generation,
+                          lambda: self.recovery() != 'idle' or cancelled() is not False)
 
     @staticmethod
     def _state(identity, row):

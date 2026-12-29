@@ -4,7 +4,53 @@ import re
 from tools.direct_selection import _title
 from tools.native_playback import _blocked_owner
 from resources.lib.debrid_client import Download
+from resources.lib.debrid_session import AuthError, Session
 from resources.lib.playback_events import _integer
+
+
+class CloudReads(Session):
+    """Read one memory-backed fixture grant without ever claiming a refresh.
+
+    Reuse the provider client, pagination and operation lock. The normal
+    Session._ready may rotate credentials even after a successful preflight.
+    Pin both account and downloads, including every page, to the same grant.
+    """
+
+    def __init__(self, session, generation, cancelled):
+        if type(session) is not Session or not _integer(generation, 1):
+            raise ValueError('invalid_cloud_session')
+
+        def deny(*args, **kwargs):
+            raise AuthError('cloud_read_only')
+
+        def get(method, path, headers, body):
+            if method != 'GET' or body is not None:
+                raise AuthError('cloud_read_only')
+            return session._api(method, path, headers, body)
+
+        super().__init__(session._store, deny, get, session._client_id, clock=session._clock,
+                         refresh_margin=session._margin)
+        self._operation_lock = session._operation_lock
+        self._original = session
+        self._generation = generation
+        self._stop = cancelled
+
+    def status(self):
+        return self._original.status()
+
+    def _ready(self, expected_generation):
+        if expected_generation is not None and expected_generation != self._generation:
+            raise AuthError('session_changed')
+        return self._current(self._generation)
+
+    def _current(self, generation):
+        if generation != self._generation or self._stop() is not False:
+            raise AuthError('session_changed')
+        snapshot = self._original._resolution_snapshot(generation)
+        if self._stop() is not False:
+            raise AuthError('session_changed')
+        self._original._ready_generation(generation)
+        return snapshot
 
 
 def _lookup(rows, target):
@@ -41,6 +87,8 @@ def cloud_choice(identity, generation, reference, *, session, cancelled, confirm
             or not callable(confirm)):
         return None
     target = reference[6:]
+    if type(session) is Session:
+        session = CloudReads(session, generation, cancelled)
 
     def current():
         return (_blocked_owner(cancelled, session.current_generation, generation) is None

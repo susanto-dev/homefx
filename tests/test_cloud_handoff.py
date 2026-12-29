@@ -2,11 +2,12 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from test_cloud_selection import TITLE, REFERENCE
 from test_debrid_readiness import ACCOUNT, DebridFixture, download_page
 from tools.cloud_handoff import CloudFixture
+from tools.cloud_selection import CloudReads
 from tools.direct_restart import DirectRestart
 from tools.native_playback import EventResult
 from tools.source_handoff import SourceHandoff
@@ -126,15 +127,15 @@ class CloudHandoffTests(DebridFixture, unittest.TestCase):
     def test_same_generation_owner_loss_after_readback_blocks_dispatch(self):
         self.load()
 
-        downloads = self.provider.downloads
+        request = self.provider._api
 
-        def replace():
-            result = downloads()
+        def replace(*args):
+            result = request(*args)
             if len(self.network.calls) - self.before == 3:
                 self.owner = object()
             return result
 
-        self.provider.downloads = replace
+        self.provider._api = replace
         self.assertEqual(self.choose(), ('unavailable', None))
         self.player.play.assert_not_called()
 
@@ -147,3 +148,39 @@ class CloudHandoffTests(DebridFixture, unittest.TestCase):
             self.player.play.assert_called_once_with(item=URL)
             self.assertEqual(provider.recovery(), 'idle')
             self.assertEqual(len(self.network.calls) - self.before, 3)
+
+    def test_expiry_inside_account_or_download_entry_never_claims_refresh(self):
+        for method in ('account', 'downloads'):
+            with self.subTest(method=method):
+                self.fixture.tick[0] = 3500
+                before = len(self.network.calls)
+                if method == 'downloads':
+                    self.network.responses.append(ACCOUNT)
+                read = getattr(CloudReads, method)
+
+                def expire(session, **kwargs):
+                    self.fixture.tick[0] = 3550
+                    return read(session, **kwargs)
+
+                with patch.object(CloudReads, method, expire):
+                    self.assertNotEqual(self.choose()[0], 'accepted')
+                self.assertEqual(len(self.network.calls) - before, int(method == 'downloads'))
+                self.assertEqual(self.snapshot().generation, self.initial.generation)
+        self.player.play.assert_not_called()
+
+    def test_refresh_margin_on_first_page_blocks_second_page_and_prompt(self):
+        self.network.responses.extend([ACCOUNT, download_page(range(1, 101), 101)])
+        request = self.provider._api
+
+        def expire(*args):
+            result = request(*args)
+            if len(self.network.calls) - self.before == 2:
+                self.fixture.tick[0] = 3550
+            return result
+
+        self.provider._api = expire
+        self.assertEqual(self.choose(), ('unavailable', None))
+        self.assertEqual(len(self.network.calls) - self.before, 2)
+        self.assertEqual(self.snapshot().generation, self.initial.generation)
+        self.confirm.assert_not_called()
+        self.player.play.assert_not_called()

@@ -92,7 +92,8 @@ through the separate source choice. A pending outcome never opens Next.
 The [source menu](../tools/source_handoff.py) accepts an optional
 [cloud recorder](../tools/cloud_handoff.py) for an existing fabricated
 download. A supplied cloud reference takes the same route as a cloud row.
-Check the account and compare complete download snapshots around explicit
+Pin each simulated GET to the same grant without refreshing it. Compare
+complete download snapshots around explicit
 title and rights confirmation. A new profile must supply a fresh owner
 token even if the generation number repeats. No resolution request, new
 download or fallback is needed for this playable fixture.
