@@ -127,6 +127,28 @@ class ProviderFlowTests(unittest.TestCase):
         self.assertEqual(self.session.status()['login'], 'idle')
         return result
 
+    def test_failed_code_request_preserves_new_account_and_interruption_reason(self):
+        def lost(method, path, body):
+            self.calls.append((method, path))
+            interrupt()
+            raise OSError('synthetic transport failure')
+
+        self.session._oauth = lost
+        for interrupt, expected in (
+                (lambda: None, FlowResult.FAILED),
+                (lambda: setattr(self, 'cancel', True), FlowResult.CANCELLED),
+                (lambda: setattr(self, 'tick', 600), FlowResult.TIMEOUT),
+                (self.store.disconnect, FlowResult.SESSION_CHANGED),
+                (self.install, FlowResult.SESSION_CHANGED)):
+            with self.subTest(expected=expected):
+                self.cancel, self.tick = False, 0
+                self.calls.clear()
+                self.assertEqual(self.flow.connect(), expected)
+                self.assertEqual(self.calls, [('GET', '/oauth/v2/device/code')])
+                self.assertEqual((self.ui.codes, self.ui.closed, self.waits), ([], 0, []))
+                self.assertEqual(self.session.status()['login'], 'idle')
+        self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-replacement')
+
     def test_expired_on_arrival_requires_new_explicit_login(self):
         self.assertEqual(self.delayed_code(), FlowResult.EXPIRED)
         self.assertEqual(self.store.snapshot().state, 'disconnected')

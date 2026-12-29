@@ -589,3 +589,10 @@ Development uses less memory when copying cached list information for
 widgets. The offline recorder withholds the previous playback position
 if the account changes or a replay replaces the recording during a
 progress check. Preview stays synthetic and Development stays read-only.
+
+## Large saved lists and sign-in recovery (0.17.91 candidate)
+
+Development stops measuring a list once it exceeds the cache limit and
+still validates every title. The offline Real-Debrid sign-in flow checks
+for account changes, cancellation and timeout when a device code request
+fails. Preview stays synthetic and Development stays read-only.

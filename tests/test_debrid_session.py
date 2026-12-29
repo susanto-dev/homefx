@@ -365,6 +365,25 @@ class SessionRefreshTests(SessionFixture):
         self.assertEqual(self.oauth_calls + self.api_calls, [])
         self.assertEqual(self.store.snapshot().tokens.access_token, 'synthetic-access-replacement')
 
+    def test_refresh_contention_only_reports_busy_for_the_pinned_account(self):
+        other = self.reopen_store()
+        for replace, reason in ((False, 'refresh_busy'), (True, 'session_changed')):
+            with self.subTest(replace=replace):
+                self.install(expires=1050)
+                generation = self.store.snapshot().generation
+
+                def clock():
+                    if replace:
+                        self.install(suffix='replacement')
+                    other.claim_refresh(other.snapshot().generation)
+                    return self.now[0]
+
+                self.session._clock = clock
+                with self.assertRaisesRegex(AuthError, '^' + reason + '$'):
+                    self.session.account(expected_generation=generation)
+                self.assertEqual(other.snapshot().state, 'refreshing')
+                self.assertEqual(self.oauth_calls + self.api_calls, [])
+
     def test_competing_session_cannot_replay_inflight_refresh(self):
         self.install(expires=1050)
         competitor = self.make_session(self.reopen_store())

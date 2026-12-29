@@ -116,6 +116,12 @@ class Session:
                     login.cancel()
                     return None
                 self._drop_login(login)
+                if isinstance(error, AuthError) and error.args == ("transport_error",):
+                    # Another process can replace the account during issuance.
+                    # Otherwise let the controller check shutdown and timeout.
+                    if self._store.snapshot().generation != generation:
+                        raise AuthError("session_changed") from None
+                    raise AuthError("device_code_failed") from None
                 raise
         finally:
             self._login_lock.release()
@@ -262,7 +268,8 @@ class Session:
             return snapshot
         claim = self._store.claim_refresh(snapshot.generation)
         if claim is None:
-            if self._store.snapshot().state == "refreshing":
+            current = self._store.snapshot()
+            if current.generation == snapshot.generation and current.state == "refreshing":
                 raise AuthError("refresh_busy")
             raise AuthError("session_changed")
 
