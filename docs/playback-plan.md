@@ -621,6 +621,16 @@ sample. Do not mix it with an in-memory predecessor or a Trakt observation.
 A saved position never grants file access or starts a seek. Device restart,
 storage isolation and actual landing still require separate acceptance.
 
+When reporting the terminal event in the rehearsal, pass the same private
+checkpoint to [WidgetCompletion](../tools/widget_completion.py) with the
+verified edition and UTC activity time. Only a newer confirmed watched
+result can retire a matching pause. Keep the completion time without an
+offset so a late save cannot restore an older position. A percentage,
+end callback, uncertain response or different edition cannot clear it.
+Check `local_retired` separately before trusting the next reopen. False
+means retirement was unconfirmed, including when storage failed. Do not
+retry the report. The Next choice is independent of this local result.
+
 ### Manual tracks on supplied media and Cloud
 
 After AV start, a directly playable supplied fixture or an existing Cloud

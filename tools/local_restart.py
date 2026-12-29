@@ -12,7 +12,7 @@ from tools.private_checkpoint import PrivateCheckpoint
 from tools.resume_choice import Activity, _edition, _utc
 from tools.source_grants import FixtureRecorder
 from tools.widget_source import WidgetSource
-from resources.lib.playback_events import _integer
+from resources.lib.playback_events import MAX_SECONDS, _integer, _seconds
 
 
 def _digest(fields):
@@ -35,10 +35,16 @@ def _target(owner, identity, fixture, edition, episode_id):
 def _stamp(owner, row):
     # Detect accidental corruption in the private profile. This checksum
     # does not authenticate a file supplied by an untrusted party.
-    if (type(row) is not list or len(row) != 8 or row[0] != 'v1'
+    if (type(row) is not list or len(row) != 8
             or not _integer(row[2], 1) or tuple(row[1:3]) != owner
             or type(row[3]) is not str or len(row[3]) != 64 or type(row[4]) is not str
-            or not _partial_sample(row[5], row[6]) or _digest(row[:-1]) != row[-1]):
+            or _digest(row[:-1]) != row[-1]):
+        raise ValueError
+    if row[0] == 'v1':
+        if not _partial_sample(row[5], row[6]):
+            raise ValueError
+    elif (row[0] != 'v1-retired' or row[5] is not None
+          or not _seconds(row[6], MAX_SECONDS) or not row[6]):
         raise ValueError
     at = datetime.fromisoformat(row[4])
     if not _utc(at) or at.isoformat() != row[4]:
@@ -77,6 +83,23 @@ class LocalRestart(PrivateCheckpoint):
                 or not source._lock.acquire(blocking=False)):
             return False
         try:
+            return self._write(source, callbacks, edition, at, retire=False, current=None)
+        finally:
+            source._lock.release()
+
+    def _retire(self, source, callbacks, *, edition, at, current):
+        """Only WidgetCompletion may attest watched under the source reservation.
+
+        Keep a timestamp barrier for this exact pause. A terminal event alone
+        is never evidence of completion. The final policy probe must be pure.
+        """
+        if (type(source) is not WidgetSource or not source._lock.locked()
+                or callbacks is None or not _utc(at) or not callable(current)):
+            return False
+        return self._write(source, callbacks, edition, at, retire=True, current=current)
+
+    def _write(self, source, callbacks, edition, at, *, retire, current):
+        try:
             binding = source._return
             if (binding is None or binding[0] is not callbacks or callbacks is not source.local_callbacks
                     or not callbacks.terminal_accepted or type(binding[1]) not in (ListOrigin, EpisodeOrigin)
@@ -84,30 +107,51 @@ class LocalRestart(PrivateCheckpoint):
                 return False
             origin = binding[1]
             selection = source._menu._local.current
-            bookmark = selection.stopped_bookmark()
-            if (bookmark is None or bookmark['identity'] != origin.identity
-                    or bookmark['generation'] != source._generation):
+            if selection._identity != origin.identity or selection._generation != source._generation:
                 return False
+            fixture = selection._selected._fixture
             episode_id = origin._item[-1] if type(origin) is EpisodeOrigin else None
-            target = _target(self._owner, origin.identity, bookmark['fixture'], edition, episode_id)
-            row = ['v1', *self._owner, target, at.isoformat(), bookmark['position'], bookmark['duration']]
+            target = _target(self._owner, origin.identity, fixture, edition, episode_id)
+            if retire:
+                sample = selection.snapshot()
+                if (not selection._finished or sample.state not in ('ended', 'stopped')
+                        or sample.progress is None or sample.progress <= 0):
+                    return False
+                row = ['v1-retired', *self._owner, target, at.isoformat(), None, sample.duration]
+            else:
+                bookmark = selection.stopped_bookmark()
+                if bookmark is None:
+                    return False
+                row = ['v1', *self._owner, target, at.isoformat(), bookmark['position'], bookmark['duration']]
             row.append(_digest(row))
 
             def commit(owner, old):
                 if owner != self._owner:
                     return False
-                if old != ['v1']:
+                if old == ['v1']:
+                    if retire:
+                        return False
+                else:
                     previous = _stamp(owner, old)
                     if at < previous or at == previous and old != row:
                         return False
+                    if retire and (old[3] != target or old[6] != sample.duration):
+                        return False
                 # Revalidate after waiting for the checkpoint lock. A view
                 # probe may pump an account or file switch or queue an event.
-                if (not origin.valid() or selection.stopped_bookmark() != bookmark
-                        or not self._owns(source._account, source._generation) or not source._owned()
+                if not origin.valid():
+                    return False
+                if retire:
+                    if selection.snapshot() != sample or not selection._verified_observation(sample.state):
+                        return False
+                elif selection.stopped_bookmark() != bookmark:
+                    return False
+                if (not self._owns(source._account, source._generation) or not source._owned()
                         or source._return is not binding or selection is not source._menu._local.current
                         or callbacks is not source.local_callbacks or not callbacks.terminal_accepted
-                        or FixtureRecorder.getPlayingFile(source._local) != bookmark['fixture']
-                        or callbacks.sequence != selection._selected._events._sequence):
+                        or FixtureRecorder.getPlayingFile(source._local) != fixture
+                        or callbacks.sequence != selection._selected._events._sequence
+                        or retire and current() is not True):
                     return False
                 if old != row:
                     self._save(row)
@@ -116,8 +160,6 @@ class LocalRestart(PrivateCheckpoint):
             return self._transaction(commit) is True
         except Exception:
             return False
-        finally:
-            source._lock.release()
 
     def read(self, account, generation, identity, fixture, edition, *, episode_id=None):
         """Rebuild only the exact local observation, without guessing a different cut."""
@@ -126,7 +168,7 @@ class LocalRestart(PrivateCheckpoint):
 
         def inspect(owner, row):
             at = _stamp(owner, row)
-            if (owner == self._owner and self._owns(account, generation)
+            if (row[0] == 'v1' and owner == self._owner and self._owns(account, generation)
                     and row[3] == _target(owner, identity, fixture, edition, episode_id)):
                 return Activity(account, generation, identity, edition, row[6], at, row[5], True)
             return None

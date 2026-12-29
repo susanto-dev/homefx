@@ -13,10 +13,16 @@ def review_and_offer(review, selection, successor, read_rows, prompt):
     Exclusive and correction probes must sample local state synchronously
     without pumping events or performing I/O, including at final dispatch.
     """
+    return _review_and_offer(review, selection, successor, read_rows, prompt)
+
+
+def _review_and_offer(review, selection, successor, read_rows, prompt, *, on_watched=None):
     if type(review) is not CompletionReview:
         raise ValueError('invalid_completion_review')
     following = dict(successor) if type(successor) is dict else None
     status = review.report(selection)
+    if status == 'watched' and on_watched is not None:
+        on_watched()
     if status != 'watched' or selection._identity['kind'] != 'episode' or following is None:
         return status, False
 
