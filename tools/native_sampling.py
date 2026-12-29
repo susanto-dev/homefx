@@ -27,14 +27,26 @@ class PositionSampler:
 
     def sample(self):
         callbacks = self._callbacks
-        selection = callbacks._selection
+        selection, player, probe, owner = callbacks._timer_binding
+
+        def attached():
+            if (callbacks._selection is not selection or selection._player is not player
+                    or selection._playing_file is not probe or selection._session is not owner):
+                return False
+            if owner is None:
+                return True
+            session = owner()
+            return (session is not None and session._player is player and session._playing_file is probe
+                    and session._current is selection and session._callbacks is callbacks)
+
         # Share the dialog reservation. A nested stop can still be delivered,
         # but another dispatch cannot take over the recorder mid-read.
         if not selection._offer_lock.acquire(blocking=False):
             return EventResult.BUSY
         try:
             sequence = callbacks.sequence
-            player = selection._player
+            if not attached():
+                return EventResult.STALE
             # A timer callback can replace the other reader without changing
             # the file or emitting a player event. Pin both for this pair.
             time_source = getattr_static(player, 'getTime')
@@ -45,15 +57,15 @@ class PositionSampler:
                 return EventResult.INVALID
 
             def bound():
-                return (selection._player is player
+                return (attached()
                         and getattr_static(player, 'getTime', None) is time_source
                         and getattr_static(player, 'getTotalTime', None) is total_source)
 
             def active():
                 # The snapshot's owner or clock probe can capture a pause.
                 # Check its sequence before probing a possibly absent file.
-                return (callbacks.sequence == sequence and selection._recording_started()
-                        and callbacks.sequence == sequence and selection._file_and_owner_active()
+                return (callbacks.sequence == sequence and bound() and selection._recording_started()
+                        and callbacks.sequence == sequence and bound() and selection._file_and_owner_active()
                         and callbacks.sequence == sequence and bound())
 
             # Do not probe the playing file while a captured notification
