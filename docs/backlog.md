@@ -20,11 +20,17 @@ now requires a separate one-use action. A lost synthetic resolution
 reply blocks another submission across restart.
 Actual Kodi dispatch and provider access remain disabled.
 P04 and P05 now exercise [local Video controls](playback-plan.md#local-video-controls-after-av-start)
-on saved movies and selected episodes. Confirm real seek timing, subtitle
+on saved movies and selected episodes. P05 also covers manual embedded
+track selection on supplied media and existing Cloud recordings offline.
+Keep search local and verify [provider controls](playback-plan.md#manual-tracks-on-supplied-media-and-cloud)
+without an extra provider request. R9C now rehearses [Trakt resume](playback-plan.md#resume-on-supplied-media-and-cloud)
+on both routes with separate evidence of the landing position. Local
+bookmarks stay on the local route. Confirm real seek timing, subtitle
 visibility, focus and cancellation on the Android device separately.
 P06 now rehearses [completion from a saved Video row](playback-plan.md#completion-from-a-saved-video-row)
-through the Next prompt. Connect a separate source choice only after
-rechecking the successor and the original profile. Keep autoplay disabled.
+through the Next prompt and a separate local source choice. Recheck the
+successor after the picker. Verify cancellation and return focus on TV
+before enabling any real handoff. Keep autoplay disabled.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.

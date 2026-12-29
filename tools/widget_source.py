@@ -1,5 +1,6 @@
 """Offline personal discovery from a selected Video widget or directory."""
 from dataclasses import replace
+from inspect import getattr_static
 from threading import Lock
 from time import monotonic_ns
 
@@ -12,7 +13,11 @@ from tools.list_origin import ListOrigin
 from tools.native_playback import _blocked_owner
 from tools.source_discovery import SourceDiscovery
 from tools.source_grants import FixtureRecorder, SourceGrants
+from tools.widget_subtitles import TrackRecorder
 from resources.lib.playback_events import _integer
+
+
+_READ_FILE = FixtureRecorder.getPlayingFile
 
 
 class WidgetSource:
@@ -24,17 +29,17 @@ class WidgetSource:
     """
 
     def __init__(self, generation, cancelled, current_generation, *, clock=monotonic_ns, account=None, tracks=None,
-                 provider=None, cloud_fixture=None):
+                 provider=None, cloud_fixture=None, media_tracks=None, cloud_tracks=None):
         if not _integer(generation, 1) or not all(map(callable, (cancelled, current_generation, clock))):
             raise ValueError('invalid_widget_session')
         self._sink = None
-        if provider is not None or cloud_fixture is not None:
+        if provider is not None or cloud_fixture is not None or cloud_tracks is not None:
             if (type(provider) is not DirectRestart or type(cloud_fixture) is not CloudFixture
                     or type(cloud_fixture.player) is not FixtureRecorder):
                 raise ValueError('invalid_widget_cloud')
             # Own the veto privately. A fixture callback must not replace it
             # by mutating the supplied recorder during the second traversal.
-            self._sink = FixtureRecorder()
+            self._sink = FixtureRecorder() if cloud_tracks is None else TrackRecorder(cloud_tracks)
             self._sink.items = cloud_fixture.player.items
             cloud_fixture = replace(cloud_fixture, player=self._sink)
         self._provider, self._cloud = provider, cloud_fixture
@@ -45,12 +50,8 @@ class WidgetSource:
         self._lock = Lock()
         self._return = self._grants = None
         self._lost = False
-        if tracks is None:
-            self._local = FixtureRecorder()
-        else:
-            from tools.widget_subtitles import TrackRecorder
-            self._local = TrackRecorder(tracks)
-        self._media = FixtureRecorder()
+        self._local = FixtureRecorder() if tracks is None else TrackRecorder(tracks)
+        self._media = FixtureRecorder() if media_tracks is None else TrackRecorder(media_tracks)
         self._menu = SourceDiscovery(generation, self._stopped, current_generation, clock=clock,
                                      local_player=self._local, media_player=self._media,
                                      resume_account=account, cloud_fixture=cloud_fixture,
@@ -179,6 +180,64 @@ class WidgetSource:
         except Exception:
             return False
 
+    def track_player(self, callbacks):
+        """Return the current embedded-track recorder under the dialog reservation.
+
+        Native file adapters bind each route to its original opaque fixture.
+        Cloud ownership and authorization use the session's local probes only.
+        """
+        binding = self._return
+        if (callbacks is None or binding is None or callbacks is not binding[0]
+                or callbacks.terminal_captured):
+            return None
+        if callbacks is self.local_callbacks:
+            player = self._local
+            if (type(player) is TrackRecorder and self.active(callbacks)
+                    and player is self._local is self._menu._local._player):
+                return player
+            return None
+        active = self._provider_recording(callbacks)
+        return active[1] if active and type(active[1]) is TrackRecorder else None
+
+    def provider_active(self, callbacks):
+        """Require a tagged start and the original file, even without embedded tracks."""
+        active = self._provider_recording(callbacks)
+        return active[0] if active else None
+
+    def _provider_recording(self, callbacks):
+        binding = self._return
+        if (callbacks is None or binding is None or callbacks is not binding[0]
+                or callbacks.terminal_captured):
+            return None
+        if callbacks is self.media_callbacks:
+            session, player = self._menu._media, self._media
+
+            def attached():
+                return player is self._media is self._menu._media_player
+        elif callbacks is self.cloud_callbacks:
+            session, player = self._menu._cloud, self._sink
+
+            def attached():
+                return player is self._sink is self._menu._cloud_fixture.player
+        else:
+            return None
+
+        def bound():
+            return attached() and getattr_static(player, 'getPlayingFile') is _READ_FILE
+
+        if type(player) not in (FixtureRecorder, TrackRecorder):
+            return None
+        try:
+            current = session.current
+            if (bound() and current._subtitle_active() and binding[1].valid()
+                    and bound() and current._subtitle_active() and self._owned()
+                    and session.current is current and callbacks is session.callbacks
+                    and binding is self._return and not callbacks.terminal_captured and bound()):
+                return current, player
+        except Exception:
+            return None
+        return None
+
     def discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
                  confirm_cloud=None, confirm_host=None):
         if requested is not True:
@@ -187,6 +246,19 @@ class WidgetSource:
             return 'invalid'
         if not self._lock.acquire(blocking=False):
             return 'busy'
+        try:
+            return self._discover(origin, requested=requested, local=local, supplied=supplied, cloud=cloud,
+                                  picker=picker, scope=scope, confirm_cloud=confirm_cloud, confirm_host=confirm_host)
+        finally:
+            self._lock.release()
+
+    def _discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
+                  confirm_cloud=None, confirm_host=None, next_guard=None, next_finish=None):
+        """Run under the existing dialog reservation, including a separate Next choice."""
+        if requested is not True:
+            return 'ignored'
+        if type(origin) not in (ListOrigin, EpisodeOrigin) or not callable(picker):
+            return 'invalid'
         try:
             if any(h is not None and not h.terminal_accepted
                    for h in (self.local_callbacks, self.media_callbacks, self.cloud_callbacks, self.host_callbacks)):
@@ -199,7 +271,8 @@ class WidgetSource:
             def confirmed():
                 # Keep profile access at the interaction boundaries, outside
                 # the high-frequency native player and callback polls.
-                if not self._owned() or not origin.valid() or not self._owned():
+                if (not self._owned() or not origin.valid() or not self._owned()
+                        or next_guard is not None and (next_guard() is not True or not self._owned())):
                     self._lost = True
                     return False
                 return True
@@ -250,7 +323,17 @@ class WidgetSource:
                 self._sink.confirm = record
                 return answer
 
-            self._local.confirm = self._media.confirm = confirmed
+            def finish_local():
+                # The fresh series read belongs after a valid choice and
+                # setup. Revalidate both views before the recorder appends.
+                selection, handle = self._menu._local.current, self.local_callbacks
+                return (confirmed() and next_finish() is True and confirmed()
+                        and selection.snapshot().state == 'waiting' and confirmed()
+                        and selection is self._menu._local.current and handle is self.local_callbacks
+                        and selection._selected._still_observed('waiting') and not handle.terminal_captured)
+
+            self._local.confirm = confirmed if next_finish is None else finish_local
+            self._media.confirm = confirmed
             previous = self.media_callbacks
             previous_cloud = self.cloud_callbacks
             status, ticket = self._menu.choose(
@@ -280,7 +363,6 @@ class WidgetSource:
                 # superseded choice, including a veto before menu dispatch.
                 self._menu._pending = None
             self._lost = False
-            self._lock.release()
 
     def take_focus(self, callbacks, source_ref, result):
         """Consume one matching stop and locate the same title in fresh rows."""

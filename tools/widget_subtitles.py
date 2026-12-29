@@ -1,4 +1,4 @@
-"""Explicit local subtitle controls for synthetic Video widget recordings."""
+"""Embedded subtitle choice and local-only search for synthetic Video widget recordings."""
 from inspect import getattr_static
 
 from tools.native_tracks import _snapshot
@@ -25,7 +25,13 @@ class TrackRecorder(FixtureRecorder):
         self.selected.append(index)
 
 
+_GETTER = TrackRecorder.getAvailableSubtitleStreams
 _SETTER = TrackRecorder.setSubtitleStream
+
+
+def _bound(player):
+    return (getattr_static(player, 'getAvailableSubtitleStreams') is _GETTER
+            and getattr_static(player, 'setSubtitleStream') is _SETTER)
 
 
 def select_subtitle(source, callbacks, picker, *, requested, preferred=None):
@@ -47,22 +53,33 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
         return 'stale'
     if not source._lock.acquire(blocking=False):
         return 'busy'
-    player = source._local
+
+    def resolve():
+        if track:
+            return source.track_player(callbacks)
+        return source._local if source.active(callbacks) else None
+
+    player = None
     dispatched = vetoed = False
     try:
-        if not source.active(callbacks):
+        player = resolve()
+        if player is None:
+            if track and type(source._local) is FixtureRecorder and source.active(callbacks):
+                return 'unavailable'
             return 'stale'
-        if not callable(dialog) or (track and type(player) is not TrackRecorder):
+        if not callable(dialog):
             return 'unavailable'
-        original = player.getPlayingFile()
+        original = FixtureRecorder.getPlayingFile(player)
         streams = _snapshot(player.tracks) if track else None
 
         def current():
             # Origin validation may pump a stop, file change or stream refresh.
-            return (source.active(callbacks) and player is source._local
-                    and FixtureRecorder.getPlayingFile(player) == original
-                    and (not track or (getattr_static(player, 'setSubtitleStream') is _SETTER
-                                       and _snapshot(player.tracks) == streams)))
+            if resolve() is not player or FixtureRecorder.getPlayingFile(player) != original:
+                return False
+            try:
+                return not track or (_bound(player) and _snapshot(player.tracks) == streams)
+            except ValueError:
+                return False
 
         def show(*args):
             nonlocal vetoed
@@ -80,7 +97,7 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
             return answer
 
         if track:
-            if getattr_static(player, 'setSubtitleStream') is not _SETTER:
+            if not _bound(player):
                 return 'stale'
             result = source._menu.select_subtitle(callbacks, show, requested=True, preferred=preferred)
         else:

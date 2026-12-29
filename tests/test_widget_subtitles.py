@@ -1,4 +1,4 @@
-"""Widget-origin subtitle requests remain bound to one local recording."""
+"""Widget-origin subtitle requests remain bound to one active recording."""
 from unittest import TestCase
 from unittest.mock import Mock
 
@@ -44,7 +44,7 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
         with self.assertRaises(ValueError):
             self.source._local.setSubtitleStream(3)
 
-    def test_rejects_before_start_implicit_old_or_direct_media_controls(self):
+    def test_rejects_before_start_implicit_old_or_unconfigured_direct_controls(self):
         old = self.choose()
         dialog = Mock()
         for action in (select_subtitle, search_subtitles):
@@ -154,3 +154,68 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
         dialog = Mock(return_value='selected')
         self.assertEqual(search_subtitles(self.source, handle, dialog, requested=True), 'stale')
         dialog.assert_not_called()
+
+    def test_no_configured_local_tracks_still_allows_manual_local_search(self):
+        self.source = WidgetSource(4, lambda: False, lambda: 4)
+        handle = self.start()
+        picker = Mock()
+        self.assertEqual(select_subtitle(self.source, handle, picker, requested=True), 'unavailable')
+        picker.assert_not_called()
+        dialog = Mock(return_value='selected')
+        self.assertEqual(search_subtitles(self.source, handle, dialog, requested=True), 'selected')
+        dialog.assert_called_once_with()
+
+    def test_refresh_while_validating_labels_blocks_picker(self):
+        handle = self.start()
+        guard = self.movie._guard
+        probes = []
+
+        def change():
+            probes.append(None)
+            if len(probes) == 2:
+                self.tracks.reverse()
+            return guard()
+
+        self.movie._guard = change
+        picker = Mock(return_value=2)
+        self.assertEqual(select_subtitle(self.source, handle, picker, requested=True), 'stale')
+        self.assertEqual(self.tracks[0], 'id')
+        picker.assert_not_called()
+        self.assertEqual(self.source._local.selected, [])
+
+    def test_redirected_stream_reader_cannot_mislabel_valid_recorder_slots(self):
+        handle = self.start()
+        reader = Mock(return_value=['id', 'en', 'en'])
+        self.source._local.getAvailableSubtitleStreams = reader
+        picker = Mock(return_value=0)
+        self.assertEqual(select_subtitle(self.source, handle, picker, requested=True), 'stale')
+        reader.assert_not_called()
+        picker.assert_not_called()
+        self.assertEqual(self.source._local.selected, [])
+
+    def test_terminal_capture_and_reentry_inside_setter_guard(self):
+        handle = self.start()
+        guard = self.movie._guard
+        nested = []
+        dialog = Mock()
+        picked = False
+
+        def pick(_):
+            nonlocal picked
+            picked = True
+            return 1
+
+        def stop():
+            if picked and not nested:
+                handle.callback('onPlayBackStopped')
+                nested.append(select_subtitle(self.source, handle, dialog, requested=True))
+                nested.append(search_subtitles(self.source, handle, dialog, requested=True))
+            return guard()
+
+        self.movie._guard = stop
+        self.assertEqual(select_subtitle(self.source, handle, pick, requested=True), 'stale')
+        self.assertEqual(nested, ['busy', 'busy'])
+        dialog.assert_not_called()
+        self.assertEqual(self.source._local.selected, [])
+        with self.assertRaises(ValueError):
+            self.source._local.setSubtitleStream(1)
