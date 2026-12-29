@@ -29,7 +29,7 @@ Keep the existing Video and recovery work moving alongside this track.
 | S01 | Original four-tab layout, independent | [Home.xml](../skin/1080i/Home.xml) and [focus tests](../tests/test_skin_home.py) cover the static 1080p sample. Check Kodi rendering, Back, safe areas and focus on TV later. |
 | S02 | Playlist discovery and preview, independent | [Catalogue](../tools/skin_playlists.py) and [tests](../tests/test_skin_playlists.py) cover synthetic owner, public, foreign private and revoked lists. Verify real Trakt identifiers, permissions, pagination and limits separately. |
 | S03 | Local row controls, after S02 | [Row model](../tools/skin_home.py) and [tests](../tests/test_skin_rows.py) cover preview, pin, order, hide, restore and remove in memory. Verify durable per-profile preferences and recovery before persistence. |
-| S04 | Connect S01–S03 with an offline Video adapter | Bind the focused section to safe, bounded display data. Escape Kodi markup. Test empty, loading, denied and revoked states. Restore focus by stable identity after reordering. |
+| S04 | Connect S01–S03 with an offline Video adapter | [Focus adapter](../tools/skin_view.py) and [journeys](../tests/test_skin_view.py) map XML controls to safe headers and restore reordered rows by ID. Next, connect actual Video folders and test loading, denial and revocation on Kodi. |
 | S05 | Public list discovery and personal list refresh, after S02 and S04 | Rehearse explicit search by name or creator and preview by validated Trakt list reference. Reject arbitrary URLs. Verify a public list going private and owner changes without stale cards. Keep online access gated. |
 | S06 | Home performance and artwork, after S04 | Load visible rows first. Measure cold and warm startup, time to first usable row, request counts and peak memory. Check account isolation before any cache reuse. Use original placeholders until artwork rights are verified. |
 | S07 | Details, progress and return navigation, after S04 and playback batches 2–6 | Test Continue Watching, Next, episode details and explicit source choice with the recording player. Recheck history corrections and return focus. |
@@ -37,6 +37,11 @@ Keep the existing Video and recovery work moving alongside this track.
 | S09 | Acceptance after S05–S08 | Owner TV checks, privacy after restart, large mixed lists, disconnect, rollback and distribution review. Check package capacity and immutable history before any release. |
 
 ## Current evidence and limits
+
+The offline adapter follows Home, My List and Search focus IDs. A lost
+selection leaves focus unset instead of opening a neighbouring row.
+Discard previous labels on every refresh, including unavailable and empty
+results. The adapter returns plain display data. No Kodi window is running.
 
 The XML uses static sample labels and symbolic fonts HomeFXTitle, HomeFXMenu
 and HomeFXText. It has no add-on manifest and does not call the Python model.
