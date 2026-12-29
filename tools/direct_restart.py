@@ -18,8 +18,17 @@ class DirectRestart(PrivateCheckpoint):
 
     def __init__(self, profile, session):
         self._session = session
+        self._host_cancelled = None
         super().__init__(profile, 'simulated-resolution.json',
                          lambda: ('synthetic_provider', session.status()['generation']))
+
+    def for_host(self, cancelled):
+        """Share this journal but never refresh credentials from the saved Video picker."""
+        if not callable(cancelled):
+            raise ValueError('invalid_host_guard')
+        guarded = DirectRestart(self._path.parent, self._session)
+        guarded._host_cancelled = cancelled
+        return guarded
 
     def current_generation(self):
         return self._session.current_generation()
@@ -30,7 +39,10 @@ class DirectRestart(PrivateCheckpoint):
     def account(self, *, expected_generation):
         if self.recovery() != 'idle':
             raise AuthError('resolution_unavailable')
-        return self._session.account(expected_generation=expected_generation)
+        session = self._session
+        if self._host_cancelled is not None:
+            session = self.cloud_reads(expected_generation, self._host_cancelled)
+        return session.account(expected_generation=expected_generation)
 
     def cloud_reads(self, generation, cancelled):
         """Block a pending resolution even during a multi-page traversal."""

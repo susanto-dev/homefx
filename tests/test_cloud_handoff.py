@@ -216,6 +216,43 @@ class CloudHandoffTests(DebridFixture, unittest.TestCase):
         self.confirm.assert_not_called()
         self.player.play.assert_not_called()
 
+    def test_loss_of_rights_between_readback_pages_stops_private_reads(self):
+        first = download_page(range(1, 101), 101)
+        second = download_page([101], 101)
+        request = self.provider._api
+
+        for guarded in (False, True):
+            with self.subTest(guarded=guarded), TemporaryDirectory() as name:
+                provider = DirectRestart(Path(name), self.provider) if guarded else self.provider
+                self.install(provider)
+                self.network.responses.extend([ACCOUNT, first, second, first])
+                self.rights.reset_mock()
+                self.rights.return_value = True
+                self.confirm.reset_mock()
+
+                before_consent = []
+
+                def consent(*_):
+                    before_consent.append(self.rights.call_count)
+                    return True, True
+
+                def revoke(*args):
+                    result = request(*args)
+                    if self.confirm.called:
+                        self.rights.return_value = False
+                    return result
+
+                self.confirm.side_effect = consent
+                self.provider._api = Mock(side_effect=revoke)
+                self.assertEqual(self.choose(), ('unavailable', None))
+                self.confirm.assert_called_once_with(TITLE, REFERENCE, 100)
+                self.assertEqual(before_consent, [0])
+                self.rights.assert_called_with(TITLE, REFERENCE)
+                self.assertEqual(self.provider._api.call_count, 4)
+                self.player.play.assert_not_called()
+                if guarded:
+                    self.assertEqual(provider.recovery(), 'idle')
+
     def test_manual_cloud_tracks_use_the_correlated_file_without_search_or_another_get(self):
         self.load()
         self.assertEqual(self.choose(), ('accepted', None))
