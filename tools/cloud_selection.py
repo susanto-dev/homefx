@@ -90,9 +90,13 @@ def cloud_choice(identity, generation, reference, *, session, cancelled, confirm
     if type(session) is Session:
         session = CloudReads(session, generation, cancelled)
 
+    # The dialog owns a separate copy. Keep its approval tied to the
+    # selected title through the final download readback.
+    prompt = title.copy()
+
     def current():
         return (_blocked_owner(cancelled, session.current_generation, generation) is None
-                and _title(identity) == title)
+                and _title(identity) == title and _title(prompt) == title)
 
     try:
         if not current():
@@ -101,7 +105,7 @@ def cloud_choice(identity, generation, reference, *, session, cancelled, confirm
         if entry is None or not current():
             return None
         # The private download URL and filename stay out of the prompt and menu.
-        answer = confirm(title.copy(), reference, entry.filesize)
+        answer = confirm(prompt, reference, entry.filesize)
         if (type(answer) is not tuple or len(answer) != 2
                 or answer[0] is not True or answer[1] is not True or not current()):
             return None
