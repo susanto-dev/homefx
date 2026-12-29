@@ -397,3 +397,45 @@ the service. Defer a direct subtitle API client.
 The [seven implementation batches](playback-plan.md#implementation-batches)
 describe future work. Preview stays synthetic and Development stays read-only.
 This decision activates no accounts, playback, remote writes or dependencies.
+
+## 2026-12-29 — Owner rulings R1 through R7
+
+These decisions settle the product direction for the [implementation batches](playback-plan.md#implementation-batches).
+They supersede earlier pending ownership and licence preferences. Preview stays
+synthetic and Development read-only. Device trials, live accounts, playback,
+remote changes and public access still require separate approval.
+
+- **R1 — Resume and history (B).** Kodi plays the media. HomeFX alone manages
+  resume and Trakt reporting for playback it initiated and can identify.
+  Ignore unrelated events. Prevent duplicate reporting with other add-ons.
+  Use Trakt for synchronized account history once reporting is approved.
+- **R2 — Lists (B).** Allow explicit adds and removals for the user's Watchlist
+  and owned lists only. Confirm destructive actions. After a lost response,
+  read back the result before offering a manual retry. Never retry blindly.
+- **R3 — Viewing corrections (B).** Offer Mark watched, Undo latest viewing
+  and Remove selected viewing. Preserve other plays and explain when the title
+  remains watched. Clearing all history would require separate enablement and
+  destructive confirmation. Apply R2's recovery rule to history changes too.
+- **R4 — Native Real-Debrid (B).** Verify registration and device authorization,
+  session recovery and entitlement before resolving one explicitly supplied,
+  authorized supported link. Test native Kodi handoff before expanding scope.
+  Umbrella remains optional.
+- **R5 — Personal sources first (final discovery option B).** Open Source
+  Selection first. Respect an explicit choice. Otherwise prefer local media,
+  a user-supplied authorized link, then Real-Debrid Cloud. Avoid waiting on
+  external discovery when a suitable personal source exists. With a reviewed
+  provider configured and enabled by the user, search externally on confirmed
+  absence or on explicit request. Errors and unknown results cannot establish
+  absence. Require a selection before resolution or playback. See the
+  [source scenarios](playback-plan.md#source-selection-scenarios).
+- **R6 — Private first (B).** Retain owner and invited Trakt access. Consider
+  wider access after device, recovery, privacy, update and terms checks,
+  production registration, service approval and a separate owner decision.
+  Public package hosting does not widen account access.
+- **R7 — Conditional GPL and brand protection (C).** Keep MIT in force.
+  The target for eligible future releases is GPL-3.0-only with a compatible
+  brand policy and verifiable official releases. Existing MIT grants stand.
+  GPL permits redistribution, including commercial redistribution. Complete
+  the [compatibility review](playback-plan.md#licence-compatibility-review)
+  before changing any licence declaration. Return unresolved conflicts to
+  the owner and seek qualified review for uncertain legal questions.

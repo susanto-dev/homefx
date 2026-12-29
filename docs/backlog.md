@@ -1,5 +1,13 @@
 # Complete project backlog
 
+## Owner rulings and next work
+
+The [seven rulings](decisions.md#2026-12-29--owner-rulings-r1-through-r7)
+settle direction. The [follow-up batches](playback-plan.md#follow-up-batches)
+track implementation and verification within existing items. Start personal
+source selection, offline list recovery and the licence review in parallel.
+Keep live actions disabled and MIT unchanged pending the relevant checks.
+
 ## Source checkpoint after PR #234
 
 [PR #234](https://github.com/susanto-dev/homefx/pull/234) merged on
@@ -37,7 +45,7 @@ The item counts include ongoing safeguards and do not measure completion.
 | Verify Preview upgrades | B01, R03 | Preview 0.17.4 passed private storage on TV. [Old demo URLs reopen offline](../tests/test_preview_restart.py). [Check origin and updates](testing-on-tv.md#repository-update-checkpoint) on a disposable profile. |
 | Verify native playback | P01, P03, P04, P06 | Review a gated Kodi adapter before any device trial. The [recording player](playback-plan.md#offline-local-playback) cannot establish actual callback identity, subtitle visibility or return focus. |
 | Prepare a Real-Debrid trial | D01–D06 | Confirm registration, entitlement, storage, quota and recovery before approval. [Simulated direct links](playback-plan.md#offline-evidence-for-the-direct-path) do not establish live access. |
-| Decide how changes to history and lists work | B05, B06, T06, P05 | Agree on user consent, correction, recovery after a lost response and who owns resume and reporting. Remote writes stay disabled. |
+| Verify list and history changes | B05, B06, T06, P05 | Verify explicit consent, single-play correction, readback after lost responses and HomeFX-only reporting for its sessions. Remote writes stay disabled. |
 | Review public access and third-party use | T08, P02, G01, G02 | Confirm licensing and service terms before widening access. Umbrella remains optional. |
 | Maintain releases and security | R02, Q01, Q02, Q03, G03 | Preserve rollback capacity, compare dependency inventories, investigate advisories and complete the Kodi checker review. Private alert counts remain unverified. |
 
@@ -61,8 +69,8 @@ The item counts include ongoing safeguards and do not measure completion.
 
 **Decisions before activation.** [Native Kodi playback](playback-plan.md#implementation-batches)
 is the primary path. [Umbrella](umbrella-feasibility.md) is optional and
-[CocoScrapers](source-feasibility.md) remains deferred. Decide who owns
-resume and history reporting before enabling writes. Public Trakt access
+[CocoScrapers](source-feasibility.md) remains deferred. Verify HomeFX owns resume
+and reporting only for its own playback before enabling writes. Public Trakt access
 and a [Real-Debrid device trial](playback-plan.md#next-bounded-real-debrid-milestone)
 each need separate approval. [TMDB artwork](tmdb-artwork.md) remains deferred.
 
@@ -402,8 +410,8 @@ remain pending. See the [release record](releases.md).
 | B02 | List widgets and folder browsing | Real selection, save and 100+ movies passed. The [name finder](widgets.md#find-a-saved-list-by-name) reached the last of [100 saved lists](catalogue-workloads.md#find-a-saved-list-by-name) offline with three GETs. [Catalogue](selected-catalogue.md) adds Shared, Only in one list and containing lists | Verify one skin row after restart. Check finder focus and folder handoff, then overlap and full-list return paths with two rows |
 | B03 | Shows, seasons and episodes | Development Video offers seasons, cross-season filters and a [show dashboard](show-dashboard.md). The [interactive comparison](show-dashboard.md#offline-comparison) matched all eight rows with 36 simulated GETs versus 288 for separate opens | Compare live counts, unknown states and next episode. Check season navigation and refresh |
 | B04 | Continue, unfinished and next aired | [Combined movies](combined-movies.md), [selected episodes](selected-series.md), [paused title search](continue-widget.md#find-a-paused-title), per-show and account-wide feeds use read-only progress. The [show browser](selected-series.md#offline-comparison) matched three widget views offline with 46 GETs versus 138 for separate opens. Season jumps and title searches reused the same snapshot | Verify season and search focus on TV, ordering and partial progress separately from Next. Playback resume remains deferred |
-| B05 | Save movies and browse upcoming titles | Preview saves demo movies locally. Development date views read existing lists. Trakt list adds have offline tests only | Check upcoming titles on saved lists. Decide owned-list consent and how to reconcile uncertain saves |
-| B06 | Manual mark watched | Local demo overrides work. Remote history addition is inactive | Decide how to correct a play and distinguish marking unwatched from deleting history |
+| B05 | Save movies and browse upcoming titles | Preview saves demo movies locally. Development date views read existing lists. Trakt list adds have offline tests only | R2 · Test explicit Watchlist and owned-list changes, removal confirmation and uncertain outcomes. Check upcoming titles |
+| B06 | Manual mark watched | Local demo overrides work. Remote history addition is inactive | R3 · Verify undo latest and remove selected viewing preserve earlier plays. Keep bulk deletion disabled |
 | B07 | Title search | [Local matching](selected-catalogue.md) keeps the query on device. Offline, [one saved list](catalogue-workloads.md#search-one-saved-list) took 23 GETs for 2,000 matches versus 103 for 10,000 across five lists. [Trakt metadata searches](title-search.md#offline-workload) send the query to Trakt and took 21 GETs for 2,000 titles offline. Paging added none | Check keyboard and list picker cancellation, result focus and paging on TV. Verify folder actions recheck references and end local search |
 | B08 | Similar movies | [Related movie lookup](title-discovery.md) shipped in 0.17.19. Results are metadata only | Check relevance, entitlement and return navigation on TV |
 | B09 | Release dates and sorting | [UTC date views](selected-catalogue.md) include separate movie and show rows. Both local searches can split mixed upcoming and released matches by kind without another read | Check filter focus, missing dates and the inclusive 30-day boundary. Decide regional release rules separately from source availability |
@@ -429,9 +437,9 @@ This repair does not alter private account stores or enable live services.
 | T03 | Personal/liked lists and saved account-bound selections | Owner saved a real list. The [saved list check](widgets.md#check-which-lists-the-row-uses) flagged positions 1 and 100 offline and preserved all 100 links. [Save confirmations](development-video.md#protect-existing-list-choices) protect missing choices and warn before clearing all. [Fresh-process tests](testing-on-tv.md#what-the-offline-restart-tests-cover) reject stale links after account replacement | Check saved selection and row restoration in the actual skin |
 | T04 | Movie watched and paused reads | A [missing pause page](progress-workloads.md#combined-movie-filters) suppressed all tiles offline. Reopening after recovery restored 40 qualifying movies. The [movie comparison](combined-movies.md#offline-comparison) covered 9,000 distinct movies and 180 local matches in one group with no extra requests for search, paging or details | Check entitlement and filter accuracy. Distinguish a failed read from an unwatched title |
 | T05 | Read-only Trakt views | Development Video offers per-show, combined and account-wide feeds | Check calendar coverage and watched progress independently of successful list browsing |
-| T06 | Live history/list actions | Single-item list and history requests tested offline. No live action UI | Require explicit consent and outcome checks. Reconcile a lost response before any manual retry |
+| T06 | Live history/list actions | Single-item list and history requests tested offline. No live action UI | R2–R3 · Verify account and consent, reconcile lost responses before manual retry and keep live writes gated |
 | T07 | Persistent metadata cache, shared rate limiting and performance | [Five 2,000-entry lists](catalogue-workloads.md#five-large-lists-and-a-shared-cooldown) took 103 simulated GETs together and 23 for one list. Both timers separate initial lookup from content loading. [Local status](widgets.md#check-the-local-connection) shows the shared Trakt wait without another request | Check recovery if a limit occurs. Compare [both timing stages](catalogue-workloads.md#optional-timing-check-on-the-tv) with one-row and two-row display times before choosing a persistent cache policy |
-| T08 | Wider public Trakt application access | Development access for the owner and invited users only | Review Production registration, approval and current terms before widening access |
+| T08 | Wider public Trakt application access | Development access for the owner and invited users only | R6 · Remain private pending TV, privacy, terms, production approval and owner clearance |
 
 ## Real-Debrid
 
@@ -448,7 +456,7 @@ confirmed credential generation. All six items below remain offline.
 | D03 | Separate private credential store and durable refresh claims | [Offline process tests](../tests/test_debrid_process_recovery.py) cover interrupted refresh, replacement and disconnect | Verify Android permissions, storage recovery and account isolation |
 | D04 | Fixed-host bounded HTTPS/form transport | [Local TLS tests](../tests/test_transport_tls.py) reject untrusted certificates and hostname mismatches before sending HTTP headers. Fixtures cover forms and interrupted reads | Verify TLS, DNS, redirects and cancellation on a device |
 | D05 | Session/login/refresh/read/resolve coordination | Offline [account changes](../tests/test_debrid_download_switch.py) interrupt paged reads. [Direct recording](playback-plan.md#offline-evidence-for-the-direct-path) binds choices to the recorder and account generation. [Recovery checks](../tests/test_direct_recovery.py) distinguish uncertain resolution from lost player acknowledgement | Verify atomic account binding through real dispatch. Reconfirm after account change |
-| D06 | Real account UI and activation | Account flow and dialog adapter remain disconnected from live menus | Complete D01–D05 first. Resolve quota coordination, disconnect and service revocation |
+| D06 | Real account UI and activation | Account flow and dialog adapter remain disconnected from live menus | R4 · Complete D01–D05, quota and revocation checks before a separately approved session trial, then one authorized link |
 
 ## Sources and playback
 
@@ -458,11 +466,11 @@ Real-Debrid recovery offline. TV testing remains deferred.
 
 | ID | Item | Status | Remaining work / acceptance |
 |---|---|---|---|
-| P01 | Authorized source input/discovery | [CocoScrapers 1.0.45 deferred](source-feasibility.md) after review. [Synthetic picker](playback-plan.md#offline-local-playback) requires explicit selection | Start with controlled local media. Verify rights, identity, cancellation and terms before adopting discovery |
+| P01 | Authorized source input/discovery | [CocoScrapers 1.0.45 deferred](source-feasibility.md) after review. [Synthetic picker](playback-plan.md#offline-local-playback) requires explicit selection | R5 · Verify personal matches skip external queries. Test enabled discovery on confirmed absence or manual request. Require rights and cancellation checks |
 | P02 | Optional Umbrella handoff experiment | [Pinned route and licence inspection](umbrella-feasibility.md) complete. No adapter enabled | Verify installed provenance and supported interface before any handoff. Test a movie, episode and cancellation |
 | P03 | Native playback coordination | [Local rehearsal](playback-plan.md#offline-local-playback) checks single dispatch, lost acknowledgement, account changes, stale events and the selected file. [Continue return](playback-plan.md#return-to-continue) finds a moved row offline | Verify the Kodi adapter can match real callbacks to the correct selection and account, including cancellation |
 | P04 | Playback, subtitles, seek/resume, cancellation/errors | [Offline subtitle controls](subtitle-feasibility.md#offline-manual-controls) cover manual selection, search cancellation and pending stop, end or error during track choice | Check picture, sound, track identity and visibility, manual search, delay, seek, stop, errors and return navigation on TV |
-| P05 | Resume and Trakt scrobbling ownership | [Offline resume prompt](playback-plan.md#resume-and-next-episode-offers) requires a measured stop from the preceding session dispatch with matching title, file and account | Choose one live owner per action. Verify completion, reporting and manual correction before writes |
+| P05 | Resume and Trakt scrobbling ownership | [Offline resume prompt](playback-plan.md#resume-and-next-episode-offers) requires a measured stop from the preceding session dispatch with matching title, file and account | R1 · Verify HomeFX alone manages resume and reporting for its identified sessions, including completion and correction |
 | P06 | Next aired episode / offer next aired unwatched | [Offline next offer](playback-plan.md#resume-and-next-episode-offers) requires a tagged end, a reconciled episode pair and a separate source choice. Fresh simulated series reads recheck watched state after approval and source selection | Verify real end events, cancellation and watched reconciliation before offering a successor on TV |
 
 ## Distribution, quality and governance
@@ -482,8 +490,8 @@ upgrade audit. Older tooling rejects inventories after record 48.
 | Q02 | Weekly security/dependency/Action update checks and SHA pins | [Weekly graph comparison](security.md#compare-the-github-dependency-graph-with-main) checks Python and Action pins. [PR #186](https://github.com/susanto-dev/homefx/pull/186) updated checkout to v7.0.1 | Triage advisories, scan failures and graph warnings. Reconcile the older filelock entry against the lock. Alert counts remain unknown without authorized access |
 | Q03 | Full Kodi add-on checker, pinned linter, package hash lock | Ruff, dependency hash locks and manifest checks in place. Full official checker pending | Review secure offline inputs and repository schema compatibility before claiming a full checker pass |
 | Q04 | Device readiness and private reporting | Preview 0.17.4 storage, program lifecycle and real Video list browsing passed separately. The [phone checklist](widgets.md#check-a-saved-row-after-restart) separates skin timing from catalogue reads | Verify restart, Back and focus on TV. Share only [sanitized results](testing-on-tv.md#one-row-result-to-share) |
-| G01 | Original-code licence | MIT notice retained for original code | Owner to confirm final licence preference |
-| G02 | Third-party source/assets and service compliance | [Tool provenance](tooling-licenses.md) documented. TMDB and third-party playback integration deferred | Review source and asset licences, service terms and attribution before reuse or activation |
+| G01 | Original-code licence | MIT notice retained for original code | R7 · GPL-3.0-only is conditional. Complete the [compatibility review](playback-plan.md#licence-compatibility-review) before changing MIT |
+| G02 | Third-party source/assets and service compliance | [Tool provenance](tooling-licenses.md) documented. TMDB and third-party playback integration deferred | R7 · Document rights, obligations, attribution, brand policy and official release verification. Block unresolved conflicts |
 | G03 | Public repository neutrality and secret hygiene | Public evidence excludes credentials and private watch data | Keep logs, screenshots, tokens and profiles out of issues, source and artifacts. Report fixed outcomes only |
 
 ## Historical milestone records
