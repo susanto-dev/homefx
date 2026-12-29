@@ -1,5 +1,5 @@
 """One synthetic resume offer from a guarded Video widget. No seek or write."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from tools.direct_selection import _title
@@ -53,13 +53,16 @@ def _view(progress, source, selection, previous, as_of, route):
                       local.at if local else None, progress.trakt, local.edition if local else None)
 
 
-def resume_local(source, callbacks, *, started_ns, as_of, read, prompt, restart=None):
+def resume_local(source, callbacks, *, started_ns, as_of, read, prompt, restart=None, read_trakt=None):
     """Offer R9C after AV start. On restart, read supplies media facts only.
 
     The first local attempt can recover one measured stop from a private
-    checkpoint. Do not mix it with supplied positions or connected activity.
+    checkpoint. Optional read_trakt is a pure local probe of an independent
+    verified synthetic snapshot. None means unavailable. Never fetch or
+    refresh from this probe, including during the final comparison.
     """
-    return _resume(source, callbacks, started_ns, as_of, read, prompt, provider=False, restart=restart)
+    return _resume(source, callbacks, started_ns, as_of, read, prompt, provider=False,
+                   restart=restart, read_trakt=read_trakt)
 
 
 def resume_provider(source, callbacks, *, started_ns, as_of, read, prompt):
@@ -72,8 +75,10 @@ def _bound(source, account):
             and source._account == source._menu._resume_account == account)
 
 
-def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, restart=None):
+def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, restart=None, read_trakt=None):
     stale = ('stale', None)
+    if read_trakt is not None and (restart is None or not callable(read_trakt)):
+        return stale
     if (type(source) is not WidgetSource or type(source._account) is not str or not _utc(as_of)
             or not callable(read) or not callable(prompt) or not source._lock.acquire(blocking=False)):
         return stale
@@ -116,6 +121,20 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             return (active() and selection._sequence == callbacks.sequence
                     and (not startup or not selection._resume_closed and selection._sequence == 1))
 
+        def compared(media):
+            if read_trakt is None:
+                return media
+            try:
+                activity = read_trakt()
+                if activity is not None and (type(activity) is not Activity
+                                             or activity.at is not None and not _utc(activity.at)):
+                    return None
+                choice = recommend(selection._identity, account, selection._generation,
+                                   media.edition, media.duration, as_of=as_of, trakt=activity)
+                return None if choice.state == 'unavailable' else replace(media, trakt=activity)
+            except Exception:
+                return None
+
         def fresh():
             nonlocal view
             view = None
@@ -128,6 +147,8 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
                                         or progress.local is not None or progress.trakt is not None):
                 return None
             view = _view(progress, source, selection, previous, as_of, route)
+            if view is not None and read_trakt is not None:
+                view = compared(view)
             return view
 
         def checkpoint():
@@ -146,10 +167,15 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
         def unchanged():
             # Origin probes can pump a replacement even after the landing
             # verifier. Only the pure owner probe and private read come last.
-            return observation is not None and checkpoint() == observation
+            return (observation is not None and compared(view) == view
+                    and checkpoint() == observation
+                    and (read_trakt is None or source._owned() and _bound(source, account)
+                         and selection._sequence == callbacks.sequence))
 
         def guarded_prompt(*args):
-            return prompt(*args) if eligible() else None
+            if not eligible() or read_trakt is not None and not unchanged():
+                return None
+            return prompt(*args)
 
         observation = None
         if restart is None:
