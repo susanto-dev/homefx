@@ -150,18 +150,22 @@ class SkinSource:
                 return 'invalid'
             grants = SourceGrants(title, self._scope[1])
 
-            def current():
-                # Native callbacks poll often. Keep checking access and the
-                # fixture grant, but do not reread a whole series on each poll.
-                selection.card(self._rows)
-                return ((type(identity) is EpisodeChoice or _title(identity) == title)
+            def granted():
+                # No callback after the final cancellation probe.
+                return (self._rows.revision is selection._revision
+                        and (type(identity) is EpisodeChoice or _title(identity) == title)
                         and grants.current())
+
+            def current():
+                # Frequent native polls need not reload a full episode list.
+                selection.card(self._rows)
+                return granted()
 
             def confirmed():
                 # The series reader can process cancellation while rebuilding
                 # its snapshot. Recheck the card and grant after it returns.
                 return (not self._stopped() and self._identity(selection, identity) == title
-                        and self._cancelled() is False and current())
+                        and current() and self._cancelled() is False and granted())
 
             def pick(*args):
                 if not confirmed():

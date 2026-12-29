@@ -175,3 +175,42 @@ class SkinDiscoveryTests(TestCase):
         self.assertEqual(self.reads, [])
         self.picker.assert_not_called()
         self.assert_no_dispatch()
+
+    def test_cancellation_at_the_last_profile_read_blocks_both_boundaries(self):
+        # Measure the last profile probe before each side effect on an
+        # uninterrupted rehearsal, then cancel precisely on that probe.
+        for scope in ('local', 'supplied'):
+            probes = 0
+            boundaries = []
+
+            def profile():
+                nonlocal probes
+                probes += 1
+                return self.owner
+
+            class Sink(list):
+                def append(self, value):
+                    boundaries.append(probes)
+                    super().append(value)
+
+            def pick(*_):
+                boundaries.append(probes)
+                return 0
+
+            def run(limit):
+                nonlocal probes
+                self.source = SkinSource(self.rows, lambda: probes >= limit)
+                self.source._recorder.items = Sink()
+                self.source._media.items = Sink()
+                probes = 0
+                boundaries.clear()
+                return self.discover(scope=scope, picker=pick)
+
+            self.catalogue._probe = profile
+            self.assertEqual(run(float('inf')), 'accepted')
+            before_pick, before_record = boundaries
+            self.assertNotEqual(run(before_pick), 'accepted')
+            self.assertEqual(boundaries, [])
+            self.assertNotEqual(run(before_record), 'accepted')
+            self.assertEqual(boundaries, [before_pick])
+            self.assert_no_dispatch()
