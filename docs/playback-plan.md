@@ -142,6 +142,14 @@ through the separate source choice. A pending outcome never opens Next.
 
 ### Recovery during confirmation
 
+A dialog may invoke a second recorder on its own thread. Refuse a nested
+request for the same private journal before it tries to acquire the SQLite
+lock held by its caller. Keep the original reservation through the dialog.
+Other profiles and distinct journal files still acquire their own locks.
+Other threads and processes still use SQLite arbitration. The [list checks](../tests/test_list_restart.py)
+count lock attempts and verify that a pending action remains available for
+readback after the original recorder exits.
+
 [History corrections](../tests/test_history_restart.py) need exclusive
 reporting through readback. If another reporter becomes active, preserve
 the checkpoint. After restart check which plays remain before clearing it.

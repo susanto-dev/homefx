@@ -6,7 +6,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
+from tools import private_checkpoint
 from tools.history_restart import HistoryRestart, HistoryView
+from tools.reporting_restart import ReportingRestart
 from resources.lib.trakt_actions import ActionResult
 
 
@@ -31,6 +33,30 @@ class HistoryRestartTests(unittest.TestCase):
     def open(self):
         return HistoryRestart(self.profile, lambda: self.account, lambda: self.exclusive,
                               self.read, self.record)
+
+    def test_reporting_recovery_in_confirmation_skips_nested_history_lock(self):
+        nested = []
+        reporter = ReportingRestart(self.profile, lambda: self.account)
+
+        def confirm(_):
+            # The outer history mutation already holds its private reservation.
+            # Observe only the reporter's attempt, without relying on a timeout.
+            with patch.object(private_checkpoint, '_locked', wraps=private_checkpoint._locked) as lock:
+                nested.append((reporter.recovery(), lock.call_count))
+            return True
+
+        self.confirm.side_effect = confirm
+        self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
+        self.assertEqual(nested, [('unavailable', 0)])
+        # Once the outer reservation is released the durable journal is visible.
+        self.assertEqual(reporter.recovery(), 'pending')
+        self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
+        self.read.return_value = BEFORE
+        self.assertEqual(self.open().check(), 'still_watched')
+        self.assertEqual(ReportingRestart(self.profile, lambda: self.account).recovery(), 'idle')
+        self.confirm.assert_called_once()
+        self.record.assert_called_once()
+        self.assertEqual(self.record.call_args.args[0].viewing_id, LATEST[0])
 
     def test_interrupted_mark_never_replays_even_with_retry_consent(self):
         self.read.return_value = BEFORE
