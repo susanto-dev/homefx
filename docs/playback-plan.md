@@ -121,6 +121,18 @@ a newly confirmed simulated scrobble on a tagged episode end. A fresh
 series read must agree. Recheck sole reporting and manual corrections
 through the separate source choice. A pending outcome never opens Next.
 
+### Recovery during confirmation
+
+[History corrections](../tests/test_history_restart.py) need exclusive
+reporting through readback. If another reporter becomes active, preserve
+the checkpoint. After restart check which plays remain before clearing it.
+
+[Provider readiness](../tests/test_direct_restart.py) checks the local
+resolution journal after the account read and again after consent. Another
+request can lose its acknowledgement without changing the grant. Suppress
+the prompt or discard its answer, then leave the original outcome unresolved.
+Never replay the request to find out whether it worked.
+
 ### Offline selection checks
 
 [Timed discovery](../tests/test_source_discovery.py) rechecks the requested

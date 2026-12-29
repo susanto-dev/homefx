@@ -143,7 +143,10 @@ class HistoryCorrection:
         self._pending = intent
         try:
             result = self._record(intent)
-            if self._account() and type(result) is ActionResult:
+            # A competing reporter can change the remaining history while
+            # the recorder handles this intent. Keep the checkpoint until
+            # an exclusive read confirms the exact delta.
+            if self._sole() is True and self._account() and type(result) is ActionResult:
                 if first and result.outcome in ('failed', 'not_found'):
                     self._closed = True
                     return result.outcome
@@ -164,7 +167,13 @@ class HistoryCorrection:
             if self._closed or not self._pending:
                 return 'closed' if self._closed else 'idle'
             try:
+                if self._sole() is not True:
+                    return 'blocked'
                 current = self._reload()
+                if self._sole() is not True:
+                    return 'blocked'
+                if not self._account():
+                    return 'pending'
             except Exception:
                 return 'pending'
             if current is None:

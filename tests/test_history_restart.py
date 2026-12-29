@@ -88,6 +88,42 @@ class HistoryRestartTests(unittest.TestCase):
         self.assertEqual([call.args[0].viewing_id for call in self.record.call_args_list], [41, 41])
         self.assertEqual(self.open().check(), 'idle')
 
+    def test_lost_reporting_ownership_during_undo_keeps_checkpoint_until_earlier_play_verified(self):
+        def collision(_):
+            self.exclusive = False
+            return ActionResult('confirmed', 'removed')
+
+        self.record.side_effect = collision
+        self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
+        self.read.reset_mock()
+        self.read.return_value = BEFORE
+        self.assertEqual(self.open().check(), 'blocked')
+        self.read.assert_not_called()
+        self.exclusive = True
+        self.read.return_value = replace(BEFORE, plays=())
+        self.assertEqual(self.open().check(), 'pending')
+        self.read.return_value = BEFORE
+        self.assertEqual(self.open().check(), 'still_watched')
+        self.assertEqual(self.open().check(), 'idle')
+        self.record.assert_called_once()
+
+    def test_selected_removal_cannot_be_attributed_during_competing_reporter_readback(self):
+        self.assertEqual(self.open().choose(TITLE, 'remove_selected', self.confirm, viewing_id=41), 'pending')
+        remaining = replace(TITLE, plays=(LATEST,))
+
+        def collision(*_):
+            self.exclusive = False
+            return remaining
+
+        self.read.side_effect = collision
+        self.assertEqual(self.open().prompt_retry(self.confirm), 'blocked')
+        self.exclusive = True
+        self.read.side_effect = None
+        self.read.return_value = remaining
+        self.assertEqual(self.open().prompt_retry(self.confirm), 'still_watched')
+        self.confirm.assert_called_once()
+        self.record.assert_called_once()
+
     def test_private_profile_and_account_binding(self):
         self.assertEqual(self.open().choose(TITLE, 'undo_latest', self.confirm), 'pending')
         path = self.open()._path

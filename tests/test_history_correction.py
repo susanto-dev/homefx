@@ -141,6 +141,24 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(flow.check(retry_removal=self.confirm), 'pending')
         self.read.assert_called_once_with(2, 'movie', 42)
 
+    def test_competing_reporter_during_readback_cannot_close_lost_undo(self):
+        self.record.return_value = LOST
+        self.assertEqual(self.flow.choose('undo_latest', self.confirm), 'pending')
+        remaining = replace(TITLE, plays=(EARLY,))
+
+        def collision(*_):
+            self.reporter = False
+            return remaining
+
+        self.read.side_effect = collision
+        self.assertEqual(self.flow.check(retry_removal=self.confirm), 'blocked')
+        self.reporter = True
+        self.read.side_effect = None
+        self.read.return_value = remaining
+        self.assertEqual(self.flow.check(), 'still_watched')
+        self.record.assert_called_once()
+        self.confirm.assert_called_once()
+
     def test_reentry_cannot_dispatch_twice_and_successful_mark_closes_session(self):
         nested = []
         def confirm(_):
