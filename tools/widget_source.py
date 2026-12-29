@@ -49,7 +49,7 @@ class WidgetSource:
         self._account = self._initial_account = account
         self._lock = Lock()
         self._return = self._grants = None
-        self._restart_check = None
+        self._landing_check = None
         self._lost = False
         self._local = FixtureRecorder() if tracks is None else TrackRecorder(tracks)
         self._media = FixtureRecorder() if media_tracks is None else TrackRecorder(media_tracks)
@@ -289,7 +289,7 @@ class WidgetSource:
                    for h in (self.local_callbacks, self.media_callbacks, self.cloud_callbacks, self.host_callbacks)):
                 return 'busy'
             # Even Back on a newer choice supersedes a prior return target.
-            self._return = self._pending_host = None
+            self._return = self._pending_host = self._landing_check = None
             title = origin.identity
             self._grants = SourceGrants(title, self._generation)
 

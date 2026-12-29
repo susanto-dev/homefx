@@ -159,6 +159,39 @@ class WidgetProviderResumeTests(DebridFixture, TestCase):
         self.assertEqual(self.read.call_count, int(boundary == 'prompt'))
         self.prompt.assert_not_called()
 
+    def test_local_landing_rejects_withdrawal_during_last_owner_probe(self):
+        self.check_landing_withdrawal('local', resume_local)
+
+    def test_direct_landing_rejects_withdrawal_during_last_owner_probe(self):
+        self.check_landing_withdrawal('direct', resume_provider)
+
+    def check_landing_withdrawal(self, route, action):
+        probe = Mock(return_value=self.generation)
+
+        def prepare():
+            self.source = WidgetSource(self.generation, lambda: False, probe, account=PROFILE)
+            self.start(route)
+            self.assertEqual(self.decide(action), ('resume', 2400))
+            self.sample()
+            probe.reset_mock()
+
+        prepare()
+        self.assertTrue(observe_landing(self.source, self.handle, 1))
+        last = probe.call_count
+        self.assertEqual(self.handle.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+
+        def withdraw():
+            if probe.call_count == last:
+                self.data.preferences.save(PROFILE, [])
+            return self.generation
+
+        prepare()
+        probe.side_effect = withdraw
+        accepted = observe_landing(self.source, self.handle, 1)
+        self.assertFalse(self.movie.valid())
+        self.assertFalse(accepted)
+        self.assertFalse(observe_landing(self.source, self.handle, 2))
+
     def test_deselection_after_direct_offer_blocks_landing_read(self):
         self.start()
         self.assertEqual(self.decide(), ('resume', 2400))

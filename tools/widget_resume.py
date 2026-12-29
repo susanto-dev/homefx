@@ -228,8 +228,8 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
         startup = False
         # A late veto also retires the one-shot verifier's captured read.
         accepted = decision[0] in ('resume', 'beginning')
-        if accepted and not provider:
-            source._restart_check = (callbacks, unchanged) if restart is not None else None
+        if accepted:
+            source._landing_check = callbacks, unchanged if restart is not None else visible
         # Completion suppresses the offer without a prompt, so it still
         # needs a final comparison against any newer measured rewind.
         verify = restart is not None and (accepted or decision[0] == 'completed')
@@ -246,14 +246,15 @@ def observe_landing(source, callbacks, at_ns):
     try:
         menu = source._menu
         account = menu._resume_account
+        check = source._landing_check
+        if check is None or check[0] is not callbacks:
+            return False
+        source._landing_check = None
         if callbacks is source.local_callbacks:
-            check = source._restart_check
             valid = menu.observe_local_landing(callbacks, at_ns) and source.active(callbacks)
-            if check is not None and check[0] is callbacks:
-                source._restart_check = None
-                valid = valid and check[1]()
         else:
             valid = menu.observe_provider_landing(callbacks, at_ns) and source.provider_active(callbacks) is not None
-        return valid and _bound(source, account) and callbacks.sequence == 2
+        # The final generation probe can withdraw the original saved row.
+        return valid and check[1]() and _bound(source, account) and callbacks.sequence == 2
     finally:
         source._lock.release()
