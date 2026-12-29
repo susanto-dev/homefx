@@ -1,7 +1,9 @@
 """Inspect a second private provider session while a fabricated POST awaits its reply."""
 import unittest
+from unittest.mock import Mock, patch
 
 import test_direct_restart as fixtures
+from resources.lib.debrid_auth import AuthError
 from resources.lib.playback import PlaybackResult
 
 
@@ -51,6 +53,62 @@ class DirectOverlapTests(unittest.TestCase):
     def test_lost_reply_keeps_the_same_barrier_after_reopen(self):
         self.assertEqual(self.overlap(fixtures.RESOLVED[:-5]), (PlaybackResult.RESOLVE_FAILED, 'uncertain'))
         self.data.assert_blocked('uncertain')
+
+    def test_pending_resolution_inside_last_cloud_guard_prevents_private_get(self):
+        data = self.data
+        competing, selected = data.session, data.prepare()
+        data.restart()
+        provider = data.provider
+        session = provider._session
+        snapshot = session._resolution_snapshot
+        outcomes = []
+        armed = prepared = False
+
+        def guard():
+            if armed and not outcomes:
+                outcomes.append(competing.play_with_recovery(*selected))
+            return False
+
+        reads = provider.cloud_reads(selected[2], guard)
+        ready = reads._ready
+
+        def before_request(generation):
+            # Arm only the view probe after grant validation, not the
+            # earlier cancellation or account preparation checks.
+            nonlocal armed
+            result = snapshot(generation)
+            armed = prepared
+            return result
+
+        def prepare(generation):
+            nonlocal prepared
+            result = ready(generation)
+            prepared = True
+            return result
+
+        data.network.responses.append(fixtures.RESOLVED[:-5])
+        with (patch.object(reads, '_ready', prepare),
+              patch.object(session, '_resolution_snapshot', before_request),
+              patch.object(session, '_api') as private_get):
+            with self.assertRaises(AuthError):
+                reads.account(expected_generation=selected[2])
+            self.assertEqual(private_get.call_count, 0)
+        self.assertEqual(outcomes, [(PlaybackResult.RESOLVE_FAILED, 'uncertain')])
+        data.assert_blocked('uncertain')
+
+    def test_already_pending_resolution_blocks_cloud_before_view_probe(self):
+        data = self.data
+        selected = data.prepare()
+        data.network.responses.append(fixtures.RESOLVED[:-5])
+        self.assertEqual(data.session.play_with_recovery(*selected), (PlaybackResult.RESOLVE_FAILED, 'uncertain'))
+        data.restart()
+        guard = Mock(return_value=False)
+        reads = data.provider.cloud_reads(selected[2], guard)
+        before = len(data.network.calls)
+        with self.assertRaises(AuthError):
+            reads.downloads()
+        guard.assert_not_called()
+        self.assertEqual(len(data.network.calls), before)
 
     def test_legacy_pending_marker_blocks_prepared_and_fresh_choices(self):
         data = self.data

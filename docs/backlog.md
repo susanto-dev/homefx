@@ -246,7 +246,8 @@ consent and rights clearance remain separate from passing automated tests.
   keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
   excludes tagged seek gaps and pauses. Verify Trakt’s exact
   boundary and the cross-device prompt before live use.
-- **R7** — All 111 published packages use MIT. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
+- **R7** — All 111 published packages use MIT. The [source comparison](licence-review.md#retained-source-comparison)
+  matched 4,454 members and identifies the earlier source for Preview 0.8.0. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
   covers add-on names and publisher identification. HomeFX rights remain open. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
   covers all 32 locked names, including separate terms for bundled data. Verify historical notices
   independently of future licence text before considering relicensing.
@@ -367,9 +368,12 @@ Account switching and playback recovery had only been exercised offline.
   and [Next aired folders](../tests/test_feed_series.py) check the account
   again before showing results. [Provider checks](playback-plan.md#offline-evidence-for-the-direct-path)
   distinguish a local wait that preserves a grant from a failed refresh that
-  requires signing in again.
+  requires signing in again. D05 checks for a new pending resolution
+  during the final view check before a Cloud read.
 - **Offline playback.** The recording player rechecks the account and file
-  before subtitle changes or a resume seek. [Next episode offers](playback-plan.md#resume-and-next-episode-offers)
+  before subtitle changes or a resume seek. P04 also checks for a terminal
+  callback between the final validation and recording a track choice.
+  [Next episode offers](playback-plan.md#resume-and-next-episode-offers)
   reject files offered for the previous episode. A lost startup acknowledgement
   leaves the outcome uncertain. No live playback or automatic retry is enabled.
 

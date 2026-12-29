@@ -1,11 +1,41 @@
 """Widget-origin subtitle requests remain bound to one active recording."""
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from widget_fixtures import WidgetDirectoryFixture
 from tools.list_origin import ListOrigin
+from tools.native_playback import EventResult
+from tools.native_tracks import _snapshot
 from tools.widget_source import WidgetSource
 from tools.widget_subtitles import search_subtitles, select_subtitle
+
+
+def assert_terminal_veto(case, source, handle, *, deliver):
+    """Capture between the setter's last ownership probe and its in-memory append."""
+    player = source.track_player(handle)
+    picker = Mock(return_value=1)
+    pending = []
+    delivered = []
+
+    def capture(values):
+        snapshot = _snapshot(values)
+        if picker.called and not pending:
+            pending.append(handle.callback('onPlayBackStopped'))
+            if deliver:
+                delivered.append(pending[0]())
+        return snapshot
+
+    with patch('tools.widget_subtitles._snapshot', capture):
+        result = select_subtitle(source, handle, picker, requested=True)
+    case.assertTrue(handle.terminal_captured)
+    case.assertEqual(delivered, [EventResult.ACCEPTED] if deliver else [])
+    if not deliver:
+        case.assertEqual(pending[0](), EventResult.ACCEPTED)
+    case.assertEqual(player.selected, [])
+    case.assertEqual(result, 'stale')
+    picker.assert_called_once()
+    with case.assertRaises(ValueError):
+        player.setSubtitleStream(1)
 
 
 class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
@@ -219,3 +249,8 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
         self.assertEqual(self.source._local.selected, [])
         with self.assertRaises(ValueError):
             self.source._local.setSubtitleStream(1)
+
+    def test_terminal_capture_after_setter_probe_blocks_local_track(self):
+        for deliver in (False, True):
+            with self.subTest(deliver=deliver):
+                assert_terminal_veto(self, self.source, self.start(), deliver=deliver)
