@@ -79,8 +79,10 @@ def recheck(session, cancelled, generation):
         # Another recording may have lost its acknowledgement during the
         # account read or confirmation without changing the grant. Do not
         # offer a blocked choice. The eventual submission checks again.
-        if isinstance(session, DirectRestart) and session.recovery(expected_generation=generation) != 'idle':
-            return 'unavailable'
+        if isinstance(session, DirectRestart):
+            state = session.recovery(expected_generation=generation, cancelled=cancelled)
+            if state != 'idle':
+                return state if state in ('changed', 'cancelled') else 'unavailable'
         return 'ready'
     except AuthError as error:
         return 'changed' if error.args == ('session_changed',) else 'unavailable'
@@ -111,8 +113,13 @@ def check_account(session, cancelled):
             if latest != state or current != generation:
                 return 'changed', None
         try:
-            account = session.account(expected_generation=generation)
+            if isinstance(session, DirectRestart):
+                account = session.account(expected_generation=generation, cancelled=cancelled)
+            else:
+                account = session.account(expected_generation=generation)
         except AuthError as error:
+            if error.args == ('cancelled',):
+                return 'cancelled', None
             if (isinstance(error, RefreshDeferred)
                     or error.args in (('session_changed',), ('reauthentication_required',))):
                 raise

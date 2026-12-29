@@ -105,6 +105,10 @@ with private restart checkpoints. Verify real service and device behavior separa
   the action or readback. Verify the exact remaining plays after restart
   with exclusive reporting restored.
 - R4 checks for a pending resolution during account lookup and confirmation.
+  [Cancellation checks](../tests/test_direct_restart.py) cover a shutdown
+  during the journal read and account replacement during the last poll.
+  A cancelled request before dispatch leaves no pending marker. A lost
+  reply after dispatch still blocks replay across restart.
   A blocked choice cannot authorize a second submission. A second picker
   [checks the durable marker](../tests/test_direct_overlap.py) during the
   simulated response without waiting on the first request's journal lock.
