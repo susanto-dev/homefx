@@ -9,7 +9,7 @@ from tools.native_playback import EventError, _blocked_owner
 from tools.native_session import RecordingSession
 from tools.native_tracks import pick_track
 from tools.personal_sources import choose_source
-from tools.resume_handoff import record_resume
+from tools.resume_handoff import _record_resume
 from tools.resume_prompt import ResumeView
 from tools.viewing_evidence import ViewingEvidence
 
@@ -119,7 +119,7 @@ class SourceHandoff:
             return self._cloud
         return None
 
-    def _resume(self, callbacks, started_ns, as_of, read, prompt, *, provider):
+    def _resume(self, callbacks, started_ns, as_of, read, prompt, *, provider, restart_read=None):
         if not self._lock.acquire(blocking=False):
             return 'busy', None
         try:
@@ -129,6 +129,9 @@ class SourceHandoff:
                     or self._landing is not None or type(account) is not str):
                 return 'stale', None
             selection = session.current
+            if restart_read is not None and (provider or self._previous_local is not None
+                                             or selection._attempt_id != 1 or not callable(restart_read)):
+                return 'stale', None
             evidence = ViewingEvidence(session)
             if not evidence.observe(selection, 'start', started_ns):
                 return 'stale', None
@@ -156,8 +159,9 @@ class SourceHandoff:
                     return None
                 return view
 
-            decision, landing = record_resume(session, selection, account=account, as_of=as_of,
-                                              read=remote if provider else read, prompt=guarded_prompt)
+            decision, landing = _record_resume(session, selection, account=account, as_of=as_of,
+                                              read=remote if provider else read, prompt=guarded_prompt,
+                                              restart_read=restart_read)
             if provider and (not selection._recording_active() or not same_profile()
                              or callbacks.terminal_captured or callbacks.sequence != 1):
                 return 'stale', None

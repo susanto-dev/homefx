@@ -602,6 +602,35 @@ menu and return lookup. Starting a manual subtitle interaction closes
 the startup resume window. These controls cannot seek, call a subtitle
 service or activate Kodi playback.
 
+### Reopen a local recording after restart
+
+Use the [private stop checkpoint](../tools/local_restart.py) only in a
+disposable synthetic profile. Before returning focus, save one partial
+sample from a tagged, stopped local recording. A newer stop can replace it.
+The private record contains an account namespace, generation, target digest,
+timestamp, position, duration and checksum. It contains no source path,
+raw account name or media bytes. The checksum detects accidental damage
+and cannot establish trust in a supplied file.
+
+[Restart checks](../tests/test_widget_local_restart.py) construct a fresh
+Video recorder. The viewer must select the authorized local fixture again.
+Require the same profile, generation, title, episode ID where applicable,
+file, edition and duration. Only the first local attempt can consult the
+checkpoint. Recheck it after the prompt and for the independent position
+sample. Do not mix it with an in-memory predecessor or a Trakt observation.
+A saved position never grants file access or starts a seek. Device restart,
+storage isolation and actual landing still require separate acceptance.
+
+When reporting the terminal event in the rehearsal, pass the same private
+checkpoint to [WidgetCompletion](../tools/widget_completion.py) with the
+verified edition and UTC activity time. Only a newer confirmed watched
+result can retire a matching pause. Keep the completion time without an
+offset so a late save cannot restore an older position. A percentage,
+end callback, uncertain response or different edition cannot clear it.
+Check `local_retired` separately before trusting the next reopen. False
+means retirement was unconfirmed, including when storage failed. Do not
+retry the report. The Next choice is independent of this local result.
+
 ### Manual tracks on supplied media and Cloud
 
 After AV start, a directly playable supplied fixture or an existing Cloud
@@ -738,7 +767,7 @@ blocks the seek. If both checks pass, the recorder requests a seek to
 during the seek could still describe the old position. The recorder drops
 it even if delivery occurs after the seek returns or raises an error. Only
 a fresh sample after the call can supply the next bookmark. Stop and error
-notifications still apply during the seek. No bookmark is stored on disk.
+notifications still apply during the seek. This in-session transfer stores no bookmark on disk.
 This rehearsal exercises neither a real Kodi seek nor TV playback.
 
 The [replay journey](../tests/test_native_replay_journey.py) selects the
