@@ -646,8 +646,10 @@ and cannot establish trust in a supplied file.
 Video recorder. The viewer must select the authorized local fixture again.
 Require the same profile, generation, title, episode ID where applicable,
 file, edition and duration. Only the first local attempt can consult the
-checkpoint. Recheck it after the prompt and for the independent position
-sample. Never mix this evidence with an in-memory predecessor. The media
+checkpoint. Recheck it immediately before displaying a position, after the
+prompt and for the independent position sample. If another recorder saves
+a newer stop during the final view check, suppress the stale prompt even
+when no Trakt observation is available. Never mix this evidence with an in-memory predecessor. The media
 reader cannot supply either position. For [R9C comparisons](../tests/test_widget_restart_comparison.py),
 an optional independent local probe can supply verified synthetic Trakt
 activity for that title and profile. Use the latest verified activity,

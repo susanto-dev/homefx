@@ -178,10 +178,11 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             # verifier. Only the pure owner probe and private read come last.
             return (observation is not None and compared(view) == view
                     and checkpoint() == observation
-                    and (read_trakt is None or owns_progress()))
+                    and owns_progress())
 
         def guarded_prompt(*args):
-            if not eligible() or read_trakt is not None and not unchanged():
+            # The final view probe may have replaced a local-only stop too.
+            if not eligible() or restart is not None and not unchanged():
                 return None
             return prompt(*args)
 
