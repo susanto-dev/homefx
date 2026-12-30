@@ -54,10 +54,10 @@ class WidgetTarget:
             return None
         try:
             source = self._source
-            # The generation check can withdraw the saved row. Observe it
+            # The last generation or cancellation check can withdraw the saved row. Observe it
             # again before disclosing history, submitting or accepting a reply.
             if (not self._lost and source._owned() and self._origin.valid() and source._owned()
-                    and self._origin.valid() and not source._stopped() and source._same_account()
+                    and self._origin.valid() and source._same_account()
                     and self._origin._item is self._item and type(source._account) is str
                     and (source._account, source._generation) == self._scope):
                 return self._scope

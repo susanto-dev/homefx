@@ -208,19 +208,25 @@ class WidgetListTests(WidgetDirectoryFixture, TestCase):
         self.record.assert_not_called()
 
     def test_last_generation_check_cannot_send_a_withdrawn_list_change(self):
+        self.check_withdrawal('_current', 4)
+
+    def test_last_cancellation_check_cannot_share_a_withdrawn_title(self):
+        self.check_withdrawal('_cancelled', False)
+
+    def check_withdrawal(self, field, answer):
         calls = []
         entered = []
 
         def run(limit):
             calls.clear()
 
-            def generation():
+            def probe():
                 calls.append(None)
                 if len(calls) == limit:
                     self.preferences.save('synthetic-a', [])
-                return 4
+                return answer
 
-            self.source._current = generation
+            setattr(self.source, field, probe)
             return self.prompt()
 
         self.record.side_effect = lambda *_: entered.append(len(calls)) or ActionResult('confirmed', 'added')
