@@ -1,8 +1,10 @@
 """Bridge only fabricated, already playable HTTPS sources to a recording player."""
 import re
+from inspect import getattr_static
 
 from tools.native_playback import _check_fixture
 from tools.native_session import RecordingSession
+from tools.native_tracks import _same_control
 
 
 def _fixture_key(url):
@@ -17,12 +19,22 @@ def _fixture_key(url):
 class _MediaRecorder:
     """Use the native session's file guards without widening its local path rules."""
 
-    def __init__(self, play, read_file):
+    def __init__(self, player, play, read_file):
+        self._player = player
+        self._binding = getattr_static(player, 'getPlayingFile', None)
         self._play = play
         self._read_file = read_file
 
+    def _bound(self):
+        # Detect replacements without invoking a newly installed descriptor.
+        return (getattr_static(self._player, 'getPlayingFile', None) is self._binding
+                and _same_control(self._read_file, self._player.getPlayingFile))
+
     def playing_file(self):
-        return _fixture_key(self._read_file())
+        if not self._bound():
+            return None
+        value = self._read_file()
+        return _fixture_key(value) if self._bound() else None
 
     def play(self, *, item):
         _check_fixture(item)
@@ -34,7 +46,7 @@ def media_session(player, generation, cancelled, current_generation):
     read_file = getattr(player, 'getPlayingFile', None)
     if not callable(play) or not callable(read_file):
         return None
-    recorder = _MediaRecorder(play, read_file)
+    recorder = _MediaRecorder(player, play, read_file)
     return RecordingSession(recorder, generation, cancelled, current_generation,
                             playing_file=recorder.playing_file)
 

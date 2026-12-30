@@ -198,6 +198,16 @@ class WidgetProviderResumeTests(DebridFixture, TestCase):
     def test_direct_landing_rejects_swapped_file_reader(self):
         self.check_swapped_adapter('direct')
 
+    def test_direct_reader_replacement_rejects_the_next_sample(self):
+        self.start('direct')
+        self.assertEqual(self.decide(resume_provider), ('resume', 2400))
+        session = self.source._menu._resume_session(self.handle, True)
+        other = FixtureRecorder()
+        other.items = self.source._media.items.copy()
+        session._player._read_file = other.getPlayingFile
+        self.assertEqual(self.handle.sample(2400, 7200)(), EventResult.STALE)
+        self.assertFalse(observe_landing(self.source, self.handle, 1))
+
     def test_cloud_landing_rejects_swapped_adapter_receiver(self):
         self.check_swapped_adapter('cloud')
 
@@ -212,10 +222,13 @@ class WidgetProviderResumeTests(DebridFixture, TestCase):
         if route == 'local':
             session.current._player = other
         elif route == 'direct':
+            # Even an accepted sample cannot verify landing after replacement.
+            self.sample()
             session._player._read_file = other.getPlayingFile
         else:
             session._player._player = other
-        self.sample()
+        if route != 'direct':
+            self.sample()
         self.assertFalse(observe_landing(self.source, self.handle, 1))
         self.assertFalse(observe_landing(self.source, self.handle, 2))
 

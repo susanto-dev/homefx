@@ -97,6 +97,32 @@ class SuppliedMediaTests(unittest.TestCase):
         self.assertEqual(self.choose(), ('accepted', None))
         self.assertIsNot(handle, self.menu.media_callbacks)
 
+    def test_replaced_file_reader_retires_progress_but_tagged_stop_still_releases(self):
+        self.assertEqual(self.choose(), ('accepted', None))
+        handle = self.menu.media_callbacks
+        self.assertEqual(handle.callback('onAVStarted')(), EventResult.ACCEPTED)
+        delayed = handle.sample(5, 60)
+        original = self.player.getPlayingFile
+        self.player.getPlayingFile = Mock(return_value=OTHER)
+        self.assertEqual(delayed(), EventResult.STALE)
+        self.player.getPlayingFile.assert_not_called()
+        self.player.getPlayingFile = original
+        self.assertEqual(handle.callback('onPlayBackEnded')(), EventResult.STALE)
+        self.assertEqual(handle.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.assertEqual(self.choose(), ('accepted', None))
+
+    def test_reader_replaced_during_probe_cannot_authorize_same_url(self):
+        self.assertEqual(self.choose(), ('accepted', None))
+        handle = self.menu.media_callbacks
+
+        def switch():
+            self.player.getPlayingFile = Mock(return_value=MEDIA)
+            return MEDIA
+
+        self.player.getPlayingFile.side_effect = switch
+        self.assertEqual(handle.callback('onAVStarted')(), EventResult.STALE)
+        self.player.getPlayingFile.assert_not_called()
+
     def test_lost_acknowledgement_blocks_other_routes_without_fallback(self):
         self.player.play.side_effect = TimeoutError('private')
         self.assertEqual(self.choose(), ('start_uncertain', None))
