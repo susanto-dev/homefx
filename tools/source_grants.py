@@ -47,6 +47,14 @@ class SourceGrants:
 
         return read
 
+    def local_candidates(self):
+        """Project the validated local group in the menu's first-seen order."""
+        if 'local' not in self._observations or not self.current():
+            return None
+        _, fixtures = self._observations['local']
+        return [dict(identity=self._title.copy(), fixture=fixture, authorized=True)
+                for fixture in dict.fromkeys(fixtures)]
+
     def current(self):
         """Revalidate all successful observations, including known empty groups."""
         if self._stale:

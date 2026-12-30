@@ -3,12 +3,13 @@ from dataclasses import dataclass
 from threading import Lock
 
 from tools.cloud_handoff import CloudFixture, prepare_cloud
+from tools.completion_next import review_and_offer
 from tools.completion_review import CompletionReview
 from tools.direct_media import media_session, play_supplied
 from tools.direct_selection import _title
 from tools.direct_session import DirectRecordingSession
 from tools.native_adapter import RecordingAdapter
-from tools.native_playback import EventError, EventResult, _blocked_owner
+from tools.native_playback import EventError, EventResult, PlaybackResult, _blocked_owner
 from tools.native_session import RecordingSession
 from tools.native_tracks import pick_track
 from tools.personal_sources import choose_source
@@ -33,9 +34,10 @@ class LocalFixture:
 class _TaggedLocal:
     """Only expose tagged interactions. The source menu owns all dispatches."""
 
-    def __init__(self, adapter, reservation):
+    def __init__(self, adapter, reservation, guard):
         self._adapter = adapter
         self._reservation = reservation
+        self._guard = guard
         self._active = False
         self._review = None
         # Delivery can be synchronous inside dispatch or a dialog. Never
@@ -47,15 +49,86 @@ class _TaggedLocal:
 
     def bind_review(self, *, exclusive, unmodified, outcome, restart=None):
         """Bind the session's sole reporter to the adapter's measured evidence."""
-        self._review = CompletionReview(self._adapter.session, played_through=self._adapter.evidence,
-                                        exclusive=exclusive, unmodified=unmodified, outcome=outcome,
-                                        restart=restart)
+        adapter = self._adapter
+        session = adapter.session
+
+        def current(title, generation, attempt, sample):
+            # The session reserves the successor before its last series read.
+            # The adapter still holds the completed tag until record entry.
+            if unmodified(title, generation, attempt, sample) is not True:
+                return False
+            terminal = adapter._terminal
+            grants = self._guard.local_grants
+            return (terminal is not None and terminal.selection._attempt_id == attempt
+                    and adapter._same_profile(terminal) and adapter.session is session
+                    and adapter._player is session._player and (grants is None or grants.current()))
+
+        self._review = CompletionReview(session, played_through=adapter.evidence, exclusive=exclusive,
+                                        unmodified=current, outcome=outcome, restart=restart)
 
     def report(self, *, origins=()):
         dispatch = self._adapter._resolve(origins)
         if dispatch is None or self._review is None:
             return 'stale'
         return self._run('busy', 'stale', self._review.report, dispatch.selection)
+
+    def review_and_offer(self, successor, read_rows, prompt, *, origins=()):
+        """Use in place of the terminal report. Approval alone never dispatches."""
+        dispatch = self._adapter._resolve(origins)
+        if dispatch is None or self._review is None:
+            return 'stale', False
+
+        def series(show):
+            # The third read happens with the new source menu open.
+            return _observe_grants(self._guard.local_grants, read_rows, show)
+
+        return self._run(('busy', False), ('stale', False), review_and_offer, self._review,
+                         dispatch.selection, successor, series, prompt)
+
+    def choose_next(self, identity, *, local, picker, origins=(), view_current=None):
+        """Spend an approval on a fresh local snapshot and an explicit picker(labels) index.
+
+        Supply the completed dispatch's tag and the proposed successor's identity.
+        The recording session checks the entire batch against its approved episode.
+        No other route, automatic choice or retry is available here.
+        """
+        dispatch = self._adapter._resolve(origins)
+        if dispatch is None:
+            return 'stale'
+        return self._run('busy', 'stale', self._choose_next, dispatch.selection,
+                         identity, local, picker, view_current)
+
+    def _choose_next(self, previous, identity, local, picker, view_current):
+        session = self._adapter.session
+        if previous is not session.current:
+            return 'stale'
+        if not previous._finished:
+            return 'already_attempted'
+        title = _title(identity)
+        candidates = None
+        try:
+            if title is not None and callable(picker) and (view_current is None or callable(view_current)):
+                grants = SourceGrants(identity, previous._generation)
+                grants.wrap('local', lambda _: local)(title)
+                candidates = grants.local_candidates()
+                self._guard.choice = identity, title
+                self._guard.local_grants = grants
+                self._guard.local_view = view_current
+            # Even an invalid batch must spend the session's one approval.
+            result = session.choose_next(previous, candidates, picker)
+            if result != PlaybackResult.ALREADY_ATTEMPTED:
+                self._active = result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN)
+            return result.value
+        finally:
+            self._guard.finish_choice()
+
+    def _retire(self):
+        self._active = False
+        # Release the pending series reader even when a new menu backs out
+        # or selects a non-local route without calling RecordingSession.choose.
+        session = self._adapter.session
+        with session._lock:
+            session._pending = None
 
     def _run(self, busy, stale, callback, *args, **kwargs):
         if not self._reservation.acquire(blocking=False):
@@ -176,7 +249,7 @@ class SourceHandoff:
                                        read_tracks=local_fixture.read_tracks, record_track=local_fixture.record_track,
                                        resume_account=resume_account)
             self._local = adapter.session
-            self._tagged = _TaggedLocal(adapter, self._lock)
+            self._tagged = _TaggedLocal(adapter, self._lock, self._dispatch_guard)
         else:
             read_file = getattr(local_player, 'getPlayingFile', None)
             self._local = RecordingSession(local_player, generation, self._dispatch_guard, current_generation,
@@ -386,8 +459,8 @@ class SourceHandoff:
             if handle is not None and not handle.terminal_accepted:
                 return False
         if self._tagged is not None:
-            # Even a cancelled new menu supersedes an unclaimed return.
-            self._tagged._active = False
+            # Even a cancelled new menu supersedes an unclaimed return or Next.
+            self._tagged._retire()
         return True
 
     def choose(self, identity, *, local, supplied, cloud, picker, confirm=None, confirm_cloud=None,
@@ -442,14 +515,23 @@ class SourceHandoff:
                 self._dispatch_guard.choice = identity, title
                 if origin == route == 'local' and self._has_local:
                     # The validated menu supplied exactly the viewer's choice.
-                    candidate = dict(identity=title, fixture=fixture, authorized=True)
+                    candidates = [dict(identity=title, fixture=fixture, authorized=True)]
+                    index = 0
+                    if local_grants is not None:
+                        # Keep alternatives tied to this episode. A later
+                        # Next choice must not replay any of these files.
+                        candidates = local_grants.local_candidates()
+                        if not candidates:
+                            status = 'cancelled'
+                            return
+                        index = [item['fixture'] for item in candidates].index(fixture)
                     # Retain just the immediate predecessor for its weak
                     # bookmark link, independent of old callback handles.
                     if self._resume_account is not None and self._last_local:
                         self._previous_local = self._local.current
                     self._dispatch_guard.local_grants = local_grants
                     self._dispatch_guard.local_view = local_view
-                    status = self._local.choose(title, [candidate], lambda _: 0, origin=local_origin).value
+                    status = self._local.choose(title, candidates, lambda _: index, origin=local_origin).value
                     current = self._local.current
                     if self._resume_account is not None and current is not None and self._previous_local is None:
                         # A different route supersedes the last local dispatch,

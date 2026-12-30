@@ -862,23 +862,18 @@ after that read. These counts describe fabricated responses only.
 Larger shows and pagination can cost more. Live freshness, latency
 and changes after the final read still need evaluation.
 
-The same recording session handles resume, subtitle controls and the
-[next episode offer](../tools/native_followup.py). It rechecks the pair
-after the viewer accepts and again after a valid source choice. Accepting
-alone never starts playback. Even a single authorized fixture requires
-a new choice. An intervening ordinary selection discards the pending
-offer, even if the viewer backs out of that picker.
+The [Next offer](../tools/native_followup.py) uses the same session as
+resume and subtitles. Recheck the episode pair after approval and after
+file selection. Even one authorized file requires a new choice. Opening
+another ordinary picker discards approval, including on Back.
 
-The harness must map fixtures to the correct episode within one profile.
-The session assigns the successor a fresh attempt ID and waits for its
-tagged AV start. A delayed end from the previous episode cannot finish
-the new one. Replacing the account during source selection blocks dispatch.
-
-Replacing the account during either prompt discards the answer. The
-journey uses a second temporary credential store handle to exercise this
-race without service requests. Before live use, verify callback identity,
-exclude duplicate reporters and test reconciliation of completed plays
-with Trakt. Remote writes remain disabled.
+The [personal menu](progress.md#next-from-a-personal-source) also rejects
+every local file offered for the previous episode. Map fixtures to the
+correct episode. A fresh attempt ID and tagged AV start keep late events
+from the previous episode separate. An account switch during either
+prompt cancels selection. The rehearsal uses a second temporary store
+handle to simulate the switch. Before activation, verify callback identity,
+exclusive reporting and Trakt reconciliation. Remote writes stay disabled.
 
 ## Offline evidence for the direct path
 
