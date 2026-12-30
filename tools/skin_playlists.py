@@ -181,6 +181,8 @@ class PlaylistCatalogue:
         def project():
             # Index matching names only. An earlier nonmatching alias can
             # still determine the title's place in the result.
+            # Validated IDs are strictly positive. Use opposite signs for
+            # movies and shows to avoid allocating a pair per match.
             matches = {}
             stop = page * 20
             prefix = True
@@ -189,7 +191,9 @@ class PlaylistCatalogue:
                     if kind != 'all' and kind != item.kind:
                         continue
                     if needle in item.title.casefold():
-                        matches.setdefault((item.kind, item.id), item)
+                        matches.setdefault(item.id if item.kind == 'movie' else -item.id, item)
+                        if prefix and len(matches) == stop:
+                            break
                     else:
                         prefix = False
                 if prefix and len(matches) >= stop:
@@ -206,7 +210,7 @@ class PlaylistCatalogue:
                         if prefix else {})
             for summary, items in self._rows.values():
                 for item in items:
-                    key = (item.kind, item.id)
+                    key = item.id if item.kind == 'movie' else -item.id
                     entry = selected.get(key)
                     if entry is not None:
                         entry[1].append(summary)
