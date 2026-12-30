@@ -1,0 +1,88 @@
+"""Synchronous Home to Video folder visit with fabricated readers only."""
+from tools.list_origin import _snapshot
+from tools.native_origin import _reference
+from tools.skin_home import HomeRows
+from tools.skin_playlists import _identifier, _name
+from tools.skin_view import PlaylistView, _plain, playlist_view
+
+
+def _resolve(snapshot, account, list_id):
+    _, keys, refs = snapshot(account)
+    key = f'trakt-list:{list_id}'
+    if (type(keys) is not list or type(refs) is not list or len(keys) != len(refs)
+            or any(type(item) is not str for item in keys) or not all(map(_reference, refs))
+            or len(set(refs)) != len(refs) or keys.count(key) != 1):
+        raise ValueError
+    return refs[keys.index(key)]
+
+
+def _cards(ref, result, kind, page):
+    # Video's mixed pages cannot be filtered after slicing. Start with its
+    # guarded unfiltered list, then use the same window as the Home row.
+    number, _, identities = _snapshot(ref, result)
+    if number is not None or len(identities) > 2000:
+        raise ValueError
+    selected = [(media, ident, item['title']) for (media, ident, _), item in zip(identities, result['items'])
+                if kind == 'all' or media == kind]
+    cards = selected[(page - 1) * 20:page * 20]
+    if any(not _name(title) for _, _, title in cards):
+        raise ValueError
+    return tuple((media, ident, _plain(title)) for media, ident, title in cards)
+
+
+def visit_folder(rows, selection, *, snapshot, read_list, show, page=1):
+    """Visit an already saved Video list, then replace the screen on Back.
+
+    Supply trusted fixture widget_snapshot and widget_list readers. The
+    latter's guard checks local Video access, not fresh remote membership.
+    show(state, cards) replaces all labels, returning synchronously on Back
+    for ready or empty pages. Replace even a loading screen with the returned
+    PlaylistView on failure. No labels, refs or return handles are persisted.
+    """
+    if (type(rows) is not HomeRows or type(selection) is not PlaylistView
+            or type(selection.control) is not int or selection.control not in (101, 201, 202, 203)
+            or not _identifier(selection.selected_id) or type(selection.focus) is not int
+            or type(page) is not int or not 1 <= page <= 100 or not all(map(callable, (snapshot, read_list, show)))):
+        return PlaylistView('invalid')
+    if not rows._dialog_lock.acquire(blocking=False):
+        return PlaylistView('busy')
+    control, key = selection.control, selection.selected_id
+    kind = {202: 'movie', 203: 'show'}.get(control, 'all')
+    try:
+        catalogue = rows._snapshot()
+
+        def check_selection():
+            current = playlist_view(rows, control, previous=key)
+            if current.state != 'ready' or current.revision is not selection.revision or current != selection:
+                raise ValueError
+
+        check_selection()
+        show('loading', ())
+        check_selection()
+        ref = _resolve(snapshot, catalogue._scope[0], key)
+        check_selection()
+        result = read_list(ref)
+        guard = result['guard']
+        if guard() is not None:
+            raise ValueError
+        expected = rows.open_row(key, kind, page=page)
+        check_selection()
+        if (guard() is not None or result['guard'] is not guard or rows.revision is not selection.revision
+                or not catalogue._retains(key)):
+            raise ValueError
+        cards = _cards(ref, result, kind, page)
+        if tuple((media, ident) for media, ident, _ in cards) != tuple((item.kind, item.id) for item in expected):
+            raise ValueError
+        show('ready' if cards else 'empty', cards)
+        # A reorder may change focus while the folder is open. Never restore
+        # a replacement catalogue or an adjacent list after a withdrawal.
+        back = playlist_view(rows, control, previous=key)
+        if (back.state == 'ready' and guard() is None and result['guard'] is guard
+                and rows.revision is back.revision and rows._snapshot() is catalogue
+                and catalogue._retains_all(rows._pins)):
+            return back
+    except Exception:
+        return PlaylistView('unavailable')
+    finally:
+        rows._dialog_lock.release()
+    return PlaylistView('selection_lost')

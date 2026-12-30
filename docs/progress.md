@@ -14,7 +14,7 @@ milestone needs the optional HomeFX skin or a provider account.
 | [Real-Debrid](#real-debrid) | 6 | 47% | 22–37 |
 | [Sources and playback](#sources-and-playback) | 6 | 51% | 25–44 |
 | [Distribution, quality and governance](#distribution-quality-and-governance) | 10 | 72% | 21–40 |
-| [Optional skin](#optional-skin) | 9 under B10 | 41% | 34–60 |
+| [Optional skin](#optional-skin) | 9 under B10 | 42% | 34–60 |
 | **All work counting B10 once** | **41** | **63%** | **152–268** |
 
 Allow **118–208 hours** outside the skin and **34–60 hours** for the
@@ -22,6 +22,13 @@ skin. Together that is roughly **19–34 eight-hour days** for one engineer.
 This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
+
+### Saved folders in the optional skin
+
+S04 moves from 45% to 55% after connecting the saved Video reader to
+[Home pins](skin-plan.md#open-a-saved-video-folder) offline. B10 rises
+from 41% to 42%. The project mean moves from 62.59% to **62.62%**.
+Kodi integration and device checks still determine the remaining hours.
 
 ### Offline dispatch and picker timing
 
@@ -180,7 +187,7 @@ owner choices in [decisions](decisions.md).
 | B07 Title search | 75% | 2–4 | B02 | B08 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
 | B08 Similar movies | 70% | 2–3 | B07 | — | **Built** · Related movie lookup | Check relevance, entitlement and Back on TV. |
 | B09 Dates and sorting | 75% | 2–3 | B02 | — | **Built** · UTC filters for missing and upcoming dates | Check inclusive day 30 and missing dates. Keep regional rules open. |
-| B10 Home layout | 41% | 34–60 subtotal | S09 | — | **Offline** · Arctic remains primary. Optional four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
+| B10 Home layout | 42% | 34–60 subtotal | S09 | — | **Offline** · Arctic remains primary. Optional four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
 | B11 Episode calendar | 70% | 2–4 | T05 | — | **Built** · Personal and selected-show views | Compare coverage, dates, entitlement and focus on TV. |
 
 ## Trakt and account data
@@ -250,7 +257,7 @@ owner choices in [decisions](decisions.md).
 | S01 Four-tab layout | 60% | 3–5 | — | S04 | **Offline** · Static 1080p XML and focus tests | Verify Kodi rendering, safe areas, remote navigation and Back. |
 | S02 Playlist catalogue | 55% | 3–5 | — | S03, S04, S05 | **Offline** · Synthetic visibility and preview cases | Verify Trakt IDs, permissions, pagination and limits. |
 | S03 Row controls | 70% | 2–4 | S02 | S04 | **Offline** · Pin, reorder, hide, restore and restart | Check persistence and isolation on actual device storage. |
-| S04 Video adapter | 45% | 4–7 | S01, S02, S03 | S05, S06, S07, S08 | **Offline** · Focus and row identity adapter | Connect Kodi folders. Exercise loading, denial and revocation. |
+| S04 Video adapter | 55% | 4–7 | S01, S02, S03 | S05, S06, S07, S08 | **Offline** · Saved Video folder, guarded pages and return by pin ID | Verify loading, denial, revocation and Back on Kodi. |
 | S05 Discovery and refresh | 40% | 3–6 | S02, S04 | S09 | **Offline** · Creator, visibility and lost search alias checks | Verify public URLs, private refresh and revoked access with consent. |
 | S06 Performance and artwork | 40% | 4–6 | S04 | S09 | **Offline** · One header scan per stable window and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
 | S07 Details and return | 60% | 4–7 | S04, P06, D06 | S09 | **Offline** · Recorder and terminal checks plus [episode revalidation](skin-plan.md#record-a-local-choice) at dispatch | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |

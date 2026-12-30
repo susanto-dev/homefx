@@ -66,9 +66,9 @@ successor after selection. Test Back and focus on TV. Keep autoplay off.
 D05 rechecks the saved row and grant before Cloud recording.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
-[skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.
-[Local Search](skin-plan.md#search-a-title-and-preview-its-lists) previews by ID without formatting other lists.
-S04 maps focus to synthetic playlist rows. [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
+[skin track](skin-plan.md#parallel-batches). S01–S03 run offline.
+[Local Search](skin-plan.md#search-a-title-and-preview-its-lists) previews by ID.
+S04 [opens saved folders](skin-plan.md#open-a-saved-video-folder). [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
 check explicit public previews, withdrawn pins and visible rows.
 [Home windows](skin-plan.md#measure-the-first-home-row) scan headers once while stable.
 Verify [search](skin-plan.md#measure-local-title-search) timing on TV.
