@@ -23,16 +23,16 @@ without downloads.
 
 B04, B11 and T07 share a [midnight recovery check](progress-workloads.md#recover-across-midnight).
 
-**Video first.** Verify [Kodi widgets](widgets.md) on Android before
-the optional skin. B10 and Q04 [platform checks](development.md#platform-verification)
+Verify [Kodi widgets](widgets.md) before the optional skin.
+B10 and Q04 [platform checks](development.md#platform-verification)
 reject alternate entry points.
 
 B10, P04 and Q04 compare first open and reopen for saved widgets and paged
 folders. Verify [movie return](playback-plan.md#return-to-a-selected-list),
 Back, focus, timing and memory on device. [Episode return](playback-plan.md#return-to-a-selected-episode)
 covers changed progress, filters and disconnects. Time seasons and episodes separately.
-P01 and P03 cover [personal sources](playback-plan.md#personal-sources-from-a-saved-video-row)
-on both Video routes offline. R4 and R5 cover [Cloud](playback-plan.md#existing-cloud-download-from-video)
+P01 and P03 cover [Video sources](playback-plan.md#personal-sources-from-a-saved-video-row)
+and [tagged local selection](progress.md#personal-menu-to-local-recording). R4 and R5 cover [Cloud](playback-plan.md#existing-cloud-download-from-video)
 confirmation and return. A [host link](playback-plan.md#supplied-host-link-from-video)
 requires a one-use action. A lost reply blocks resubmission across restart.
 P05 connects [resume](progress.md#tagged-resume-and-return) to

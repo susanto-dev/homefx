@@ -223,19 +223,22 @@ acknowledgement after a known resolution is a separate uncertainty.
 
 ### Measuring discovery waits
 
+[Tagged local selection](progress.md#personal-menu-to-local-recording)
+uses the recording adapter after explicit choice.
+
 [Grant tests](../tests/test_source_grants.py) poll 50 times after one
 classification per group. Each poll validates the title once and checks
 every row’s identity, types, order, fixture, generation and permission.
 Any change permanently invalidates the menu.
 
-With 20 local files, 20 supplied host links and 20 Cloud references,
+With 20 local files, 20 host links and 20 Cloud references,
 median CPU time per poll fell from 161 to 66 µs for movies and 168 to
 72 µs for episodes against `3e50fe0` (seven runs of 500 calls to
 `SourceGrants.current` using `process_time`). Test operation counts in CI
 and measure actual latency on device.
 
-Run `python3 tools/benchmark_personal_sources.py` with build dependencies.
-Exclude picker time. Shutdown retains reader costs without a choice.
+Run `python3 tools/benchmark_personal_sources.py`. Exclude picker time.
+Shutdown retains reader costs.
 Run `python3 -m tools.discovery_performance` for guarded Video waits
 and median host overhead. See [measurement limits](progress.md#offline-dispatch-and-picker-timing).
 
