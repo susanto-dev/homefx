@@ -9,6 +9,7 @@ if _ADDON not in sys.path:
     sys.path.insert(0, _ADDON)
 from resources.lib.debrid_auth import AuthError, RefreshDeferred
 from resources.lib.debrid_client import Account, DebridError
+from resources.lib.debrid_session import Session
 from resources.lib.playback_events import _integer
 
 
@@ -83,6 +84,17 @@ def recheck(session, cancelled, generation):
             state = session.recovery(expected_generation=generation, cancelled=cancelled)
             if state != 'idle':
                 return state if state in ('changed', 'cancelled') else 'unavailable'
+        elif isinstance(session, Session):
+            # current_generation permits an unexpired grant inside the
+            # refresh margin. Confirmation requires readiness without refresh.
+            state, current = _status(session, cancelled)
+            if current is None:
+                return state
+            if state != 'ready' or current != generation:
+                return 'changed'
+            # The last poll can dispatch a disconnect. Match the restart
+            # journal guard without invoking another clock or provider.
+            session._ready_generation(generation)
         return 'ready'
     except AuthError as error:
         return 'changed' if error.args == ('session_changed',) else 'unavailable'

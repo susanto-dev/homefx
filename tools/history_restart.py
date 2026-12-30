@@ -34,11 +34,15 @@ class HistoryRestart(PrivateCheckpoint):
     def choose(self, view, operation, confirm, *, viewing_id=None, watched_at=None):
         def start(session):
             return session.choose(operation, confirm, viewing_id=viewing_id, watched_at=watched_at)
-        return self._run(view, start)
+        return self._run(lambda: view, start)
 
     def prompt(self, view, pick, confirm, *, watched_at):
         """Keep both synthetic pickers and confirmation inside the profile reservation."""
-        return self._run(view, lambda session: choose_correction(session, pick, confirm, watched_at))
+        return self.prompt_from_reader(lambda: view, pick, confirm, watched_at=watched_at)
+
+    def prompt_from_reader(self, load_view, pick, confirm, *, watched_at):
+        """Read the selected baseline only after reserving an idle profile."""
+        return self._run(load_view, lambda session: choose_correction(session, pick, confirm, watched_at))
 
     def prompt_retry(self, confirm):
         """Only an unchanged removal can reach the new confirmation dialog."""
@@ -47,10 +51,10 @@ class HistoryRestart(PrivateCheckpoint):
     def check(self, *, retry_removal=None):
         return self._run(None, None, retry_removal)
 
-    def _run(self, view, start, retry=None):
-        return self._transaction(lambda identity, row: self._resume(identity, row, view, start, retry))
+    def _run(self, load_view, start, retry=None):
+        return self._transaction(lambda identity, row: self._resume(identity, row, load_view, start, retry))
 
-    def _resume(self, identity, row, view, start, retry):
+    def _resume(self, identity, row, load_view, start, retry):
         def generation():
             return identity[1] if self._identity() == identity else None
 
@@ -97,7 +101,9 @@ class HistoryRestart(PrivateCheckpoint):
         if row == ['v1']:
             if not start:
                 return 'idle'
-            session = HistoryCorrection(view, generation, self._sole, self._read, record)
+            # Only an idle profile needs a baseline. A failed or reentrant
+            # reader must not mask a pending correction or reporting conflict.
+            session = HistoryCorrection(load_view(), generation, self._sole, self._read, record)
             result = start(session)
         else:
             if type(row) is not list:

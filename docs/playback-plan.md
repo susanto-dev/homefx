@@ -160,10 +160,10 @@ reporting through readback. If another reporter becomes active, preserve
 the checkpoint. After restart check which plays remain before clearing it.
 
 [Provider readiness](../tests/test_direct_restart.py) checks the local
-resolution journal after the account read and again after consent. Another
-request can lose its acknowledgement without changing the grant. Suppress
-the prompt or discard its answer, then leave the original outcome unresolved.
-Never replay the request to find out whether it worked.
+journal after the account read and after consent. Never replay an uncertain
+request. Even without a journal, discard the prompt or answer if the final
+account probe crosses the refresh margin or the last poll disconnects.
+A disconnect also vetoes dispatch and embedded subtitle changes.
 
 ### Offline selection checks
 

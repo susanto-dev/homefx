@@ -170,9 +170,9 @@ For R4 and R5, [source handoff](../tests/test_source_handoff.py) must keep
 the same title and provider profile from selection through resolution.
 These are offline checks. Live list changes and playback remain disabled.
 
-B05 and B06 recheck saved rows after account probes before list edits
-or history prompts. P05 discards interrupted pause reports without losing
-the recording. Verify focus and callback order on device.
+B05 and B06 recheck rows after account probes. Home and Video skip history
+reads for new prompts while corrections or reports are pending. P05 drops
+interrupted pause reports but keeps the recording. Check focus and callbacks on TV.
 
 ### Resume and Next follow-up
 
@@ -746,7 +746,7 @@ confirmed credential generation. All six items below remain offline.
 | D02 | Account/download/link-resolution contracts | Offline [download checks](provider-account-flow.md#reading-download-records-offline) cover 2,000 records in 20 pages and reject partial results. Pagination cannot guarantee a stable snapshot | Confirm entitlement and support for an explicitly authorized link. Downloads do not establish title identity |
 | D03 | Separate private credential store and durable refresh claims | [Offline process tests](../tests/test_debrid_process_recovery.py) cover interrupted refresh, replacement and disconnect | Verify Android permissions, storage recovery and account isolation |
 | D04 | Fixed-host bounded HTTPS/form transport | [Local TLS tests](../tests/test_transport_tls.py) reject untrusted certificates and hostname mismatches before sending HTTP headers. Fixtures cover forms and interrupted reads | Verify TLS, DNS, redirects and cancellation on a device |
-| D05 | Session/login/refresh/read/resolve coordination | [Account changes](../tests/test_debrid_download_switch.py) stop paged reads. Cancellation preserves cooldowns and disconnects. [Direct recording](playback-plan.md#offline-evidence-for-the-direct-path) binds choices to the recorder and account generation. [Recovery checks](../tests/test_direct_recovery.py) separate uncertain resolution from lost player acknowledgement | Verify atomic account binding through real dispatch. Reconfirm after account change |
+| D05 | Session/login/refresh/read/resolve coordination | [Account changes](../tests/test_debrid_download_switch.py) stop paged reads. Cancellation preserves cooldowns and disconnects. [Direct recording](playback-plan.md#offline-evidence-for-the-direct-path) checks refresh at consent and disconnects through dispatch and subtitles. [Recovery checks](../tests/test_direct_recovery.py) distinguish resolution and player uncertainty | Verify atomic binding at dispatch. Reconfirm after account change |
 | D06 | Real account UI and activation | Account flow and dialog adapter remain disconnected from live menus | R4 · Complete D01–D05, quota and revocation checks before a separately approved session trial, then one authorized link |
 
 ## Sources and playback
