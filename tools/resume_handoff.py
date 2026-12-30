@@ -45,6 +45,14 @@ class _Landing:
                 or evidence._session.current is not selection or selection._sequence != sequence):
             return False
         try:
+            # Capture increments the counter before delivery. Require the
+            # expected measurement on the original recorder before reopening
+            # private activity. Either local probe can pump another callback.
+            sample = selection.snapshot()
+            if (selection._selected._events._sequence != sequence or sample.state != 'playing'
+                    or sample.duration != original.duration or sample.position != (0 if position is None else position)
+                    or not selection._file_and_owner_active() or selection._sequence != sequence):
+                return False
             view = read()
             # Equality alone accepts e.g. verified=1 and a non-UTC clock
             # representing the same instant. Revalidate before comparing.
@@ -57,11 +65,7 @@ class _Landing:
                 local = observed
             fresh = recommend(selection._identity, original.account, selection._generation,
                               view.edition, view.duration, as_of=as_of, local=local, trakt=view.trakt, review=True)
-            sample = selection.snapshot()
-            if (fresh != choice or view != original
-                    or sample.duration != view.duration or sample.state != 'playing'
-                    or sample.position != (0 if position is None else position)
-                    or selection._sequence != sequence):
+            if fresh != choice or view != original or selection._sequence != sequence:
                 return False
             event = 'sample' if position is None else 'seek'
             return evidence.observe(selection, event, at_ns) and selection._sequence == sequence

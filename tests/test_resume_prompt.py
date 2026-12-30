@@ -38,6 +38,28 @@ class ResumePromptTests(unittest.TestCase):
         return prompt_resume(self.session, self.selection, account='profile_A', as_of=NOW,
                              read=lambda: self.view, prompt=self.dialog)
 
+    def test_same_file_replay_on_new_recorder_cannot_inherit_local_stop(self):
+        self.assertEqual(self.session.callbacks.sample(1200, 7200)(), EventResult.ACCEPTED)
+        self.assertEqual(self.session.callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.previous = self.selection
+        self.session._player = RecordingPlayer()
+        self.start()
+        self.selection = self.session.current
+        self.view = replace(self.view, trakt=None)
+        self.assertEqual(self.offer(), ('stale', None))
+        self.dialog.assert_not_called()
+
+    def test_lost_predecessor_reader_during_dialog_discards_choice(self):
+        self.view = replace(self.view, trakt=None)
+
+        def detach(*_):
+            self.previous._playing_file = lambda: self.file
+            return 0
+
+        self.dialog.side_effect = detach
+        self.assertEqual(self.offer(), ('stale', None))
+        self.dialog.assert_called_once()
+
     def test_rewind_is_a_suggestion_only_and_consumes_local_transfer(self):
         self.assertEqual(self.offer(), ('resume', 2400))
         choice, actions, times = self.dialog.call_args.args

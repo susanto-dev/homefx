@@ -5,8 +5,8 @@ from tools.native_origin import _reference
 from resources.lib.playback_events import _integer
 
 
-def _snapshot(source_ref, view):
-    """Project only identities from widget_list or a single widget_list_page."""
+def _page(view):
+    """Validate list or page dimensions before examining the individual titles."""
     if type(view) is not dict or type(view.get('items')) is not list:
         raise ValueError
     items = view['items']
@@ -20,14 +20,26 @@ def _snapshot(source_ref, view):
                 or pages != (total + size - 1) // size or page > pages
                 or len(items) != min(size, total - (page - 1) * size)):
             raise ValueError
+    return page, total, items
+
+
+def _identity(item):
+    if type(item) is not dict or item.get('playable') is not False or item['watched'] is not None:
+        raise ValueError
+    kind, number, ref = item['kind'], item['trakt_id'], item['item_ref']
+    if (type(kind) is not str or kind not in ('movie', 'show') or not _integer(number, 1)
+            or type(item['id']) is not str or item['id'] != f'trakt:{kind}:{number}'
+            or type(ref) is not str):
+        raise ValueError
+    return kind, number, ref
+
+
+def _snapshot(source_ref, view):
+    page, total, items = _page(view)
     refs, titles, rows = set(), set(), []
     for item in items:
-        if type(item) is not dict or item.get('playable') is not False or item['watched'] is not None:
-            raise ValueError
-        kind, number, ref = item['kind'], item['trakt_id'], item['item_ref']
-        if (type(kind) is not str or kind not in ('movie', 'show') or not _integer(number, 1)
-                or type(item['id']) is not str or item['id'] != f'trakt:{kind}:{number}'
-                or not _reference(ref) or ref in refs or (kind, number) in titles):
+        kind, number, ref = _identity(item)
+        if not _reference(ref) or ref in refs or (kind, number) in titles:
             raise ValueError
         refs.add(ref)
         titles.add((kind, number))
@@ -46,12 +58,15 @@ class _GuardedOrigin:
             item = snapshot[2][index]
             guard = result['guard']
             if (item[0] != self._kind or guard() is not None or result['guard'] is not guard
-                    or snapshot != self._snapshot(source_ref, result)):
+                    or not self._unchanged(source_ref, result, snapshot)):
                 raise ValueError
         except Exception:
             raise ValueError(self._error) from None
         self._source, self._page, self._item = source_ref, snapshot[0], item
         self._guard, self._lock = guard, Lock()
+
+    def _unchanged(self, source_ref, result, snapshot):
+        return snapshot == self._snapshot(source_ref, result)
 
     def _active(self):
         try:
@@ -86,14 +101,16 @@ class _GuardedOrigin:
                 return None
             # Both the owner probe and the local guards can pump callbacks.
             # Reject a changed projection before another check can undo it.
-            if result['guard'] is not guard or snapshot != self._snapshot(source_ref, result):
+            if result['guard'] is not guard or not self._unchanged(source_ref, result, snapshot):
                 return None
-            if final_check is not None:
-                if final_check() is not True or not self._active() or guard() is not None:
-                    return None
-                if result['guard'] is not guard or snapshot != self._snapshot(source_ref, result) or final_check() is not True:
-                    return None
-            if result['guard'] is guard and snapshot == self._snapshot(source_ref, result):
+            if final_check is None:
+                return index
+            if final_check() is not True or not self._active() or guard() is not None:
+                return None
+            if (result['guard'] is not guard or not self._unchanged(source_ref, result, snapshot)
+                    or final_check() is not True):
+                return None
+            if result['guard'] is guard and self._unchanged(source_ref, result, snapshot):
                 return index
         except Exception:
             return None
@@ -102,7 +119,21 @@ class _GuardedOrigin:
         return None
 
 
-class ListOrigin(_GuardedOrigin):
+class _GuardedList(_GuardedOrigin):
+    _valid_source = staticmethod(_reference)
+    _snapshot = staticmethod(_snapshot)
+
+    @staticmethod
+    def _unchanged(source_ref, result, snapshot):
+        # Equality to a validated projection proves uniqueness and reference
+        # format without rebuilding two indexes after each local callback.
+        page, total, items = _page(result)
+        previous_page, previous_total, rows = snapshot
+        return (page == previous_page and total == previous_total and len(items) == len(rows)
+                and all(_identity(item) == row for item, row in zip(items, rows)))
+
+
+class ListOrigin(_GuardedList):
     """The trusted reader supplies an unfiltered list paired with its source ref.
 
     Local guards check the profile and saved selection. Only a fresh list
@@ -111,15 +142,13 @@ class ListOrigin(_GuardedOrigin):
 
     _kind = 'movie'
     _error = 'invalid_list_origin'
-    _valid_source = staticmethod(_reference)
-    _snapshot = staticmethod(_snapshot)
 
     @property
     def identity(self):
         return dict(kind='movie', trakt_id=self._item[1])
 
 
-class ShowOrigin(_GuardedOrigin):
+class ShowOrigin(_GuardedList):
     """An explicit whole-show list selection, without a playback identity.
 
     Use an unfiltered widget_list or widget_list_page result paired with its
@@ -129,5 +158,3 @@ class ShowOrigin(_GuardedOrigin):
 
     _kind = 'show'
     _error = 'invalid_show_origin'
-    _valid_source = staticmethod(_reference)
-    _snapshot = staticmethod(_snapshot)

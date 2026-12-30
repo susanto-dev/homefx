@@ -25,6 +25,37 @@ class ResumeTransferTests(unittest.TestCase):
         self.transfer = ResumeTransfer(self.previous)
         self.seeks = []
 
+    def test_standalone_source_replacement_during_prompt_blocks_seek(self):
+        current = self.selection(2)
+
+        def accept(_):
+            self.previous._player = RecordingPlayer()
+            return True
+
+        prompt = Mock(side_effect=accept)
+        self.assertFalse(self.transfer.offer(current, prompt, self.seeks.append))
+        prompt.assert_called_once_with(19.5)
+        self.assertEqual(self.seeks, [])
+
+    def test_standalone_destination_replacement_after_last_source_check_blocks_seek(self):
+        current = self.selection(2)
+        replacement = RecordingPlayer()
+        prompt = Mock(return_value=True)
+
+        def swap():
+            current._player = replacement
+            return 4
+
+        def source_owner():
+            if prompt.called:
+                current._current = swap
+            return 4
+
+        self.previous._current = source_owner
+        self.assertFalse(self.transfer.offer(current, prompt, self.seeks.append))
+        self.assertIs(current._player, replacement)
+        self.assertEqual(self.seeks, [])
+
     def test_copy_cannot_duplicate_a_resume_decision_across_destinations(self):
         with self.assertRaisesRegex(TypeError, '^noncopyable_resume_transfer$'):
             copy(self.transfer)

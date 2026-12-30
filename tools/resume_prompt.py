@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+from tools.native_resume import _same_dispatch
 from tools.native_session import RecordingSession
 from tools.resume_choice import Activity, ResumeChoice, _utc, _edition, recommend
 
@@ -45,18 +46,23 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
             or selection._playing_file is None or type(account) is not str):
         return stale
 
+    def attached():
+        return (selection is session.current and selection._check_recording()
+                and (previous is None or _same_dispatch(previous, selection)))
+
     def active():
         return (selection._eligible('playing') and selection._file_and_owner_active()
-                and not selection._resume_closed and selection is session.current)
+                and not selection._resume_closed and attached())
 
     def load():
+        if not attached():
+            return None
         view = read()
         if (type(view) is not ResumeView or type(view.account) is not str or view.account != account
                 or type(view.fixture) is not str or view.fixture != selection._selected._fixture):
             return None
         if recording is not None and not _recordable_view(view):
             return None
-        previous = source() if source else None
         bookmark = previous.stopped_bookmark() if previous is not None else None
         local = None
         if restart_read is not None:
@@ -78,13 +84,16 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
         return (view, local, choice) if active() else None
 
     result = stale
-    source = confirmed = None
+    source = previous = confirmed = None
 
     def ask():
-        nonlocal result, source, confirmed
+        nonlocal result, source, previous, confirmed
         # Share the native one-shot dialog and retire its separate local offer.
         with selection._lock:
             source, selection._resume_source = selection._resume_source, None
+        # Hold just this predecessor until the dialog closes. Its weak
+        # session link alone cannot identify a replacement file reader.
+        previous = source() if source else None
         snapshot = load()
         if snapshot is None:
             return False

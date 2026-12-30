@@ -17,10 +17,14 @@ def _same_dispatch(previous, current):
     if callbacks is None:
         return False
     selection, player, reader, owner = callbacks._timer_binding
+    # The previous attempt is no longer session.current, so compare its
+    # original binding directly instead of polling a stopped recording.
+    old_player, old_reader, old_owner = previous._recording
     return (current is selection is callbacks._selection is session.current
-            and current._session is owner
-            and previous._player is current._player is session._player is player
-            and previous._playing_file is current._playing_file is session._playing_file is reader)
+            and current._session is owner and previous._session is old_owner
+            and old_player is previous._player is current._player is session._player is player
+            and old_reader is previous._playing_file is current._playing_file is session._playing_file is reader
+            and current._check_recording())
 
 
 class ResumeTransfer:
@@ -52,12 +56,18 @@ class ResumeTransfer:
                 source, current._resume_source = current._resume_source, None
         if type(previous) is not LocalSelection or previous._attempt_id == current._attempt_id:
             return False
-        if bound:
-            if (source is None or source() is not previous or previous._attempt_id >= current._attempt_id
-                    or not _same_dispatch(previous, current)):
-                return False
-        elif current._session is not None or previous._session is not None:
-            # Unbound transfers belong only to standalone fixtures.
+        if bound and (source is None or source() is not previous or previous._attempt_id >= current._attempt_id):
+            return False
+
+        def attached():
+            if bound:
+                return _same_dispatch(previous, current)
+            # Standalone fixtures may use different players, but each must
+            # keep its own original recorder through the final seek.
+            return (current._session is None and previous._session is None
+                    and previous._check_recording() and current._check_recording())
+
+        if not attached():
             return False
         # Source ownership checks may pump another resume action. Reserve
         # the destination during this read, before offer_resume takes over.
@@ -67,9 +77,6 @@ class ResumeTransfer:
             bookmark = previous.stopped_bookmark()
         finally:
             current._offer_lock.release()
-
-        def attached():
-            return not bound or _same_dispatch(previous, current)
 
         if bookmark is None or not attached():
             return False
