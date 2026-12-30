@@ -1,27 +1,55 @@
 # HomeFX progress and dependencies
 
-30 December 2026 · [Evidence through #315](https://github.com/susanto-dev/homefx/pull/315) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
+30 December 2026 · [Evidence through #317](https://github.com/susanto-dev/homefx/pull/317) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
-**61% estimated engineering progress across 41 items.** The next device
+**62% estimated engineering progress across 41 items.** The next device
 milestone is one saved Arctic row that survives restart. Native playback
 starts with one authorized local movie and one aired episode. Neither
 milestone needs the optional HomeFX skin or a provider account.
 
 | Area | Items | Mean progress | Remaining engineer-hours |
 |---|---:|---:|---:|
-| [Browsing and personal library](#browsing-and-personal-library) | 11 | 67% | 60–106 including skin |
-| [Trakt and account data](#trakt-and-account-data) | 8 | 63% | 25–43 |
-| [Real-Debrid](#real-debrid) | 6 | 46% | 22–37 |
-| [Sources and playback](#sources-and-playback) | 6 | 44% | 26–46 |
+| [Browsing and personal library](#browsing-and-personal-library) | 11 | 69% | 59–104 including skin |
+| [Trakt and account data](#trakt-and-account-data) | 8 | 64% | 25–43 |
+| [Real-Debrid](#real-debrid) | 6 | 47% | 22–37 |
+| [Sources and playback](#sources-and-playback) | 6 | 50% | 25–44 |
 | [Distribution, quality and governance](#distribution-quality-and-governance) | 10 | 72% | 21–40 |
-| [Optional skin](#optional-skin) | 9 under B10 | 40% | 34–61 |
-| **All work counting B10 once** | **41** | **61%** | **154–272** |
+| [Optional skin](#optional-skin) | 9 under B10 | 41% | 34–60 |
+| **All work counting B10 once** | **41** | **62%** | **152–268** |
 
-Allow **120–211 hours** outside the skin and **34–61 hours** for the
+Allow **118–208 hours** outside the skin and **34–60 hours** for the
 skin. Together that is roughly **19–34 eight-hour days** for one engineer.
 This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
+
+### Five-hour sprint through #317
+
+The [#305 baseline](https://github.com/susanto-dev/homefx/pull/305) averaged
+60.98% across 41 items. The revised estimate is 62.47%, up 1.49 percentage
+points. The earlier updates recorded evidence without revising the scores.
+Nine top-level items advanced directly. B10 also advanced through S06.
+No item reached final acceptance. The remaining estimate fell from 154–272
+to 152–268 engineer-hours.
+
+| Work | Estimate change | Evidence and remaining work |
+|---|---|---|
+| Owned lists and history | B05 50→60%, B06 50→55%, T06 45→50% | [Recovery](https://github.com/susanto-dev/homefx/pull/310) and [fresh list access](https://github.com/susanto-dev/homefx/pull/316) cover lost replies and changed ownership. Live changes still require consent. |
+| Provider and source selection | D05 50→55%, P01 55→60% | [Provider grants](https://github.com/susanto-dev/homefx/pull/312) and [personal discovery](https://github.com/susanto-dev/homefx/pull/317) now survive additional offline checks. Real handoff remains untested. |
+| Native controls | P03 and P04 each 50→55% | [Callback identity](https://github.com/susanto-dev/homefx/pull/308) and [subtitle checks](https://github.com/susanto-dev/homefx/pull/313) protect the selected recording. Verify playback on hardware. |
+| Resume and Next | P05 45→55%, P06 50→60% | [Resume](https://github.com/susanto-dev/homefx/pull/314), [completion](https://github.com/susanto-dev/homefx/pull/315) and [Next](https://github.com/susanto-dev/homefx/pull/316) retain the original recording. Real reporting remains disabled. |
+| Home search | S06 30→40%, B10 40→41% | [Search](https://github.com/susanto-dev/homefx/pull/307) and [preview](skin-plan.md#preview-a-title-shared-by-many-lists) use less memory. Device timing and artwork rights remain open. |
+
+The revised forecast removes one hour at both ends for B05 and P05
+after the recovery rehearsals. P06 and S06 each lose one hour at the
+high end because selection and preview regressions now have repeatable
+checks. Other effort ranges and dependencies remain unchanged. T02 and
+T04 take equal time before T06, so either branch can determine the finish.
+
+[Final validation](https://github.com/susanto-dev/homefx/actions/runs/52701941075)
+passed on both Python versions. The added profile checks cost about 2 ms
+of local CPU time before the source picker in the saved-movie fixture.
+The skin preview speedup concerns a separate operation.
 
 ### Returning to a saved Video list
 
@@ -45,7 +73,7 @@ must remain eligible for the filter.
   35–60 for partial or offline behavior, 65–85 for integrated paths with gaps
   and 90–95 for repeatable checks awaiting final confirmation. Reserve 100 for
   accepted scope. These are planning judgments, independent of test pass rates.
-- Average the percentages within each area and round once. B10 uses the mean
+- Average the percentages within each area and round once. B10 uses the unrounded mean
   of S01–S09. The project mean gives B10 one vote. Sum hours independently
   using the nine skin estimates in place of B10. The low end assumes a clean
   run and the high end allows a correction and retest.
@@ -71,9 +99,9 @@ below are elapsed working time under those assumptions, excluding waits.
 | Arctic row and timing | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → T07 → Q04 | 19–32 |
 | Local movie and episode | Q01 → R02 → R01 → B01 → P03 → P04 | 16–28 |
 | Conditional provider trial | Q01 → R02 → R01 → B01 → P03 → P04 → D06 | 21–37 |
-| Reporting through Next | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 | 28–49 |
+| Reporting through Next | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 | 27–47 |
 | Conditional public access review | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → T07 → Q04 → T08 | 22–38 |
-| Full scope including skin | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 → S09 | 36–64 |
+| Full scope including skin | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 → S09 | 35–62 |
 
 **Full-scope constraint.** The account and history branch reaches P05 later
 than the local player branch in this model. S07 then waits for P06 and the
@@ -112,9 +140,9 @@ checks history records and Home subtitle identity. [#307](https://github.com/sus
 reduces search allocations. [#308](https://github.com/susanto-dev/homefx/pull/308)
 and [#309](https://github.com/susanto-dev/homefx/pull/309) protect recording identity,
 resume, Next and personal discovery.
-[Pages](https://github.com/susanto-dev/homefx/actions/runs/52657649988)
+[Pages](https://github.com/susanto-dev/homefx/actions/runs/52701941092)
 verified 466 files. There were 112 of 128 retained package slots in use.
-The [security run](https://github.com/susanto-dev/homefx/actions/runs/52657650066)
+The [security run](https://github.com/susanto-dev/homefx/actions/runs/52701941070)
 covered 32 tooling dependencies. Private alerts were inaccessible.
 
 On each scope change, update the dated evidence, stage, effort and edges
@@ -132,12 +160,12 @@ owner choices in [decisions](decisions.md).
 | B02 Widgets and folders | 80% | 2–4 | T03 | B07, B09, T07, Q04 | **Trial** · Saved list and 100+ movies exercised | Reopen one Arctic row after restart. Verify finder focus, folder handoff and overlapping lists. |
 | B03 Shows and episodes | 75% | 3–5 | T05 | B04 | **Built** · Season browsing and cross-season filters | Compare counts, unknown progress and refresh against a known series. |
 | B04 Continue Watching | 70% | 3–5 | B03, T04 | P06 | **Built** · Combined movie and episode rows | Verify partial progress, order and season focus separately from Next. |
-| B05 Save and remove | 50% | 4–7 | T06 | — | **Offline** · Demo saves and pending list readback | Verify owner, membership and removal consent. Recover a lost reply without replay. |
-| B06 Viewing corrections | 50% | 4–7 | T06 | P05 | **Offline** · Saved-row and reporter checks through v2 recovery | Undo one viewing by ID. Prove earlier plays survive and damaged records block reads. |
+| B05 Save and remove | 60% | 3–6 | T06 | — | **Offline** · Fresh ownership before and after consent, including restart | Verify owner, membership and removal consent. Recover a lost reply without replay. |
+| B06 Viewing corrections | 55% | 4–7 | T06 | P05 | **Offline** · History and reporter checks before disclosure and correction | Undo one viewing by ID. Prove earlier plays survive and damaged records block reads. |
 | B07 Title search | 75% | 2–4 | B02 | B08 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
 | B08 Similar movies | 70% | 2–3 | B07 | — | **Built** · Related movie lookup | Check relevance, entitlement and Back on TV. |
 | B09 Dates and sorting | 75% | 2–3 | B02 | — | **Built** · UTC filters for missing and upcoming dates | Check inclusive day 30 and missing dates. Keep regional rules open. |
-| B10 Home layout | 40% | 34–61 subtotal | S09 | — | **Offline** · Arctic remains primary. Optional four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
+| B10 Home layout | 41% | 34–60 subtotal | S09 | — | **Offline** · Arctic remains primary. Optional four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
 | B11 Episode calendar | 70% | 2–4 | T05 | — | **Built** · Personal and selected-show views | Compare coverage, dates, entitlement and focus on TV. |
 
 ## Trakt and account data
@@ -151,7 +179,7 @@ owner choices in [decisions](decisions.md).
 | T03 Saved lists | 80% | 2–3 | T01 | B02, T05 | **Trial** · Real list saved in Video | Restore the correct account and selection across a restart. |
 | T04 Movie progress | 70% | 2–4 | T01 | B04, T06 | **Built** · Watched and paused read guards | Check entitlement and missing pages. Never classify a failed read as unwatched. |
 | T05 Read-only views | 70% | 3–5 | T03 | B03, B11 | **Built** · Show, combined and account views | Compare calendar coverage and watched progress independently. |
-| T06 Account changes | 45% | 6–10 | T02, T04 | B05, B06 | **Offline** · Single-item requests and restart journals | Review isolated write adapter and obtain consent. Verify uncertain responses by readback before manual retry. |
+| T06 Account changes | 50% | 6–10 | T02, T04 | B05, B06 | **Offline** · Private recovery journals and guarded manual retry | Review isolated write adapter and obtain consent. Verify uncertain responses by readback before manual retry. |
 | T07 Cache and limits | 65% | 4–6 | B02 | Q04 | **Built** · Five-list workload and timing probes | Measure cold and warm reads, memory and rate-limit recovery on hardware. |
 | T08 Wider access | 20% | 3–6 | G02, Q04, T02 | — | **Hold** · Private Development access only | Document privacy and terms, obtain production approval and separate owner release decision. |
 
@@ -165,7 +193,7 @@ owner choices in [decisions](decisions.md).
 | D02 Account and links | 45% | 3–5 | D01 | D05 | **Offline** · Synthetic download and resolution checks | Confirm entitlement and exact authorized link separately from title identity. |
 | D03 Private storage | 55% | 3–5 | — | D05 | **Offline** · Process recovery and durable claims | Check Android permissions, crash recovery and account isolation. |
 | D04 Provider transport | 55% | 3–5 | — | D01, D05 | **Offline** · Local bounded TLS and form tests | Validate fixed hosts, DNS, redirects and cancellation on device. |
-| D05 Session coordination | 50% | 5–8 | D01, D02, D03, D04 | D06 | **Offline** · Session replacement and recovery tests | Verify atomic account binding and reconfirm changed accounts. Block replay on uncertainty. |
+| D05 Session coordination | 55% | 5–8 | D01, D02, D03, D04 | D06 | **Offline** · Cloud and host grant rechecks through handoff | Verify atomic account binding and reconfirm changed accounts. Block replay on uncertainty. |
 | D06 Provider trial | 25% | 5–9 | D05, P04 | S07 | **Hold** · Disconnected account dialogs | Check quotas and revocation. Seek session approval, then separate approval for one authorized handoff. |
 
 ## Sources and playback
@@ -174,12 +202,12 @@ owner choices in [decisions](decisions.md).
 
 | Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
 |---|---:|---:|---|---|---|---|
-| P01 Personal sources | 55% | 4–7 | — | P03 | **Offline** · Timed search after confirmed absence or explicit request | Verify authorized local input and measured waits. Errors block automatic search. External sources remain gated. |
+| P01 Personal sources | 60% | 4–7 | — | P03 | **Offline** · Measured reader waits and cancellation before title disclosure | Verify authorized local input and measured waits. Errors block automatic search. External sources remain gated. |
 | P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
-| P03 Native callbacks | 50% | 6–10 | P01, B01 | P02, P04 | **Offline** · Tagged stop survives a stale Cloud reader | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
-| P04 Local playback | 50% | 5–9 | P03 | D06, P05 | **Offline** · Dispatch-bound tracks, resume, stop and Next | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
-| P05 Resume and reporting | 45% | 5–9 | P04, B06 | P06 | **Offline** · Session ownership and progress comparisons | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
-| P06 Next episode | 50% | 3–5 | P05, B04 | S07 | **Offline** · Aired successor and reporter checks through selection | Check verified completion, seek-only stop, cancellation and failure before Next. |
+| P03 Native callbacks | 55% | 6–10 | P01, B01 | P02, P04 | **Offline** · Recorder, file and callback identity through stop and return | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
+| P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · Subtitle, seek and stop choices tied to the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
+| P05 Resume and reporting | 55% | 4–8 | P04, B06 | P06 | **Offline** · Measured stop recovery and completion bound to the original session | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
+| P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · Successor, series revision and original play method checked through dispatch | Check verified completion, seek-only stop, cancellation and failure before Next. |
 
 ## Distribution, quality and governance
 
@@ -209,7 +237,7 @@ owner choices in [decisions](decisions.md).
 | S03 Row controls | 70% | 2–4 | S02 | S04 | **Offline** · Pin, reorder, hide, restore and restart | Check persistence and isolation on actual device storage. |
 | S04 Video adapter | 45% | 4–7 | S01, S02, S03 | S05, S06, S07, S08 | **Offline** · Focus and row identity adapter | Connect Kodi folders. Exercise loading, denial and revocation. |
 | S05 Discovery and refresh | 40% | 3–6 | S02, S04 | S09 | **Offline** · Creator, visibility and lost search alias checks | Verify public URLs, private refresh and revoked access with consent. |
-| S06 Performance and artwork | 30% | 4–7 | S04 | S09 | **Offline** · One header scan per stable window and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
+| S06 Performance and artwork | 40% | 4–6 | S04 | S09 | **Offline** · One header scan per stable window and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
 | S07 Details and return | 60% | 4–7 | S04, P06, D06 | S09 | **Offline** · Recorder and terminal checks plus [episode revalidation](skin-plan.md#record-a-local-choice) at dispatch | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |
 | S08 Kodi integration | 0% | 7–12 | S04 | S09 | **Pending** · No installable skin manifest | Supply licensed fonts, windows, settings, accessibility, packaging and a safe switch back. |
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
