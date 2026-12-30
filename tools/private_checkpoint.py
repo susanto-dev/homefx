@@ -55,12 +55,14 @@ class PrivateCheckpoint:
         finally:
             os.close(directory)
 
+    _byte_limit = 512
+
     def _read_row(self):
         if not _check_existing_target(self._path) or self._path.stat().st_mode & 0o077:
             raise ValueError
         with self._path.open('rb') as stream:
-            raw = stream.read(513)
-        if len(raw) > 512:
+            raw = stream.read(self._byte_limit + 1)
+        if len(raw) > self._byte_limit:
             raise ValueError
         return json.loads(raw.decode('ascii'))
 

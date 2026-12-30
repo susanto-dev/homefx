@@ -245,7 +245,8 @@ class RecordingAdapter:
         """
         return self._resume(started_ns, as_of, read, prompt, origins)
 
-    def _resume(self, started_ns, as_of, read, prompt, origins, *, restart_read=None, restart_current=None):
+    def _resume(self, started_ns, as_of, read, prompt, origins, *,
+                restart_read=None, restart_current=None, restart_verify=None):
         stale = ('stale', None)
         dispatch = self._resolve(origins)
         if (dispatch is None or type(dispatch.resume_account) is not str or not self._attached(dispatch)
@@ -258,16 +259,16 @@ class RecordingAdapter:
             account = dispatch.resume_account
             origin = self.session._origin
             coverage = dispatch.coverage
-            accepted = False
+            accepted = withdrawn = False
 
             def current(sequence):
-                return (self._attached(dispatch) and self.session._origin is origin
+                return (not withdrawn and self._attached(dispatch) and self.session._origin is origin
                         and self._player is selection._player
                         and type(self._resume_account) is str and self._resume_account == account
                         and dispatch.callbacks.sequence == sequence and not dispatch.callbacks.terminal_captured
                         and (accepted or not selection._resume_closed))
 
-            def visible(sequence):
+            def visible(sequence, *, verify=False):
                 if not current(sequence):
                     return False
                 check = selection._file_and_owner_active
@@ -275,7 +276,13 @@ class RecordingAdapter:
                     allowed = origin.valid(final_check=check)
                 else:
                     allowed = (origin is None or origin.valid()) and check()
-                return allowed and (restart_current is None or restart_current()) and current(sequence)
+                if not (allowed and (restart_current is None or restart_current()) and current(sequence)):
+                    return False
+                # Compare the two independent snapshots after the last
+                # interactive guard, before disclosure or restoring coverage.
+                if verify and restart_verify is not None:
+                    return restart_verify(lambda: visible(sequence)) and current(sequence)
+                return True
 
             def fresh():
                 sequence = 2 if accepted else 1
@@ -294,7 +301,11 @@ class RecordingAdapter:
                 return activity if visible(sequence) else None
 
             def guarded_prompt(*args):
-                return prompt(*args) if visible(1) else None
+                nonlocal withdrawn
+                # Do not reopen private activity when the dialog validates
+                # a missing answer after a late veto.
+                withdrawn = not visible(1, verify=True)
+                return None if withdrawn else prompt(*args)
 
             if not current(1) or not _integer(started_ns) or not coverage.eligible:
                 return stale
@@ -309,7 +320,7 @@ class RecordingAdapter:
                                                read=fresh, prompt=guarded_prompt,
                                                restart_read=checkpoint if restart_read is not None else None)
             accepted = landing is not None
-            if not visible(1):
+            if not visible(1, verify=accepted or decision[0] == 'completed'):
                 return stale
             if accepted:
                 with self._lock:
@@ -334,7 +345,7 @@ class RecordingAdapter:
             self._landing = None
         try:
             if (visible(1) and dispatch.sampler.sample() == EventResult.ACCEPTED
-                    and visible(2) and landing.observe(self.evidence, at_ns) and visible(2)):
+                    and visible(2) and landing.observe(self.evidence, at_ns) and visible(2, verify=True)):
                 dispatch.coverage.eligible = True
                 return True
             return False

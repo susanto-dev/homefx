@@ -1,5 +1,6 @@
 """A verified tagged completion may retire one older saved Video pause."""
 from datetime import timedelta
+import json
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
@@ -76,6 +77,43 @@ class TaggedRetirementTests(WidgetDirectoryFixture, TestCase):
             self.assertIsNone(activity)
         else:
             self.assertEqual(activity.position, position)
+
+    def test_legacy_completion_still_blocks_delayed_stop_after_another_movie_is_saved(self):
+        self.items.insert(1, {'type': 'movie', 'movie': {'ids': {'trakt': 11}, 'title': 'Second'}})
+        first = self.origin
+        self.finish()
+        self.assertEqual(self.report(), ('watched', True))
+        path = self.local._path
+        legacy = json.loads(path.read_text())[1][0][1]
+        self.assertEqual(legacy[0], 'v1-retired')
+        path.write_text(json.dumps(legacy))
+        self.origin = ListOrigin(self.ref, self.reopen().widget_list(self.ref), 1)
+        self.pause(215, NOW + timedelta(seconds=1))
+        self.pause(120, NOW + timedelta(seconds=2))
+        self.assertFalse(self.old.save(STOP))
+        self.assertFalse(self.old.save(NOW))
+        self.assert_pause(120)
+        self.origin = first
+        self.assert_pause(None)
+        self.pause(55, NOW + timedelta(seconds=3))
+        self.assert_pause(55)
+
+    def test_second_movie_reopens_after_first_completes_and_old_callback_arrives(self):
+        self.items.insert(1, {'type': 'movie', 'movie': {'ids': {'trakt': 11}, 'title': 'Second'}})
+        first = self.origin
+        self.origin = ListOrigin(self.ref, self.reopen().widget_list(self.ref), 1)
+        second = self.pause(215, STOP + timedelta(seconds=20))
+        self.assertEqual(Recording(self, self.origin).decide(), ('resume', 215))
+        self.origin = first
+        self.assertEqual(Recording(self, first).decide(), ('resume', 75))
+        self.finish()
+        self.assertEqual(self.report(), ('watched', True))
+        self.assertFalse(self.old.save(STOP + timedelta(seconds=10)))
+        self.assert_pause(None)
+        self.items.reverse()
+        other = ListOrigin(self.ref, self.reopen().widget_list(self.ref), 1)
+        self.assertEqual(other.identity, second.origin.identity)
+        self.assertEqual(Recording(self, other).decide(), ('resume', 215))
 
     def test_measured_start_over_retires_one_pause_before_return_and_blocks_late_save(self):
         self.start()

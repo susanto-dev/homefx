@@ -23,6 +23,45 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Compare activity on restart
+
+A [tagged saved movie](../tests/test_tagged_restart_comparison.py) stops
+at 75 seconds. A newer verified rewind to 40 seconds in the fabricated
+Trakt snapshot supplies the suggestion. One prompt and a separate timer
+observation confirm the choice. Neither record changes. A newer verified
+completion suppresses the prompt. A tie between different positions
+offers both, with no default.
+
+The successful rehearsal checks each record four times through consent
+and twice more through landing. These are local comparisons with no
+service requests. Explicit absence leaves the local pause eligible.
+A failed probe or a changed snapshot withdraws the decision. The tagged
+path still needs an exact local stop. It cannot establish cross-device
+freshness or verify real seeks.
+
+### Keep separate pauses
+
+Previously a second movie displaced the first pause. In the [tagged
+rehearsal](../tests/test_widget_tagged_retirement.py), both movies reopen
+at their own positions, 75 and 215 seconds. Completing the first and
+delivering its late stop leaves the second at 215 seconds. The [other
+recorder](../tests/test_local_restart.py) also restores a movie and an
+episode stopped at the same instant.
+
+Each private fixture keeps up to 32 titles including retired positions.
+At capacity it refuses a new title and still accepts a newer rewind for
+an existing one. This bounds the experiment without choosing an eviction
+policy. Each title retains one exact file and edition. Any concurrent save
+can still interrupt a pending resume check. The older single entry lacks
+a separate title key and keeps its original replacement rules through the
+first successful write. A newer different title can replace that legacy
+entry during conversion. Its timestamp survives as a lower bound for
+new titles so a delayed stop cannot restore a completed pause.
+
+P05 remains at the offline ceiling of 60%. Real reporting and device
+checks still govern the 27–47 hour reporting path. No dependencies or
+hours changed.
+
 ### Rechecking a long series
 
 The [saved Next journey](../tests/test_widget_tagged_next.py) still reads
@@ -488,7 +527,7 @@ owner choices in [decisions](decisions.md).
 | P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
 | P03 Native callbacks | 60% | 6–10 | P01, B01 | P02, P04 | **Offline** · Tagged callbacks and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
 | P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · Subtitle, seek and stop choices tied to the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
-| P05 Resume and reporting | 60% | 4–8 | P04, B06 | P06 | **Offline** · Tagged resume, measured coverage and completion through Next | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
+| P05 Resume and reporting | 60% | 4–8 | P04, B06 | P06 | **Offline** · Separate title pauses, measured coverage and completion through Next | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
 | P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · Successor, series revision and original play method checked through dispatch | Check verified completion, seek-only stop, cancellation and failure before Next. |
 
 ## Distribution, quality and governance

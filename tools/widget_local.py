@@ -8,7 +8,7 @@ from tools.list_origin import ListOrigin
 from tools.local_restart import LocalRestart, _target
 from tools.native_origin import ContinueOrigin
 from tools.native_playback import _blocked_owner
-from tools.resume_choice import _edition, _utc
+from tools.resume_choice import Activity, _edition, _utc, recommend
 from tools.resume_prompt import ResumeView
 from tools.source_discovery import SourceDiscovery
 from tools.source_handoff import LocalFixture
@@ -164,18 +164,24 @@ class WidgetLocal:
         except Exception:
             return False
 
-    def resume(self, *, edition, duration, as_of, prompt, origins=()):
-        """Offer a matching local checkpoint on a fresh recorder. Never seek."""
+    def resume(self, *, edition, duration, as_of, prompt, origins=(), read_trakt=None):
+        """Offer a matching local pause on a fresh recorder. Never seek or write.
+
+        Optional read_trakt is a pure local probe of fabricated Activity.
+        Return None for explicit absence. Never fetch or refresh from this
+        probe, including during the final comparison at each stage.
+        """
         tagged = self._menu.local_adapter
         return tagged._run(('busy', None), ('stale', None), self._resume, tagged._adapter,
-                           edition, duration, as_of, prompt, origins)
+                           edition, duration, as_of, prompt, origins, read_trakt)
 
-    def _resume(self, adapter, edition, duration, as_of, prompt, origins):
+    def _resume(self, adapter, edition, duration, as_of, prompt, origins, read_trakt):
         stale = ('stale', None)
         restart = self._restart
         dispatch = adapter._resolve(origins)
         session = adapter.session
         if (restart is None or dispatch is None or not adapter._attached(dispatch)
+                or read_trakt is not None and not callable(read_trakt)
                 or session._origin is None or not _utc(as_of) or not _edition(edition)
                 or not _seconds(duration, MAX_SECONDS) or not duration
                 or not self._owned() or not adapter._same_profile(dispatch)):
@@ -186,21 +192,62 @@ class WidgetLocal:
         account = dispatch.resume_account
         episode_id = session._episode_id
         fixture = selection._selected._fixture
-        media = ResumeView(account, fixture, edition, duration, None, None)
+        menu = self._menu
+        tagged = menu.local_adapter
+        identity = selection._identity.copy()
         revision = restart._revision()
+        view = observation = None
 
         def unchanged():
-            # Checking the revision after every view probe closes the gap
-            # between a private read and the prompt, decision or landing.
-            return (revision is not None and session._episode_id == episode_id
+            # The saved row can change the profile or replace a stop. Check
+            # both the Video profile and the original checkpoint after it.
+            return (revision is not None and self._owned() and self._menu is menu
+                    and menu.local_adapter is tagged and tagged._adapter is adapter and menu._local is session
+                    and type(menu._resume_account) is str and menu._resume_account == account
+                    and session._episode_id == episode_id and selection._identity == identity
+                    and selection._selected._fixture == fixture and selection._check_recording()
                     and revision == restart._revision())
 
+        def media():
+            activity = None
+            if read_trakt is not None:
+                try:
+                    activity = read_trakt()
+                    if activity is not None:
+                        if (type(activity) is not Activity or activity.at is not None and not _utc(activity.at)
+                                or recommend(identity, account, selection._generation, edition, duration,
+                                             as_of=as_of, trakt=activity).state == 'unavailable'):
+                            return None
+                except Exception:
+                    return None
+            return ResumeView(account, fixture, edition, duration, None, activity)
+
+        def fresh():
+            nonlocal view
+            view = media()
+            return view
+
         def checkpoint():
-            return restart.read(account, selection._generation, selection._identity.copy(),
+            return restart.read(account, selection._generation, identity.copy(),
                                 fixture, edition, episode_id=episode_id)
 
-        decision = adapter._resume(dispatch.coverage.started_ns, as_of, lambda: media, prompt, origins,
-                                   restart_read=checkpoint, restart_current=unchanged)
+        def saved():
+            nonlocal observation
+            observation = checkpoint()
+            return observation
+
+        def verify(visible):
+            # The checkpoint read can wait on another recorder. Recheck
+            # ownership before consulting the independent snapshot last.
+            try:
+                return (observation is not None and checkpoint() == observation
+                        and visible() and media() == view and unchanged())
+            except Exception:
+                return False
+
+        decision = adapter._resume(dispatch.coverage.started_ns, as_of, fresh, prompt, origins,
+                                   restart_read=saved, restart_current=unchanged,
+                                   restart_verify=verify if read_trakt is not None else None)
         if decision[0] in ('resume', 'beginning'):
             self._decision = _Decision(ref(dispatch.callbacks), edition, duration)
         return decision
