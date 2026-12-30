@@ -1,0 +1,101 @@
+"""Rehearse attribution with a recording-only player and synthetic dispatch tags.
+
+Kodi callback names don't include these tags. Only a harness that independently
+knows the emitting dispatch can supply one. Matching files are never evidence
+of which dispatch emitted a notification.
+"""
+from threading import Lock
+from typing import NamedTuple
+from weakref import WeakKeyDictionary, ref
+
+from tools.native_capture import CapturedCallbacks
+from tools.native_playback import EventResult
+from tools.native_sampling import PositionSampler
+from tools.native_session import RecordingSession
+
+
+class _Origin:
+    """Opaque identity retained by the harness while events may still arrive."""
+
+    __slots__ = ('__weakref__',)
+
+
+class _Dispatch(NamedTuple):
+    callbacks: CapturedCallbacks
+    sampler: PositionSampler
+
+
+class _Recorder:
+    def __init__(self, dispatch, playing_file, position, duration):
+        self.play = dispatch
+        self.getPlayingFile = playing_file
+        self.getTime = position
+        self.getTotalTime = duration
+
+
+class RecordingAdapter:
+    """One session with fabricated file and timer readers, never a live player."""
+
+    def __init__(self, generation, cancelled, current_generation, *, record, playing_file, position, duration):
+        if not all(callable(reader) for reader in (record, playing_file, position, duration)):
+            raise ValueError('recording_fixture_required')
+        self._lock = Lock()
+        self._last = None
+        self._origins = WeakKeyDictionary()
+
+        # Bind both call targets before the picker can change adapter fields.
+        dispatch = self._dispatch
+
+        def play(*, item):
+            return dispatch(record, item=item)
+
+        self._player = _Recorder(play, playing_file, position, duration)
+        self._session = RecordingSession(self._player, generation, cancelled, current_generation,
+                                         playing_file=playing_file)
+
+    @property
+    def session(self):
+        return self._session
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_recording_adapter')
+
+    def _dispatch(self, record, *, item):
+        # RecordingSession serializes choices through the entire player call.
+        # Bind the independent tag here, before the recorder can synchronously
+        # emit AV start or lose acknowledgement. Never bind on notification.
+        with self._lock:
+            callbacks = self.session.callbacks
+            selection = callbacks._selection if callbacks is not None else None
+            # A borrowed or reentered play method cannot mint a second tag
+            # against the original recorder's pending or previous choice.
+            if (selection is None or selection._player is not self._player
+                    or selection._selected is None or not selection._selected._issued
+                    or self._last is not None and self._last() is callbacks):
+                raise ValueError('unbound_dispatch')
+            origin = _Origin()
+            self._last = ref(callbacks)
+            self._origins[origin] = _Dispatch(callbacks, PositionSampler(callbacks))
+        return record(item, origin)
+
+    def _resolve(self, origins):
+        # A missing tag, multiple possible sources (even duplicates), or a
+        # tag issued by another recorder cannot identify one dispatch.
+        if type(origins) is tuple and len(origins) == 1 and type(origins[0]) is _Origin:
+            with self._lock:
+                return self._origins.get(origins[0])
+        return None
+
+    def capture(self, name, *, origins=()):
+        """Capture now, returning a one-shot delivery for the original attempt."""
+        dispatch = self._resolve(origins)
+        if dispatch is None:
+            return lambda: EventResult.INVALID
+        return dispatch.callbacks.callback(name)
+
+    def sample(self, *, origins=()):
+        """Read both timer values only for the tagged, still attached dispatch."""
+        dispatch = self._resolve(origins)
+        if dispatch is None:
+            return EventResult.INVALID
+        return dispatch.sampler.sample()
