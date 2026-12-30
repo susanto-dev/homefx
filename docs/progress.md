@@ -191,7 +191,7 @@ owner choices in [decisions](decisions.md).
 | S03 Row controls | 70% | 2–4 | S02 | S04 | **Offline** · Pin, reorder, hide, restore and restart | Check persistence and isolation on actual device storage. |
 | S04 Video adapter | 45% | 4–7 | S01, S02, S03 | S05, S06, S07, S08 | **Offline** · Focus and row identity adapter | Connect Kodi folders. Exercise loading, denial and revocation. |
 | S05 Discovery and refresh | 40% | 3–6 | S02, S04 | S09 | **Offline** · Creator, visibility and lost search alias checks | Verify public URLs, private refresh and revoked access with consent. |
-| S06 Performance and artwork | 30% | 4–7 | S04 | S09 | **Offline** · Bounded visible rows and fixture timing | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
+| S06 Performance and artwork | 30% | 4–7 | S04 | S09 | **Offline** · Visible rows and [search measurements](skin-plan.md#measure-local-title-search) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
 | S07 Details and return | 60% | 4–7 | S04, P06, D06 | S09 | **Offline** · Dispatch-bound resume and subtitle checks, Next | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |
 | S08 Kodi integration | 0% | 7–12 | S04 | S09 | **Pending** · No installable skin manifest | Supply licensed fonts, windows, settings, accessibility, packaging and a safe switch back. |
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
