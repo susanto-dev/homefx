@@ -125,7 +125,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
             # The last owner probe can withdraw the saved row. Finish with
             # the original local view before exposing progress or a prompt.
             if (source._return is not binding
-                    or not binding[1].valid(final_check=lambda: source._generation_current(menu))
+                    or not source._view_current(binding[1], menu)
                     or _playback_interruption(source._stopped) is not None):
                 return False
             item = FixtureRecorder.getPlayingFile(player)

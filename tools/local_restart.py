@@ -150,7 +150,7 @@ class LocalRestart(PrivateCheckpoint):
                     return False
                 # Bookmark and generation probes can withdraw the saved row.
                 # The last view check can itself pump a delayed event.
-                if (not source._owned() or not origin.valid(final_check=lambda: source._generation_current(menu))
+                if (not source._owned() or not source._view_current(origin, menu)
                         or source._stopped()
                         or not self._owns(source._account, source._generation) or not source._same_account()
                         or retire and current() is not True

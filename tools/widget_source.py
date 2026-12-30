@@ -122,6 +122,14 @@ class WidgetSource:
         generation = menu._current()
         return self._menu is menu and type(generation) is int and generation == self._generation
 
+    def _view_current(self, origin, menu):
+        # Recheck the live probes as well as the original menu. Either
+        # side may be replaced while the saved view processes callbacks.
+        def owned():
+            return self._owned() and self._generation_current(menu)
+
+        return origin.valid(final_check=owned)
+
     def _cloud_owned(self):
         return self._cloud.current_owner() is self._cloud.owner and self._same_account()
 

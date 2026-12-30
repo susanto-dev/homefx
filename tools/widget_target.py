@@ -59,7 +59,7 @@ class WidgetTarget:
             # can in turn switch profiles or cancel. Finish with the original
             # menu and pure flags before sharing history or recording a change.
             if (not self._lost and source._owned() and self._origin.valid() and source._owned()
-                    and self._origin.valid(final_check=lambda: source._generation_current(self._menu))
+                    and source._view_current(self._origin, self._menu)
                     and self._cancelled() is False and source._same_account()
                     and self._origin._item is self._item and type(source._account) is str
                     and (source._account, source._generation) == self._scope):

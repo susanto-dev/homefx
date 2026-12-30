@@ -38,6 +38,26 @@ class WidgetTargetTests(WidgetDirectoryFixture, TestCase):
         callback.assert_not_called()
         self.assertEqual(WidgetTarget(self.source, self.origin).current(), ('fixture', 4))
 
+    def test_replaced_cancellation_probe_vetoes_private_callback(self):
+        self.check_replaced_probe('_cancelled', True)
+
+    def test_replaced_generation_probe_vetoes_private_callback(self):
+        self.check_replaced_probe('_current', 5)
+
+    def check_replaced_probe(self, field, value):
+        guard = self.origin._guard
+        callback = Mock()
+
+        def replace():
+            if probe.call_count == 2:
+                setattr(self.source, field, lambda: value)
+            return guard()
+
+        self.origin._guard = probe = Mock(side_effect=replace)
+        with self.assertRaisesRegex(ValueError, '^stale$'):
+            self.target.guard(callback)()
+        callback.assert_not_called()
+
     def test_last_view_poll_can_cancel_before_disclosure(self):
         guard = self.origin._guard
         entered = []

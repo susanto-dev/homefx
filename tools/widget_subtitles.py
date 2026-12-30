@@ -113,7 +113,7 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
             # switch profiles in turn, so sample the original menu's pure
             # generation flag after that guard and before shutdown.
             return (attached() and connected() and resolve() is player and unchanged()
-                    and binding[1].valid(final_check=lambda: source._generation_current(menu))
+                    and source._view_current(binding[1], menu)
                     and not source._stopped() and unchanged()
                     and (cloud is None or cloud_authorized() and unchanged())
                     and binding[1]._guard is not None)
