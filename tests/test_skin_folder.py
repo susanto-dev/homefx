@@ -189,3 +189,37 @@ class SkinFolderTests(WidgetDirectoryFixture, TestCase):
         read = self.switched_reader(2, lambda: setattr(self.catalogue, '_probe', probe))
         self.assertEqual(self.visit(read_list=read), PlaylistView('unavailable'))
         self.assertEqual(self.pages, [('loading', ())])
+
+    def mixed_folder(self):
+        # Video IDs are per kind. Movie 1 and series 1 are distinct titles.
+        titles = tuple(Title(kind, number, f'Title {number}')
+                       for number in range(1, 1001) for kind in ('movie', 'show'))
+        self.prepare(titles)
+        items = [dict(kind=item.kind, trakt_id=item.id, title=item.title,
+                      id=f'trakt:{item.kind}:{item.id}', item_ref=f'{index:064x}',
+                      playable=False, watched=None) for index, item in enumerate(titles)]
+        return dict(items=items, guard=lambda: None, unsupported_count=0)
+
+    def test_last_mixed_and_filtered_pages_keep_distinct_video_ids(self):
+        result = self.mixed_folder()
+        for control, page, kinds, start in ((201, 100, ('movie', 'show'), 991),
+                                            (202, 50, ('movie',), 981), (203, 50, ('show',), 981)):
+            with self.subTest(control=control):
+                self.selection = playlist_view(self.home, control, previous=1)
+                expected = tuple((kind, index, f'Title {index}')
+                                 for index in range(start, 1001) for kind in kinds)
+                self.assertEqual(self.visit(read_list=lambda _: result, page=page), self.selection)
+                self.assertEqual(self.pages[-1], ('ready', expected))
+
+    def test_hidden_last_series_can_veto_first_movie_page(self):
+        result = self.mixed_folder()
+        self.selection = playlist_view(self.home, 202, previous=1)
+        items = result['items']
+        last = items[-1]
+        for change in (dict(item_ref=items[0]['item_ref']), dict(item_ref='invalid'),
+                       dict(id='trakt:show:1', trakt_id=1), dict(playable=True)):
+            with self.subTest(change=change):
+                self.pages.clear()
+                items[-1] = dict(last, **change)
+                self.assertEqual(self.visit(read_list=lambda _: result), PlaylistView('unavailable'))
+                self.assertEqual(self.pages, [('loading', ())])

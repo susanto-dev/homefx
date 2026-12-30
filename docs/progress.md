@@ -23,6 +23,18 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Saved folder recovery and memory
+
+T07 moves from 65% to 70%. The [recovery rehearsal](catalogue-workloads.md#recover-a-saved-folder)
+checks the visible countdown, blocked sibling route and complete recovery
+across fresh Video invocations. The 41-item mean rises from 62.62% to
+**62.74%**. Hardware measurements and the persistent cache decision
+remain open, so the hours and critical paths stand.
+
+S04 stays at 55%. A [smaller display window](skin-plan.md#open-a-saved-video-folder)
+cuts the peak allocation for an already loaded list. The full list read
+still dominates peak memory.
+
 ### Next on a long show
 
 P06 stays at 60%. A synthetic 5,000-episode Next offer took **49.7 ms**
@@ -235,7 +247,7 @@ owner choices in [decisions](decisions.md).
 | T04 Movie progress | 70% | 2–4 | T01 | B04, T06 | **Built** · Watched and paused read guards | Check entitlement and missing pages. Never classify a failed read as unwatched. |
 | T05 Read-only views | 70% | 3–5 | T03 | B03, B11 | **Built** · Show, combined and account views | Compare calendar coverage and watched progress independently. |
 | T06 Account changes | 50% | 6–10 | T02, T04 | B05, B06 | **Offline** · Private recovery journals and guarded manual retry | Review isolated write adapter and obtain consent. Verify uncertain responses by readback before manual retry. |
-| T07 Cache and limits | 65% | 4–6 | B02 | Q04 | **Built** · Five-list workload and timing probes | Measure cold and warm reads, memory and rate-limit recovery on hardware. |
+| T07 Cache and limits | 70% | 4–6 | B02 | Q04 | **Built** · Five-list workload and recovery after a late page limit | Measure cold and warm reads, memory and rate-limit recovery on hardware. |
 | T08 Wider access | 20% | 3–6 | G02, Q04, T02 | — | **Hold** · Private Development access only | Document privacy and terms, obtain production approval and separate owner release decision. |
 
 ## Real-Debrid

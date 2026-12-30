@@ -54,6 +54,15 @@ failure or withdrawal, including adjacent labels. The guard checks local
 access. Remote changes, asynchronous Kodi windows, focus and rendering
 still need separate verification.
 
+For a loaded 2,000-item mixed folder the adapter keeps duplicate indexes
+and only the 20 requested cards. It still checks identities on every page
+and across hidden kinds. Using the alternating movie and series fixture in
+`test_skin_folder.py`, the median peak across five isolated visits to mixed
+page 100 fell from 524,559 to 235,953 bytes against `ffe2e0c`. Collect
+garbage before each visit and trace Python allocations with the list
+already prepared. Including a fresh library read, peak allocation held
+at 1,867,953 bytes. No consistent end-to-end speedup was observed.
+
 The offline adapter follows Home, My List and Search focus IDs. A lost
 selection leaves focus unset instead of opening a neighbouring row.
 Discard previous labels on every refresh, including unavailable and empty
