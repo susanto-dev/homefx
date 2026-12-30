@@ -424,3 +424,35 @@ class DiscoveryTests(unittest.TestCase):
         self.picker.assert_called_once_with((), ('local',), True)
         self.assertEqual(self.menu.timing.automatic_calls, 0)
         self.assertEqual(self.calls, [])
+
+    def test_owner_cannot_hide_a_match_that_arrived_in_another_reader(self):
+        empty = []
+
+        def supplied(_):
+            empty.append(row())
+            return []
+
+        def current():
+            empty.clear()
+            return 7
+
+        self.menu._current = current
+        self.picker.return_value = -1
+        self.assertEqual(self.choose(local=lambda _: empty, supplied=supplied), 'cancelled')
+        self.picker.assert_called_once_with((), ('local',), True)
+        self.assertEqual(self.calls, ['cloud'])
+
+    def test_second_view_check_cannot_restore_permission_to_search(self):
+        empty = []
+
+        def check():
+            if empty:
+                empty.clear()
+            else:
+                empty.append(row())
+            return True
+
+        self.assertEqual(self.choose(local=lambda _: empty, view_current=check), 'state_unavailable')
+        self.assertEqual(self.calls, ['supplied', 'cloud'])
+        self.assertEqual(self.menu.timing.automatic_calls, 0)
+        self.picker.assert_not_called()

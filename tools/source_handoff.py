@@ -247,6 +247,9 @@ class SourceHandoff:
         finally:
             self._lock.release()
 
+    def _selection_owner(self):
+        return self._cancelled, self._current
+
     def choose(self, identity, *, local, supplied, cloud, picker, confirm=None, confirm_cloud=None,
                search=None, reviewed=False, configured=False, enabled=False):
         """A fresh menu supersedes a prior host confirmation, even on Back.
@@ -313,10 +316,11 @@ class SourceHandoff:
                 if origin != 'local' and status in ('accepted', 'start_uncertain'):
                     self._last_local = False
 
+            cancelled, generation_probe = self._selection_owner()
             state = choose_source(
                 identity, self._generation, local=local, supplied=supplied, cloud=cloud,
-                picker=picker, selected=selected, cancelled=self._cancelled,
-                current_generation=self._current, search=search, reviewed=reviewed,
+                picker=picker, selected=selected, cancelled=cancelled,
+                current_generation=generation_probe, search=search, reviewed=reviewed,
                 configured=configured, enabled=enabled)
             return (status, ticket) if state == 'selected' else (state, None)
         finally:

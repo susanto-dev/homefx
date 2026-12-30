@@ -43,6 +43,7 @@ class SourceDiscovery(SourceHandoff):
             raise ValueError('invalid_generation')
         self._menu = Lock()
         self._clock = clock
+        self._empty = {}
         self.waits_ns = {}
         self.timing = DiscoveryTiming()
 
@@ -54,16 +55,29 @@ class SourceDiscovery(SourceHandoff):
         finally:
             self._menu.release()
 
+    def _observe(self, callback, *args):
+        # A later clock, view or owner probe may clear a list again.
+        # Remember the first observed change until this menu closes.
+        try:
+            return callback(*args)
+        finally:
+            for group, rows in self._empty.items():
+                if rows:
+                    self._empty[group] = None
+
+    def _selection_owner(self):
+        return lambda: self._observe(self._cancelled), lambda: self._observe(self._current)
+
     def _blocked(self):
         if self._interruption is None:
-            self._interruption = _blocked_owner(self._cancelled, self._current, self._generation)
+            self._interruption = _blocked_owner(*self._selection_owner(), self._generation)
         return self._interruption
 
     def _view_lost(self, view_current):
         if view_current is None:
             return False
         try:
-            current = view_current()
+            current = self._observe(view_current)
         except Exception:
             current = None
         if current is True:
@@ -71,19 +85,19 @@ class SourceDiscovery(SourceHandoff):
         self._interruption = PlaybackResult.CANCELLED if current is False else PlaybackResult.STATE_UNAVAILABLE
         return True
 
-    def _read(self, origin, reader, title, identity, *, empty, manual=False, view_current=None):
+    def _read(self, origin, reader, title, identity, *, manual=False, view_current=None):
         # Time callbacks only, excluding user decisions. An invalid timer
         # cannot turn an unknown result into permission to search elsewhere.
         self.waits_ns[origin] = None
         try:
-            start = self._clock()
+            start = self._observe(self._clock)
             # Either the picker or the final owner probe can withdraw
             # the view. Finish with a local check before sharing a title.
             if (not _integer(start) or self._view_lost(view_current) or self._blocked() is not None
                     or self._view_lost(view_current)):
                 return None
             if view_current is not None:
-                self._interruption = _playback_interruption(self._cancelled)
+                self._interruption = _playback_interruption(lambda: self._observe(self._cancelled))
             if self._interruption is not None or _title(identity) != title:
                 return None
             try:
@@ -91,16 +105,17 @@ class SourceDiscovery(SourceHandoff):
                     # Account, view, clock and cancellation checks can all run
                     # after the menu decided to search. Do not disclose the
                     # title automatically if any absence has been withdrawn.
-                    if not manual and (empty.keys() != {'local', 'supplied', 'cloud'} or any(empty.values())):
+                    if not manual and (len(self._empty) != 3
+                                       or any(rows is None for rows in self._empty.values())):
                         self._interruption = PlaybackResult.STATE_UNAVAILABLE
                         return None
                     self.timing = replace(self.timing, manual_calls=int(manual), automatic_calls=int(not manual))
-                rows = reader(title.copy())
+                rows = self._observe(reader, title.copy())
                 choices = _group(origin, rows, title, self._generation)
                 if origin != 'external' and not choices:
-                    empty[origin] = rows
+                    self._empty[origin] = rows
             finally:
-                end = self._clock()
+                end = self._observe(self._clock)
                 if _integer(end, start):
                     self.waits_ns[origin] = end - start
             # Detach all candidates. Only empty observations are retained
@@ -146,11 +161,10 @@ class SourceDiscovery(SourceHandoff):
                 scope = 'local'
             self.timing = DiscoveryTiming(total_ns=0)
             snapshots = dict(local=[], supplied=[], cloud=[])
-            empty = {}
             for origin, reader in readers.items():
                 if scope is not None and origin != scope:
                     continue
-                snapshots[origin] = self._read(origin, reader, title, identity, empty=empty)
+                snapshots[origin] = self._read(origin, reader, title, identity)
                 blocked = self._blocked()
                 if blocked is not None:
                     return blocked.value, None
@@ -160,16 +174,14 @@ class SourceDiscovery(SourceHandoff):
                 if snapshots[origin] and self.timing.first_match_ns is None:
                     self.timing = replace(self.timing, first_match_ns=self.timing.total_ns)
 
-                # Once a reader invalidates an earlier empty response,
-                # a later clear cannot restore proof of absence.
-                for group, rows in empty.items():
-                    if rows:
-                        snapshots[group] = None
+            for group, rows in self._empty.items():
+                if rows is None:
+                    snapshots[group] = None
 
             manual = False
 
             def external(request):
-                return self._read('external', search, request, identity, empty=empty, manual=manual,
+                return self._read('external', search, request, identity, manual=manual,
                                   view_current=view_current)
 
             def guarded_picker(labels, unknown, can_search):
@@ -201,4 +213,5 @@ class SourceDiscovery(SourceHandoff):
                 reviewed=reviewed, configured=configured, enabled=enabled)
             return (self._interruption.value, None) if self._interruption is not None else result
         finally:
+            self._empty.clear()
             self._menu.release()
