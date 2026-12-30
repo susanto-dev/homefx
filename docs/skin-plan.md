@@ -94,8 +94,11 @@ The [progress view](../tools/skin_progress.py) uses the same resume choice
 as Video. A corrected snapshot replaces the old position. Conflicting
 positions and incompatible editions show a prompt without an offset.
 For a series, show Next only after reconciling a completed episode with
-the supplied successor and series snapshot. Recheck row access before
-displaying the result, even after reading the progress fixture.
+the supplied successor and series snapshot. Keep the requested pair
+fixed across card and account checks. Read the latest series state
+after the final check so a newly watched episode cannot appear as Next.
+Recheck access to the selected row locally before display. A layout
+change or withdrawn pin requires a fresh panel.
 
 [Panel tests](../tests/test_skin_panel.py) simulate a correction, revocation
 and profile change. This display does not request a source or start a player.

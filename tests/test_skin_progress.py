@@ -73,3 +73,17 @@ class SkinProgressTests(TestCase):
             altered = [series[0], dict(series[1], **change)]
             self.assertEqual(show(replace(completed, series=altered)), ProgressView('unavailable'))
         self.assertEqual(show(replace(completed, series=None)), ProgressView('unavailable'))
+
+    def test_next_is_withdrawn_when_final_profile_probe_observes_new_completion(self):
+        activity = replace(self.local, identity=EPISODE, completed=True, position=None)
+        series = [row(EPISODE, True, 31), row(NEXT, False, 32)]
+        snapshot = replace(self.fixture, identity=EPISODE, local=activity, successor=NEXT, series=series)
+
+        def probe():
+            if self.owner.call_count == 2:
+                series[1].update(watched=True, aired_unwatched=False)
+            return 'viewer', 1
+
+        self.owner.reset_mock()
+        self.owner.side_effect = probe
+        self.assertEqual(progress_for(self.catalogue, self.show, snapshot), ProgressView('unavailable'))

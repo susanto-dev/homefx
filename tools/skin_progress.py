@@ -79,16 +79,26 @@ def _project(title, snapshot):
     return ProgressView('completed', prefix + 'Completed')
 
 
+def _request(snapshot):
+    """Detach the requested pair before a card or account check can change it."""
+    if type(snapshot) is not ProgressSnapshot:
+        return None
+    return _title(snapshot.identity), _title(snapshot.successor)
+
+
 def progress_for(catalogue, title, snapshot):
     """Call on an accessible card. The row owner rechecks access before display."""
     if type(catalogue) is not PlaylistCatalogue or type(title) is not Title:
         return _UNAVAILABLE
     if snapshot is None:
         return ProgressView('empty') if catalogue.current() else _UNAVAILABLE
-    if type(snapshot) is not ProgressSnapshot or not catalogue.belongs_to(snapshot.account, snapshot.generation):
-        return _UNAVAILABLE
     try:
-        result = _project(title, snapshot)
+        request = _request(snapshot)
+        # Use the latest series facts after both profile checks. A change
+        # to the requested title or successor needs a new presentation.
+        if (request is None or not catalogue.belongs_to(snapshot.account, snapshot.generation)
+                or _request(snapshot) != request or not catalogue.current() or _request(snapshot) != request):
+            return _UNAVAILABLE
+        return _project(title, snapshot)
     except (KeyError, ValueError, TypeError, OverflowError, AttributeError):
         return _UNAVAILABLE
-    return result if catalogue.current() else _UNAVAILABLE
