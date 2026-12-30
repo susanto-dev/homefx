@@ -6,7 +6,8 @@ from time import monotonic_ns
 from tools.direct_selection import _title
 from tools.native_playback import PlaybackResult, _blocked_owner, _playback_interruption
 from tools.personal_sources import _group
-from tools.source_handoff import SourceHandoff
+from tools.source_grants import SourceGrants
+from tools.source_handoff import SourceHandoff, _observe_grants
 from resources.lib.playback_events import _integer
 
 
@@ -45,6 +46,7 @@ class SourceDiscovery(SourceHandoff):
         self._clock = clock
         self._last_ns = 0
         self._empty = {}
+        self._local_grants = None
         self.waits_ns = {}
         self.timing = DiscoveryTiming()
 
@@ -60,7 +62,7 @@ class SourceDiscovery(SourceHandoff):
         # A later clock, view or owner probe may clear a list again.
         # Remember the first observed change until this menu closes.
         try:
-            return callback(*args)
+            return _observe_grants(self._local_grants, callback, *args)
         finally:
             for group, rows in self._empty.items():
                 if rows:
@@ -132,8 +134,8 @@ class SourceDiscovery(SourceHandoff):
                     self._empty[origin] = rows
             finally:
                 self.waits_ns[origin] = self._now() - start
-            # Detach all candidates. Only empty observations are retained
-            # until this choice ends, solely to veto automatic discovery.
+            # Detach candidates for display. Empty observations can veto
+            # discovery. Tagged local grants stay live through dispatch.
             return [dict(identity=title.copy(), generation=self._generation,
                          authorized=True, fixture=fixture) for _, _, fixture in choices]
         except Exception:
@@ -149,16 +151,14 @@ class SourceDiscovery(SourceHandoff):
 
     def choose(self, identity, *, local, supplied, cloud, picker, local_only=False, scope=None,
                confirm=None, confirm_cloud=None, search=None, reviewed=False, configured=False, enabled=False,
-               before_picker=None, view_current=None):
+               before_picker=None, view_current=None, local_origin=None):
         if not self._menu.acquire(blocking=False):
             return 'busy', None
         try:
             if self._lock.locked():  # A subtitle picker may have just delivered a stop.
                 return 'busy', None
             self._interruption = None
-            self._pending = None
-            if any(handle is not None and not handle.terminal_accepted for handle in
-                   (self.local_callbacks, self.media_callbacks, self.host_callbacks, self.cloud_callbacks)):
+            if not self._begin_choice():
                 return 'busy', None
             # A busy request did no work. Keep the active selection's measurements.
             self._last_ns = 0
@@ -166,6 +166,7 @@ class SourceDiscovery(SourceHandoff):
             self.timing = DiscoveryTiming()
             title = _title(identity)
             if (title is None or type(local_only) is not bool or not callable(picker)
+                    or local_origin is not None and self._tagged is None
                     or before_picker is not None and not callable(before_picker)
                     or view_current is not None and not callable(view_current)):
                 return 'invalid', None
@@ -174,12 +175,17 @@ class SourceDiscovery(SourceHandoff):
                 return 'invalid', None
             if local_only:
                 scope = 'local'
+            if self._tagged is not None:
+                self._local_grants = SourceGrants(identity, self._generation)
+                readers['local'] = self._local_grants.wrap('local', local)
+
             self.timing = DiscoveryTiming(total_ns=0)
             snapshots = dict(local=[], supplied=[], cloud=[])
             for origin, reader in readers.items():
                 if scope is not None and origin != scope:
                     continue
-                snapshots[origin] = self._read(origin, reader, title, identity)
+                snapshots[origin] = self._read(origin, reader, title, identity,
+                                               view_current=view_current if self._tagged is not None else None)
                 blocked = self._blocked()
                 if blocked is not None:
                     return blocked.value, None
@@ -206,7 +212,8 @@ class SourceDiscovery(SourceHandoff):
                 # View preparation can change ownership. The ownership probe
                 # can in turn withdraw the saved view. Finish with a view-only
                 # check so no further player poll precedes display.
-                if before_picker is not None and (before_picker() is not True or self._blocked() is not None):
+                if before_picker is not None and (self._observe(before_picker) is not True
+                                                  or self._blocked() is not None):
                     return -1
                 if self._view_blocked(view_current):
                     return -1
@@ -216,17 +223,19 @@ class SourceDiscovery(SourceHandoff):
                     personal = any(origin != 'external' for origin, _, _ in labels)
                     self.timing = replace(self.timing, first_selectable_ns=self.timing.total_ns,
                                           first_personal_ns=self.timing.total_ns if personal else None)
-                answer = picker(labels, unknown, can_search)
+                answer = self._observe(picker, labels, unknown, can_search)
                 if _title(identity) != title:
                     return -1
                 manual = can_search and type(answer) is str and answer == 'search'
                 return answer
 
-            result = super().choose(
+            result = super()._choose(
                 identity, **snapshots, picker=guarded_picker, confirm=confirm, confirm_cloud=confirm_cloud,
                 search=external if callable(search) and scope is None else None,
-                reviewed=reviewed, configured=configured, enabled=enabled)
+                reviewed=reviewed, configured=configured, enabled=enabled,
+                local_origin=local_origin, local_grants=self._local_grants, local_view=view_current)
             return (self._interruption.value, None) if self._interruption is not None else result
         finally:
+            self._local_grants = None
             self._empty.clear()
             self._menu.release()

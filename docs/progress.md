@@ -23,6 +23,22 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Personal menu to local recording
+
+The [offline source menu](../tests/test_source_adapter.py) now carries
+a viewer's explicit local choice into the tagged recording adapter.
+One episode rehearsal selects a track, records measured progress and
+finds the original Continue row after reordering. A local-only movie
+choice checks a resume landing without reading supplied or Cloud sources.
+
+For the synthetic menu, pass `local_fixture` with the recorder, file and
+timer readers. Keep the tag from dispatch. Use `local_adapter` for
+callbacks, samples, manual controls and return. Bind a single completion
+reviewer before reporting. The existing `local_player` path stays separate.
+This change does not activate a Video route or establish that Kodi can
+identify the source of a real callback. P01 and P03 remain at 60%,
+the upper end of the offline range. The 41-item estimate stays at 62.86%.
+
 ### Saved links across midnight
 
 [Calendar and Continue recovery](progress-workloads.md#recover-across-midnight)
