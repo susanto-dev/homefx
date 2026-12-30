@@ -33,6 +33,44 @@ class WindowTests(TestCase):
             self.assertIsNone(last.next_id)
             self.assertEqual(read.call_count, 3)
 
+    def test_one_header_scan_per_stable_screen_with_fresh_pages(self):
+        with patch.object(self.catalogue, 'find', wraps=self.catalogue.find) as find, \
+                patch.object(self.catalogue, 'preview', wraps=self.catalogue.preview) as preview:
+            first = home_window(self.rows, 201, count=4)
+            self.assertEqual(([row.list_id for row in first.rows], first.next_id), ([1, 2, 3, 4], 5))
+            self.assertEqual((find.call_count, preview.call_count), (1, 4))
+            second = home_window(self.rows, 202, first=first.next_id, count=1)
+            self.assertEqual(second.rows[0].list_id, 5)
+            self.assertTrue(all(card[0] == 'movie' for card in second.rows[0].cards))
+            self.assertEqual((find.call_count, preview.call_count), (2, 5))
+
+    def test_final_profile_probe_withdraws_continuation_or_expires_view(self):
+        for expire in (False, True):
+            with self.subTest(expire=expire):
+                catalogue = self.snapshot()
+                rows = HomeRows(catalogue)
+                for key in (1, 2, 3):
+                    rows.pin(key)
+                checks = []
+
+                def probe():
+                    checks.append(True)
+                    if len(checks) == limit:
+                        if expire:
+                            return ('other', 1)
+                        catalogue.revoke(3)
+                    return self.scope
+
+                catalogue._probe = probe
+                limit = None
+                self.assertEqual(home_window(rows, 201).next_id, 3)
+                limit = len(checks)
+                checks.clear()
+                window = home_window(rows, 201)
+                self.assertEqual((window.state, window.rows, window.next_id), ('unavailable', (), None))
+                if not expire:
+                    self.assertIsNone(home_window(rows, 201).next_id)
+
     def test_lost_anchor_and_invalid_window_never_open_neighbours(self):
         self.rows.hide(1)
         with patch.object(self.catalogue, 'preview') as read:

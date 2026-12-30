@@ -165,13 +165,14 @@ class HomeRowsTests(unittest.TestCase):
 
         def change():
             calls.append(True)
-            if len(calls) == 3:  # The opening guard has already checked the pin.
+            if len(calls) == 2:  # Refresh on the closing probe of the page read.
                 self.rows.refresh(self.catalogue(Playlist(1, 'Updated', 'creator', False, (self.movie,))))
             return self.current
 
         self.rows.pin(1)
-        self.rows.refresh(self.catalogue(Playlist(1, 'Old', 'creator', False, (self.show,)), current=change))
-        calls.clear()
+        current = self.catalogue(Playlist(1, 'Old', 'creator', False, (self.show,)))
+        self.rows.refresh(current)
+        current._probe = change
         with self.assertRaises(PlaylistError):
             self.rows.open_row(1)
         self.assertEqual(self.rows.open_row(1), (self.movie,))

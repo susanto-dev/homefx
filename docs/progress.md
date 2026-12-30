@@ -1,6 +1,6 @@
 # HomeFX progress and dependencies
 
-30 December 2026 · [Evidence through #304](https://github.com/susanto-dev/homefx/pull/304) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
+30 December 2026 · [Evidence through #309](https://github.com/susanto-dev/homefx/pull/309) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
 **61% estimated engineering progress across 41 items.** The next device
 milestone is one saved Arctic row that survives restart. Native playback
@@ -93,7 +93,10 @@ acceptance criteria. [#301](https://github.com/susanto-dev/homefx/pull/301)
 covers stale media progress, [#302](https://github.com/susanto-dev/homefx/pull/302)
 covers search cancellation and [#303](https://github.com/susanto-dev/homefx/pull/303)
 covers uncertain list changes. [#304](https://github.com/susanto-dev/homefx/pull/304)
-checks history records and Home subtitle identity.
+checks history records and Home subtitle identity. [#307](https://github.com/susanto-dev/homefx/pull/307)
+reduces search allocations. [#308](https://github.com/susanto-dev/homefx/pull/308)
+and [#309](https://github.com/susanto-dev/homefx/pull/309) protect recording identity,
+resume, Next and personal discovery.
 [Pages](https://github.com/susanto-dev/homefx/actions/runs/52657649988)
 verified 466 files. There were 112 of 128 retained package slots in use.
 The [security run](https://github.com/susanto-dev/homefx/actions/runs/52657650066)
@@ -191,7 +194,7 @@ owner choices in [decisions](decisions.md).
 | S03 Row controls | 70% | 2–4 | S02 | S04 | **Offline** · Pin, reorder, hide, restore and restart | Check persistence and isolation on actual device storage. |
 | S04 Video adapter | 45% | 4–7 | S01, S02, S03 | S05, S06, S07, S08 | **Offline** · Focus and row identity adapter | Connect Kodi folders. Exercise loading, denial and revocation. |
 | S05 Discovery and refresh | 40% | 3–6 | S02, S04 | S09 | **Offline** · Creator, visibility and lost search alias checks | Verify public URLs, private refresh and revoked access with consent. |
-| S06 Performance and artwork | 30% | 4–7 | S04 | S09 | **Offline** · Visible rows and [search measurements](skin-plan.md#measure-local-title-search) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
+| S06 Performance and artwork | 30% | 4–7 | S04 | S09 | **Offline** · One header scan per stable window and [search measurements](skin-plan.md#measure-local-title-search) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
 | S07 Details and return | 60% | 4–7 | S04, P06, D06 | S09 | **Offline** · Recorder and terminal checks at dispatch, resume, subtitles and Next | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |
 | S08 Kodi integration | 0% | 7–12 | S04 | S09 | **Pending** · No installable skin manifest | Supply licensed fonts, windows, settings, accessibility, packaging and a safe switch back. |
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |

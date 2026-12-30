@@ -94,8 +94,11 @@ The [progress view](../tools/skin_progress.py) uses the same resume choice
 as Video. A corrected snapshot replaces the old position. Conflicting
 positions and incompatible editions show a prompt without an offset.
 For a series, show Next only after reconciling a completed episode with
-the supplied successor and series snapshot. Recheck row access before
-displaying the result, even after reading the progress fixture.
+the supplied successor and series snapshot. Keep the requested pair
+fixed across card and account checks. Read the latest series state
+after the final check so a newly watched episode cannot appear as Next.
+Recheck access to the selected row locally before display. A layout
+change or withdrawn pin requires a fresh panel.
 
 [Panel tests](../tests/test_skin_panel.py) simulate a correction, revocation
 and profile change. This display does not request a source or start a player.
@@ -251,6 +254,23 @@ Compare elapsed nanoseconds, header reads and profile checks across runs.
 A separate pass traces peak incremental Python allocations so tracing does
 not affect the timing sample. These figures exclude fixture creation,
 disk access, network requests, Kodi startup, artwork and TV rendering.
+
+A stable Home window reads the catalogue headers once. Each visible page
+still checks access. If a row disappears during preparation, compare the
+headers again and discard a changed window. A new profile needs a fresh
+catalogue.
+
+In 101 alternating local runs against `965ceaf` with the same 10,000
+synthetic titles, warm windows returned the same pages with fewer scans.
+Times are medians. Peak bytes come from a separate traced pass.
+
+| Warm window | Header reads before → after | Profile checks | Time (µs) | Peak bytes |
+|---|---:|---:|---:|---:|
+| One row | 3 → 1 | 8 → 6 | 198 → 136 | 18,116 → 12,440 |
+| Four rows | 6 → 1 | 20 → 12 | 375 → 249 | 27,095 → 20,717 |
+
+Cold first-row time moved from 1.57 to 1.47 ms. Peak allocation stayed
+at 46,628 bytes. Verify on Kodi separately.
 
 ## Measure local title search
 

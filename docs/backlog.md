@@ -9,12 +9,12 @@ to existing items. Downloads stay deferred.
 
 - **P01, P03–P06** — Add the [Galaxy S23 airplane mode check](playback-plan.md#phone-airplane-mode-check)
   to the authorized local milestone. Keep managed offline copies deferred.
-- **B10, Q04** — Record devices, Kodi and skin versions,
-  dataset and cache state. Time cold startup to first widget, warm reload,
-  long lists, source selection and handoff separately. Compare requests,
-  memory, focus and cancellation. Keep audits off startup.
+- **B10, Q04** — Log device, Kodi, skin, dataset and cache state.
+  Time cold start to first widget, warm reload, long lists, selection
+  and handoff. Compare requests, memory, focus and cancellation.
+  Keep audits off startup.
 - **R5** — [Discovery](../tests/test_source_discovery.py) blocks search
-  on view loss. A changed empty list blocks automatic search.
+  on view loss. A changed empty list or clock failure blocks automatic search.
 - **G02, G03, Q01, Q02, R02, R03** — Follow the [brand and release review](security.md#brand-and-release-review).
   Public guide wording verified after #285. Keep artwork rights,
   third-party terms and the R7 licence decision open.
@@ -41,7 +41,7 @@ P03 rejects swapped readers and late samples on Video. Home also checks
 replacement reader even on the same URL. Live playback stays off.
 P04 and P05 bind [Video controls](playback-plan.md#local-video-controls-after-av-start)
 to the original recorder and session. Withdrawal blocks subtitle search
-and track changes on saved movies and episodes.
+and track changes. Recheck Cloud rights locally before applying tracks.
 Keep search local and verify [provider controls](playback-plan.md#manual-tracks-on-supplied-media-and-cloud)
 without an extra provider request. R9C now rehearses [Trakt resume](playback-plan.md#resume-on-supplied-media-and-cloud)
 on both routes. Recheck saved rows and recorder identity before reads, prompts and landing.
@@ -72,9 +72,9 @@ before enabling any real handoff. Keep autoplay disabled.
 accessible lists before pinning.
 S04 maps focus to synthetic playlist rows. [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
 check explicit public previews, withdrawn pins and visible rows.
-[First-row](skin-plan.md#measure-the-first-home-row) and [search](skin-plan.md#measure-local-title-search)
-measurements use fixtures. Device timing remains open.
-[S07](skin-plan.md#return-from-details) connects offline card selection to resume and Next.
+[Home windows](skin-plan.md#measure-the-first-home-row) scan headers once while stable.
+Verify [search](skin-plan.md#measure-local-title-search) timing on TV.
+[S07](skin-plan.md#return-from-details) rechecks the selected title and Next after profile changes.
 [R5 personal discovery](skin-plan.md#choose-a-personal-source-from-home) now measures scoped and combined
 fixture reads from Home. External discovery and real playback remain disabled.
 [Explicit local selection](skin-plan.md#record-a-local-choice) now exercises the recording player

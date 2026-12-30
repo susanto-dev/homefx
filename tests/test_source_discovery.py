@@ -456,3 +456,37 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(self.calls, ['supplied', 'cloud'])
         self.assertEqual(self.menu.timing.automatic_calls, 0)
         self.picker.assert_not_called()
+
+    def test_invalid_end_time_cannot_authorize_automatic_search_after_empty_read(self):
+        for end in (False, None, 4, 2**63, RuntimeError('clock unavailable')):
+            with self.subTest(end=end):
+                self.calls.clear()
+                self.picker.reset_mock()
+                self.picker.return_value = -1
+                self.menu._clock = Mock(side_effect=[5, end, 20, 25, 25, 125, 125, 825])
+                self.assertEqual(self.choose(), 'cancelled')
+                self.assertEqual(self.calls, ['local', 'supplied', 'cloud'])
+                self.picker.assert_called_once_with((), ('local',), True)
+                self.assertEqual(self.menu.waits_ns, dict(local=None, supplied=5, cloud=100))
+                self.assertEqual(self.menu.timing, DiscoveryTiming())
+
+    def test_failed_cloud_timer_preserves_explicit_alternatives_and_measured_waits(self):
+        self.menu._clock = Mock(side_effect=[0, 3, 3, 8, 8, 7, 200, 900])
+        self.picker.side_effect = ['search', -1]
+        self.assertEqual(self.choose(), 'cancelled')
+        self.assertEqual(self.picker.call_args_list[0].args, ((), ('cloud',), True))
+        self.assertEqual(self.menu.timing, DiscoveryTiming(manual_calls=1))
+        self.assertEqual(self.menu.waits_ns, dict(local=3, supplied=5, cloud=None, external=700))
+        self.assertEqual(self.calls, ['local', 'supplied', 'cloud', 'external'])
+
+    def test_clock_rollback_between_groups_cannot_establish_absence(self):
+        self.menu._clock = Mock(side_effect=[0, 3, 2, 10, 110, 210, 910])
+        self.picker.return_value = -1
+        self.assertEqual(self.choose(), 'cancelled')
+        self.assertEqual(self.calls, ['local', 'cloud'])
+        self.picker.assert_called_once_with((), ('supplied',), True)
+        self.assertEqual(self.menu.waits_ns, dict(local=3, supplied=None, cloud=100))
+        self.assertEqual(self.menu.timing, DiscoveryTiming())
+        self.menu._clock = lambda: self.now
+        self.assertEqual(self.choose(), 'cancelled')
+        self.assertEqual(self.menu.timing.automatic_calls, 1)

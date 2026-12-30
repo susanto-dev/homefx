@@ -147,8 +147,10 @@ class HomeRows:
             (kind != 'movie' and row.shows) or (kind != 'show' and row.movies)))
 
     def open_row(self, list_id, kind='all', *, page=1):
-        self._require_pin(list_id)
-        if not self._pins[list_id]:
+        # Check visibility locally. The guarded page read already looks up
+        # this exact ID and can retire it without scanning every header.
+        if not _identifier(list_id) or not self._pins.get(list_id):
+            self._ordered()  # Still observe withdrawals on a stale selection.
             raise PlaylistError('unavailable')
         items = self._read(lambda source: source.preview(list_id, kind, page=page))
         if items is None:
