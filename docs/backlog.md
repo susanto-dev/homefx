@@ -143,8 +143,7 @@ for both Development builds. MIT remains in force.
 - P03 and P04 [discard a timer sample](../tests/test_native_sampling.py)
   on pause, recorder replacement or a changed file or timer reader.
   Verify pause and bookmark delivery on device.
-- P04 keeps the embedded subtitle choice tied to the recorder control
-  shown at selection. [Check both reader and setter](../tests/test_native_tracks.py).
+- P04 [binds each track index](../tests/test_native_adapter_tracks.py) to its dispatch. [Check both reader and setter](../tests/test_native_tracks.py).
   Pin player and file reader from source choice through subtitles. A control
   change during dispatch leaves the outcome uncertain. Never retry automatically.
 - P06 checks completion before Next approval and source choice.
