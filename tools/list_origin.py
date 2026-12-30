@@ -123,7 +123,10 @@ class _GuardedOrigin:
             if (result['guard'] is not guard or not self._unchanged(source_ref, result, snapshot)
                     or final_check() is not True):
                 return None
-            if result['guard'] is guard and self._unchanged(source_ref, result, snapshot):
+            # As in valid(), finish on the original local library snapshot.
+            # Never pump an interactive view guard after the last owner check.
+            if (self._active(library=True) and result['guard'] is guard
+                    and self._unchanged(source_ref, result, snapshot)):
                 return index
         except Exception:
             return None

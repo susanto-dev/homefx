@@ -8,6 +8,7 @@ from threading import Lock
 from typing import NamedTuple
 from weakref import WeakKeyDictionary, ref
 
+from tools.list_origin import _GuardedOrigin
 from tools.native_capture import CapturedCallbacks
 from tools.native_controls import PlaybackControls
 from tools.native_playback import EventResult, LocalSelection
@@ -127,9 +128,19 @@ class RecordingAdapter:
             return (self._attached(dispatch) and self.session._origin is origin
                     and not dispatch.callbacks.terminal_captured)
 
+        def authorized():
+            if not current():
+                return False
+            check = dispatch.selection._subtitle_active
+            if isinstance(origin, _GuardedOrigin):
+                # Interactive view checks may change profile. The owner
+                # check may itself withdraw the saved row.
+                return origin.valid(final_check=check) and current()
+            return (origin is None or origin.valid()) and check() and current()
+
         def guarded_dialog():
             nonlocal vetoed
-            if (origin is not None and not origin.valid()) or not current():
+            if not authorized():
                 vetoed = True
                 return None
             return open_dialog()
@@ -139,7 +150,7 @@ class RecordingAdapter:
         if not current():
             return 'stale'
         outcome = dispatch.controls.search_subtitles(guarded_dialog, requested=True)
-        if vetoed or (origin is not None and not origin.valid()) or not current():
+        if vetoed or not authorized():
             return 'stale'
         return outcome
 
@@ -148,9 +159,5 @@ class RecordingAdapter:
         dispatch = self._resolve(origins)
         if dispatch is None or not dispatch.callbacks.terminal_accepted or not self._attached(dispatch):
             return None
-        origin = self.session._origin
         index = self.session.return_index(dispatch.selection, source_ref, result)
-        # The last owner check may have removed this saved list.
-        if index is not None and origin.locate(source_ref, result) == index and self._attached(dispatch):
-            return index
-        return None
+        return index if index is not None and self._attached(dispatch) else None

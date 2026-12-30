@@ -110,3 +110,40 @@ class AdapterReturnTests(WidgetDirectoryFixture, TestCase):
         dialog = Mock(return_value='selected')
         self.assertEqual(self.adapter.search_subtitles(dialog, requested=True, origins=tags), 'stale')
         dialog.assert_not_called()
+
+    def test_interactive_view_switch_before_dialog_vetoes_search(self):
+        generation = 4
+        self.adapter = RecordingAdapter(4, lambda: False, lambda: generation, record=self.record,
+                                        playing_file=lambda: FIXTURE, position=lambda: 25, duration=lambda: 100)
+        tags = self.start()
+        row = self.adapter.session._origin
+        original = row._guard
+
+        def probe():
+            nonlocal generation
+            original()
+            if guard.call_count == 2:
+                generation = 5
+
+        guard = Mock(side_effect=probe)
+        row._guard = guard
+        dialog = Mock(return_value='selected')
+        self.assertEqual(self.adapter.search_subtitles(dialog, requested=True, origins=tags), 'stale')
+        dialog.assert_not_called()
+
+    def test_view_change_on_return_blocks_old_profile_focus(self):
+        generation = 4
+        self.adapter = RecordingAdapter(4, lambda: False, lambda: generation, record=self.record,
+                                        playing_file=lambda: FIXTURE, position=lambda: 25, duration=lambda: 100)
+        tags = self.start()
+        self.assertEqual(self.adapter.capture('onPlayBackStopped', origins=tags)(), EventResult.ACCEPTED)
+        fresh = self.reopen().widget_list(self.ref)
+        original = fresh['guard']
+
+        def switch():
+            nonlocal generation
+            original()
+            generation = 5
+
+        fresh['guard'] = switch
+        self.assertIsNone(self.adapter.return_index(self.ref, fresh, origins=tags))
