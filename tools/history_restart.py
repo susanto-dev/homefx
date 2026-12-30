@@ -14,9 +14,13 @@ from tools.private_checkpoint import PrivateCheckpoint
 from tools.reporting_restart import HISTORY_FILE, ReportingRestart
 
 
+def _checksum(data):
+    return hashlib.sha256(json.dumps(data, allow_nan=False).encode('ascii')).hexdigest()
+
+
 def _fingerprint(fields, plays):
     rows = [(key, value.isoformat()) for key, value in sorted(plays.items())]
-    return hashlib.sha256(json.dumps([fields, rows]).encode('ascii')).hexdigest()
+    return _checksum([fields, rows])
 
 
 class HistoryRestart(PrivateCheckpoint):
@@ -67,10 +71,11 @@ class HistoryRestart(PrivateCheckpoint):
         def record(intent):
             nonlocal failed, unsent
             if start:
-                fields = ['v1', *identity, intent.kind, intent.trakt_id, intent.operation,
+                fields = ['v2', *identity, intent.kind, intent.trakt_id, intent.operation,
                           intent.viewing_id, intent.watched_at.isoformat()]
                 try:
-                    self._save([*fields, _fingerprint(fields, session._plays)])
+                    pending = [*fields, _fingerprint(fields, session._plays)]
+                    self._save([*pending, _checksum(pending)])
                 except OSError:
                     failed = True
                     return None
@@ -93,7 +98,13 @@ class HistoryRestart(PrivateCheckpoint):
             session = HistoryCorrection(view, generation, self._sole, self._read, record)
             result = start(session)
         else:
-            if type(row) is not list or len(row) != 9 or row[0] != 'v1':
+            if type(row) is not list:
+                return 'unavailable'
+            # The legacy fingerprint needs a fresh history read to verify.
+            # Detect accidental damage to new records before using the title.
+            if len(row) == 10 and row[0] == 'v2' and _checksum(row[:-1]) == row[-1]:
+                row = row[:-1]
+            elif len(row) != 9 or row[0] != 'v1':
                 return 'unavailable'
             _, account, version, kind, title, operation, target, stamp, digest = row
             if type(version) is not int or (account, version) != identity:

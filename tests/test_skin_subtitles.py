@@ -126,3 +126,61 @@ class SkinSubtitleTests(TestCase):
         self.assertEqual(self.search(handle, dialog), SubtitleView('stale'))
         dialog.assert_not_called()
         self.assertEqual(self.source.recorded, (FILE,))
+
+    def test_final_card_probe_cannot_open_search_over_another_file(self):
+        self.check_last_probe('file')
+
+    def test_final_card_probe_cannot_open_search_after_shutdown(self):
+        self.check_last_probe('shutdown')
+
+    def test_final_card_probe_cannot_show_guidance_over_another_file(self):
+        self.check_last_probe('file', after_dialog=True)
+
+    def check_last_probe(self, change, *, after_dialog=False):
+        handle = self.start()
+        probe = Mock(return_value=self.scope)
+        self.catalogue._probe = probe
+        opening = []
+        self.search(handle, lambda: opening.append(probe.call_count))
+        target = probe.call_count if after_dialog else opening[0]
+        probe.reset_mock()
+
+        def interrupt():
+            if probe.call_count == target:
+                if change == 'shutdown':
+                    self.source._cancelled = lambda: True
+                else:
+                    self.source._recorder.items.append('/homefx-rehearsal/two.mp4')
+            return self.scope
+
+        probe.side_effect = interrupt
+        dialog = Mock(return_value=401)
+        result = self.search(handle, dialog)
+        self.assertEqual(dialog.call_count, int(after_dialog))
+        self.assertEqual(result, SubtitleView('stale'))
+
+    def test_identical_file_on_replacement_recorder_suppresses_guidance(self):
+        handle = self.start()
+
+        def replace():
+            self.source._recorder = type(self.source._recorder)()
+            self.source._recorder.items.append(FILE)
+            return 'selected'
+
+        self.assertEqual(self.search(handle, replace), SubtitleView('stale'))
+
+    def test_withdrawal_during_last_shutdown_probe_suppresses_guidance(self):
+        handle = self.start()
+        cancelled = Mock(return_value=False)
+        self.source._cancelled = cancelled
+        self.assertEqual(self.search(handle, lambda: 401).state, 'login_required')
+        target = cancelled.call_count
+        cancelled.reset_mock()
+
+        def revoke():
+            if cancelled.call_count == target:
+                self.catalogue.revoke(5)
+            return False
+
+        cancelled.side_effect = revoke
+        self.assertEqual(self.search(handle, lambda: 401), SubtitleView('stale'))

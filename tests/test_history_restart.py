@@ -1,6 +1,8 @@
 """Fabricated viewing history across process loss and explicit readback."""
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+import hashlib
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -57,6 +59,39 @@ class HistoryRestartTests(unittest.TestCase):
         self.confirm.assert_called_once()
         self.record.assert_called_once()
         self.assertEqual(self.record.call_args.args[0].viewing_id, LATEST[0])
+
+    def test_damaged_pending_correction_cannot_redirect_readback_or_enable_reporting(self):
+        flow = self.open()
+        self.assertEqual(flow.choose(TITLE, 'undo_latest', self.confirm), 'pending')
+        saved = json.loads(flow._path.read_text())
+        self.read.reset_mock()
+        for field, value in ((4, 53), (3, 'movie'), (6, 41), (7, PREVIOUS[1].isoformat()),
+                             (8, '0' * 64), (-1, None)):
+            with self.subTest(field=field):
+                damaged = saved.copy()
+                damaged[field] = value
+                data = json.dumps(damaged)
+                flow._path.write_text(data)
+                self.assertEqual(self.open().prompt_retry(self.confirm), 'unavailable')
+                self.assertEqual(ReportingRestart(self.profile, lambda: self.account).recovery(), 'pending')
+                self.assertEqual(flow._path.read_text(), data)
+                self.read.assert_not_called()
+                self.confirm.assert_called_once()
+                self.record.assert_called_once()
+
+    def test_legacy_removal_still_requires_exact_readback_without_replay(self):
+        flow = self.open()
+        self.assertEqual(flow.check(), 'idle')
+        fields = ['v1', *flow._identity(), 'episode', 52, 'undo_latest', 17, NOW.isoformat()]
+        rows = [[17, NOW.isoformat()], [41, PREVIOUS[1].isoformat()]]
+        digest = hashlib.sha256(json.dumps([fields, rows]).encode('ascii')).hexdigest()
+        flow._path.write_text(json.dumps([*fields, digest]))
+        self.assertEqual(self.open().check(), 'unchanged')
+        self.read.return_value = BEFORE
+        self.assertEqual(self.open().prompt_retry(self.confirm), 'still_watched')
+        self.assertEqual(self.open().check(), 'idle')
+        self.record.assert_not_called()
+        self.confirm.assert_not_called()
 
     def test_interrupted_mark_never_replays_even_with_retry_consent(self):
         self.read.return_value = BEFORE
