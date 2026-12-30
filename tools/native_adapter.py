@@ -4,6 +4,7 @@ Kodi callback names don't include these tags. Only a harness that independently
 knows the emitting dispatch can supply one. Matching files are never evidence
 of which dispatch emitted a notification.
 """
+from dataclasses import dataclass
 from inspect import getattr_static
 from threading import Lock
 from typing import NamedTuple
@@ -12,7 +13,7 @@ from weakref import WeakKeyDictionary, ref
 from tools.list_origin import _GuardedOrigin
 from tools.native_capture import CapturedCallbacks
 from tools.native_controls import PlaybackControls
-from tools.native_playback import EventError, EventResult, LocalSelection
+from tools.native_playback import EventError, EventResult, LocalSelection, _integer
 from tools.native_sampling import PositionSampler
 from tools.native_session import RecordingSession
 from tools.resume_handoff import record_resume
@@ -25,6 +26,13 @@ class _Origin:
     __slots__ = ('__weakref__',)
 
 
+@dataclass(slots=True)
+class _Coverage:
+    started_ns: int | None = None
+    observed: bool = False
+    eligible: bool = False
+
+
 class _Dispatch(NamedTuple):
     callbacks: CapturedCallbacks
     sampler: PositionSampler
@@ -32,6 +40,7 @@ class _Dispatch(NamedTuple):
     controls: PlaybackControls
     tracks: tuple | None
     resume_account: str | None
+    coverage: _Coverage
 
 
 class _Recorder:
@@ -66,6 +75,7 @@ class RecordingAdapter:
         self._resume_lock = Lock()
         self._resume_account = resume_account
         self._landing = None
+        self._terminal = None
         self._last = None
         self._origins = WeakKeyDictionary()
 
@@ -87,10 +97,16 @@ class RecordingAdapter:
             tracks = streams, record_track
         self._session = RecordingSession(self._player, generation, cancelled, current_generation,
                                          playing_file=playing_file)
+        self._evidence = ViewingEvidence(self._session, terminal_guard=self._verified_terminal)
 
     @property
     def session(self):
         return self._session
+
+    @property
+    def evidence(self):
+        """Pass directly to CompletionReview as played_through. Never observe twice."""
+        return self._evidence
 
     def __reduce__(self):
         raise TypeError('noncopyable_recording_adapter')
@@ -113,9 +129,10 @@ class RecordingAdapter:
                 raise ValueError('unbound_controls')
             origin = _Origin()
             self._landing = None
+            self._terminal = None
             self._last = ref(callbacks)
             self._origins[origin] = _Dispatch(callbacks, PositionSampler(callbacks), selection,
-                                              controls, tracks, resume_account)
+                                              controls, tracks, resume_account, _Coverage())
         return record(item, origin)
 
     def _resolve(self, origins):
@@ -126,19 +143,92 @@ class RecordingAdapter:
                 return self._origins.get(origins[0])
         return None
 
-    def capture(self, name, *, origins=()):
-        """Capture now, returning a one-shot delivery for the original attempt."""
-        dispatch = self._resolve(origins)
-        if dispatch is None:
-            return lambda: EventResult.INVALID
-        return dispatch.callbacks.callback(name)
+    def _same_profile(self, dispatch):
+        account = dispatch.resume_account
+        return (account is None and self._resume_account is None
+                or type(account) is str and type(self._resume_account) is str and self._resume_account == account)
 
-    def sample(self, *, origins=()):
-        """Read both timer values only for the tagged, still attached dispatch."""
+    def _verified_terminal(self, selection):
+        dispatch = self._terminal
+        return (dispatch is not None and dispatch.selection is selection and dispatch.coverage.eligible
+                and self._same_profile(dispatch) and self._attached(dispatch))
+
+    def _observe(self, dispatch, event, at_ns):
+        coverage = dispatch.coverage
+        if not (coverage.eligible and self._same_profile(dispatch)
+                and self.evidence.observe(dispatch.selection, event, at_ns) and self._same_profile(dispatch)):
+            coverage.eligible = False
+        return coverage.eligible
+
+    def _start(self, dispatch):
+        coverage = dispatch.coverage
+        if not coverage.observed and coverage.started_ns is not None:
+            coverage.observed = self._observe(dispatch, 'start', coverage.started_ns)
+        return coverage.observed
+
+    def capture(self, name, *, origins=(), at_ns=None):
+        """Supply monotonic capture times for AV start, pause and resume.
+
+        Delivery still reports the callback result. Missing observations leave
+        gaps in coverage. A terminal callback never supplies a timer reading.
+        """
+        dispatch = self._resolve(origins)
+        if dispatch is None or type(name) is not str:
+            return lambda: EventResult.INVALID
+        event = {'onAVStarted': 'start', 'onPlayBackPaused': 'pause', 'onPlayBackResumed': 'resume'}.get(name)
+        if event and at_ns is not None and not _integer(at_ns):
+            # A malformed pause cannot disappear between valid timer pairs.
+            if not dispatch.callbacks.terminal_captured:
+                dispatch.coverage.eligible = False
+            return lambda: EventResult.INVALID
+        callback = dispatch.callbacks.callback(name)
+        same_profile = self._same_profile(dispatch)
+
+        def deliver():
+            result = callback()
+            if result != EventResult.ACCEPTED:
+                return result
+            coverage = dispatch.coverage
+            if not same_profile or not self._same_profile(dispatch):
+                coverage.eligible = False
+            elif event == 'start':
+                coverage.started_ns = at_ns
+                coverage.eligible = True
+                # A synchronous AV start inside play() precedes dispatch
+                # acknowledgement. Defer its observation until resume or sample.
+                if dispatch.selection._dispatched:
+                    self._start(dispatch)
+            elif event is None:
+                self._terminal = dispatch
+            else:
+                self._observe(dispatch, event, at_ns)
+            return result
+
+        return deliver
+
+    def sample(self, *, origins=(), at_ns=None, seek=False):
+        """Read an independent timer pair. Mark every manual seek landing explicitly."""
         dispatch = self._resolve(origins)
         if dispatch is None:
             return EventResult.INVALID
-        return dispatch.sampler.sample()
+        if dispatch.callbacks.terminal_captured:
+            # A late poll cannot revise the last observation before the stop.
+            return EventResult.STALE
+        if type(seek) is not bool or at_ns is not None and not _integer(at_ns):
+            dispatch.coverage.eligible = False
+            return EventResult.INVALID
+        coverage = dispatch.coverage
+        if at_ns is not None and coverage.eligible and self._same_profile(dispatch):
+            self._start(dispatch)
+        else:
+            coverage.eligible = False
+        result = dispatch.sampler.sample()
+        if result == EventResult.ACCEPTED:
+            self._observe(dispatch, 'seek' if seek else 'sample', at_ns)
+        else:
+            # A failed timer pair cannot bridge two successful observations.
+            coverage.eligible = False
+        return result
 
     def _attached(self, dispatch):
         session = self.session
@@ -164,7 +254,7 @@ class RecordingAdapter:
             selection = dispatch.selection
             account = dispatch.resume_account
             origin = self.session._origin
-            evidence = ViewingEvidence(self.session)
+            coverage = dispatch.coverage
             accepted = False
 
             def current(sequence):
@@ -192,8 +282,15 @@ class RecordingAdapter:
             def guarded_prompt(*args):
                 return prompt(*args) if visible(1) else None
 
-            if not current(1) or not evidence.observe(selection, 'start', started_ns):
+            if not current(1) or not _integer(started_ns) or not coverage.eligible:
                 return stale
+            if coverage.started_ns is None:
+                coverage.started_ns = started_ns
+            if coverage.started_ns != started_ns or not self._start(dispatch):
+                return stale
+            # A pending or rejected choice must not be bypassed by an
+            # ordinary timer sample, even one that happens to read zero.
+            coverage.eligible = False
             decision, landing = record_resume(self.session, selection, account=account, as_of=as_of,
                                               read=fresh, prompt=guarded_prompt)
             accepted = landing is not None
@@ -203,7 +300,9 @@ class RecordingAdapter:
                 with self._lock:
                     if not current(1):
                         return stale
-                    self._landing = dispatch, evidence, landing, visible
+                    self._landing = dispatch, landing, visible
+            elif decision[0] in ('empty', 'completed'):
+                coverage.eligible = True
             return decision
         except EventError:
             return stale
@@ -216,11 +315,14 @@ class RecordingAdapter:
         with self._lock:
             if self._landing is None or self._landing[0] is not dispatch:
                 return False
-            _, evidence, landing, visible = self._landing
+            _, landing, visible = self._landing
             self._landing = None
         try:
-            return (visible(1) and dispatch.sampler.sample() == EventResult.ACCEPTED
-                    and visible(2) and landing.observe(evidence, at_ns) and visible(2))
+            if (visible(1) and dispatch.sampler.sample() == EventResult.ACCEPTED
+                    and visible(2) and landing.observe(self.evidence, at_ns) and visible(2)):
+                dispatch.coverage.eligible = True
+                return True
+            return False
         except EventError:
             return False
 

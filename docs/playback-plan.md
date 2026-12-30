@@ -97,6 +97,10 @@ Damaged records require review. Neither path resets the other.
 
 ### Completion and resume evidence
 
+Use [adapter evidence](progress.md#from-a-recording-to-next) for completion.
+Time AV start, pause, resume and samples in monotonic nanoseconds.
+Mark manual seek landings explicitly.
+
 At the same synthetic 80% stop, [completion review](../tools/completion_review.py)
 treats a simulated scrobble as watched, a pause as resumable and an unknown
 reply as pending. [Viewing evidence](../tools/viewing_evidence.py) tracks uninterrupted

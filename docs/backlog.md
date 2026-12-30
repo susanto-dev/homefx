@@ -33,7 +33,9 @@ P01 and P03 cover [personal sources](playback-plan.md#personal-sources-from-a-sa
 on both Video routes offline. R4 and R5 cover [Cloud](playback-plan.md#existing-cloud-download-from-video)
 confirmation and return. A [host link](playback-plan.md#supplied-host-link-from-video)
 requires a one-use action. A lost reply blocks resubmission across restart.
-P05 checks [resume](progress.md#tagged-resume-and-return) offline. Verify landing on TV.
+P05 connects [resume](progress.md#tagged-resume-and-return) to
+[continuous viewing and Next](progress.md#from-a-recording-to-next)
+offline. Verify landing and callback attribution on TV.
 P03 rejects swapped readers and late samples on Video. Home also checks
 [terminal events at dispatch](../tests/test_skin_discovery.py).
 [Supplied media](../tests/test_direct_media.py) and Cloud reject a

@@ -12,7 +12,7 @@ milestone needs the optional HomeFX skin or a provider account.
 | [Browsing and personal library](#browsing-and-personal-library) | 11 | 69% | 59–104 including skin |
 | [Trakt and account data](#trakt-and-account-data) | 8 | 64% | 25–43 |
 | [Real-Debrid](#real-debrid) | 6 | 47% | 22–37 |
-| [Sources and playback](#sources-and-playback) | 6 | 51% | 25–44 |
+| [Sources and playback](#sources-and-playback) | 6 | 52% | 25–44 |
 | [Distribution, quality and governance](#distribution-quality-and-governance) | 10 | 72% | 21–40 |
 | [Optional skin](#optional-skin) | 9 under B10 | 42% | 34–60 |
 | **All work counting B10 once** | **41** | **63%** | **152–268** |
@@ -22,6 +22,23 @@ skin. Together that is roughly **19–34 eight-hour days** for one engineer.
 This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
+
+### From a recording to Next
+
+P05 moves from 55% to 60%. The [recording journey](../tests/test_native_adapter_evidence.py)
+now carries the same viewing evidence from AV start through a verified
+landing, pauses and a tagged end. A confirmed synthetic completion can
+offer the next episode. A jump over the opening earns no credit for it.
+Use one adapter per synthetic profile. Pass `adapter.evidence` as
+`played_through` to the same completion reviewer at start and end.
+The caller must still keep generation, reporter ownership and correction
+checks current through submission and Next. The recording fixture must
+identify each callback independently and flag every manual seek.
+
+The 41-item mean moves from **62.74% to 62.86%**, still 63% rounded.
+The remaining 4–8 hours for P05 cover device checks, reporter isolation
+and correction handling. The account and history dependencies, separate
+write approval and critical path remain unchanged.
 
 ### Tagged resume and return
 
@@ -34,15 +51,14 @@ the choice explicitly. Use that tag for one `observe_landing` check.
 A mismatch spends the check. A terminal callback, changed profile or
 withdrawn row blocks confirmation. Return requires a delivered stop and
 a fresh view. The rehearsal issues no seek.
-P05 stays at 55% pending device landing and reporter verification.
-The critical path and overall estimate remain unchanged.
+Device landing and reporter verification remain open.
 
 ### Local title search
 
 [Search allocation](skin-plan.md#measure-local-title-search) fell from
 861,974 to 530,494 peak bytes on page 500 of a synthetic 10,000-title
 catalogue. S06 stays at 40% pending artwork rights and device measurements.
-The playback critical path and 62.74% overall estimate are unchanged.
+This measurement alone did not change the playback critical path.
 
 ### Manual subtitle selection
 
@@ -50,8 +66,7 @@ The [recording adapter](../tests/test_native_adapter_tracks.py) now carries
 an explicit embedded track choice through to the same recording and back
 to a reordered saved movie. Cancelling chooses nothing. A stop during the
 setter leaves the result uncertain. The offline recorder cannot confirm
-visible subtitles or synchronization, so P04 remains at 55% and the
-overall estimate holds at 62.74%.
+visible subtitles or synchronization, so P04 remains at 55%.
 
 ### Saved folder recovery and memory
 
@@ -303,7 +318,7 @@ owner choices in [decisions](decisions.md).
 | P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
 | P03 Native callbacks | 60% | 6–10 | P01, B01 | P02, P04 | **Offline** · Tagged callbacks and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
 | P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · Subtitle, seek and stop choices tied to the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
-| P05 Resume and reporting | 55% | 4–8 | P04, B06 | P06 | **Offline** · Measured stop recovery and completion bound to the original session | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
+| P05 Resume and reporting | 60% | 4–8 | P04, B06 | P06 | **Offline** · Tagged resume, measured coverage and completion through Next | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
 | P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · Successor, series revision and original play method checked through dispatch | Check verified completion, seek-only stop, cancellation and failure before Next. |
 
 ## Distribution, quality and governance

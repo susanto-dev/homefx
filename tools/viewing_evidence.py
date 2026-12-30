@@ -15,12 +15,17 @@ class ViewingEvidence:
     A resumed file must independently establish coverage from zero. No prior
     account progress, terminal event or wall time alone establishes viewing.
     Pass the instance as CompletionReview's played_through callback.
+    A recorder may require additional terminal attribution with a local,
+    read-only terminal_guard(selection). Run it outside the evidence lock.
     """
 
-    def __init__(self, session):
+    def __init__(self, session, *, terminal_guard=None):
         if type(session) is not RecordingSession:
             raise ValueError('invalid_session')
+        if terminal_guard is not None and not callable(terminal_guard):
+            raise ValueError('invalid_terminal_guard')
         self._session = session
+        self._terminal_guard = terminal_guard
         self._lock = Lock()
         self._selection = None
         self._valid = False
@@ -97,11 +102,13 @@ class ViewingEvidence:
 
     def __call__(self, title, generation, attempt, sample):
         """Only the very next correlated terminal event can use the prefix."""
+        selection = self._selection
+        if selection is None or self._terminal_guard is not None and self._terminal_guard(selection) is not True:
+            return False
         if not self._lock.acquire(blocking=False):
             return False
         try:
-            selection = self._selection
-            return (self._valid and selection is self._session.current
+            return (self._valid and selection is self._selection is self._session.current
                     and title == selection._identity and generation == selection._generation
                     and attempt == selection._attempt_id and selection._finished
                     and type(sample) is Observation and sample.state in ('ended', 'stopped')
