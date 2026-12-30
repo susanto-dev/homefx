@@ -109,11 +109,11 @@ with private restart checkpoints. Verify real service and device behavior separa
   before the first submission, release the unsent reservation only for
   the same profile. A vetoed retry retains the original uncertain result.
   [Restart tests](../tests/test_history_restart.py) also cover failed cleanup.
-- R4 checks for a pending resolution during account lookup and confirmation.
-  [Cancellation checks](../tests/test_direct_restart.py) cover a shutdown
-  during the journal read and account replacement during the last poll.
-  A cancelled request before dispatch leaves no pending marker. A lost
-  reply after dispatch still blocks replay across restart.
+- R4 [rejects changed Cloud dialog titles](../tests/test_widget_cloud.py)
+  before readback. [Host checks](../tests/test_direct_restart.py) cover
+  pending resolution at account lookup and confirmation, shutdown during
+  journal reads and late account changes. Cancellation before dispatch
+  leaves no marker. A lost reply blocks replay across restart.
   A blocked choice cannot authorize a second submission. A second picker
   [checks the durable marker](../tests/test_direct_overlap.py) during the
   simulated response without waiting on the first request's journal lock.

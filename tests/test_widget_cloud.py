@@ -122,6 +122,20 @@ class WidgetCloudTests(DebridFixture, TestCase):
         self.confirm.assert_not_called()
         self.assertEqual(self.source.cloud_recorded, ())
 
+    def test_replaced_movie_in_cloud_dialog_stops_before_readback(self):
+        self.network.responses.extend([ACCOUNT, download_page([1, 42], 2)])
+
+        def replace(metadata, *_):
+            metadata['trakt_id'] += 1
+            return True, True
+
+        self.confirm.side_effect = replace
+        self.assertNotEqual(self.discover(), 'accepted')
+        self.confirm.assert_called_once()
+        self.assertEqual(len(self.network.calls) - self.before, 2)
+        self.assertIsNone(self.source.cloud_callbacks)
+        self.assertEqual(self.source.cloud_recorded, ())
+
     def test_confirmation_grant_loss_blocks_readback_and_reentry(self):
         self.network.responses.extend([ACCOUNT, download_page([42], 1)])
         nested = []

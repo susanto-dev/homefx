@@ -97,6 +97,27 @@ class CloudGuards(unittest.TestCase):
             self.assertIsNone(self.group())
         self.confirm.assert_not_called()
 
+    def test_changed_episode_in_prompt_cannot_approve_original_download(self):
+        def approve(metadata, *_):
+            metadata['episode'] += 1
+            return True, True
+
+        self.confirm.side_effect = approve
+        self.assertIsNone(self.group())
+        self.assertEqual(self.title, TITLE)
+        self.session.downloads.assert_called_once_with()
+
+    def test_dialog_title_reused_during_download_readback_discards_approval(self):
+        def downloads():
+            if self.confirm.called:
+                self.confirm.call_args.args[0].clear()
+            return (self.entry,)
+
+        self.session.downloads.side_effect = downloads
+        self.assertIsNone(self.group())
+        self.assertEqual(self.title, TITLE)
+        self.assertEqual(self.session.downloads.call_count, 2)
+
     def test_both_title_and_rights_require_explicit_approval(self):
         for reply in (None, True, (False, True), (True, 1), (True, False)):
             self.confirm.return_value = reply
