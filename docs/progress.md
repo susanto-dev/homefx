@@ -23,6 +23,20 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Tagged resume and return
+
+The [offline recording adapter](../tests/test_native_adapter_resume.py)
+can offer a newer rewind, check the next independent timer pair and
+return to the saved movie after stop. Use one adapter per synthetic account. Keep
+the preceding tag for a local stop. After AV start, pass the new tag to
+`resume` with the fixture start time and fresh activity reader. Confirm
+the choice explicitly. Use that tag for one `observe_landing` check.
+A mismatch spends the check. A terminal callback, changed profile or
+withdrawn row blocks confirmation. Return requires a delivered stop and
+a fresh view. The rehearsal issues no seek.
+P05 stays at 55% pending device landing and reporter verification.
+The critical path and overall estimate remain unchanged.
+
 ### Local title search
 
 [Search allocation](skin-plan.md#measure-local-title-search) fell from

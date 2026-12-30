@@ -466,20 +466,18 @@ offers for that attempt, even if the original path returns. Only a tagged
 stop or error can then release the recorder. Matching paths cannot prove
 callback identity or distinguish two plays of the same file.
 
-The [callback bridge](../tools/native_callbacks.py) receives an attempt ID,
-account generation and sequence. A late movie end cannot finish a new
-episode. [Viewer controls](../tools/native_controls.py) stay with one choice.
-[Tagged returns](../tests/test_native_adapter_return.py) locate it once after stop. In the [manual subtitle journey](../tests/test_native_journey.py),
-cancelling resumes at the same position. [Embedded tracks](../tests/test_native_adapter_tracks.py)
-keep their original slots even with duplicate languages. Switching accounts
-blocks the setter. No restart, automatic search or download occurs.
+The [callback bridge](../tools/native_callbacks.py) checks attempt ID,
+generation and sequence. [Controls](../tools/native_controls.py) and
+[return after stop](../tests/test_native_adapter_return.py) belong to one attempt.
+[Cancel](../tests/test_native_journey.py) preserves position. [Tracks](../tests/test_native_adapter_tracks.py)
+keep distinct slots across duplicate languages. Account changes block selection.
+No restart, automatic search or download occurs.
 
-The [recording session](../tools/native_session.py) numbers each attempt.
-The [fixture adapter](../tools/native_adapter.py) binds an opaque dispatch
-tag to [one capture handle](../tools/native_capture.py) and sampler before
-recording. Missing, ambiguous and foreign tags fail. Kodi callback names
-and file equality cannot supply this evidence. Sequence events at capture.
-A second handle could reset the sequence, so retirement prevents rebinding.
+The [session](../tools/native_session.py) numbers attempts. Before recording,
+the [adapter](../tools/native_adapter.py) binds one opaque tag to a
+[capture handle](../tools/native_capture.py) and sampler. Reject missing,
+ambiguous or foreign tags. Sequence at capture and prevent rebinding.
+[Tagged resume](progress.md#tagged-resume-and-return) checks one independent sample.
 
 The [same-file replay tests](../tests/test_native_session_journey.py)
 cover synchronous AV start with lost acknowledgement. Only an accepted
