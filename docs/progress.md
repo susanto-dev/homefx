@@ -23,6 +23,22 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Retire a completed pause
+
+The [saved Video reviewer](../tools/widget_local_review.py) can now
+retire a matching local pause after verified completion. In the
+[offline rehearsal](../tests/test_widget_tagged_retirement.py), starting
+over and observing 840 seconds of a 900-second movie allows a simulated
+watched response to retire the earlier 75-second pause. These numbers
+describe a fixture. Seeking to 840 seconds or resuming over an unobserved
+prefix cannot supply the missing evidence.
+
+A newer rewind survives the older report. A lost response leaves a
+pending marker across restart. A confirmed response followed by a failed
+local save leaves the pause intact without sending the report again.
+The P05 and T06 estimates hold at 60% and 50%. Real callback attribution,
+reporting consent and recovery checks still govern the critical path.
+
 ### Restart a tagged Video recording
 
 The [restart rehearsal](../tests/test_widget_tagged_restart.py) stops a
