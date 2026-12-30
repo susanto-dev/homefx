@@ -1,0 +1,189 @@
+"""Read an actual Video fixture stop on a reopened, saved Home movie."""
+from dataclasses import replace
+from datetime import timedelta
+from unittest import TestCase
+from unittest.mock import Mock
+
+import test_local_restart as video
+from tools.skin_details import open_details
+from tools.skin_local_progress import saved_movie_progress
+from tools.skin_playlists import Playlist, PlaylistCatalogue, Title
+from tools.skin_progress import ProgressView
+from tools.skin_restart import SavedHome
+from tools.skin_view import home_window
+
+
+DENIED = ProgressView('unavailable')
+
+
+class SavedMovieProgressTests(TestCase):
+    def setUp(self):
+        case = self.video = video.LocalRestartTests()
+        self.addCleanup(case.doCleanups)
+        case.setUp()
+        self.scope = case.owner
+        movie = Title('movie', case.movie.identity['trakt_id'], 'Private movie')
+        self.pin = Playlist(1, 'Private', video.ACCOUNT, True, (movie, Title('show', 20, 'Series')))
+        home = SavedHome(case.path, self.catalogue())
+        home.rows.pin(1)
+        home.save()
+        case.start(position=127)
+        case.stop()
+        self.assertTrue(case.save())
+        self.catalog = self.catalogue()
+        self.home = SavedHome(case.path, self.catalog)
+        self.select()
+        self.restart = case.reopen_checkpoint()
+        self.read = Mock(wraps=case.reopen().widget_list)
+        self.grant = dict(authorized=True, generation=4, fixture=video.FILE, identity=case.movie.identity)
+
+    def catalogue(self):
+        return PlaylistCatalogue(*self.scope, [self.pin], lambda: self.scope)
+
+    def select(self, kind='movie', control=202):
+        rows = self.home.rows
+        title = next(item for item in self.pin.items if item.kind == kind)
+        self.selection = open_details(rows, home_window(rows, control), 1, kind, title.id)
+
+    def view(self, **changes):
+        options = dict(snapshot=self.video.preferences.widget_snapshot, read_list=self.read,
+                       grant=self.grant, edition=video.CUT, duration=7200, as_of=video.NOW)
+        return saved_movie_progress(self.home, self.selection, self.restart, **dict(options, **changes))
+
+    def during_read(self, change):
+        read = self.restart.read
+        observed = []
+
+        def observe(*args):
+            pause = read(*args)
+            change()
+            observed.append(pause)
+            return pause
+
+        self.restart.read = observe
+        self.assertEqual(self.view(), DENIED)
+        # Exceptions inside a fixture reader also produce a denial. Prove
+        # that the change ran successfully with a genuine pause in hand.
+        self.assertEqual(len(observed), 1)
+        self.assertIsNotNone(observed[0])
+
+    def test_only_the_checkpoint_projects_progress_and_a_new_stop_replaces_it(self):
+        self.assertEqual(self.view(), ProgressView('resume', 'Resume at 2:07 · Local'))
+        self.read.assert_called_once_with(self.video.ref)
+        self.select(control=201)
+        self.assertEqual(self.view(duration=7000), ProgressView('review_media', 'Check edition and duration'))
+        self.video.start(position=68)
+        self.video.stop()
+        later = video.NOW + timedelta(minutes=2)
+        self.assertTrue(self.video.save(later))
+        self.assertEqual(self.view(as_of=later), ProgressView('resume', 'Resume at 1:08 · Local'))
+
+    def test_wrong_grant_or_card_never_reaches_the_checkpoint(self):
+        self.restart.read = Mock()
+        for mismatch in (dict(authorized=1), dict(generation=5), dict(identity=dict(kind='movie', trakt_id=11)),
+                         dict(fixture='https://media.example/one.mp4')):
+            self.assertEqual(self.view(grant=dict(self.grant, **mismatch)), DENIED)
+        self.select('show', 201)
+        self.assertEqual(self.view(), DENIED)
+        self.restart.read.assert_not_called()
+
+    def test_matching_title_cannot_reuse_a_different_file_edition_or_owner(self):
+        self.assertEqual(self.view(edition='other'), DENIED)
+        self.assertEqual(self.view(grant=dict(self.grant, fixture='/homefx-rehearsal/other.mkv')), DENIED)
+        self.video.owner = ('synthetic-b', 4)
+        self.assertEqual(self.view(), DENIED)
+        self.video.owner = (video.ACCOUNT, 5)
+        self.assertEqual(self.view(), DENIED)
+
+    def test_hidden_saved_pin_cannot_be_reopened_by_an_unsaved_edit(self):
+        self.home.rows.hide(1)
+        self.home.save()
+        self.home.rows.pin(1)
+        self.select()
+        self.assertEqual(self.view(), DENIED)
+        self.read.assert_not_called()
+
+    def test_ordered_movie_page_must_match_before_read(self):
+        self.video.items.append(dict(type='movie', movie=dict(ids=dict(trakt=99), title='Extra')))
+        self.restart.read = Mock()
+        self.assertEqual(self.view(), DENIED)
+        self.restart.read.assert_not_called()
+
+    def test_account_change_during_read_clears_the_entire_display(self):
+        self.during_read(lambda: setattr(self, 'scope', ('synthetic-b', 4)))
+
+    def test_checkpoint_generation_change_during_read(self):
+        self.during_read(lambda: setattr(self.video, 'owner', (video.ACCOUNT, 5)))
+
+    def test_withdrawn_local_grant_during_read(self):
+        self.during_read(lambda: self.grant.update(authorized=False))
+
+    def test_initial_profile_probe_cannot_switch_the_requested_file(self):
+        self.grant['fixture'] = '/homefx-rehearsal/other.mkv'
+
+        def switch():
+            self.grant['fixture'] = video.FILE
+            return self.scope
+
+        self.catalog._probe = switch
+        self.assertEqual(self.view(), DENIED)
+        self.read.assert_not_called()
+
+    def test_video_result_changed_after_read_drops_the_status(self):
+        self.read = Mock(return_value=self.video.view)
+        self.during_read(lambda: self.video.view['items'].pop(0))
+
+    def test_last_video_guard_can_still_revoke_the_home_pin(self):
+        result = self.video.view
+        original = result['guard']
+        self.restart.read = Mock(wraps=self.restart.read)
+
+        def guard():
+            original()
+            if self.restart.read.called:
+                self.catalog.revoke(1)
+
+        self.assertEqual(self.view(read_list=lambda _: dict(result, guard=guard)), DENIED)
+        self.assertFalse(self.catalog._retains(1))
+
+    def test_home_probe_can_invalidate_video_even_when_the_pin_is_unchanged(self):
+        result = self.video.view
+        original = result['guard']
+        self.restart.read = Mock(wraps=self.restart.read)
+        disconnected = []
+
+        def disconnect():
+            if not disconnected:
+                self.video.store.disconnect()
+                disconnected.append(True)
+            return self.scope
+
+        def guard():
+            original()
+            if self.restart.read.called:
+                self.catalog._probe = disconnect
+
+        self.assertEqual(self.view(read_list=lambda _: dict(result, guard=guard)), DENIED)
+        self.assertTrue(disconnected)
+
+    def test_home_unpin_during_read(self):
+        self.during_read(lambda: self.home.rows.unpin(1))
+
+    def test_saved_revision_changes_in_another_editor_even_with_identical_pins(self):
+        other = SavedHome(self.video.path, self.catalogue())
+        self.during_read(other.save)
+
+    def test_video_selection_removed_during_read(self):
+        self.during_read(lambda: self.video.preferences.save(video.ACCOUNT, []))
+
+    def test_refresh_during_read_with_matching_identity_invalidates_old_view(self):
+        self.pin = replace(self.pin, name='New name')
+        self.during_read(lambda: self.home.refresh(self.catalogue()))
+
+    def test_stop_replaced_during_read_discards_the_old_position(self):
+        def rewind():
+            self.video.start(position=30)
+            self.video.stop()
+            self.assertTrue(self.video.save(video.NOW + timedelta(seconds=5)))
+
+        self.during_read(rewind)
