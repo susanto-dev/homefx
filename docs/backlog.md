@@ -76,9 +76,9 @@ synthetic reads. Device startup and rendering remain unmeasured.
 fixture reads from Home. External discovery and real playback remain disabled.
 [Explicit local selection](skin-plan.md#record-a-local-choice) now exercises the recording player
 and returns to the original filtered card after a correlated stop.
-The [recording controls](skin-plan.md#resume-and-subtitles-on-the-same-recording) now coordinate
-resume and manual subtitle requests. Kodi rendering,
-real Trakt discovery and distribution remain open. [Saved rows](skin-plan.md#reopen-a-saved-home)
+[Home controls](skin-plan.md#resume-and-subtitles-on-the-same-recording)
+recheck the recording after card validation before opening subtitle search.
+Verify rendering, discovery and distribution separately. [Saved rows](skin-plan.md#reopen-a-saved-home)
 now survive a synthetic restart. Check device storage and disconnect cleanup separately.
 
 The [first seven rulings](decisions.md#2026-12-29--owner-rulings-r1-through-r7)
@@ -97,7 +97,8 @@ share offline recovery. R2 supports whole shows from lists. [List replies](../te
 claiming success with a retry delay stay pending until readback.
 R3 rechecks the viewing before a manual removal retry. Never replay an
 unacknowledged Mark watched. [Ambiguous corrections](../tests/test_history_restart.py)
-survive restart. Verify Arctic focus and cancellation on device.
+survive restart. Check new records for damage before reading history.
+Verify Arctic focus and cancellation on device.
 
 [Home card actions](skin-plan.md#check-a-list-or-viewing-change-from-home) now rehearse R2 and R3
 with private restart checkpoints. Verify real service and device behavior separately.

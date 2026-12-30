@@ -713,11 +713,11 @@ reopen the selection. A display name or saved URL grants no edit rights.
   and again before recording the decision. Removing one viewing can leave
   the title watched.
 
-Use the same private restart journals as the Home rehearsal. Check the
-checksum on new pending list records before reading membership. If a
-field changes accidentally, preserve the damaged record and block both
-readback and retry. Older v1 and v2 records lack this check. A checksum
-cannot authenticate a journal supplied by someone else.
+Home and Video share private restart journals. Check list v3 and history
+v2 checksums before looking up the saved title. Preserve damaged records
+and block readback and retry. Older list v1/v2 and history v1 records
+lack this check. Checksums detect accidental changes and cannot
+authenticate a journal supplied by someone else.
 
 After an uncertain result, check the exact selection by readback only. A retry
 requires separate consent and fresh evidence. For a viewing removal,

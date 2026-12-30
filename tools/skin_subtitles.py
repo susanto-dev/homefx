@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from tools.skin_source import SkinSource
+from tools.source_grants import FixtureRecorder
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +39,33 @@ def search_subtitles(source, callbacks, open_dialog, *, requested):
     try:
         if not source.active(callbacks):
             return SubtitleView('stale')
+        menu, binding = source._menu, source._return
+        session = menu._local
+        # Pin the dispatch-time reader even when another reports the same file.
+        selection, recorder, reader, owner = callbacks._timer_binding
+        fixture = selection._selected._fixture
+
+        def current():
+            # Rebuilding the card can pump a file change or shutdown after
+            # the native checks. Only local observations follow cancellation.
+            card = binding[1]
+            try:
+                if not source.active(callbacks) or source._cancelled() is not False:
+                    return False
+                if source._rows.revision is not card._revision or not source._rows._snapshot()._retains(card._row_id):
+                    return False
+            except Exception:
+                return False
+            return (source._return is binding and source._menu is menu and menu._local is session
+                    and callbacks is source.local_callbacks and not callbacks.terminal_captured
+                    and callbacks._selection is session.current is selection
+                    and selection._session is owner and owner is not None and owner() is session
+                    and source._recorder is session._player is selection._player is recorder
+                    and type(recorder) is FixtureRecorder and selection._playing_file is session._playing_file is reader
+                    and FixtureRecorder.getPlayingFile(recorder) == fixture)
+
+        if not current():
+            return SubtitleView('stale')
         if not callable(open_dialog):
             return SubtitleView('unavailable', _MESSAGES['unavailable'])
 
@@ -46,11 +74,11 @@ def search_subtitles(source, callbacks, open_dialog, *, requested):
         def show():
             nonlocal vetoed
             # The native file and ownership probes can pump a view change.
-            vetoed = not source.active(callbacks)
+            vetoed = not current()
             return None if vetoed else open_dialog()
 
         result = source._menu.search_local_subtitles(callbacks, show, requested=True)
-        if vetoed or not source.active(callbacks):
+        if vetoed or not current():
             return SubtitleView('stale')
         return SubtitleView(result, _MESSAGES.get(result, ''))
     except Exception:  # Never display private recorder or fixture errors.
