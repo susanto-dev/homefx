@@ -366,6 +366,22 @@ advisories; a clean run is time-specific, not a guarantee of vulnerability absen
 
 ## Brand and release review
 
+On 30 December 2026 the widget guidance was checked against the
+[original design decision](decisions.md#original-homefx-identity). Use the
+current skin or browse HomeFX folders directly. Keep the [version and
+licence record](widget-mvp.md#skin-source-and-license-evidence) for
+compatibility. An inspected package is neither a prerequisite nor a grant
+of reuse rights.
+
+A local build with fabricated Development settings contained 466 files
+and 9,155 ZIP members across 228 package copies. A case-insensitive search
+of names and contents for the reference skin, a maintainer and the shortcut
+add-on, the Kodi mirror and the two optional source repositories found
+one matching member. Development Video's `development_info.py` recognizes
+the active skin locally to report its version. None of the 112 retained
+ZIPs matched. This text check cannot establish artwork provenance or
+clear redistribution rights.
+
 On 29 December 2026 the review of main at `841ea7a` covered 639 tracked
 files including tests, fixtures and skin XML, all 4,454 members of 111
 retained ZIPs, and a default local build of 456 files with 8,950 ZIP

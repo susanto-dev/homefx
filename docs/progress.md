@@ -3,7 +3,7 @@
 30 December 2026 · [Five-hour baseline #317](https://github.com/susanto-dev/homefx/pull/317) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
 **63% estimated engineering progress across 41 items.** The next device
-milestone is one saved Arctic row that survives restart. Native playback
+milestone is one saved widget row that survives restart. Native playback
 starts with one authorized local movie and one aired episode. Neither
 milestone needs the optional HomeFX skin or a provider account.
 
@@ -163,7 +163,7 @@ below are elapsed working time under those assumptions, excluding waits.
 
 | Milestone | Longest chain of remaining checks | Hours |
 |---|---|---:|
-| Arctic row and timing | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → T07 → Q04 | 19–32 |
+| Widget restart and timing | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → T07 → Q04 | 19–32 |
 | Local movie and episode | Q01 → R02 → R01 → B01 → P03 → P04 | 16–28 |
 | Conditional provider trial | Q01 → R02 → R01 → B01 → P03 → P04 → D06 | 21–37 |
 | Reporting through Next | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 | 27–47 |
@@ -174,7 +174,7 @@ below are elapsed working time under those assumptions, excluding waits.
 than the local player branch in this model. S07 then waits for P06 and the
 provider branch for full coverage. S09 also needs working Kodi windows,
 device evidence, rights and rollback. If access remains private or provider
-approval is deferred, report those paths as held. The current Arctic path
+approval is deferred, report those paths as held. The existing widget path
 can proceed independently. [Playback batches 2–6](playback-plan.md#implementation-batches)
 govern S07. The local-only rehearsal can skip D06.
 
@@ -224,7 +224,7 @@ owner choices in [decisions](decisions.md).
 | Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
 |---|---:|---:|---|---|---|---|
 | B01 Installation | 85% | 2–3 | R01 | T01, P03, R03 | **Built** · Kodi 21 manifests and separate ZIPs | Install Preview from repository 0.2.0 on a clean profile. Check Development stays separate. |
-| B02 Widgets and folders | 80% | 2–4 | T03 | B07, B09, T07, Q04 | **Trial** · Saved list and 100+ movies exercised | Reopen one Arctic row after restart. Verify finder focus, folder handoff and overlapping lists. |
+| B02 Widgets and folders | 80% | 2–4 | T03 | B07, B09, T07, Q04 | **Trial** · Saved list and 100+ movies exercised | Reopen one saved widget row after restart. Verify finder focus, folder handoff and overlapping lists. |
 | B03 Shows and episodes | 75% | 3–5 | T05 | B04 | **Built** · Season browsing and cross-season filters | Compare counts, unknown progress and refresh against a known series. |
 | B04 Continue Watching | 70% | 3–5 | B03, T04 | P06 | **Built** · Combined movie and episode rows | Verify partial progress, order and season focus separately from Next. |
 | B05 Save and remove | 60% | 3–6 | T06 | — | **Offline** · Fresh ownership before and after consent, including restart | Verify owner, membership and removal consent. Recover a lost reply without replay. |
@@ -232,7 +232,7 @@ owner choices in [decisions](decisions.md).
 | B07 Title search | 75% | 2–4 | B02 | B08 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
 | B08 Similar movies | 70% | 2–3 | B07 | — | **Built** · Related movie lookup | Check relevance, entitlement and Back on TV. |
 | B09 Dates and sorting | 75% | 2–3 | B02 | — | **Built** · UTC filters for missing and upcoming dates | Check inclusive day 30 and missing dates. Keep regional rules open. |
-| B10 Home layout | 42% | 34–60 subtotal | S09 | — | **Offline** · Arctic remains primary. Optional four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
+| B10 Home layout | 42% | 34–60 subtotal | S09 | — | **Offline** · Existing Kodi widgets first. Optional original four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
 | B11 Episode calendar | 70% | 2–4 | T05 | — | **Built** · Personal and selected-show views | Compare coverage, dates, entitlement and focus on TV. |
 
 ## Trakt and account data

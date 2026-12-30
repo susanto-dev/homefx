@@ -342,7 +342,7 @@ embedded Python interpreter version are separate requirements.
 
 | Target | Next evidence |
 |---|---|
-| Android and Google TV, Kodi 21.2 | Preserve the existing Arctic Zephyr Reloaded layout. Compare one saved row before and after a full restart. Record first usable titles, warm reopen, focus, Back, request counts and peak memory on the same device and dataset. |
+| Android and Google TV, Kodi 21.2 | Preserve the existing home layout. Compare one saved row before and after a full restart. Record first usable titles, warm reopen, focus, Back, request counts and peak memory on the same device and dataset. |
 | Linux and macOS | Repeat with a standard Kodi skin and check Python, SQLite, TLS trust, translated profile paths and private file permissions on each build. |
 | Windows | Check synthetic browsing separately. Private stores require POSIX permissions today. Review a Windows access-control implementation and test isolation before enabling account features. |
 | Other Kodi hosts | Check package availability, Python compatibility, storage isolation, TLS and player callbacks individually before advertising support. |

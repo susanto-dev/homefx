@@ -81,7 +81,7 @@ After merge and verified publication, install the current checksum-named
 Development Video update from the existing HomeFX File manager source. Fully
 restart Kodi and keep the existing login and saved lists. [HomeFX source](https://susanto-dev.github.io/homefx/)
 
-1. On Kodi 21.2 with Arctic: Zephyr - Reloaded 3.0.3, open an existing list with
+1. On Kodi 21.2 with your existing skin, open an existing list with
    more than 100 titles through **Browse selected lists (20 per page)**. Record
    approximate seconds from opening the list to usable titles after restart
    (cold).

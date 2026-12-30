@@ -46,7 +46,7 @@ Open **HomeFX Development Video → Widget folders → Shows and episodes (progr
 views read Trakt history) → saved list → show**, then choose one of the three
 folders above. The add-on's list selection does not create a skin row.
 
-In the existing Arctic: Zephyr - Reloaded skin's widget chooser, enter that same
+In your skin's widget chooser, enter that same
 terminal folder and choose **Use as widget**. Do not stop at the show/view chooser,
 which would display navigation choices. Follow the [existing skin picker steps](widget-setup.md#real-lists-in-development-video)
 and retain working rows. Those labels are supported by source inspection; the

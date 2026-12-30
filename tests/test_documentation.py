@@ -63,6 +63,22 @@ class DocumentationTests(unittest.TestCase):
                         parsed.feed(guide_page.render(path.read_text(encoding='utf-8')))
                         self.assertIn(fragment, parsed.ids, 'Missing heading anchor')
 
+    def test_guides_do_not_link_to_external_addon_packages_or_reference_skin(self):
+        for source in [*ROOT.glob('*.md'), *(ROOT / 'docs').rglob('*.md')]:
+            for href in markdown_links(source.read_text(encoding='utf-8')):
+                target = urlsplit(href)
+                if not target.netloc:
+                    continue
+                path = unquote(target.path).lower()
+                homefx = ((target.hostname == 'susanto-dev.github.io' and path.startswith('/homefx/'))
+                          or (target.hostname == 'github.com' and path.startswith('/susanto-dev/homefx/')))
+                with self.subTest(source=source.name, href=href):
+                    self.assertFalse(path.endswith('.zip') and not homefx)
+                    self.assertNotIn('skin.arctic.zephyr.mod', path)
+                    self.assertNotIn('script.skinshortcuts', path)
+                    self.assertNotIn('repository.cocoscrapers', path)
+                    self.assertNotIn('umbrellaplug.github.io', path)
+
     def test_readme_landing_and_guide_navigation_stay_connected(self):
         readme = set(markdown_links((ROOT / 'README.md').read_text(encoding='utf-8')))
         self.assertIn('docs/install.md', readme)

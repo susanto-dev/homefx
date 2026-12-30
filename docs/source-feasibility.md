@@ -12,19 +12,19 @@ intended movie or episode. Keep playback disabled until device review.
 
 ## What was checked
 
-The [CocoJoe2411 index](https://github.com/CocoJoe2411/repository.cocoscrapers/blob/46166a791cc9a792ceb678ab0e1960a43af7525f/zips/addons.xml)
+The CocoJoe2411 index at `46166a791cc9a792ceb678ab0e1960a43af7525f` (`zips/addons.xml`)
 lists module 1.0.32, but its repository entry points to a different account
-for updates. The [referenced feed](https://github.com/not-coco-joe/repository.cocoscrapers/blob/420ced4d2a11789e7821d2006eb67013d89a9417/zips/addons.xml)
-and [module manifest](https://github.com/not-coco-joe/repository.cocoscrapers/blob/420ced4d2a11789e7821d2006eb67013d89a9417/zips/script.module.cocoscrapers/addon.xml)
+for updates. The referenced not-coco-joe feed (`zips/addons.xml`)
+and module manifest (`zips/script.module.cocoscrapers/addon.xml`)
 agree on `script.module.cocoscrapers` 1.0.45. This explains the version
 choice. Publisher ownership and the provenance of an installed copy remain
 unverified.
 
-- Reviewed [the ZIP](https://github.com/not-coco-joe/repository.cocoscrapers/blob/420ced4d2a11789e7821d2006eb67013d89a9417/zips/script.module.cocoscrapers/script.module.cocoscrapers-1.0.45.zip)
+- Reviewed the ZIP
   at revision `420ced4d2a11789e7821d2006eb67013d89a9417` in memory.
   It contained 98 entries and measured 367,569 bytes. SHA-256
   `45abbf2134b7c7f545cc9d9a1e378a64d51764aba5fe0a3e4cb1e58573b87521`.
-- The packaged manifest and [changelog](https://github.com/not-coco-joe/repository.cocoscrapers/blob/420ced4d2a11789e7821d2006eb67013d89a9417/zips/script.module.cocoscrapers/changelog.txt)
+- The packaged manifest and changelog (`zips/script.module.cocoscrapers/changelog.txt`)
   matched their repository copies after CRLF normalization. Only metadata
   and selected Python syntax were inspected. No installation, import,
   provider query, account access or playback occurred.

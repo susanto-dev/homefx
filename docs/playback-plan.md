@@ -6,7 +6,7 @@ player. Existing widgets and the installed skin remain the browsing surface.
 
 For each batch, preserve Kodi directory routes across skins and use the
 [Android-first verification plan](development.md#platform-verification). Test
-return focus from an existing Arctic widget and from the add-on directory
+return focus from an existing Kodi widget and from the add-on directory
 independently. Keep the custom skin optional.
 
 ## Responsibilities and first live path

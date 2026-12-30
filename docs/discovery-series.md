@@ -60,7 +60,7 @@ after a failure starts over, even when only the last season failed.
 Keep the existing login and saved lists. Continue beyond show metadata only
 if you want to read Trakt history.
 
-1. On Kodi 21.2 with Arctic: Zephyr - Reloaded 3.0.3, use **Search this title
+1. On Kodi 21.2 with your existing skin, use **Search this title
    (Trakt)** on a saved show. If possible, choose a result outside your selected
    lists. Check that a normal click still opens show metadata.
 2. Use **Browse seasons (reads Trakt history)**. Open a regular season, switch
