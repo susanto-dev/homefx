@@ -23,6 +23,22 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Next on a long show
+
+P06 stays at 60%. A synthetic 5,000-episode Next offer took **49.7 ms**
+on this host, down from **60.3 ms** at `ffe2e0c` (about 18% less time).
+These are medians of 16 alternating batches per version with three offers
+per batch. Use the [long-show fixture](../tests/test_widget_next.py) with
+4,998 watched episodes before the completed episode and its proposed
+successor. Time `WidgetNextTests.offer` with approval and no correction.
+Exclude fixture setup. The regression case instead corrects the first
+episode during approval and checks that the second read vetoes Next.
+
+The adapter copies only required fields and present optional evidence.
+It builds the completed identity only for matching coordinates. Both
+full reads remain. TV latency, rendering and playback remain unmeasured,
+so hours and dependencies hold.
+
 ### Returning to a saved movie
 
 The [recording adapter](../tests/test_native_adapter_return.py) now uses

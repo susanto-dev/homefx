@@ -24,10 +24,6 @@ class WidgetSeries:
     guard: Callable
 
 
-_FIELDS = ('kind', 'show_id', 'season', 'episode', 'trakt_id', 'release_at', 'release_status',
-           'watched', 'aired_unwatched', 'progress', 'last_played', 'id')
-
-
 def _series_rows(snapshot, show_id, *, detach):
     """Validate every row. Only outgoing evidence needs a detached projection."""
     if (type(snapshot.as_of) is not datetime or snapshot.as_of.tzinfo is not timezone.utc
@@ -47,7 +43,17 @@ def _series_rows(snapshot, show_id, *, detach):
                                            or pause > snapshot.as_of)):
             return None
         if detach:
-            result.append({key: row[key] for key in _FIELDS if key in row})
+            # Project required fields once. Never copy display metadata or
+            # introduce absent optional fields in the detached evidence.
+            item = {'kind': row['kind'], 'show_id': row['show_id'], 'season': row['season'],
+                    'episode': row['episode'], 'trakt_id': row['trakt_id'], 'release_at': release,
+                    'release_status': row['release_status'], 'watched': row['watched'],
+                    'aired_unwatched': row['aired_unwatched'], 'progress': row['progress']}
+            if 'last_played' in row:
+                item['last_played'] = pause
+            if 'id' in row:
+                item['id'] = row['id']
+            result.append(item)
     return result
 
 

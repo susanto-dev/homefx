@@ -741,7 +741,8 @@ to the same synthetic account and generation. No real history is written.
 
 Only a confirmed synthetic scrobble on a tagged episode end can lead to
 a [Next prompt](../tools/widget_next.py). Supply a known successor and
-complete series evidence. A filtered widget can omit watched episodes.
+complete series evidence. Filtered rows can omit watched episodes.
+[Time both reads](progress.md#next-on-a-long-show).
 Recheck reporting ownership after each interaction before polling the view.
 After consent check both Trakt IDs, watched state and air dates again.
 A new series revision voids Next even for matching IDs. Preserve confirmed
