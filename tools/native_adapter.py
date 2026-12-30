@@ -106,19 +106,51 @@ class RecordingAdapter:
             return EventResult.INVALID
         return dispatch.sampler.sample()
 
+    def _attached(self, dispatch):
+        session = self.session
+        with session._lock:
+            return (not session._choosing and session._current is dispatch.selection
+                    and session._controls is dispatch.controls and session._callbacks is dispatch.callbacks
+                    and dispatch.controls._selection is dispatch.callbacks._selection is dispatch.selection)
+
     def search_subtitles(self, open_dialog, *, requested, origins=()):
         """A viewer request belongs to the dispatch that opened the controls."""
         if requested is not True:
             return 'ignored'
         dispatch = self._resolve(origins)
-        if (dispatch is None or dispatch.controls._selection is not dispatch.selection
-                or self.session.controls is not dispatch.controls):
+        if dispatch is None or not self._attached(dispatch):
             return 'stale'
-        return dispatch.controls.search_subtitles(open_dialog, requested=True)
+        origin = self.session._origin
+        vetoed = False
+
+        def current():
+            return (self._attached(dispatch) and self.session._origin is origin
+                    and not dispatch.callbacks.terminal_captured)
+
+        def guarded_dialog():
+            nonlocal vetoed
+            if (origin is not None and not origin.valid()) or not current():
+                vetoed = True
+                return None
+            return open_dialog()
+
+        if origin is not None and not origin.valid():
+            return 'stale'
+        if not current():
+            return 'stale'
+        outcome = dispatch.controls.search_subtitles(guarded_dialog, requested=True)
+        if vetoed or (origin is not None and not origin.valid()) or not current():
+            return 'stale'
+        return outcome
 
     def return_index(self, source_ref, result, *, origins=()):
         """Consume the saved return only after delivery of this tag's terminal event."""
         dispatch = self._resolve(origins)
-        if dispatch is None or not dispatch.callbacks.terminal_accepted:
+        if dispatch is None or not dispatch.callbacks.terminal_accepted or not self._attached(dispatch):
             return None
-        return self.session.return_index(dispatch.selection, source_ref, result)
+        origin = self.session._origin
+        index = self.session.return_index(dispatch.selection, source_ref, result)
+        # The last owner check may have removed this saved list.
+        if index is not None and origin.locate(source_ref, result) == index and self._attached(dispatch):
+            return index
+        return None

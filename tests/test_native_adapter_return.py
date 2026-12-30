@@ -78,3 +78,35 @@ class AdapterReturnTests(WidgetDirectoryFixture, TestCase):
             self.assertIsNone(self.adapter.return_index(self.ref, fresh, origins=tags))
         self.assertEqual(self.adapter.return_index(self.ref, fresh, origins=replay), 0)
         self.assertEqual(self.record.call_count, 2)
+
+    def test_detached_callbacks_at_dialog_entry_or_exit_veto_search(self):
+        armed = False
+
+        def file():
+            if armed:
+                self.adapter.session._callbacks = None
+            return FIXTURE
+
+        self.adapter = RecordingAdapter(4, lambda: False, lambda: 4, record=self.record,
+                                        playing_file=file, position=lambda: 25, duration=lambda: 100)
+        tags = self.start()
+        armed = True
+        dialog = Mock(return_value='selected')
+        self.assertEqual(self.adapter.search_subtitles(dialog, requested=True, origins=tags), 'stale')
+        dialog.assert_not_called()
+
+    def test_detached_controls_discard_selection(self):
+        tags = self.start()
+
+        def dialog():
+            self.adapter.session._controls = None
+            return 'selected'
+
+        self.assertEqual(self.adapter.search_subtitles(dialog, requested=True, origins=tags), 'stale')
+
+    def test_saved_list_withdrawal_blocks_search(self):
+        tags = self.start()
+        self.preferences.save('synthetic-a', [])
+        dialog = Mock(return_value='selected')
+        self.assertEqual(self.adapter.search_subtitles(dialog, requested=True, origins=tags), 'stale')
+        dialog.assert_not_called()
