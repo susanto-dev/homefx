@@ -321,10 +321,27 @@ map at `9680fa2`. They exclude rendering and network access.
 | Title 9999, 1 | 856,979 | 2,225 | 3,848–4,244 | 2,491–2,644 |
 | absent, 1 | 856,239 | 1,781 | 2,403–2,964 | 545–808 |
 
-A fully matching prefix can settle the page at a list boundary. Otherwise
+A fully matching prefix can now settle the page inside a list. Otherwise
 an earlier name may refer to a later match. Preserve that earlier position
 and collect memberships across all accessible lists. A broad last page
-still needs the whole matching set. Its peak increased by 496 bytes.
+still needs the whole matching set. The table above describes the earlier version.
+
+A follow-up against `ce878aa` uses positive movie IDs and negative show
+IDs only inside the temporary lookup. Both input IDs are strictly positive.
+The second pass still collects every accessible membership. On CPython
+3.12.14, 31 alternating calls per version with the same fixtures gave these
+medians. Each timing pass ran without tracing. A separate allocation pass
+followed garbage collection. The comparison checked kinds, IDs, names and
+list memberships in order.
+
+| Query and page | Previous bytes | Revised bytes | Previous µs | Revised µs |
+|---|---:|---:|---:|---:|
+| Title, 1 | 17,206 | 7,718 | 915 | 736 |
+| Title, 500 | 861,974 | 530,494 | 3,141 | 2,558 |
+| 1, 100 | 374,946 | 273,594 | 2,585 | 2,173 |
+| Title 9999, 1 | 2,225 | 2,113 | 1,953 | 1,745 |
+| absent, 1 | 1,781 | 1,781 | 755 | 744 |
+
 Repeat on the target hardware before drawing conclusions about TV latency.
 
 ### Preview a title shared by many lists

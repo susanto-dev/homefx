@@ -63,6 +63,31 @@ class TitleSearchTests(TestCase):
         self.assertEqual(tuple(item for item, _ in catalogue.search_titles('find')), titles)
         self.assertEqual(catalogue.search_titles('find', page=2), ())
 
+    def test_full_page_inside_a_list_keeps_later_memberships_and_distinct_kinds(self):
+        limit = 2 ** 63 - 1
+        titles = tuple(Title(kind, i, 'Match') for i in (*range(1, 10), limit)
+                       for kind in ('movie', 'show'))
+        other = Title('movie', 10, 'Other')
+        later = Title('movie', 10, 'Match too')
+        catalogue = PlaylistCatalogue(*SCOPE, [
+            Playlist(1, 'First', 'viewer', True, (*titles, other)),
+            Playlist(2, 'Later', 'creator', False, (Title('show', limit, 'Alias'), later)),
+        ], self.current)
+        first, second = catalogue.find()
+        expected = tuple((item, (first,)) for item in titles[:-1]) + ((titles[-1], (first, second)),)
+        self.assertEqual(catalogue.search_titles('match'), expected)
+        self.assertEqual(catalogue.search_titles('match', page=2), ((later, (first, second)),))
+
+        def withdraw():
+            if self.current.call_count == 2:
+                catalogue.revoke(1)
+            return SCOPE
+
+        self.current.reset_mock()
+        self.current.side_effect = withdraw
+        self.assertEqual(catalogue.search_titles('match'), ((later, (second,)),))
+        self.assertEqual(self.current.call_count, 2)
+
     def test_last_page_of_full_catalogue_is_reachable(self):
         entries = [Playlist(i + 1, 'Synthetic', 'viewer', True,
                             tuple(Title('movie', n, 'Sample') for n in range(i * 2000 + 1, i * 2000 + 2001)))

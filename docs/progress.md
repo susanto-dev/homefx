@@ -23,6 +23,13 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Local title search
+
+[Search allocation](skin-plan.md#measure-local-title-search) fell from
+861,974 to 530,494 peak bytes on page 500 of a synthetic 10,000-title
+catalogue. S06 stays at 40% pending artwork rights and device measurements.
+The playback critical path and 62.74% overall estimate are unchanged.
+
 ### Manual subtitle selection
 
 The [recording adapter](../tests/test_native_adapter_tracks.py) now carries
