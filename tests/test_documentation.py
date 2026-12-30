@@ -34,6 +34,19 @@ def markdown_links(source):
                 yield child.attrGet('href')
 
 
+def external_package_link(href):
+    target = urlsplit(href)
+    host = (target.hostname or '').rstrip('.')
+    if not host:
+        return False
+    path = unquote(target.path).lower()
+    homefx = ((host == 'susanto-dev.github.io' and path.startswith('/homefx/'))
+              or (host == 'github.com' and path.startswith('/susanto-dev/homefx/')))
+    identifiers = ('skin.arctic.zephyr.mod', 'script.skinshortcuts',
+                   'repository.cocoscrapers', 'umbrellaplug.github.io')
+    return (path.endswith('.zip') and not homefx) or any(name in host or name in path for name in identifiers)
+
+
 def local_target(source, href):
     """Map project GitHub links to checkout files; external URLs stay unchecked."""
     parsed = urlsplit(href)
@@ -66,18 +79,15 @@ class DocumentationTests(unittest.TestCase):
     def test_guides_do_not_link_to_external_addon_packages_or_reference_skin(self):
         for source in [*ROOT.glob('*.md'), *(ROOT / 'docs').rglob('*.md')]:
             for href in markdown_links(source.read_text(encoding='utf-8')):
-                target = urlsplit(href)
-                if not target.netloc:
-                    continue
-                path = unquote(target.path).lower()
-                homefx = ((target.hostname == 'susanto-dev.github.io' and path.startswith('/homefx/'))
-                          or (target.hostname == 'github.com' and path.startswith('/susanto-dev/homefx/')))
                 with self.subTest(source=source.name, href=href):
-                    self.assertFalse(path.endswith('.zip') and not homefx)
-                    self.assertNotIn('skin.arctic.zephyr.mod', path)
-                    self.assertNotIn('script.skinshortcuts', path)
-                    self.assertNotIn('repository.cocoscrapers', path)
-                    self.assertNotIn('umbrellaplug.github.io', path)
+                    self.assertFalse(external_package_link(href))
+
+    def test_package_references_cover_hosts_and_paths(self):
+        self.assertTrue(external_package_link('//UmbrellaPlug.GitHub.io/omega/'))
+        self.assertTrue(external_package_link('https://example.org/skin%2earctic.zephyr.mod/'))
+        self.assertTrue(external_package_link('https://example.org/other.ZIP?download=1'))
+        self.assertFalse(external_package_link('https://susanto-dev.github.io/homefx/preview.zip'))
+        self.assertFalse(external_package_link('https://creativecommons.org/licenses/by-nc-sa/3.0/'))
 
     def test_readme_landing_and_guide_navigation_stay_connected(self):
         readme = set(markdown_links((ROOT / 'README.md').read_text(encoding='utf-8')))
