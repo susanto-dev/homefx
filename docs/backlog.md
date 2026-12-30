@@ -21,22 +21,19 @@ without downloads.
   Public guide wording verified after #285. Keep artwork rights,
   third-party terms and the R7 licence decision open.
 
-**Video first.** Keep [existing Kodi widgets](widgets.md) on Android as the
-first acceptance path. B10 and Q04 [platform checks](development.md#platform-verification)
-reject alternate entry points. Device verification remains open. Optional skin work must not delay the plugin.
+**Video first.** Verify [Kodi widgets](widgets.md) on Android before
+the optional skin. B10 and Q04 [platform checks](development.md#platform-verification)
+reject alternate entry points.
 
-B10, P04 and Q04 now cover a [selected movie return](playback-plan.md#return-to-a-selected-list)
-and a first-open versus reopen comparison for saved widgets and paged
-directories. Check actual focus, Back, memory and timing on Android with
-the installed skin before claiming device acceptance. The [episode journey](playback-plan.md#return-to-a-selected-episode)
-also checks changing progress, filtered return and disconnected saved links.
-Compare the cost of opening seasons and episodes separately on TV.
-P01 and P03 now connect [personal source selection](playback-plan.md#personal-sources-from-a-saved-video-row)
-to both Video routes offline. R4 and R5 also cover an
-[existing Cloud download](playback-plan.md#existing-cloud-download-from-video)
-through explicit confirmation and return focus. A [supplied host link](playback-plan.md#supplied-host-link-from-video)
-now requires a separate one-use action. A lost synthetic resolution
-reply blocks another submission across restart.
+B10, P04 and Q04 compare first open and reopen for saved widgets and paged
+folders. Verify [movie return](playback-plan.md#return-to-a-selected-list),
+Back, focus, timing and memory on device. [Episode return](playback-plan.md#return-to-a-selected-episode)
+covers changed progress, filters and disconnects. Time seasons and episodes separately.
+P01 and P03 cover [personal sources](playback-plan.md#personal-sources-from-a-saved-video-row)
+on both Video routes offline. R4 and R5 cover [Cloud](playback-plan.md#existing-cloud-download-from-video)
+confirmation and return. A [host link](playback-plan.md#supplied-host-link-from-video)
+requires a one-use action. A lost reply blocks resubmission across restart.
+P05 checks [resume](progress.md#tagged-resume-and-return) offline. Verify landing on TV.
 P03 rejects swapped readers and late samples on Video. Home also checks
 [terminal events at dispatch](../tests/test_skin_discovery.py).
 [Supplied media](../tests/test_direct_media.py) and Cloud reject a
