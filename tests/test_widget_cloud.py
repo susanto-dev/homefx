@@ -237,6 +237,18 @@ class WidgetCloudTests(DebridFixture, TestCase):
         self.check_final_withdrawal(change)
         self.assertNotEqual(self.generation, self.initial.generation)
 
+    def test_last_membership_read_cannot_change_the_video_generation_and_record(self):
+        calls = 0
+
+        def change():
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                self.generation += 1
+
+        self.check_final_withdrawal(change)
+        self.assertNotEqual(self.generation, self.initial.generation)
+
     def test_video_owner_can_withdraw_saved_row_after_provider_check(self):
         armed = False
 

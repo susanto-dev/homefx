@@ -398,6 +398,12 @@ class WidgetSource:
                 if not self._owned() or not self._cloud_owned():
                     return None
 
+                def generation_current():
+                    # Use the original menu's pure generation flag. No view
+                    # callbacks may follow the final membership check.
+                    generation = menu._current()
+                    return type(generation) is int and generation == self._generation
+
                 def record():
                     self._preparing = None
                     handle = menu.cloud_callbacks
@@ -413,7 +419,7 @@ class WidgetSource:
                             # Bracket that probe with saved-row checks before
                             # the non-pumping grant and rights snapshots.
                             and view_current() and self._owned() and view_current()
-                            and self._grant_current()
+                            and generation_current() and self._grant_current()
                             and self._cloud_owned()
                             and self._cloud.authorized(title.copy(), reference) is True
                             and self._same_account() and attached())
