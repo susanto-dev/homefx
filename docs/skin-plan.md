@@ -31,7 +31,7 @@ Keep the existing Video and recovery work moving alongside this track.
 | S01 | Original four-tab layout, independent | [Home.xml](../skin/1080i/Home.xml) and [focus tests](../tests/test_skin_home.py) cover the static 1080p sample. Check Kodi rendering, Back, safe areas and focus on TV later. |
 | S02 | Playlist discovery and preview, independent | [Catalogue](../tools/skin_playlists.py) and [tests](../tests/test_skin_playlists.py) cover synthetic owner, public, foreign private and revoked lists. Verify real Trakt identifiers, permissions, pagination and limits separately. |
 | S03 | Local row controls, after S02 | [Row model](../tools/skin_home.py) and [tests](../tests/test_skin_rows.py) cover preview, pin, order, hide, restore and remove in memory. [Restart checks](#reopen-a-saved-home) use private temporary profiles. Verify actual device storage separately. |
-| S04 | Connect S01–S03 with an offline Video adapter | [Focus adapter](../tools/skin_view.py) and [journeys](../tests/test_skin_view.py) map XML controls to safe headers and restore reordered rows by ID. Next, connect actual Video folders and test loading, denial and revocation on Kodi. |
+| S04 | Connect S01–S03 with an offline Video adapter | [Focus adapter](../tools/skin_view.py) and [journeys](../tests/test_skin_view.py) map XML controls to safe headers and restore reordered rows by ID. [Saved folders](#open-a-saved-video-folder) now exercise Video readers offline. Test on Kodi. |
 | S05 | Public list discovery and personal list refresh, after S02 and S04 | [Reference previews](../tools/skin_reference.py) and [refresh tests](../tests/test_skin_rows.py) exercise creator, visibility and revocation changes. Verify real URL formats and permission responses separately. Keep online access gated. |
 | S06 | Home performance and artwork, after S04 | [Visible row checks](../tests/test_skin_window.py) bound the local work. Measure cold and warm startup, time to first usable row, request counts and peak memory. Check account isolation before any cache reuse. Use original placeholders until artwork rights are verified. |
 | S07 | Details, progress and return navigation, after S04 and playback batches 2–6 | Test Continue Watching, Next, episode details and explicit source choice with the recording player. Recheck history corrections and return focus. |
@@ -39,6 +39,20 @@ Keep the existing Video and recovery work moving alongside this track.
 | S09 | Acceptance after S05–S08 | Owner TV checks, privacy after restart, large mixed lists, disconnect, rollback and distribution review. Check package capacity and immutable history before any release. |
 
 ## Current evidence and limits
+
+### Open a saved Video folder
+
+[Visit a pin](../tools/skin_folder.py) with the fabricated Video preferences
+and library from the [folder tests](../tests/test_skin_folder.py). Clear
+old labels while loading. Only a current Home pin matching an already
+saved Video selection can open. Resolve its opaque reference by list ID.
+Filter the guarded mixed list before slicing 20 cards and compare their
+identities in order with Home. The rehearsal accepts up to 2,000 titles.
+
+Back restores the same pin after a reorder. Replace the whole view on
+failure or withdrawal, including adjacent labels. The guard checks local
+access. Remote changes, asynchronous Kodi windows, focus and rendering
+still need separate verification.
 
 The offline adapter follows Home, My List and Search focus IDs. A lost
 selection leaves focus unset instead of opening a neighbouring row.
