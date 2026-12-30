@@ -18,7 +18,7 @@ without downloads.
   on view loss. A profile switch blocks title reads and the picker.
   A changed empty list or clock failure blocks automatic search.
 - **G02, G03, Q01, Q02, R02, R03** — Follow the [brand and release review](security.md#brand-and-release-review).
-  Public guide wording verified after #285. Keep artwork rights,
+  Guides checked after #285. Keep artwork rights,
   third-party terms and the R7 licence decision open.
 
 B04, B11 and T07 share a [midnight recovery check](progress-workloads.md#recover-across-midnight).
@@ -27,7 +27,7 @@ Verify [Kodi widgets](widgets.md) before the optional skin.
 B10 and Q04 [platform checks](development.md#platform-verification)
 reject alternate entry points.
 
-B10, P04 and Q04 compare cold and warm opens, Back and focus on device.
+B10, P04, Q04 test cold and warm opens, Back and focus on TV.
 Verify [movie](playback-plan.md#return-to-a-selected-list) and
 [episode](playback-plan.md#return-to-a-selected-episode) return.
 Time seasons and episodes separately. B04 and P03 now share a
@@ -61,11 +61,11 @@ read cancels the pending choice or landing. Verify actual device timing
 and cross-device freshness separately.
 R9C covers [original](../tests/test_widget_retirement.py) and
 [tagged](progress.md#retire-a-completed-pause) stops.
-Verify storage failures and resume prompts on device.
+Test storage errors and resume on TV.
 P05 and P06 require [completion evidence](playback-plan.md#completion-from-a-saved-video-row)
 from the original recorder. Reject detached readers through acknowledgement.
 [Personal](progress.md#next-from-a-personal-source) and [saved Next](progress.md#next-from-a-saved-episode) recheck both episodes.
-[Home Next](skin-plan.md#confirm-next) needs TV focus checks. Keep autoplay off.
+Check [Video cost](progress.md#rechecking-a-long-series) and [Home focus](skin-plan.md#confirm-next) on TV. No autoplay.
 D05 rechecks the saved row and grant before Cloud recording.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
