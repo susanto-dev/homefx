@@ -39,7 +39,8 @@ policy. Each title retains one exact file and edition. Any concurrent save
 can still interrupt a pending resume check. The older single entry lacks
 a separate title key and keeps its original replacement rules through the
 first successful write. A newer different title can replace that legacy
-entry during conversion.
+entry during conversion. Its timestamp survives as a lower bound for
+new titles so a delayed stop cannot restore a completed pause.
 
 P05 remains at the offline ceiling of 60%. Real reporting and device
 checks still govern the 27–47 hour reporting path. No dependencies or

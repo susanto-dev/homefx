@@ -50,8 +50,14 @@ def _stamp(owner, row):
     elif (row[0] != 'v1-retired' or row[5] is not None
           or not _seconds(row[6], MAX_SECONDS) or not row[6]):
         raise ValueError
-    at = datetime.fromisoformat(row[4])
-    if not _utc(at) or at.isoformat() != row[4]:
+    return _time(row[4])
+
+
+def _time(value):
+    if type(value) is not str:
+        raise ValueError
+    at = datetime.fromisoformat(value)
+    if not _utc(at) or at.isoformat() != value:
         raise ValueError
     return at
 
@@ -61,17 +67,19 @@ _MAX_TITLES = 32
 
 def _entries(owner, data, key):
     if data == ['v1']:
-        return {}
+        return {}, None
     if type(data) is not list or not data:
         raise ValueError
     if data[0] != 'v2':
         # A legacy stop has no separate title key. Keep its original
         # single-slot replacement rules until the next successful write.
-        _stamp(owner, data)
-        return {key: data}
-    if (len(data) != 3 or type(data[1]) is not list or not 1 <= len(data[1]) <= _MAX_TITLES
-            or data[2] != _digest(data[1])):
+        # Preserve the last global clock even if a different movie
+        # replaces this legacy row. A delayed stop must not revive it.
+        return {key: data}, _stamp(owner, data)
+    if (len(data) != 4 or type(data[1]) is not list or not 1 <= len(data[1]) <= _MAX_TITLES
+            or data[3] != _digest(data[:3])):
         raise ValueError
+    floor = None if data[2] is None else _time(data[2])
     entries = {}
     for item in data[1]:
         if type(item) is not list or len(item) != 2:
@@ -79,9 +87,11 @@ def _entries(owner, data, key):
         title, row = item
         if not _valid_digest(title) or title in entries:
             raise ValueError
-        _stamp(owner, row)
+        stamp = _stamp(owner, row)
+        if floor is not None and stamp < floor:
+            raise ValueError
         entries[title] = row
-    return entries
+    return entries, floor
 
 
 class LocalRestart(PrivateCheckpoint):
@@ -197,10 +207,10 @@ class LocalRestart(PrivateCheckpoint):
         def commit(owner, data):
             if owner != self._owner:
                 return False
-            entries = _entries(owner, data, key)
+            entries, floor = _entries(owner, data, key)
             old = entries.get(key)
             if old is None:
-                if retire or len(entries) >= _MAX_TITLES:
+                if retire or len(entries) >= _MAX_TITLES or floor is not None and at <= floor:
                     return False
             else:
                 previous = _stamp(owner, old)
@@ -213,7 +223,8 @@ class LocalRestart(PrivateCheckpoint):
             if old != row or data[0] != 'v2':
                 entries[key] = row
                 rows = [[title, value] for title, value in entries.items()]
-                self._save(['v2', rows, _digest(rows)])
+                updated = ['v2', rows, floor.isoformat() if floor is not None else None]
+                self._save([*updated, _digest(updated)])
             return True
 
         return self._transaction(commit) is True
@@ -234,7 +245,8 @@ class LocalRestart(PrivateCheckpoint):
 
         def inspect(owner, data):
             key, target = _target(owner, identity, fixture, edition, episode_id)
-            row = _entries(owner, data, key).get(key)
+            entries, _ = _entries(owner, data, key)
+            row = entries.get(key)
             if row is None:
                 return None
             at = _stamp(owner, row)
