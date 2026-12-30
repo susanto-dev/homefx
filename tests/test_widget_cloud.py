@@ -237,7 +237,25 @@ class WidgetCloudTests(DebridFixture, TestCase):
         self.check_final_withdrawal(change)
         self.assertNotEqual(self.generation, self.initial.generation)
 
-    def check_final_withdrawal(self, during_view=None):
+    def test_video_owner_can_withdraw_saved_row_after_provider_check(self):
+        armed = False
+
+        def arm():
+            nonlocal armed
+            armed = True
+
+        def current_video():
+            nonlocal armed
+            if armed:
+                armed = False
+                self.data.reopen().select_lists([])
+            return self.generation
+
+        self.source._current = current_video
+        self.check_final_withdrawal(during_provider=arm)
+        self.assertFalse(self.movie.valid())
+
+    def check_final_withdrawal(self, during_view=None, *, during_provider=None):
         self.load()
         current = self.provider.current_generation
         recover = self.provider.recovery
@@ -252,7 +270,9 @@ class WidgetCloudTests(DebridFixture, TestCase):
         def withdraw():
             result = current()
             if ready:
-                if during_view is not None:
+                if during_provider is not None:
+                    during_provider()
+                elif during_view is not None:
                     guard = self.movie._guard
 
                     def leave():

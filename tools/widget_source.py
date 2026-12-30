@@ -408,9 +408,12 @@ class WidgetSource:
                             and recheck(self._provider, self._stopped, self._generation) == 'ready'
                             and confirmed()
                             and _blocked_owner(self._stopped, self._provider.current_generation, self._generation) is None
-                            # The provider clock can withdraw the saved row.
-                            # Finish with a local grant snapshot after the view.
-                            and view_current() and self._owned() and self._grant_current()
+                            # The provider clock can withdraw the view, and
+                            # checking the Video owner can change membership.
+                            # Bracket that probe with saved-row checks before
+                            # the non-pumping grant and rights snapshots.
+                            and view_current() and self._owned() and view_current()
+                            and self._grant_current()
                             and self._cloud_owned()
                             and self._cloud.authorized(title.copy(), reference) is True
                             and self._same_account() and attached())
