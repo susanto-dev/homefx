@@ -96,7 +96,8 @@ class EpisodeOriginTests(WidgetDirectoryFixture, unittest.TestCase):
         with patch('tools.episode_origin._series_rows', wraps=_series_rows) as validate:
             self.assertEqual(origin.locate(self.source, dict(view, guard=fresh), final_check=owner), 0)
         validate.assert_called_once()
-        self.assertEqual((original.call_count, fresh.call_count, owner.call_count), (2, 2, 2))
+        # Only the trusted original reader runs again after the last owner check.
+        self.assertEqual((original.call_count, fresh.call_count, owner.call_count), (3, 2, 2))
 
     def test_final_probe_revalidates_every_episode_and_allows_consistent_progress(self):
         class Alias(str):
