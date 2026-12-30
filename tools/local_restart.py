@@ -1,4 +1,4 @@
-"""Private single-stop rehearsal for synthetic local Video recordings only."""
+"""Private per-title rehearsal for synthetic local Video recordings only."""
 from datetime import datetime
 from hashlib import sha256
 import json
@@ -29,7 +29,11 @@ def _target(owner, identity, fixture, edition, episode_id):
             raise ValueError
     elif episode_id is not None:
         raise ValueError
-    return _digest([owner, title, fixture, edition, episode_id])
+    return _digest([owner, title]), _digest([owner, title, fixture, edition, episode_id])
+
+
+def _valid_digest(value):
+    return type(value) is str and len(value) == 64 and all(c in '0123456789abcdef' for c in value)
 
 
 def _stamp(owner, row):
@@ -37,7 +41,7 @@ def _stamp(owner, row):
     # does not authenticate a file supplied by an untrusted party.
     if (type(row) is not list or len(row) != 8
             or not _integer(row[2], 1) or tuple(row[1:3]) != owner
-            or type(row[3]) is not str or len(row[3]) != 64 or type(row[4]) is not str
+            or not _valid_digest(row[3]) or type(row[4]) is not str
             or _digest(row[:-1]) != row[-1]):
         raise ValueError
     if row[0] == 'v1':
@@ -52,12 +56,42 @@ def _stamp(owner, row):
     return at
 
 
+_MAX_TITLES = 32
+
+
+def _entries(owner, data, key):
+    if data == ['v1']:
+        return {}
+    if type(data) is not list or not data:
+        raise ValueError
+    if data[0] != 'v2':
+        # A legacy stop has no separate title key. Keep its original
+        # single-slot replacement rules until the next successful write.
+        _stamp(owner, data)
+        return {key: data}
+    if (len(data) != 3 or type(data[1]) is not list or not 1 <= len(data[1]) <= _MAX_TITLES
+            or data[2] != _digest(data[1])):
+        raise ValueError
+    entries = {}
+    for item in data[1]:
+        if type(item) is not list or len(item) != 2:
+            raise ValueError
+        title, row = item
+        if not _valid_digest(title) or title in entries:
+            raise ValueError
+        _stamp(owner, row)
+        entries[title] = row
+    return entries
+
+
 class LocalRestart(PrivateCheckpoint):
-    """Keep one measured stop. Bind a pure current-account probe at construction.
+    """Keep one measured stop per title. Bind a pure current-account probe at construction.
 
     Call save before returning focus. The supplied UTC instant and edition
     are fixture attestations. A checkpoint never issues a seek or a report.
     """
+
+    _byte_limit = 16384
 
     def __init__(self, profile, current):
         super().__init__(profile, 'simulated-local-stop.json', current)
@@ -156,25 +190,30 @@ class LocalRestart(PrivateCheckpoint):
 
     def _store(self, target, at, position, duration, verified, *, retire=False):
         """Commit either recorder's observation under the same monotonic stop policy."""
-        row = ['v1-retired' if retire else 'v1', *self._owner, target, at.isoformat(), position, duration]
+        key, exact = target
+        row = ['v1-retired' if retire else 'v1', *self._owner, exact, at.isoformat(), position, duration]
         row.append(_digest(row))
 
-        def commit(owner, old):
+        def commit(owner, data):
             if owner != self._owner:
                 return False
-            if old == ['v1']:
-                if retire:
+            entries = _entries(owner, data, key)
+            old = entries.get(key)
+            if old is None:
+                if retire or len(entries) >= _MAX_TITLES:
                     return False
             else:
                 previous = _stamp(owner, old)
                 if at < previous or at == previous and old != row:
                     return False
-                if retire and (old[3] != target or old[6] != duration):
+                if retire and (old[3] != exact or old[6] != duration):
                     return False
             if verified() is not True:
                 return False
-            if old != row:
-                self._save(row)
+            if old != row or data[0] != 'v2':
+                entries[key] = row
+                rows = [[title, value] for title, value in entries.items()]
+                self._save(['v2', rows, _digest(rows)])
             return True
 
         return self._transaction(commit) is True
@@ -193,10 +232,14 @@ class LocalRestart(PrivateCheckpoint):
         if not self._owns(account, generation):
             return None
 
-        def inspect(owner, row):
+        def inspect(owner, data):
+            key, target = _target(owner, identity, fixture, edition, episode_id)
+            row = _entries(owner, data, key).get(key)
+            if row is None:
+                return None
             at = _stamp(owner, row)
             if (row[0] == 'v1' and owner == self._owner and self._owns(account, generation)
-                    and row[3] == _target(owner, identity, fixture, edition, episode_id)):
+                    and row[3] == target):
                 return Activity(account, generation, identity, edition, row[6], at, row[5], True)
             return None
 

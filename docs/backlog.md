@@ -55,13 +55,13 @@ Verify landing, subtitles, focus and cancellation on Android.
 subtitle, stop and resume actions after profile changes. Verify offline resume on the Galaxy S23
 after approval. Managed copies remain deferred.
 R9C also [compares a reopened stop](../tests/test_widget_restart_comparison.py)
-with a separate synthetic Trakt observation when available. A newer local
+with a synthetic Trakt observation when available. A newer local
 rewind can invalidate a completion. A changed activity during a private
 read cancels the pending choice or landing. Verify actual device timing
 and cross-device freshness separately.
 R9C covers [original](../tests/test_widget_retirement.py) and
 [tagged](progress.md#retire-a-completed-pause) stops.
-Test storage errors and resume on TV.
+Check [pauses](progress.md#keep-separate-pauses) and storage on TV.
 P05 and P06 require [completion evidence](playback-plan.md#completion-from-a-saved-video-row)
 from the original recorder. Reject detached readers through acknowledgement.
 [Personal](progress.md#next-from-a-personal-source) and [saved Next](progress.md#next-from-a-saved-episode) recheck both episodes.

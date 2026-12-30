@@ -77,6 +77,23 @@ class TaggedRetirementTests(WidgetDirectoryFixture, TestCase):
         else:
             self.assertEqual(activity.position, position)
 
+    def test_second_movie_reopens_after_first_completes_and_old_callback_arrives(self):
+        self.items.insert(1, {'type': 'movie', 'movie': {'ids': {'trakt': 11}, 'title': 'Second'}})
+        first = self.origin
+        self.origin = ListOrigin(self.ref, self.reopen().widget_list(self.ref), 1)
+        second = self.pause(215, STOP + timedelta(seconds=20))
+        self.assertEqual(Recording(self, self.origin).decide(), ('resume', 215))
+        self.origin = first
+        self.assertEqual(Recording(self, first).decide(), ('resume', 75))
+        self.finish()
+        self.assertEqual(self.report(), ('watched', True))
+        self.assertFalse(self.old.save(STOP + timedelta(seconds=10)))
+        self.assert_pause(None)
+        self.items.reverse()
+        other = ListOrigin(self.ref, self.reopen().widget_list(self.ref), 1)
+        self.assertEqual(other.identity, second.origin.identity)
+        self.assertEqual(Recording(self, other).decide(), ('resume', 215))
+
     def test_measured_start_over_retires_one_pause_before_return_and_blocks_late_save(self):
         self.start()
         self.assertEqual(self.widget.resume(edition='cut', duration=900, as_of=NOW, origins=self.tags,

@@ -89,9 +89,13 @@ class LocalRestartTests(WidgetDirectoryFixture, TestCase):
         ref = data.ref, data.item, 1, 'aired_unwatched'
         origin = EpisodeOrigin(ref, data.library.widget_episodes(*ref), 0)
         ident = origin._item[-1]
+        self.start(position=120)
+        self.stop()
+        self.assertTrue(self.save())
         self.start(origin=origin)
         self.stop()
         self.assertTrue(self.save())
+        self.assertEqual(self.load().position, 120)
         self.assertIsNone(self.load(identity=origin.identity))
         self.assertIsNone(self.load(identity=origin.identity, episode_id=ident + 1))
         self.assertEqual(self.load(identity=origin.identity, episode_id=ident).position, 2700)
@@ -230,13 +234,78 @@ class LocalRestartTests(WidgetDirectoryFixture, TestCase):
         self.menu.take_focus(self.handle, self.ref, self.view)
         self.assertFalse(self.save())
 
+    def test_independent_title_clocks_and_rewind_survive_interleaved_recorders(self):
+        self.items.insert(1, {'type': 'movie', 'movie': {'ids': {'trakt': 11}, 'title': 'Other'}})
+        other = ListOrigin(self.ref, self.reopen().widget_list(self.ref), 1)
+        self.start()
+        self.stop()
+        self.assertTrue(self.save())
+        first = self.restart
+        self.restart = self.reopen_checkpoint()
+        self.start(origin=other, position=1200)
+        self.stop()
+        self.assertTrue(self.save(NOW - timedelta(minutes=2)))
+        self.restart = first
+        self.start(position=100)
+        self.stop()
+        self.assertTrue(self.save(NOW + timedelta(minutes=1)))
+        self.assertEqual(self.load().position, 100)
+        self.assertEqual(self.load(identity=other.identity).position, 1200)
+        self.owner = ('synthetic-b', 4)
+        self.assertIsNone(self.load(account=self.owner[0], identity=other.identity))
+        self.owner = (ACCOUNT, 4)
+        self.assertEqual(self.load(identity=other.identity).position, 1200)
+
+    def test_single_slot_upgrade_keeps_exact_match_and_rejects_delayed_stop(self):
+        self.start()
+        self.stop()
+        self.assertTrue(self.save())
+        path = self.restart._path
+        legacy = json.loads(path.read_text())[1][0][1]
+        path.write_text(json.dumps(legacy))
+        self.assertEqual(self.load().position, 2700)
+        self.assertIsNone(self.load(edition='other'))
+        self.assertFalse(self.save(NOW - timedelta(minutes=1)))
+        self.assertEqual(json.loads(path.read_text()), legacy)
+        self.assertTrue(self.save())
+        self.assertEqual(self.load().position, 2700)
+        self.assertEqual(json.loads(path.read_text())[0], 'v2')
+
+    def test_full_private_profile_preserves_all_titles_and_allows_a_rewind(self):
+        self.items[1:] = [{'type': 'movie', 'movie': {'ids': {'trakt': 11 + i}, 'title': f'Movie {i}'}}
+                          for i in range(32)]
+        view = self.reopen().widget_list(self.ref)
+        movies = [ListOrigin(self.ref, view, i) for i in range(33)]
+        for i, movie in enumerate(movies):
+            self.start(origin=movie, position=100 + i)
+            self.stop()
+            self.assertEqual(self.save(), i < 32)
+        self.assertIsNone(self.load(identity=movies[-1].identity))
+        self.start(origin=movies[0], position=40)
+        self.stop()
+        self.assertTrue(self.save(NOW + timedelta(minutes=1)))
+        self.assertEqual(self.load().position, 40)
+        for i in range(1, 32):
+            self.assertEqual(self.load(identity=movies[i].identity).position, 100 + i)
+
+    def test_lost_entry_cannot_silently_erase_another_pause(self):
+        self.start()
+        self.stop()
+        self.assertTrue(self.save())
+        path = self.restart._path
+        data = json.loads(path.read_text())
+        data[1].clear()
+        path.write_text(json.dumps(data))
+        self.assertIsNone(self.load())
+        self.assertFalse(self.save(NOW + timedelta(minutes=1)))
+
     def test_damage_to_sample_or_missing_file_cannot_be_silently_replaced(self):
         self.start()
         self.stop()
         self.assertTrue(self.save())
         path = self.restart._path
         row = json.loads(path.read_text())
-        row[5] += 1
+        row[1][0][1][5] += 1
         path.write_text(json.dumps(row))
         self.assertIsNone(self.load())
         self.assertFalse(self.save(NOW + timedelta(seconds=1)))
