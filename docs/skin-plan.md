@@ -107,6 +107,29 @@ two local preview calls and returned 40 cards. This bounds presentation
 work after loading the catalogue. It does not measure network, rendering,
 cache or TV startup time.
 
+## Show a saved movie pause
+
+The [offline reader](../tools/skin_local_progress.py) can show one
+verified local pause on a reopened Home movie card. Use a visible saved
+pin and the first window of its matching Video list. Supply trusted
+fixture readers for the same profile and an explicit local grant for
+the exact movie and file. The layout and stop must share the same
+private directory. After the interactive checks, read the current Home
+scope from a separate local flag. That flag, the Video account and the
+saved list probes must be pure local reads.
+
+The [restart rehearsal](../tests/test_skin_local_progress.py) saves a
+127-second stop in Video. After reopening Home and the private journal,
+the card shows “Resume at 2:07 · Local”. A new rewind changes the label
+to 1:08. A duration mismatch asks for review. A hidden saved pin, changed
+profile, revoked list, changed file or replaced checkpoint withholds
+the position. These checks cover one synchronous presentation. Refresh
+before displaying again. No position comes from the card itself.
+
+This adapter only returns a display value. Kodi rendering, startup
+latency and changes during asynchronous display still need device checks.
+It does not prompt, seek or create a new playback route.
+
 ## Return from details
 
 S07 uses the [original visible card](../tools/skin_details.py) to open a
