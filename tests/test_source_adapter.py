@@ -108,6 +108,7 @@ class SourceAdapterTests(TestCase):
 
     def test_tagged_configuration_rejects_second_recorder_or_missing_probes(self):
         for changes in (dict(local_player=Mock(), local_fixture=self.fixture), dict(local_fixture=object()),
+                        dict(local_fixture=replace(self.fixture, record=None)),
                         dict(local_fixture=replace(self.fixture, position=None)),
                         dict(local_fixture=replace(self.fixture, record_track=None))):
             with self.assertRaises(ValueError):
@@ -145,6 +146,60 @@ class SourceAdapterTests(TestCase):
         self.picker.assert_not_called()
         self.record.assert_not_called()
 
+    def test_closing_picker_at_record_entry_allows_delayed_start_stop_and_reopen(self):
+        visible = True
+
+        def close(*_):
+            nonlocal visible
+            visible = False
+
+        self.record.side_effect = close
+        self.assertEqual(self.choose(view_current=lambda: visible), ('accepted', None))
+        tags = (self.record.call_args.args[1],)
+        self.assertEqual(self.adapter.capture('onAVStarted', origins=tags)(), EventResult.ACCEPTED)
+        stop = self.adapter.capture('onPlayBackStopped', origins=tags)
+        self.assertEqual(self.choose(), ('busy', None))
+        self.assertEqual(stop(), EventResult.ACCEPTED)
+        self.record.side_effect = None
+        self.assertNotEqual(tags, self.start())
+
+    def test_releasing_title_and_grants_at_record_entry_allows_synchronous_callbacks(self):
+        title = EPISODE.copy()
+        rows = [grant(FIXTURE)]
+        events = []
+
+        def close(item, tag):
+            title.clear()
+            rows.clear()
+            for name in ('onAVStarted', 'onPlayBackStopped'):
+                events.append(self.adapter.capture(name, origins=(tag,))())
+
+        self.record.side_effect = close
+        result = self.menu.choose(title, scope='local', local=lambda _: rows, supplied=self.supplied,
+                                  cloud=self.cloud, picker=lambda *_: 0)
+        self.assertEqual(events, [EventResult.ACCEPTED, EventResult.ACCEPTED])
+        self.assertEqual(result, ('accepted', None))
+        self.record.side_effect = None
+        self.start()
+
+    def test_record_entry_keeps_shutdown_and_generation_checks(self):
+        for reason in ('cancelled', 'owner'):
+            with self.subTest(reason=reason):
+                self.cancelled, self.owner = False, 4
+                menu = SourceHandoff(4, lambda: self.cancelled, lambda: self.owner, local_fixture=self.fixture)
+
+                def interrupt(*_):
+                    if reason == 'owner':
+                        self.owner += 1
+                    else:
+                        self.cancelled = True
+
+                self.record.side_effect = interrupt
+                self.assertEqual(menu.choose(EPISODE, local=[grant(FIXTURE)], supplied=[], cloud=[],
+                                             picker=lambda *_: 0), ('start_uncertain', None))
+                tags = (self.record.call_args.args[1],)
+                self.assertEqual(menu.local_adapter.capture('onAVStarted', origins=tags)(), EventResult.TERMINAL)
+
     def test_restoring_grant_in_later_reader_does_not_revive_detached_local_choice(self):
         selected = self.local.return_value[1]
 
@@ -160,6 +215,52 @@ class SourceAdapterTests(TestCase):
         self.assertTrue(selected['authorized'])
         self.record.assert_not_called()
         self.start()
+
+    def test_native_probes_cannot_restore_a_grant_withdrawn_by_the_previous_probe(self):
+        for probe, restore in (('generation', 'view'), ('generation', 'cancelled'),
+                               ('cancelled', 'view'), ('view', 'cancelled')):
+            with self.subTest(probe=probe, restore=restore):
+                row = grant(FIXTURE)
+                picked = revoked = False
+                checks = 0
+
+                def pick(*_):
+                    nonlocal picked
+                    picked = True
+                    return 1
+
+                def change(name):
+                    nonlocal revoked
+                    if not revoked and name == probe:
+                        row['authorized'] = False
+                        revoked = True
+                    elif revoked and name == restore:
+                        row['authorized'] = True
+
+                def owner():
+                    nonlocal checks
+                    if picked:
+                        checks += 1
+                        if checks == 2:  # First owner probe inside the native session.
+                            change('generation')
+                    return 4
+
+                def cancelled():
+                    if checks >= 2:
+                        change('cancelled')
+                    return False
+
+                def visible():
+                    if checks >= 2:
+                        change('view')
+                    return True
+
+                menu = SourceDiscovery(4, cancelled, owner, local_fixture=self.fixture)
+                result = menu.choose(EPISODE, local=lambda _: [grant(SECOND), row], supplied=self.supplied,
+                                     cloud=self.cloud, picker=pick, view_current=visible)
+                self.assertTrue(revoked)
+                self.assertEqual(result, ('cancelled', None))
+                self.record.assert_not_called()
 
     def test_owner_drift_after_start_blocks_timers_controls_and_other_routes(self):
         tags = self.start()

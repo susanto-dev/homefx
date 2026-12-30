@@ -85,21 +85,50 @@ class _TaggedLocal:
         return self._run(None, None, self._adapter.return_index, source_ref, result, origins=origins)
 
 
+def _observe_grants(grants, callback, *args):
+    """Latch any change either side of a probe, even if the next one undoes it."""
+    if grants is None:
+        return callback(*args)
+    grants.current()
+    try:
+        return callback(*args)
+    finally:
+        grants.current()
+
+
 class _DispatchGuard:
     """Check the live menu identity only while its reservation is held."""
 
-    def __init__(self, cancelled):
+    def __init__(self, cancelled, current_generation):
         self.cancelled = cancelled
+        self._current = current_generation
+        self.finish_choice()
+
+    def finish_choice(self):
         self.choice = None
-        self.local_current = None
+        self.local_grants = self.local_view = None
+
+    def generation(self):
+        return _observe_grants(self.local_grants, self._current)
 
     def __call__(self):
+        grants = self.local_grants
+        if grants is not None and not grants.current():
+            return True
         stop = self.cancelled()
         choice = self.choice
         if stop is not False or choice is None:
             return stop
-        if self.local_current is not None and self.local_current() is not True:
-            return True
+        if grants is not None:
+            if not grants.current():
+                return True
+            if self.local_view is not None:
+                # Close the view check with a shutdown probe. Neither may
+                # restore a grant withdrawn during the previous callback.
+                if self.local_view() is not True or not grants.current():
+                    return True
+                if self.cancelled() is not False or not grants.current():
+                    return True
         identity, title = choice
         return _title(identity) != title
 
@@ -126,13 +155,23 @@ class SourceHandoff:
         self._resume_account = resume_account
         self._landing = self._previous_local = None
         self._last_local = False
-        self._dispatch_guard = _DispatchGuard(cancelled)
+        self._dispatch_guard = _DispatchGuard(cancelled, current_generation)
         self._tagged = None
         if local_fixture is not None:
-            if type(local_fixture) is not LocalFixture or local_player is not None:
+            if (type(local_fixture) is not LocalFixture or local_player is not None
+                    or not callable(local_fixture.record)):
                 raise ValueError('invalid_local_fixture')
-            adapter = RecordingAdapter(generation, self._dispatch_guard, current_generation,
-                                       record=local_fixture.record, playing_file=local_fixture.playing_file,
+            record, finish_choice = local_fixture.record, self._dispatch_guard.finish_choice
+
+            def record_local(item, tag):
+                # The adapter has bound this dispatch. The picker may close
+                # before a synchronous AV start. Keep shutdown and owner
+                # probes live without polling the old menu or its grants.
+                finish_choice()
+                return record(item, tag)
+
+            adapter = RecordingAdapter(generation, self._dispatch_guard, self._dispatch_guard.generation,
+                                       record=record_local, playing_file=local_fixture.playing_file,
                                        position=local_fixture.position, duration=local_fixture.duration,
                                        read_tracks=local_fixture.read_tracks, record_track=local_fixture.record_track,
                                        resume_account=resume_account)
@@ -366,7 +405,7 @@ class SourceHandoff:
                             configured=configured, enabled=enabled, local_origin=local_origin)
 
     def _choose(self, identity, *, local, supplied, cloud, picker, confirm, confirm_cloud,
-                search, reviewed, configured, enabled, local_origin, local_current=None):
+                search, reviewed, configured, enabled, local_origin, local_grants=None, local_view=None):
         if not self._lock.acquire(blocking=False):
             return 'busy', None
         try:
@@ -375,22 +414,21 @@ class SourceHandoff:
             if local_origin is not None and self._tagged is None:
                 return 'invalid', None
             cancelled, generation_probe = self._selection_owner()
-            if self._tagged is not None and local_current is None:
+            if self._tagged is not None and local_grants is None:
                 # Snapshot callers supply the original mutable grants here.
                 # Discovery already captured them before detaching its rows.
                 try:
-                    grants = SourceGrants(identity, self._generation)
+                    local_grants = SourceGrants(identity, self._generation)
                 except ValueError:
                     return 'invalid', None
-                rows, stop = local, cancelled
-                local = grants.wrap('local', lambda _: rows)(identity)
-                local_current = grants.current
+                rows, stop, owner = local, cancelled, generation_probe
+                local = local_grants.wrap('local', lambda _: rows)(identity)
 
                 def cancelled():
-                    # Remember a withdrawal before the owner probe can
-                    # restore the original row after the dialog closes.
-                    grants.current()
-                    return stop()
+                    return _observe_grants(local_grants, stop)
+
+                def generation_probe():
+                    return _observe_grants(local_grants, owner)
 
             self._landing = self._previous_local = None
             status = 'unavailable'
@@ -409,7 +447,8 @@ class SourceHandoff:
                     # bookmark link, independent of old callback handles.
                     if self._resume_account is not None and self._last_local:
                         self._previous_local = self._local.current
-                    self._dispatch_guard.local_current = local_current
+                    self._dispatch_guard.local_grants = local_grants
+                    self._dispatch_guard.local_view = local_view
                     status = self._local.choose(title, [candidate], lambda _: 0, origin=local_origin).value
                     current = self._local.current
                     if self._resume_account is not None and current is not None and self._previous_local is None:
@@ -451,8 +490,7 @@ class SourceHandoff:
                 configured=configured, enabled=enabled)
             return (status, ticket) if state == 'selected' else (state, None)
         finally:
-            self._dispatch_guard.choice = None
-            self._dispatch_guard.local_current = None
+            self._dispatch_guard.finish_choice()
             self._lock.release()
 
     def play_host(self, ticket, identity):

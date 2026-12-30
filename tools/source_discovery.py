@@ -7,7 +7,7 @@ from tools.direct_selection import _title
 from tools.native_playback import PlaybackResult, _blocked_owner, _playback_interruption
 from tools.personal_sources import _group
 from tools.source_grants import SourceGrants
-from tools.source_handoff import SourceHandoff
+from tools.source_handoff import SourceHandoff, _observe_grants
 from resources.lib.playback_events import _integer
 
 
@@ -62,12 +62,8 @@ class SourceDiscovery(SourceHandoff):
         # A later clock, view or owner probe may clear a list again.
         # Remember the first observed change until this menu closes.
         try:
-            return callback(*args)
+            return _observe_grants(self._local_grants, callback, *args)
         finally:
-            if self._local_grants is not None:
-                # A later reader cannot restore a withdrawn local grant.
-                # Keep the veto local so other explicit choices still work.
-                self._local_grants.current()
             for group, rows in self._empty.items():
                 if rows:
                     self._empty[group] = None
@@ -179,18 +175,9 @@ class SourceDiscovery(SourceHandoff):
                 return 'invalid', None
             if local_only:
                 scope = 'local'
-            local_current = None
             if self._tagged is not None:
-                grants = SourceGrants(identity, self._generation)
-                self._local_grants = grants
-                readers['local'] = grants.wrap('local', local)
-
-                def local_current():
-                    # The picker or final generation probe can withdraw the
-                    # original grant after _read detached the menu snapshot.
-                    if view_current is not None and (view_current() is not True or self._cancelled() is not False):
-                        return False
-                    return grants.current()
+                self._local_grants = SourceGrants(identity, self._generation)
+                readers['local'] = self._local_grants.wrap('local', local)
 
             self.timing = DiscoveryTiming(total_ns=0)
             snapshots = dict(local=[], supplied=[], cloud=[])
@@ -246,7 +233,7 @@ class SourceDiscovery(SourceHandoff):
                 identity, **snapshots, picker=guarded_picker, confirm=confirm, confirm_cloud=confirm_cloud,
                 search=external if callable(search) and scope is None else None,
                 reviewed=reviewed, configured=configured, enabled=enabled,
-                local_origin=local_origin, local_current=local_current)
+                local_origin=local_origin, local_grants=self._local_grants, local_view=view_current)
             return (self._interruption.value, None) if self._interruption is not None else result
         finally:
             self._local_grants = None
