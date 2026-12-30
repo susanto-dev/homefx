@@ -1,6 +1,7 @@
 """Read an actual Video fixture stop on a reopened, saved Home movie."""
 from dataclasses import replace
 from datetime import timedelta
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import Mock
 
@@ -46,7 +47,8 @@ class SavedMovieProgressTests(TestCase):
         self.selection = open_details(rows, home_window(rows, control), 1, kind, title.id)
 
     def view(self, **changes):
-        options = dict(snapshot=self.video.preferences.widget_snapshot, read_list=self.read,
+        options = dict(home_scope=lambda: self.scope,
+                       snapshot=self.video.preferences.widget_snapshot, read_list=self.read,
                        grant=self.grant, edition=video.CUT, duration=7200, as_of=video.NOW)
         return saved_movie_progress(self.home, self.selection, self.restart, **dict(options, **changes))
 
@@ -107,6 +109,38 @@ class SavedMovieProgressTests(TestCase):
         self.video.items.append(dict(type='movie', movie=dict(ids=dict(trakt=99), title='Extra')))
         self.restart.read = Mock()
         self.assertEqual(self.view(), DENIED)
+        self.restart.read.assert_not_called()
+
+    def test_identical_saved_pin_in_a_second_directory_cannot_read_first_profile(self):
+        with TemporaryDirectory() as directory:
+            self.home = SavedHome(directory, self.catalogue())
+            self.home.rows.pin(1)
+            self.home.save()
+            self.select()
+            self.restart.read = Mock()
+            self.assertEqual(self.view(), DENIED)
+            self.restart.read.assert_not_called()
+            self.read.assert_not_called()
+
+    def test_profile_switch_in_final_video_guard_suppresses_position(self):
+        result = self.video.view
+        original = result['guard']
+        self.restart.read = Mock(wraps=self.restart.read)
+        calls = []
+
+        def guard():
+            original()
+            if self.restart.read.called:
+                calls.append(True)
+                if len(calls) == 2:
+                    self.scope = ('synthetic-b', 4)
+
+        self.assertEqual(self.view(read_list=lambda _: dict(result, guard=guard)), DENIED)
+        self.assertEqual(len(calls), 2)
+
+    def test_invalid_pure_scope_prevents_private_read(self):
+        self.restart.read = Mock()
+        self.assertEqual(self.view(home_scope=lambda: (video.ACCOUNT, 4.0)), DENIED)
         self.restart.read.assert_not_called()
 
     def test_account_change_during_read_clears_the_entire_display(self):
