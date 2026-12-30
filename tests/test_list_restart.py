@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, patch
 
 from tools import private_checkpoint
 from tools.list_restart import RestartRecovery
@@ -42,6 +42,26 @@ class RestartTests(unittest.TestCase):
                 self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
                 self.record.assert_called_once_with(ADD)
                 self.assertEqual(self.start().check(), 'observed')
+
+    def test_only_exact_success_releases_the_saved_choice(self):
+        self.record.side_effect = None
+        for operation, outcome, reason in (('add', 'confirmed', 'added'),
+                                           ('add', 'already_present', 'already_in_list'),
+                                           ('remove', 'confirmed', 'removed')):
+            with self.subTest(operation=operation, outcome=outcome):
+                change = replace(ADD, operation=operation)
+                self.record.reset_mock()
+                # A recorder placeholder can compare equal to None. It is
+                # still an unexpected retry field, so require readback.
+                self.record.return_value = ActionResult(outcome, reason, ANY)
+                self.assertEqual(self.start().choose(change, self.confirm), 'pending')
+                self.assertEqual(self.start().choose(change, self.confirm), 'pending')
+                self.record.assert_called_once_with(change)
+                self.read.return_value = replace(SAVED, present=operation == 'add')
+                self.assertEqual(self.start().check(), 'observed')
+                self.record.return_value = ActionResult(outcome, reason)
+                self.assertEqual(self.start().choose(change, self.confirm), outcome)
+                self.assertEqual(self.start().check(), 'idle')
 
     def test_definitive_rejections_release_only_the_new_reservation(self):
         self.record.side_effect = None

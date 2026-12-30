@@ -92,13 +92,12 @@ R2 and R3 [guard journal access](playback-plan.md#recovery-during-confirmation)
 against reentry and delayed initialization after loss. A nested list choice
 fell from 254 to 0.03 ms median in five synthetic runs. Verify on Android.
 
-R2 and R3 now share [saved Video actions](playback-plan.md#account-actions-from-saved-video-rows)
-with the offline recovery checks. Select a whole show directly from a list
-for R2. For R3, recheck the original viewing before offering a manual
-removal retry. A missing acknowledgment for Mark watched never permits replay.
-Inconsistent replies keep [list changes](../tests/test_list_restart.py) and
-[history corrections](../tests/test_history_restart.py) pending across restart.
-Test real focus and cancellation with Arctic when device checks resume.
+[Saved Video actions](playback-plan.md#account-actions-from-saved-video-rows)
+share offline recovery. R2 supports whole shows from lists. [List replies](../tests/test_list_restart.py)
+claiming success with a retry delay stay pending until readback.
+R3 rechecks the viewing before a manual removal retry. Never replay an
+unacknowledged Mark watched. [Ambiguous corrections](../tests/test_history_restart.py)
+survive restart. Verify Arctic focus and cancellation on device.
 
 [Home card actions](skin-plan.md#check-a-list-or-viewing-change-from-home) now rehearse R2 and R3
 with private restart checkpoints. Verify real service and device behavior separately.
