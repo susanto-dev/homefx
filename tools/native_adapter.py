@@ -8,8 +8,10 @@ from threading import Lock
 from typing import NamedTuple
 from weakref import WeakKeyDictionary, ref
 
+from tools.list_origin import _GuardedOrigin
 from tools.native_capture import CapturedCallbacks
-from tools.native_playback import EventResult
+from tools.native_controls import PlaybackControls
+from tools.native_playback import EventResult, LocalSelection
 from tools.native_sampling import PositionSampler
 from tools.native_session import RecordingSession
 
@@ -23,6 +25,8 @@ class _Origin:
 class _Dispatch(NamedTuple):
     callbacks: CapturedCallbacks
     sampler: PositionSampler
+    selection: LocalSelection
+    controls: PlaybackControls
 
 
 class _Recorder:
@@ -73,9 +77,12 @@ class RecordingAdapter:
                     or selection._selected is None or not selection._selected._issued
                     or self._last is not None and self._last() is callbacks):
                 raise ValueError('unbound_dispatch')
+            controls = self.session.controls
+            if type(controls) is not PlaybackControls or controls._selection is not selection:
+                raise ValueError('unbound_controls')
             origin = _Origin()
             self._last = ref(callbacks)
-            self._origins[origin] = _Dispatch(callbacks, PositionSampler(callbacks))
+            self._origins[origin] = _Dispatch(callbacks, PositionSampler(callbacks), selection, controls)
         return record(item, origin)
 
     def _resolve(self, origins):
@@ -99,3 +106,58 @@ class RecordingAdapter:
         if dispatch is None:
             return EventResult.INVALID
         return dispatch.sampler.sample()
+
+    def _attached(self, dispatch):
+        session = self.session
+        with session._lock:
+            return (not session._choosing and session._current is dispatch.selection
+                    and session._controls is dispatch.controls and session._callbacks is dispatch.callbacks
+                    and dispatch.controls._selection is dispatch.callbacks._selection is dispatch.selection)
+
+    def search_subtitles(self, open_dialog, *, requested, origins=()):
+        """A viewer request belongs to the dispatch that opened the controls."""
+        if requested is not True:
+            return 'ignored'
+        dispatch = self._resolve(origins)
+        if dispatch is None or not self._attached(dispatch):
+            return 'stale'
+        origin = self.session._origin
+        vetoed = False
+
+        def current():
+            return (self._attached(dispatch) and self.session._origin is origin
+                    and not dispatch.callbacks.terminal_captured)
+
+        def authorized():
+            if not current():
+                return False
+            check = dispatch.selection._subtitle_active
+            if isinstance(origin, _GuardedOrigin):
+                # Interactive view checks may change profile. The owner
+                # check may itself withdraw the saved row.
+                return origin.valid(final_check=check) and current()
+            return (origin is None or origin.valid()) and check() and current()
+
+        def guarded_dialog():
+            nonlocal vetoed
+            if not authorized():
+                vetoed = True
+                return None
+            return open_dialog()
+
+        if origin is not None and not origin.valid():
+            return 'stale'
+        if not current():
+            return 'stale'
+        outcome = dispatch.controls.search_subtitles(guarded_dialog, requested=True)
+        if vetoed or not authorized():
+            return 'stale'
+        return outcome
+
+    def return_index(self, source_ref, result, *, origins=()):
+        """Consume the saved return only after delivery of this tag's terminal event."""
+        dispatch = self._resolve(origins)
+        if dispatch is None or not dispatch.callbacks.terminal_accepted or not self._attached(dispatch):
+            return None
+        index = self.session.return_index(dispatch.selection, source_ref, result)
+        return index if index is not None and self._attached(dispatch) else None

@@ -468,11 +468,10 @@ callback identity or distinguish two plays of the same file.
 
 The [callback bridge](../tools/native_callbacks.py) receives an attempt ID,
 account generation and sequence. A late movie end cannot finish a new
-episode. The [viewer controls](../tools/native_controls.py) stay bound to
-the selection that opened them. In the [manual subtitle journey](../tests/test_native_journey.py),
-the simulated dialog pauses a movie and resumes at the same position on
-cancellation. The viewer then selects a local track without restarting
-playback. An account switch during an episode's track choice prevents the
+episode. [Viewer controls](../tools/native_controls.py) stay with one choice.
+[Tagged returns](../tests/test_native_adapter_return.py) locate it once after stop. In the [manual subtitle journey](../tests/test_native_journey.py),
+cancelling resumes at the same position. Local track selection keeps
+playback running. An account switch during an episode's track choice prevents the
 setter call. No Kodi dialog, service call or download runs in these tests.
 
 The [recording session](../tools/native_session.py) numbers each attempt.

@@ -63,8 +63,24 @@ class ListOriginTests(WidgetDirectoryFixture, unittest.TestCase):
         with patch('tools.list_origin._reference', validate):
             self.assertEqual(original.locate(self.ref, view, final_check=owner), 0)
         self.assertEqual(checks, len(items))
-        self.assertEqual(guard.call_count, 4)
+        self.assertEqual(guard.call_count, 5)  # Two pairs plus the local library veto.
         self.assertEqual(owner.call_count, 2)
+
+    def test_withdrawal_during_last_owner_probe_vetoes_return_without_another_read(self):
+        origin = ListOrigin(self.ref, self.view, 0)
+        fresh = self.reopen().widget_list(self.ref)
+        self.calls.clear()
+
+        def confirm():
+            if check.call_count == 2:
+                self.preferences.save('synthetic-a', [])
+            return True
+
+        check = Mock(side_effect=confirm)
+        self.assertIsNone(origin.locate(self.ref, fresh, final_check=check))
+        self.assertEqual(check.call_count, 2)
+        self.assertFalse(origin.valid())
+        self.assertEqual(self.calls, [])
 
     def test_last_owner_probe_cannot_change_an_unselected_card_or_page(self):
         view = self.reopen().widget_list_page(self.ref, 1)
