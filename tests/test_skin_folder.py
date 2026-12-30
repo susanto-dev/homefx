@@ -158,3 +158,34 @@ class SkinFolderTests(WidgetDirectoryFixture, TestCase):
 
         self.assertEqual(self.visit(read_list=read), PlaylistView('unavailable'))
         self.assertEqual(self.pages, [('loading', ())])
+
+    def switched_reader(self, when, switch):
+        def read(ref):
+            result = self.library.widget_list(ref)
+
+            def check():
+                result['guard']()
+                if guard.call_count == when:
+                    switch()
+
+            guard = Mock(side_effect=check)
+            return dict(result, guard=guard)
+        return read
+
+    def test_profile_change_in_video_guard_suppresses_cards(self):
+        read = self.switched_reader(2, lambda: setattr(self, 'scope', ('synthetic-b', 2)))
+        self.assertEqual(self.visit(read_list=read), PlaylistView('unavailable'))
+        self.assertEqual(self.pages, [('loading', ())])
+
+    def test_profile_change_in_return_guard_suppresses_home_labels(self):
+        read = self.switched_reader(3, lambda: setattr(self, 'scope', ('synthetic-b', 2)))
+        self.assertEqual(self.visit(read_list=read), PlaylistView('selection_lost'))
+
+    def test_deselection_in_last_home_probe_suppresses_cards(self):
+        def probe():
+            self.preferences.save('synthetic-a', [])
+            return self.scope
+
+        read = self.switched_reader(2, lambda: setattr(self.catalogue, '_probe', probe))
+        self.assertEqual(self.visit(read_list=read), PlaylistView('unavailable'))
+        self.assertEqual(self.pages, [('loading', ())])

@@ -33,7 +33,7 @@ def _cards(ref, result, kind, page):
 def visit_folder(rows, selection, *, snapshot, read_list, show, page=1):
     """Visit an already saved Video list, then replace the screen on Back.
 
-    Supply trusted fixture widget_snapshot and widget_list readers. The
+    Supply trusted fixture widget_snapshot (local, non-reentrant) and widget_list readers. The
     latter's guard checks local Video access, not fresh remote membership.
     show(state, cards) replaces all labels, returning synchronously on Back
     for ready or empty pages. Replace even a loading screen with the returned
@@ -67,7 +67,15 @@ def visit_folder(rows, selection, *, snapshot, read_list, show, page=1):
             raise ValueError
         expected = rows.open_row(key, kind, page=page)
         check_selection()
-        if (guard() is not None or result['guard'] is not guard or rows.revision is not selection.revision
+
+        def authorized():
+            # Video checks may change Home profile. The Home probe can
+            # withdraw a saved list. Finish with a local preference read.
+            return (guard() is None and catalogue.current()
+                    and _resolve(snapshot, catalogue._scope[0], key) == ref
+                    and rows._snapshot() is catalogue and result['guard'] is guard)
+
+        if (not authorized() or rows.revision is not selection.revision
                 or not catalogue._retains(key)):
             raise ValueError
         cards = _cards(ref, result, kind, page)
@@ -77,8 +85,8 @@ def visit_folder(rows, selection, *, snapshot, read_list, show, page=1):
         # A reorder may change focus while the folder is open. Never restore
         # a replacement catalogue or an adjacent list after a withdrawal.
         back = playlist_view(rows, control, previous=key)
-        if (back.state == 'ready' and guard() is None and result['guard'] is guard
-                and rows.revision is back.revision and rows._snapshot() is catalogue
+        if (back.state == 'ready' and authorized()
+                and rows.revision is back.revision
                 and catalogue._retains_all(rows._pins)):
             return back
     except Exception:
