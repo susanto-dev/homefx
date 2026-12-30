@@ -159,6 +159,22 @@ class SkinSubtitleTests(TestCase):
         self.assertEqual(dialog.call_count, int(after_dialog))
         self.assertEqual(result, SubtitleView('stale'))
 
+    def test_replaced_reader_before_search_cannot_claim_original_file(self):
+        handle = self.start()
+        other = type(self.source._recorder)()
+        other.items.append(FILE)
+        session = self.source._menu._local
+        session._playing_file = session.current._playing_file = other.getPlayingFile
+        dialog = Mock(return_value=401)
+        self.assertEqual(self.search(handle, dialog), SubtitleView('stale'))
+        dialog.assert_not_called()
+
+    def test_missing_dialog_only_gives_guidance_on_original_file(self):
+        handle = self.start()
+        self.assertEqual(self.search(handle, None).state, 'unavailable')
+        self.source._recorder.items.append('/homefx-rehearsal/two.mp4')
+        self.assertEqual(self.search(handle, None), SubtitleView('stale'))
+
     def test_identical_file_on_replacement_recorder_suppresses_guidance(self):
         handle = self.start()
 

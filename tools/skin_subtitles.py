@@ -39,13 +39,10 @@ def search_subtitles(source, callbacks, open_dialog, *, requested):
     try:
         if not source.active(callbacks):
             return SubtitleView('stale')
-        if not callable(open_dialog):
-            return SubtitleView('unavailable', _MESSAGES['unavailable'])
-
-        menu, binding, recorder = source._menu, source._return, source._recorder
+        menu, binding = source._menu, source._return
         session = menu._local
-        reader = session._playing_file
-        selection = callbacks._selection
+        # Pin the dispatch-time reader even when another reports the same file.
+        selection, recorder, reader, owner = callbacks._timer_binding
         fixture = selection._selected._fixture
 
         def current():
@@ -62,9 +59,15 @@ def search_subtitles(source, callbacks, open_dialog, *, requested):
             return (source._return is binding and source._menu is menu and menu._local is session
                     and callbacks is source.local_callbacks and not callbacks.terminal_captured
                     and callbacks._selection is session.current is selection
+                    and selection._session is owner and owner is not None and owner() is session
                     and source._recorder is session._player is selection._player is recorder
                     and type(recorder) is FixtureRecorder and selection._playing_file is session._playing_file is reader
                     and FixtureRecorder.getPlayingFile(recorder) == fixture)
+
+        if not current():
+            return SubtitleView('stale')
+        if not callable(open_dialog):
+            return SubtitleView('unavailable', _MESSAGES['unavailable'])
 
         vetoed = False
 
