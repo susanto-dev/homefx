@@ -27,10 +27,11 @@ Verify [Kodi widgets](widgets.md) before the optional skin.
 B10 and Q04 [platform checks](development.md#platform-verification)
 reject alternate entry points.
 
-B10, P04 and Q04 compare first open and reopen for saved widgets and paged
-folders. Verify [movie return](playback-plan.md#return-to-a-selected-list),
-Back, focus, timing and memory on device. [Episode return](playback-plan.md#return-to-a-selected-episode)
-covers changed progress, filters and disconnects. Time seasons and episodes separately.
+B10, P04 and Q04 compare cold and warm opens, Back and focus on device.
+Verify [movie](playback-plan.md#return-to-a-selected-list) and
+[episode](playback-plan.md#return-to-a-selected-episode) return.
+Time seasons and episodes separately. B04 and P03 now share a
+[tagged widget return](progress.md#refresh-after-a-tagged-stop).
 P01 and P03 cover [Video sources](playback-plan.md#personal-sources-from-a-saved-video-row)
 and [tagged local selection](progress.md#personal-menu-to-local-recording). R4 and R5 cover [Cloud](playback-plan.md#existing-cloud-download-from-video)
 confirmation and return. A [host link](playback-plan.md#supplied-host-link-from-video)

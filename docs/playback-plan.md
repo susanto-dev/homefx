@@ -774,7 +774,7 @@ picker from opening. After an explicit choice, the recorder checks the
 view twice during setup and verifies the startup deadline after each
 pass. A revoked view, expired deadline or lost account blocks dispatch.
 
-After a tagged stop, the harness supplies fresh Continue rows. The session
+After delivery of a tagged stop, [Video](progress.md#refresh-after-a-tagged-stop) can request fresh Continue rows once. The session
 can suggest the original item's new index if a more recent pause moved it.
 A missing episode or the same movie in another profile yields no target.
 The [return checks](../tests/test_native_return.py) revalidate both views,
