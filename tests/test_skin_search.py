@@ -2,13 +2,13 @@
 from copy import copy
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tools.skin_home import HomeRows
 from tools.skin_playlists import Playlist, PlaylistCatalogue, PlaylistError, Title
 from tools.skin_restart import SavedHome
 from tools.skin_search import open_playlist, title_search
-from tools.skin_view import home_window, playlist_view
+from tools.skin_view import _plain, home_window, playlist_view
 
 
 class SearchTests(TestCase):
@@ -97,6 +97,22 @@ class SearchTests(TestCase):
             result.preview(rows, 'show', 7, 8)
         self.assertEqual(rows.settings(), ())
         self.assertEqual(title_search(rows, 403, 'Sea').cards, (('show', 7, 'Sea'),))
+
+    def test_preview_of_one_shared_title_formats_only_the_chosen_list(self):
+        shared = Title('movie', 7, 'Ocean [B]')
+        lists = [Playlist(key, f'Row [{key}]', 'maker', False, (shared,)) for key in range(1, 101)]
+        current = Mock(return_value=self.scope)
+        rows = HomeRows(PlaylistCatalogue(*self.scope, lists, current))
+        result = title_search(rows, 402, 'Ocean')
+        self.assertEqual(len(result.containing(rows, 'movie', 7)), 100)
+        current.reset_mock()
+        with patch('tools.skin_search._plain', wraps=_plain) as format_label:
+            preview = result.preview(rows, 'movie', 7, 100)
+        self.assertEqual(preview.header, 'Row (100) · maker · Public')
+        self.assertEqual(preview.cards, result.cards)
+        # Recheck the card but leave list labels to the selected preview.
+        format_label.assert_called_once_with(shared.title)
+        self.assertEqual(current.call_count, 6)
 
     def test_preview_rechecks_only_after_withdrawal_and_keeps_remaining_match(self):
         catalogue = self.catalogue()

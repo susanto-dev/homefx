@@ -67,13 +67,12 @@ D05 rechecks the saved row and grant before Cloud recording.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.
-[Local Search](skin-plan.md#search-a-title-and-preview-its-lists) finds titles and previews
-accessible lists before pinning.
+[Local Search](skin-plan.md#search-a-title-and-preview-its-lists) previews by ID without formatting other lists.
 S04 maps focus to synthetic playlist rows. [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
 check explicit public previews, withdrawn pins and visible rows.
 [Home windows](skin-plan.md#measure-the-first-home-row) scan headers once while stable.
 Verify [search](skin-plan.md#measure-local-title-search) timing on TV.
-[S07](skin-plan.md#return-from-details) rechecks the selected title and Next after profile changes.
+[S07](skin-plan.md#return-from-details) rejects future pauses and withdrawn episodes.
 [R5 personal discovery](skin-plan.md#choose-a-personal-source-from-home) now measures scoped and combined
 fixture reads from Home. External discovery and real playback remain disabled.
 [Explicit local selection](skin-plan.md#record-a-local-choice) now exercises the recording player

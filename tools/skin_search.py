@@ -30,6 +30,12 @@ class SearchPage:
 
     def containing(self, rows, kind, title_id):
         """Recheck the exact result before listing its current playlists."""
+        return tuple((row.id, _plain(row.name), _plain(row.creator),
+                      'Private' if row.private else 'Public') for row in self._memberships(rows, kind, title_id))
+
+    def _memberships(self, rows, kind, title_id):
+        # A preview needs IDs only. Format labels just for a displayed
+        # chooser, never the other lists containing the selected title.
         if (type(rows) is not HomeRows or rows.revision is not self._revision
                 or type(kind) is not str or not _identifier(title_id)):
             raise PlaylistError('stale')
@@ -39,14 +45,12 @@ class SearchPage:
                 continue
             if (kind, title_id, _plain(item.title)) not in self.cards:
                 break
-            return tuple((row.id, _plain(row.name), _plain(row.creator),
-                          'Private' if row.private else 'Public') for row in summaries)
+            return summaries
         raise PlaylistError('selection_lost')
 
     def preview(self, rows, kind, title_id, list_id, *, page=1):
         """Preview an explicitly selected containing list from its requested page."""
-        if (not _identifier(list_id) or not any(row[0] == list_id
-                                                for row in self.containing(rows, kind, title_id))):
+        if not _identifier(list_id) or not any(row.id == list_id for row in self._memberships(rows, kind, title_id)):
             raise PlaylistError('selection_lost')
         catalogue = rows._snapshot()
         remaining = catalogue._remaining()
@@ -54,7 +58,7 @@ class SearchPage:
         # A different row may have supplied the matching alias or determined
         # this page's ordering. Repeat the search only after a withdrawal.
         if preview.state in ('ready', 'empty') and catalogue._remaining() != remaining:
-            if not any(row[0] == list_id for row in self.containing(rows, kind, title_id)):
+            if not any(row.id == list_id for row in self._memberships(rows, kind, title_id)):
                 raise PlaylistError('selection_lost')
         return preview
 

@@ -18,19 +18,33 @@ class SeriesSnapshot:
     series: list
 
 
-def _episodes(rows, details, read):
-    """Validate the whole series before projecting any selectable labels."""
-    kind, show, _ = details.card(rows)
+def _valid_airing(item, as_of):
+    """A series observation cannot grant playback or report a future pause."""
+    release, pause = item.get('release_at'), item.get('last_played')
+    return (item.get('playable', False) is False
+            and type(release) is datetime and release.tzinfo is timezone.utc
+            and item.get('release_status') == ('aired' if release <= as_of else 'upcoming')
+            and (pause is None or type(pause) is datetime and pause.tzinfo is timezone.utc and pause <= as_of))
+
+
+def _read_series(rows, details, read):
+    """Read once and ensure the card and account still own the snapshot."""
+    kind, _, _ = details.card(rows)
     if kind != 'show':
-        return ()
+        return None
     view = read()
     if (type(view) is not SeriesSnapshot or type(view.as_of) is not datetime
             or view.as_of.tzinfo is not timezone.utc or type(view.series) is not list
             or not rows._read(lambda source: source.belongs_to(view.account, view.generation))):
-        return ()
+        return None
     # Reading series or probing the profile may withdraw the original card.
     details.card(rows)
-    if len(view.series) > 5000:
+    return view
+
+
+def _episodes(view, show):
+    """Validate the whole series before projecting any selectable labels."""
+    if view is None or len(view.series) > 5000:
         return ()
     for item in view.series:
         if (type(item) is not dict or type(item.get('kind')) is not str
@@ -41,17 +55,14 @@ def _episodes(rows, details, read):
                 or ('id' in item and (type(item['id']) is not str
                                       or item['id'] != f"trakt:episode:{item['trakt_id']}"))
                 or type(item.get('watched')) is not bool or type(item.get('release_status')) is not str
-                or type(item.get('release_at')) is not datetime or item['release_at'].tzinfo is not timezone.utc):
-            return ()
-        aired = item['release_at'] <= view.as_of
-        if (item['release_status'] != ('aired' if aired else 'upcoming')
-                or item.get('aired_unwatched') is not (aired and not item['watched'])):
+                or not _valid_airing(item, view.as_of)
+                or item.get('aired_unwatched') is not (item['release_status'] == 'aired' and not item['watched'])):
             return ()
     # Reuse the series validator for duplicate IDs, ambiguous numbering and
     # invalid progress, then filter by the playback model's season range.
-    return sorted((item['season'], item['episode'], item['trakt_id'], item['watched'], item['release_at'])
-                  for item in trakt_views._regular_progress(view.series)
-                  if item['release_status'] == 'aired' and item['season'] <= 999)
+    return ((item['season'], item['episode'], item['trakt_id'], item['watched'], item['release_at'])
+            for item in trakt_views._regular_progress(view.series)
+            if item['release_status'] == 'aired' and item['season'] <= 999)
 
 
 class EpisodeChoice:
@@ -65,14 +76,19 @@ class EpisodeChoice:
     def __reduce__(self):
         raise TypeError('noncopyable_episode_choice')
 
-    def identity(self, rows, details):
+    def identity(self, rows, details, *, final_check=None):
         """Return detached playback metadata only while the exact choice remains valid."""
         if (type(rows) is not HomeRows or details is not self._details
                 or self._checking or self._read is None):
             return None
         self._checking = True
         try:
-            if self._episode in _episodes(rows, details, self._read):
+            view = _read_series(rows, details, self._read)
+            # A late card or cancellation check can change the retained
+            # series. Recheck it locally without invoking the reader again.
+            if (self._episode in _episodes(view, details._title_id)
+                    and (final_check is None or final_check() is True
+                         and self._episode in _episodes(view, details._title_id))):
                 season, episode = self._episode[:2]
                 return _identity(dict(show_id=details._title_id, season=season, episode=episode))
         except Exception:  # Omit private fixture errors.
@@ -94,7 +110,7 @@ def choose_episode(rows, details, read, picker):
             or not callable(read) or not callable(picker)):
         return None
     try:
-        options = _episodes(rows, details, read)
+        options = sorted(_episodes(_read_series(rows, details, read), details._title_id))
         if not options:
             return None
         labels = tuple(f"S{season}E{number} · {'Watched' if watched else 'Unwatched'}"

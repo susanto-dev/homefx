@@ -69,7 +69,8 @@ class SkinProgressTests(TestCase):
         self.assertEqual(show(replace(completed, successor=None, series=None)),
                          ProgressView('completed', 'S2E3 · Completed'))
         for change in (dict(watched=True, aired_unwatched=False),
-                       dict(release_at=self.now + timedelta(days=1)), dict(show_id=99)):
+                       dict(release_at=self.now + timedelta(days=1)), dict(show_id=99),
+                       dict(playable=True), dict(last_played=self.now + timedelta(seconds=1), progress=12)):
             altered = [series[0], dict(series[1], **change)]
             self.assertEqual(show(replace(completed, series=altered)), ProgressView('unavailable'))
         self.assertEqual(show(replace(completed, series=None)), ProgressView('unavailable'))
