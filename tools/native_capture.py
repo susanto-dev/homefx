@@ -103,7 +103,8 @@ class CapturedCallbacks:
         try:
             if self._closed or self._terminal_captured:
                 return False
-            if self._selection is not None and not self._selection._selected._still_observed(*states):
+            if self._selection is not None and (not self._selection._check_recording()
+                                                or not self._selection._selected._still_observed(*states)):
                 return False
             items.append(item)
             return True

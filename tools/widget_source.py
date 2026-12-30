@@ -389,13 +389,17 @@ class WidgetSource:
 
                 def record():
                     self._preparing = None
-                    return (confirmed()
+                    handle = menu.cloud_callbacks
+                    if handle is None:
+                        return False
+                    attached = self._recording_guard(menu, handle, handle._selection, sink)
+                    return (attached() and confirmed()
                             and recheck(self._provider, self._stopped, self._generation) == 'ready'
                             and confirmed()
                             and _blocked_owner(self._stopped, self._provider.current_generation, self._generation) is None
                             and self._cloud_owned()
                             and self._cloud.authorized(title.copy(), reference) is True
-                            and self._same_account())
+                            and self._same_account() and attached())
 
                 sink.confirm = record
                 return answer

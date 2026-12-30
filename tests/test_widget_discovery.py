@@ -464,8 +464,12 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
 
     def test_replaced_video_recorder_cannot_keep_confirmation_or_dispatch(self):
         guard = self.movie._guard
+        for swap in ('selection', 'source'):
+            self.check_replacement(guard, swap)
+
+    def check_replacement(self, guard, swap):
         for scope, key in (('local', '_local'), ('supplied', '_media')):
-            with self.subTest(scope=scope):
+            with self.subTest(scope=scope, swap=swap):
                 self.source_menu = menu = WidgetSource(4, lambda: False, lambda: 4)
                 original = getattr(menu, key)
 
@@ -473,11 +477,14 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
                     guard()
                     handle = menu.local_callbacks if scope == 'local' else menu.media_callbacks
                     if handle is not None:
-                        setattr(menu, key, type(original)())
+                        if swap == 'source':
+                            setattr(menu, key, type(original)())
+                        else:
+                            handle._selection._player = type(original)()
 
                 self.movie._guard = replace
                 status = self.discover(scope=scope)
-                self.assertIsNot(original, getattr(menu, key))
+                self.picker.assert_called()
                 self.assertEqual(original.items, [])
                 self.assertIsNone(original.confirm)
                 self.assert_no_recording()
