@@ -14,7 +14,8 @@ to existing items. Downloads stay deferred.
   and handoff. Compare requests, memory, focus and cancellation.
   Keep audits off startup.
 - **R5** — [Discovery](../tests/test_source_discovery.py) blocks search
-  on view loss. A changed empty list or clock failure blocks automatic search.
+  on view loss. A profile switch blocks title reads and the picker.
+  A changed empty list or clock failure blocks automatic search.
 - **G02, G03, Q01, Q02, R02, R03** — Follow the [brand and release review](security.md#brand-and-release-review).
   Public guide wording verified after #285. Keep artwork rights,
   third-party terms and the R7 licence decision open.

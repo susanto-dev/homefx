@@ -567,7 +567,7 @@ Record authorized local fixtures or fabricated direct links. Confirm
 [Cloud downloads](#existing-cloud-download-from-video) separately.
 Failed reads stay unknown. No Host or Cloud fallback. Check selection and
 grants at read, pick and dispatch. Keep owner and cancellation probes pure.
-Resume, subtitles, history, list and stop checks verify Video generation
+Discovery, resume, subtitles, history, lists and stops check Video generation
 after the view poll, then recheck the trusted local library snapshot.
 Keep the dispatch handle and supply fresh rows after termination.
 A new choice supersedes an unclaimed return.
