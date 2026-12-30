@@ -70,7 +70,8 @@ class _GuardedOrigin:
 
     def _active(self):
         try:
-            if self._guard is not None and self._guard() is None:
+            guard = self._guard
+            if guard is not None and guard() is None and self._guard is guard:
                 return True
         except Exception:
             self._guard = None

@@ -410,7 +410,7 @@ class WidgetSource:
                             and _blocked_owner(self._stopped, self._provider.current_generation, self._generation) is None
                             # The provider clock can withdraw the saved row.
                             # Finish with a local grant snapshot after the view.
-                            and view_current() and self._grant_current()
+                            and view_current() and self._owned() and self._grant_current()
                             and self._cloud_owned()
                             and self._cloud.authorized(title.copy(), reference) is True
                             and self._same_account() and attached())

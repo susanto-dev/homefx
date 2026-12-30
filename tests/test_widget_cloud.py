@@ -219,14 +219,25 @@ class WidgetCloudTests(DebridFixture, TestCase):
         self.assertEqual(self.source.cloud_recorded, ())
 
     def test_last_provider_clock_can_withdraw_movie_after_readiness(self):
-        self.check_final_withdrawal(disconnect=False)
+        self.check_final_withdrawal()
         self.assertFalse(self.movie.valid())
 
     def test_final_movie_probe_cannot_record_after_provider_disconnect(self):
-        self.check_final_withdrawal(disconnect=True)
+        self.check_final_withdrawal(self.session.disconnect)
         self.assertEqual(self.snapshot().state, 'disconnected')
 
-    def check_final_withdrawal(self, *, disconnect):
+    def test_final_movie_probe_cannot_retire_its_own_guard_and_record(self):
+        self.check_final_withdrawal(lambda: setattr(self.movie, '_guard', None))
+        self.assertFalse(self.movie.valid())
+
+    def test_final_movie_probe_cannot_change_the_video_generation_and_record(self):
+        def change():
+            self.generation += 1
+
+        self.check_final_withdrawal(change)
+        self.assertNotEqual(self.generation, self.initial.generation)
+
+    def check_final_withdrawal(self, during_view=None):
         self.load()
         current = self.provider.current_generation
         recover = self.provider.recovery
@@ -241,11 +252,11 @@ class WidgetCloudTests(DebridFixture, TestCase):
         def withdraw():
             result = current()
             if ready:
-                if disconnect:
+                if during_view is not None:
                     guard = self.movie._guard
 
                     def leave():
-                        self.session.disconnect()
+                        during_view()
                         return guard()
 
                     self.movie._guard = leave
