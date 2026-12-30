@@ -273,6 +273,27 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(self.calls, ['local', 'supplied', 'cloud'])
         self.picker.assert_not_called()
 
+    def test_shutdown_at_display_does_not_publish_a_personal_match(self):
+        def closing():
+            self.cancel = True
+            return True
+
+        self.assertEqual(self.choose(local=self.reader('local', 3, [row()]),
+                                     view_current=closing), 'cancelled')
+        self.picker.assert_not_called()
+        self.assertEqual(self.menu.timing, DiscoveryTiming(first_match_ns=3, total_ns=108))
+        self.player.play.assert_not_called()
+
+    def test_shutdown_at_display_after_search_retains_only_the_actual_read(self):
+        def closing():
+            self.cancel = 'external' in self.calls
+            return True
+
+        self.assertEqual(self.choose(view_current=closing), 'cancelled')
+        self.picker.assert_not_called()
+        self.assertEqual(self.menu.timing, DiscoveryTiming(total_ns=808, automatic_calls=1))
+        self.player.play.assert_not_called()
+
     def test_shutdown_during_last_view_check_blocks_both_search_paths(self):
         for manual in (False, True):
             with self.subTest(manual=manual):

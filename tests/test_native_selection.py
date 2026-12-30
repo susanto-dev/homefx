@@ -21,6 +21,48 @@ class LocalSelectionTests(unittest.TestCase):
         return LocalSelection(self.player, 8, 4, lambda: self.cancelled, lambda: self.generation,
                               confirmed=confirmed, candidates=candidates, clock=lambda: self.now)
 
+    def test_picker_cannot_transfer_approval_to_a_different_player(self):
+        selection = self.selection([source()])
+        replacement = RecordingPlayer()
+
+        def swap(_):
+            selection._player = replacement
+            return 0
+
+        self.assertEqual(selection.choose(swap), PlaybackResult.CANCELLED)
+        self.assertEqual(selection.choose(lambda _: 0), PlaybackResult.ALREADY_ATTEMPTED)
+        self.assertEqual(self.player.items, [])
+        self.assertEqual(replacement.items, [])
+
+    def test_same_player_cannot_redirect_play_during_choice_or_setup(self):
+        for stage in ('picker', 'series', 'policy'):
+            with self.subTest(stage=stage):
+                self.player = RecordingPlayer()
+                selection = self.selection([source()])
+                replacement = RecordingPlayer()
+
+                def check(point):
+                    if stage == point:
+                        self.player.play = replacement.play
+                    return True
+
+                result = selection.choose(lambda _: 0 if check('picker') else -1,
+                                          recheck_series=lambda: check('series'),
+                                          local_policy=lambda: check('policy'))
+                self.assertEqual(result, PlaybackResult.CANCELLED)
+                self.assertEqual(self.player.items, [])
+                self.assertEqual(replacement.items, [])
+
+    def test_reader_change_at_final_policy_check_vetoes_local_dispatch(self):
+        selection = self.selection([source()])
+
+        def policy():
+            selection._playing_file = lambda: FIXTURE
+            return True
+
+        self.assertEqual(selection.choose(lambda _: 0, local_policy=policy), PlaybackResult.CANCELLED)
+        self.assertEqual(self.player.items, [])
+
     def test_picker_sees_only_ordinal_and_container_and_uses_snapshot_order(self):
         candidates = [source(), source(SECOND)]
         selection = self.selection(candidates)

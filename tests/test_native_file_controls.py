@@ -84,6 +84,47 @@ class FileControlTests(unittest.TestCase):
                 self.assertEqual(dialog.call_count, int(stage == 'setter'))
                 self.player.setSubtitleStream.assert_not_called()
 
+    def test_final_owner_probe_cannot_transfer_search_or_track_to_same_file_replacement(self):
+        for stage, reads in (('search', 0), ('picker', 2), ('setter', 4)):
+            with self.subTest(stage=stage):
+                self.player.getAvailableSubtitleStreams.reset_mock()
+                replacement = Mock(return_value=SECOND)
+                checks = 0
+                armed = False
+
+                def playing_file(target=reads):
+                    nonlocal checks
+                    if armed and self.player.getAvailableSubtitleStreams.call_count == target:
+                        checks += 1
+                    return SECOND
+
+                def owner():
+                    if checks == 2:
+                        self.session._playing_file = replacement
+                    return 4
+
+                self.session = RecordingSession(self.player, 4, lambda: False, owner, playing_file=playing_file)
+                self.start()
+                callbacks = self.session.callbacks
+                self.assertEqual(callbacks.sample(10, 90)(), EventResult.ACCEPTED)
+                armed = True
+                dialog = Mock(return_value=0)
+                controls = self.session.controls
+                control = controls.search_subtitles if stage == 'search' else controls.select_subtitle
+                self.assertEqual(control(dialog, requested=True), 'stale')
+                self.assertIs(self.session._playing_file, replacement)
+                self.assertEqual(dialog.call_count, int(stage == 'setter'))
+                self.player.setSubtitleStream.assert_not_called()
+                replacement.assert_not_called()
+
+                # Restoring the reader cannot restore evidence from this attempt.
+                armed = False
+                checks = 0
+                self.session._playing_file = playing_file
+                self.assertEqual(callbacks.sample(20, 90)(), EventResult.STALE)
+                self.assertEqual(callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+                self.assertIsNone(self.session.current.stopped_bookmark())
+
     def test_pending_file_change_during_final_owner_check_blocks_control(self):
         for stage, reads in (('search', 0), ('setter', 4), ('resume', 0)):
             with self.subTest(stage=stage):

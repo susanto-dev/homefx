@@ -69,6 +69,23 @@ class ManualSubtitleTests(unittest.TestCase):
                 self.assertIsNone(selection.snapshot().watched)
                 self.assertEqual(self.player.items, [FIXTURE])
 
+    def test_owner_probe_detaching_standalone_player_blocks_search_without_file_reader(self):
+        selection = self.start()
+        replacement = RecordingPlayer()
+
+        def owner():
+            selection._player = replacement
+            return 4
+
+        selection._current = owner
+        dialog = Mock(return_value='selected')
+        self.assertEqual(selection.search_subtitles(dialog, **REQUEST), 'stale')
+        dialog.assert_not_called()
+        selection._player = self.player
+        selection._current = lambda: self.generation
+        self.assertEqual(selection.observe(1, 4, 2, 'paused'), EventResult.STALE)
+        self.assertEqual(selection.observe(1, 4, 3, 'stopped'), EventResult.ACCEPTED)
+
     def test_stop_inside_track_setter_cannot_recall_or_repeat_the_command(self):
         selection = self.start()
         self.player.getAvailableSubtitleStreams = Mock(return_value=['eng'])

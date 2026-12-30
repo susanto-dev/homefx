@@ -80,8 +80,8 @@ class SkinStore(PrivateCheckpoint):
                 return 'stale'
             if update is None:
                 return snapshot
-            expected, data = update
-            if revision != expected:
+            expected, data, still_current = update
+            if revision != expected or (still_current is not None and still_current() is not True):
                 return 'stale'
             if revision == _MAX_REVISION:
                 return 'unavailable'
@@ -99,9 +99,11 @@ class SkinStore(PrivateCheckpoint):
         """Return (opaque namespace, revision, ordered [digest, visible] pairs)."""
         return self._access()
 
-    def save(self, namespace, revision, data):
-        """Compare and replace under the same profile lock. Return the new revision."""
+    def save(self, namespace, revision, data, still_current=None):
+        """Compare and replace under the profile lock, with an optional local pin veto."""
         if (self._owner is None or type(namespace) is not str or namespace != self._namespace
                 or not _revision(revision)):
             raise PlaylistError('stale')
-        return self._access((revision, _pins(data)))
+        if still_current is not None and not callable(still_current):
+            raise PlaylistError('stale')
+        return self._access((revision, _pins(data), still_current))

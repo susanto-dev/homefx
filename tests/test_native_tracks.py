@@ -70,6 +70,35 @@ class ManualTrackTests(unittest.TestCase):
         self.assertEqual(self.pick(choose), 'stale')
         self.select.assert_not_called()
 
+    def test_picker_cannot_install_a_self_restoring_setter(self):
+        redirect = self.self_restoring_setter()
+
+        def choose(_):
+            type(self.player).setSubtitleStream = redirect
+            return 0
+
+        self.assertEqual(self.pick(choose), 'stale')
+        redirect.assert_not_called()
+        self.select.assert_not_called()
+
+    def test_setter_cannot_disguise_replacement_during_result_check(self):
+        redirect = self.self_restoring_setter()
+
+        def replace(_):
+            type(self.player).setSubtitleStream = redirect
+
+        self.select.side_effect = replace
+        self.assertEqual(self.pick(lambda _: 0), 'uncertain')
+        redirect.assert_not_called()
+        self.select.assert_called_once_with(0)
+
+    def self_restoring_setter(self):
+        def restore():
+            del type(self.player).setSubtitleStream
+            return self.select
+
+        return PropertyMock(side_effect=restore)
+
     def test_in_place_change_to_hidden_name_rejects_same_visible_labels(self):
         self.read.return_value = ['one.srt', 'eng']
 

@@ -48,7 +48,14 @@ class SavedHome:
                 raise PlaylistError('stale')
             data = encode_layout(self._rows, self._namespace)
             marker = self._rows.revision
-            version = self._store.save(self._namespace, self._revision, data)
+            catalogue = self._rows._snapshot()
+
+            def still_current():
+                # The final profile probe can pump an edit or withdraw a pin
+                # without changing the account. Do not probe again here.
+                return marker is self._rows.revision and catalogue._retains_all(self._rows._pins)
+
+            version = self._store.save(self._namespace, self._revision, data, still_current)
             if encode_layout(self._rows, self._namespace) != data or marker is not self._rows.revision:
                 raise PlaylistError('stale')
             self._revision = version

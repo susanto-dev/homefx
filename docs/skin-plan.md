@@ -160,7 +160,9 @@ public or private status. They are sensitive and provide no encryption.
 
 Reopening looks up current labels and prunes pins without an exact match.
 Even a later grant then requires a new pin. A stale editor cannot overwrite
-a newer [checkpoint](../tools/skin_store.py). On a failed or uncertain save,
+a newer [checkpoint](../tools/skin_store.py). Before replacement, check that
+the local revision and access to every pin, including hidden rows, survived
+the last profile probe. On a failed or uncertain save,
 discard the editor and reopen before editing again. Do not retry automatically.
 [Restart tests](../tests/test_skin_restart.py) cover these transitions.
 Real storage, disconnect cleanup and device recovery still need verification.
