@@ -65,16 +65,19 @@ class _SelectionHistory:
         try:
             if self._sole() is not True:
                 return 'blocked'
-            view = self._read(*self._key)
-            if (type(view) is not HistoryView or view.index() is None
-                    or (view.generation, view.kind, view.trakt_id) != self._key):
-                return 'unavailable'
-            return self._history.prompt(view, self._guard(pick), self._guard(confirm),
-                                        watched_at=watched_at)
+            return self._history.prompt_from_reader(
+                self._baseline, self._guard(pick), self._guard(confirm), watched_at=watched_at)
         except Exception:
             return 'unavailable'
         finally:
             self._lock.release()
+
+    def _baseline(self):
+        view = self._read(*self._key)
+        if (type(view) is not HistoryView or view.index() is None
+                or (view.generation, view.kind, view.trakt_id) != self._key):
+            raise ValueError('invalid_history_view')
+        return view
 
     def check(self):
         """Check an uncertain outcome for this title only. Never request a retry."""

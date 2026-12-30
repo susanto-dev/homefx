@@ -170,9 +170,9 @@ For R4 and R5, [source handoff](../tests/test_source_handoff.py) must keep
 the same title and provider profile from selection through resolution.
 These are offline checks. Live list changes and playback remain disabled.
 
-B05 and B06 recheck saved rows after account probes before list edits
-or history prompts. P05 discards interrupted pause reports without losing
-the recording. Verify focus and callback order on device.
+B05 and B06 recheck rows after account probes. Home and Video skip history
+reads for new prompts while corrections or reports are pending. P05 drops
+interrupted pause reports but keeps the recording. Check focus and callbacks on TV.
 
 ### Resume and Next follow-up
 

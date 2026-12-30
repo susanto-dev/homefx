@@ -80,9 +80,14 @@ class WidgetHistoryTests(WidgetDirectoryFixture, TestCase):
         account, intent = self.record.call_args.args
         self.assertEqual((account, intent.kind, intent.trakt_id, intent.watched_at), ('synthetic-a', 'movie', 10, NOW))
         self.read.reset_mock()
-        self.assertEqual(self.movie(self.menu('other')).check(), 'stale')
-        self.assertEqual(self.read.call_count, 0)
+        self.read.side_effect = TimeoutError()
+        other = self.movie(self.menu('other'))
+        self.assertEqual(other.check(), 'stale')
+        self.assertEqual(self.prompt(other), 'stale')
         reopened = self.movie(self.menu())
+        self.assertEqual(self.prompt(reopened), 'pending')
+        self.read.assert_not_called()
+        self.read.side_effect = None
         self.assertEqual(reopened.check(), 'unchanged')
         self.assertEqual(self.prompt(reopened), 'pending')
         self.pick.assert_called_once()
@@ -136,10 +141,29 @@ class WidgetHistoryTests(WidgetDirectoryFixture, TestCase):
         self.record.assert_called_once()
         self.assertEqual(ReportingRestart(self.journal, lambda: ('synthetic-a', 4)).recovery(), 'pending')
 
+    def test_first_baseline_read_cannot_start_a_competing_completion_report(self):
+        reporting = ReportingRestart(self.journal, lambda: ('synthetic-a', 4))
+        sink = Mock(return_value=True)
+        nested = []
+
+        def read(*_):
+            if not nested:
+                nested.append(reporting._deliver(4, lambda: True, sink, lambda: True))
+            return MOVIE
+
+        self.read.side_effect = read
+        self.pick.return_value = -1
+        self.assertEqual(self.prompt(self.movie()), 'cancelled')
+        self.assertEqual(nested, ['pending'])
+        sink.assert_not_called()
+        self.assertEqual(reporting.recovery(), 'idle')
+
     def test_pending_completion_report_blocks_history_dialog(self):
         reporting = ReportingRestart(self.journal, lambda: ('synthetic-a', 4))
         self.assertEqual(reporting._deliver(4, lambda: True, lambda: False, lambda: True), 'pending')
+        self.read.side_effect = TimeoutError()
         self.assertEqual(self.prompt(self.movie()), 'blocked')
+        self.read.assert_not_called()
         self.pick.assert_not_called()
         self.record.assert_not_called()
 
