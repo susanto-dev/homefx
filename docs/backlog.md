@@ -1,6 +1,6 @@
 # Complete project backlog
 
-[62% across 41 items · 152–268 hours left · changes through #317](progress.md)
+[63% across 41 items · 152–268 hours left](progress.md)
 
 ## Owner rulings and next work
 
@@ -126,8 +126,7 @@ for both Development builds. MIT remains in force.
 ### Offline selection checks
 
 - P01 and Q04 [check mutable grants](playback-plan.md#measuring-discovery-waits)
-  against one validated title per poll. Measure the full interaction on
-  Android before drawing device conclusions.
+  once per poll per title. [P01 waits and P03 dispatch tags](progress.md#offline-dispatch-and-picker-timing).
 - P01 stops a personal or external read when the selected title changes
   during the account check. A profile change also stops further personal
   reads, cancels a pending host choice and prevents restoring the previous

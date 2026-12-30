@@ -231,8 +231,9 @@ median CPU time per poll fell from 161 to 66 µs for movies and 168 to
 and measure actual latency on device.
 
 Run `python3 tools/benchmark_personal_sources.py` with build dependencies.
-Exclude picker time. Shutdown before display retains reader costs
-and calls but earns no selectable time.
+Exclude picker time. Shutdown retains reader costs without a choice.
+Run `python3 -m tools.discovery_performance` for guarded Video waits
+and median host overhead. See [measurement limits](progress.md#offline-dispatch-and-picker-timing).
 
 | Fixture | First personal match | First selectable choice | Total reader time | External calls |
 |---|---:|---:|---:|---|
@@ -474,19 +475,18 @@ cancellation. The viewer then selects a local track without restarting
 playback. An account switch during an episode's track choice prevents the
 setter call. No Kodi dialog, service call or download runs in these tests.
 
-The [recording session](../tools/native_session.py) assigns a fresh attempt
-ID for each choice. The recorder binds an event to its originating selection
-and assigns its sequence when captured, before delivery. Each local
-selection or direct observer accepts [one capture handle](../tools/native_capture.py).
-A second handle could restart the sequence and make a valid stop look
-stale. Retiring an unused handle after a rejection also prevents rebinding. The
-[same-file replay tests](../tests/test_native_session_journey.py) exercise
-an AV start inside a player call that loses its acknowledgement. A tagged
-stop allows another explicit choice of the same movie. A delayed end still
-belongs to the first attempt. Only an accepted stop, end or error releases
-an issued attempt. Losing ownership before a stop arrives suppresses the
-bookmark and blocks another dispatch. This coordination covers one
-in-memory session with a recorder that knows which call emitted the event.
+The [recording session](../tools/native_session.py) numbers each attempt.
+The [fixture adapter](../tools/native_adapter.py) binds an opaque dispatch
+tag to [one capture handle](../tools/native_capture.py) and sampler before
+recording. Missing, ambiguous and foreign tags fail. Kodi callback names
+and file equality cannot supply this evidence. Sequence events at capture.
+A second handle could reset the sequence, so retirement prevents rebinding.
+
+The [same-file replay tests](../tests/test_native_session_journey.py)
+cover synchronous AV start with lost acknowledgement. Only an accepted
+stop, end or error releases the recorder. A late end stays with its original
+attempt. Lost ownership suppresses the bookmark and blocks another choice.
+This covers one in-memory session.
 
 Capturing a tagged stop, end or error immediately blocks local subtitle
 controls, local resume and [direct track choices](../tests/test_direct_pending_tracks.py).

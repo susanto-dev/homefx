@@ -1,8 +1,8 @@
 # HomeFX progress and dependencies
 
-30 December 2026 · [Evidence through #317](https://github.com/susanto-dev/homefx/pull/317) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
+30 December 2026 · [Five-hour baseline #317](https://github.com/susanto-dev/homefx/pull/317) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
-**62% estimated engineering progress across 41 items.** The next device
+**63% estimated engineering progress across 41 items.** The next device
 milestone is one saved Arctic row that survives restart. Native playback
 starts with one authorized local movie and one aired episode. Neither
 milestone needs the optional HomeFX skin or a provider account.
@@ -12,16 +12,31 @@ milestone needs the optional HomeFX skin or a provider account.
 | [Browsing and personal library](#browsing-and-personal-library) | 11 | 69% | 59–104 including skin |
 | [Trakt and account data](#trakt-and-account-data) | 8 | 64% | 25–43 |
 | [Real-Debrid](#real-debrid) | 6 | 47% | 22–37 |
-| [Sources and playback](#sources-and-playback) | 6 | 50% | 25–44 |
+| [Sources and playback](#sources-and-playback) | 6 | 51% | 25–44 |
 | [Distribution, quality and governance](#distribution-quality-and-governance) | 10 | 72% | 21–40 |
 | [Optional skin](#optional-skin) | 9 under B10 | 41% | 34–60 |
-| **All work counting B10 once** | **41** | **62%** | **152–268** |
+| **All work counting B10 once** | **41** | **63%** | **152–268** |
 
 Allow **118–208 hours** outside the skin and **34–60 hours** for the
 skin. Together that is roughly **19–34 eight-hour days** for one engineer.
 This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
+
+### Offline dispatch and picker timing
+
+P03 moves from 55% to 60% because [one recording adapter](../tests/test_native_adapter.py)
+now connects dispatch, callback delivery and timer sampling across same-file
+replay. That raises the mean from 62.47% to **62.59%**. The remaining
+hours and critical paths stand. Real Kodi still needs an independent way
+to identify the emitting attempt before playback can proceed.
+
+P01 stays at 60%. The [Video benchmark](../tools/discovery_performance.py)
+runs seven samples per case with 20 grants per matching group. A local
+match arrives at 4 ms in both menus. The local picker waits 4 ms and the
+combined picker waits 100 ms, or 510 ms with a cloud timeout. These are
+simulated reader waits. Add the reported median host overhead for modeled
+time to picker entry. Device rendering and user choice remain unmeasured.
 
 ### Five-hour sprint through #317
 
@@ -204,7 +219,7 @@ owner choices in [decisions](decisions.md).
 |---|---:|---:|---|---|---|---|
 | P01 Personal sources | 60% | 4–7 | — | P03 | **Offline** · Measured reader waits and cancellation before title disclosure | Verify authorized local input and measured waits. Errors block automatic search. External sources remain gated. |
 | P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
-| P03 Native callbacks | 55% | 6–10 | P01, B01 | P02, P04 | **Offline** · Recorder, file and callback identity through stop and return | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
+| P03 Native callbacks | 60% | 6–10 | P01, B01 | P02, P04 | **Offline** · Tagged callbacks and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
 | P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · Subtitle, seek and stop choices tied to the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
 | P05 Resume and reporting | 55% | 4–8 | P04, B06 | P06 | **Offline** · Measured stop recovery and completion bound to the original session | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
 | P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · Successor, series revision and original play method checked through dispatch | Check verified completion, seek-only stop, cancellation and failure before Next. |
