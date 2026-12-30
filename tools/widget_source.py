@@ -386,7 +386,8 @@ class WidgetSource:
                 def guarded(identity):
                     # The last owner or Next probe may withdraw this saved
                     # view. Finish locally before handing a title to a reader.
-                    if not confirmed() or not view_current():
+                    if (not confirmed() or _playback_interruption(self._stopped) is not None
+                            or not self._same_account()):
                         self._lost = True
                         raise ValueError('stale')
                     return read(identity)
