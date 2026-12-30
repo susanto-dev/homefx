@@ -42,8 +42,13 @@ def reconcile_snapshot(completed, successor, generation, rows):
         return None
     if not following or _identity(following[0]) != successor:
         return None
+    # show_progress has validated every coordinate, including uniqueness
+    # and the shared show. Avoid building an identity per watched episode.
+    season, episode = completed['season'], completed['episode']
     for row in rows:
-        if row['release_status'] == 'aired' and row['watched'] and _identity(row) == completed:
+        if (row['season'] == season and row['episode'] == episode
+                and row['release_status'] == 'aired' and row['watched']
+                and _identity(row) == completed):
             evidence = dict(pair, completed=dict(completed), next=dict(successor))
             return evidence, (row['trakt_id'], following[0]['trakt_id'])
     return None

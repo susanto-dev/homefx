@@ -147,10 +147,9 @@ for both Development builds. MIT remains in force.
   shown at selection. [Check both reader and setter](../tests/test_native_tracks.py).
   Pin player and file reader from source choice through subtitles. A control
   change during dispatch leaves the outcome uncertain. Never retry automatically.
-- P06 rechecks completion before approving Next and before
-  opening its source picker. If a refresh invalidates the
-  original list, stop before reading series progress again. Losing reporting
-  ownership ends the offer. Checking all 5,000 fixture rows again
+- P06 checks completion before Next approval and source choice.
+  Lost access stops series reads. Lost reporting ownership ends the
+  [offer](progress.md#next-on-a-long-show). Checking all 5,000 fixture rows again
   used 0.46 MB peak in Python, down from 2.82 MB.
 
 See the [offline checks](playback-plan.md#offline-selection-checks).

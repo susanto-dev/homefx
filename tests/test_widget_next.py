@@ -62,6 +62,33 @@ class WidgetNextTests(TestCase):
         self.assertEqual(proposal.rows(SHOW)[0]['trakt_id'], 32)
         self.assertEqual(proposal.successor, NEXT)
 
+    def test_late_pair_still_rechecks_the_first_of_5000_after_confirmation(self):
+        rows = self.snapshot.rows
+        rows[:] = [row(dict(EPISODE, season=1, episode=n), True, 100 + n)
+                   for n in range(1, 4999)] + [self.completed, self.following]
+        for item in rows:
+            item.update(id=f"trakt:episode:{item['trakt_id']}", show_trakt_id=SHOW,
+                        title='Synthetic episode', playable=False)
+
+        def correct_first(_):
+            rows[0].update(watched=False, aired_unwatched=True)
+            return True
+
+        self.assertFalse(self.offer(correct_first))
+        self.assertEqual(self.read.call_args_list, [call(SHOW), call(SHOW)])
+        self.assertFalse(self.proposal.retained())
+
+    def test_detached_rows_keep_optional_evidence_without_display_metadata(self):
+        del self.completed['last_played']
+        self.following.update(id='trakt:episode:32', last_played=NOW, progress=12)
+        expected = [dict(item) for item in self.snapshot.rows]
+        for item in self.snapshot.rows:
+            item.update(show_trakt_id=SHOW, title='Synthetic episode', playable=False)
+        self.assertEqual(self.proposal.rows(SHOW), expected)
+        del self.completed['progress']
+        self.assertIsNone(self.proposal.rows(SHOW))
+        self.assertFalse(self.proposal.retained())
+
     def test_original_id_replacement_before_first_read_prevents_prompt(self):
         self.completed['trakt_id'] = 33
         prompt = Mock()
