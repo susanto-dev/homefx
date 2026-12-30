@@ -168,11 +168,11 @@ class RecordingSession:
             with self._lock:
                 self._choosing = False
 
-    def choose_next(self, previous, candidates, picker):
+    def choose_next(self, previous, candidates, picker, *, origin=None):
         """Use an approved successor once, through the same recorder as a normal choice."""
         if previous is None:
             return PlaybackResult.INVALID_INPUT
-        return self._choose(None, candidates, picker, previous)
+        return self._choose(None, candidates, picker, previous, origin)
 
     def return_index(self, previous, source_ref, result):
         """Consume a terminal selection's return target. Never read a feed or move focus."""
@@ -243,6 +243,11 @@ class RecordingSession:
                 return PlaybackResult.INVALID_INPUT
 
             episode_id = offer.episode_id if offer is not None else None
+            # A saved return needs the exact successor from complete series
+            # evidence. Coordinates alone cannot establish this binding.
+            if offer is not None and origin is not None and (
+                    type(origin) is not EpisodeOrigin or origin._item[-1] != episode_id):
+                return PlaybackResult.INVALID_INPUT
             if type(origin) is EpisodeOrigin:
                 episode_id = origin._item[-1]
             elif type(origin) is ContinueOrigin and selection._identity['kind'] == 'episode':

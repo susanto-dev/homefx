@@ -64,7 +64,7 @@ R9C covers [original](../tests/test_widget_retirement.py) and
 Verify storage failures and resume prompts on device.
 P05 and P06 require [completion evidence](playback-plan.md#completion-from-a-saved-video-row)
 from the original recorder. Reject detached readers through acknowledgement.
-[Next](progress.md#next-from-a-personal-source) rechecks both episodes.
+[Personal](progress.md#next-from-a-personal-source) and [saved Next](progress.md#next-from-a-saved-episode) recheck both episodes.
 [Home Next](skin-plan.md#confirm-next) needs TV focus checks. Keep autoplay off.
 D05 rechecks the saved row and grant before Cloud recording.
 

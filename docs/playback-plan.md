@@ -776,7 +776,7 @@ picker from opening. After an explicit choice, the recorder checks the
 view twice during setup and verifies the startup deadline after each
 pass. A revoked view, expired deadline or lost account blocks dispatch.
 
-After delivery of a tagged stop, [Video](progress.md#refresh-after-a-tagged-stop) can request fresh Continue rows once. The session
+[Video](progress.md#refresh-after-a-tagged-stop) refreshes once after stop delivery. The session
 can suggest the original item's new index if a more recent pause moved it.
 A missing episode or the same movie in another profile yields no target.
 The [return checks](../tests/test_native_return.py) revalidate both views,
@@ -786,10 +786,11 @@ even if the rows look unchanged. Account state and widget preferences
 live in separate stores, so a concurrent change during or after the
 last check can still invalidate the position.
 
-Widget rows remain nonplayable. Actual focus restoration in the installed
-Kodi skin still needs a TV check.
+Rows remain nonplayable. Verify focus on TV.
 
 ### Resume and next episode offers
+
+[Saved Video Next](progress.md#next-from-a-saved-episode) requires a separate source choice.
 
 The [offline position sampler](../tools/native_sampling.py) keeps the
 original callback handle, weak session reference, recorder and file

@@ -239,7 +239,7 @@ class WidgetLocal:
             return None
         session = adapter.session
         origin = session._origin
-        if origin is None:
+        if origin is None or session._pending is not None:
             return None
 
         def retained():
