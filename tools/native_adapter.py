@@ -42,8 +42,14 @@ class RecordingAdapter:
         self._lock = Lock()
         self._last = None
         self._origins = WeakKeyDictionary()
-        self._record = record
-        self._player = _Recorder(self._dispatch, playing_file, position, duration)
+
+        # Bind both call targets before the picker can change adapter fields.
+        dispatch = self._dispatch
+
+        def play(*, item):
+            return dispatch(record, item=item)
+
+        self._player = _Recorder(play, playing_file, position, duration)
         self._session = RecordingSession(self._player, generation, cancelled, current_generation,
                                          playing_file=playing_file)
 
@@ -54,7 +60,7 @@ class RecordingAdapter:
     def __reduce__(self):
         raise TypeError('noncopyable_recording_adapter')
 
-    def _dispatch(self, *, item):
+    def _dispatch(self, record, *, item):
         # RecordingSession serializes choices through the entire player call.
         # Bind the independent tag here, before the recorder can synchronously
         # emit AV start or lose acknowledgement. Never bind on notification.
@@ -70,7 +76,7 @@ class RecordingAdapter:
             origin = _Origin()
             self._last = ref(callbacks)
             self._origins[origin] = _Dispatch(callbacks, PositionSampler(callbacks))
-        self._record(item, origin)
+        return record(item, origin)
 
     def _resolve(self, origins):
         # A missing tag, multiple possible sources (even duplicates), or a

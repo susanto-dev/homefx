@@ -13,7 +13,7 @@ from tools.native_playback import EventResult, PlaybackResult
 class AdapterJourneyTests(unittest.TestCase):
     def setUp(self):
         self.generation = 4
-        self.record = Mock()
+        self.record = Mock(return_value=None)
         self.file = Mock(return_value=FIXTURE)
         self.position = Mock(return_value=21)
         self.duration = Mock(return_value=100)
@@ -28,6 +28,27 @@ class AdapterJourneyTests(unittest.TestCase):
         item, origin = self.record.call_args.args
         self.assertEqual(item, FIXTURE)
         return origin
+
+    def test_picker_cannot_redirect_recording_or_origin(self):
+        replacement = Mock(return_value=None)
+
+        def picker(_):
+            self.adapter._record = replacement
+            self.adapter._dispatch = replacement
+            return 0
+
+        self.assertEqual(self.adapter.session.choose(MOVIE, [source()], picker), PlaybackResult.ACCEPTED)
+        replacement.assert_not_called()
+        self.record.assert_called_once()
+        self.assertEqual(self.record.call_args.args[0], FIXTURE)
+
+    def test_nonvoid_response_leaves_start_uncertain(self):
+        for reply in (False, True, 1, 'rejected'):
+            with self.subTest(reply=reply):
+                adapter = self.recorder()
+                self.record.return_value = reply
+                result = adapter.session.choose(MOVIE, [source()], lambda _: 0)
+                self.assertEqual(result, PlaybackResult.START_UNCERTAIN)
 
     def test_only_one_original_dispatch_can_start_or_sample(self):
         origin = self.choose(self.adapter)
