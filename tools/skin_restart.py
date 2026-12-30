@@ -1,7 +1,8 @@
 """Reopen local Home preferences from a trusted synthetic POSIX profile."""
+from contextlib import contextmanager
 from threading import Lock
 
-from tools.skin_layout import encode_layout, restore_layout
+from tools.skin_layout import _digest, encode_layout, restore_layout
 from tools.skin_playlists import PlaylistCatalogue, PlaylistError
 from tools.skin_store import SkinStore
 
@@ -10,8 +11,8 @@ class SavedHome:
     """One synchronous editor. Reopen on conflicts, never merge stale edits.
 
     Supply a complete, fresh catalogue, not a filtered view or a partial
-    response. Saving is explicit. Opening removes inaccessible pins so a
-    later grant does not silently pin a previously withdrawn list.
+    response. Saving is explicit. Opening or refreshing removes inaccessible
+    pins so a later grant does not silently pin a previously withdrawn list.
     """
 
     def __init__(self, profile, catalogue):
@@ -39,29 +40,76 @@ class SavedHome:
     def rows(self):
         return self._rows
 
-    def save(self):
+    @contextmanager
+    def _editing(self):
         """Reject simultaneous edits and invalidate an uncertain editor."""
         if not self._lock.acquire(blocking=False):
             raise PlaylistError('busy')
         try:
             if self._revision is None:
                 raise PlaylistError('stale')
-            data = encode_layout(self._rows, self._namespace)
-            marker = self._rows.revision
-            catalogue = self._rows._snapshot()
-
-            def still_current():
-                # The final profile probe can pump an edit or withdraw a pin
-                # without changing the account. Do not probe again here.
-                return marker is self._rows.revision and catalogue._retains_all(self._rows._pins)
-
-            version = self._store.save(self._namespace, self._revision, data, still_current)
-            if encode_layout(self._rows, self._namespace) != data or marker is not self._rows.revision:
-                raise PlaylistError('stale')
-            self._revision = version
+            yield
         except PlaylistError:
             self._revision = None
             self._rows._retire()
             raise
         finally:
             self._lock.release()
+
+    def save(self):
+        """Explicitly commit the current edits."""
+        with self._editing():
+            self._write(encode_layout(self._rows, self._namespace), self._rows._pins)
+
+    def refresh(self, catalogue):
+        """Recheck a complete fixture and prune saved pins without saving edits."""
+        if type(catalogue) is not PlaylistCatalogue or catalogue in self._rows._used:
+            raise PlaylistError('invalid_catalogue')
+        with self._editing():
+            previous = self._rows._snapshot()
+            if catalogue._scope != self._scope:
+                raise PlaylistError('stale')
+
+            marker = self._rows.revision
+            before = {_digest(self._namespace, row) for row in previous.find()}
+            fresh = {_digest(self._namespace, row): row.id for row in catalogue.find()}
+            if marker is not self._rows.revision:
+                raise PlaylistError('stale')
+
+            self._rows.refresh(catalogue)
+            # Saved layouts also bind public/private status. Check both
+            # snapshots locally after refresh, including for hidden pins.
+            retained = {key: value for key, value in fresh.items()
+                        if key in before and previous._retains(value) and catalogue._retains(value)}
+            ids = set(retained.values())
+            self._rows._pins = {key: visible for key, visible in self._rows._pins.items() if key in ids}
+
+            # Check the saved revision even for a metadata-only refresh.
+            # Pending unpins can still correspond to saved rows, and pending
+            # additions, reorders and visibility edits must stay unsaved.
+            marker = self._rows.revision
+            _, revision, saved = self._store.load()
+            if revision != self._revision or marker is not self._rows.revision:
+                raise PlaylistError('stale')
+            data = [pair for pair in saved if pair[0] in retained]
+            pins = {retained[key]: visible for key, visible in data}
+            required = self._rows._pins | pins
+            if not previous._retains_all(required) or not catalogue._retains_all(required):
+                raise PlaylistError('stale')
+            if data != saved:
+                self._write(data, required, previous)
+
+    def _write(self, data, required, previous=None):
+        marker = self._rows.revision
+        catalogue = self._rows._snapshot()
+
+        def still_current():
+            # The final profile probe can pump an edit or withdraw a pin
+            # without changing the account. Do not probe again here.
+            return (marker is self._rows.revision and catalogue._retains_all(required)
+                    and (previous is None or previous._retains_all(required)))
+
+        version = self._store.save(self._namespace, self._revision, data, still_current)
+        if not catalogue.current() or not still_current():
+            raise PlaylistError('stale')
+        self._revision = version

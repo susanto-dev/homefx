@@ -5,6 +5,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from tools.skin_playlists import Playlist, PlaylistCatalogue, PlaylistError, Title
+from tools.skin_reference import preview_reference
 from tools.skin_restart import SavedHome
 from tools.skin_view import home_window
 
@@ -55,6 +56,121 @@ class RestartTests(TestCase):
         replacement = Playlist(953, 'Public list', 'other', False, (self.card,))
         self.assertEqual(SavedHome(self.path, self.catalogue([replacement])).rows.settings(), ())
         self.assertEqual(SavedHome(self.path, self.catalogue()).rows.settings(), ())
+
+    def test_refresh_updates_cards_and_retires_old_preview_without_writing(self):
+        editor = self.create()
+        old = editor.rows._snapshot()
+        choice = preview_reference(editor.rows, 'https://trakt.tv/users/fixture_creator/lists/953')
+        self.assertEqual(choice.state, 'ready')
+        updated = Playlist(953, 'Updated', 'fixture_creator', False, (Title('movie', 12, 'Current'),))
+        with patch.object(editor._store, 'save') as save:
+            editor.refresh(self.catalogue([self.mine, updated]))
+            save.assert_not_called()
+        self.assertEqual([(h.id, v) for h, v in editor.rows.settings()], [(953, True), (971, False)])
+        self.assertEqual(editor.rows.home()[0].name, 'Updated')
+        self.assertEqual(editor.rows.open_row(953), updated.items)
+        with self.assertRaisesRegex(PlaylistError, '^stale$'):
+            choice.pin(editor.rows)
+        with self.assertRaisesRegex(PlaylistError, '^invalid_catalogue$'):
+            editor.refresh(old)
+
+    def test_refresh_drops_changed_creator_and_privacy_even_after_regrant(self):
+        editor = self.create()
+        replacement = Playlist(953, 'Public list', 'other', False, (self.card,))
+        published = Playlist(971, 'Personal list', self.scope[0], False, (self.card,))
+        editor.refresh(self.catalogue([replacement, published]))
+        self.assertEqual(editor.rows.settings(), ())
+        self.assertEqual(SavedHome(self.path, self.catalogue()).rows.settings(), ())
+        editor.rows.pin(971)
+        editor.save()
+        self.assertEqual([h.id for h in SavedHome(self.path, self.catalogue([published])).rows.home()], [971])
+
+    def test_refresh_prunes_only_withdrawals_with_edits_pending(self):
+        editor = self.create()
+        extra = Playlist(921, 'Queue', 'other', False, (self.card,))
+        complete = [self.mine, self.public, extra]
+        editor.refresh(self.catalogue(complete))
+        editor.rows.pin(921)
+        editor.rows.unpin(971)
+        editor.rows.hide(953)
+        editor.refresh(self.catalogue([self.public, extra]))
+        self.assertEqual([(h.id, v) for h, v in editor.rows.settings()], [(953, False), (921, True)])
+        reopened = SavedHome(self.path, self.catalogue(complete))
+        self.assertEqual([(h.id, v) for h, v in reopened.rows.settings()], [(953, True)])
+        editor.save()
+        reopened = SavedHome(self.path, self.catalogue(complete))
+        self.assertEqual([(h.id, v) for h, v in reopened.rows.settings()], [(953, False), (921, True)])
+
+    def test_refresh_cannot_restore_a_pin_revoked_during_the_new_probe(self):
+        editor = self.create()
+        old = editor.rows._snapshot()
+
+        def withdraw():
+            old.revoke(953)
+            return self.scope
+
+        fresh = PlaylistCatalogue(*self.scope, [self.mine, self.public], withdraw)
+        editor.refresh(fresh)
+        self.assertEqual([(h.id, v) for h, v in editor.rows.settings()], [(971, False)])
+        reopened = SavedHome(self.path, self.catalogue())
+        self.assertEqual([(h.id, v) for h, v in reopened.rows.settings()], [(971, False)])
+
+    def test_refresh_retires_editor_on_profile_drift_or_lost_update(self):
+        editor = self.create()
+        peer = SavedHome(self.path, self.catalogue())
+        peer.rows.unpin(971)
+        peer.save()
+        with self.assertRaisesRegex(PlaylistError, '^stale$'):
+            editor.refresh(self.catalogue())
+        self.assertEqual(home_window(editor.rows, 201).state, 'unavailable')
+        fresh = self.catalogue([])
+        self.scope = ('fixture_viewer', 5)
+        with self.assertRaisesRegex(PlaylistError, '^stale$'):
+            peer.refresh(fresh)
+        self.assertEqual(home_window(peer.rows, 201).state, 'unavailable')
+        self.scope = ('fixture_viewer', 4)
+        self.assertEqual([h.id for h in SavedHome(self.path, self.catalogue()).rows.home()], [953])
+
+    def test_final_refresh_check_includes_saved_hidden_rows_pending_unpin(self):
+        editor = self.create()
+        editor.rows.unpin(971)
+        fresh = self.catalogue([self.mine])
+        save = editor._store.save
+
+        def withdraw():
+            fresh.revoke(971)
+            return self.scope
+
+        def arm(*args):
+            fresh._probe = withdraw
+            return save(*args)
+
+        with patch.object(editor._store, 'save', arm), self.assertRaisesRegex(PlaylistError, '^stale$'):
+            editor.refresh(fresh)
+        self.assertEqual(home_window(editor.rows, 201).state, 'unavailable')
+        # The failed refresh must leave the previous checkpoint intact.
+        reopened = SavedHome(self.path, self.catalogue())
+        self.assertEqual([(h.id, v) for h, v in reopened.rows.settings()], [(953, True), (971, False)])
+
+    def test_uncertain_refresh_cannot_replay_or_restore_removed_rows(self):
+        editor = self.create()
+        save = editor._store.save
+
+        def lost_reply(*args):
+            save(*args)
+            raise PlaylistError('unavailable')
+
+        with patch.object(editor._store, 'save', side_effect=lost_reply) as attempt:
+            with self.assertRaisesRegex(PlaylistError, '^unavailable$'):
+                editor.refresh(self.catalogue([self.public]))
+            with self.assertRaisesRegex(PlaylistError, '^stale$'):
+                editor.refresh(self.catalogue())
+            with self.assertRaisesRegex(PlaylistError, '^stale$'):
+                editor.save()
+            self.assertEqual(attempt.call_count, 1)
+        self.assertEqual(home_window(editor.rows, 201).state, 'unavailable')
+        reopened = SavedHome(self.path, self.catalogue())
+        self.assertEqual([(h.id, v) for h, v in reopened.rows.settings()], [(953, True)])
 
     def test_profile_change_prevents_write_and_wrong_generation_restore(self):
         editor = self.create()

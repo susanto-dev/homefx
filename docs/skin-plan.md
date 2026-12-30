@@ -92,7 +92,8 @@ A public reference format for real Trakt lists still needs verification.
 On refresh, keep row order and visibility for the same accessible list
 and creator within the same account generation. A withdrawn list or a
 replacement creator loses the old pin. Returning to an earlier snapshot
-cannot restore access. Refreshes are memory-only.
+cannot restore access. `HomeRows.refresh` changes memory only. For a saved layout,
+use [the editor](#reopen-a-saved-home) so a withdrawal survives restart.
 
 S06 prepares two rows by default and allows one to four per call. The
 [offline adapter](../tools/skin_view.py) requests up to 20 cards per visible
@@ -184,6 +185,14 @@ ordered matching keys and whether each row is visible. It omits titles,
 raw creator names, account and list IDs, and credentials. Matching keys
 are derived from the profile, account generation, list ID, creator and
 public or private status. They are sensitive and provide no encryption.
+
+Supply a fresh, complete catalogue to `SavedHome.refresh`. It replaces
+the view and invalidates old previews. It also prunes withdrawn pins from
+the saved layout, including hidden pins. A change of creator or public
+visibility breaks the saved match even for the same numeric ID. Pending
+local additions, removals, visibility and order changes still require an
+explicit save. A metadata-only refresh checks the saved revision without
+rewriting the layout. On conflict or uncertain storage, reopen the editor.
 
 Reopening looks up current labels and prunes pins without an exact match.
 Even a later grant then requires a new pin. A stale editor cannot overwrite
