@@ -23,6 +23,24 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Refresh after a tagged stop
+
+The [saved Video coordinator](../tools/widget_local.py) ties an explicit
+local choice to one recording and its originating row. A queued stop
+keeps the return pending. Once delivered, the matching tag permits one
+fresh lookup. The viewer can return to a moved title without landing on
+a neighbour when the title disappears.
+
+The [Continue rehearsal](../tests/test_continue_tagged.py) reopens a
+temporary profile with one paused episode and one movie. Discovery,
+AV start and sampling add zero feed reads. A reorder costs six simulated
+reads on return, including a single pause snapshot. A disconnect before
+return costs zero. The rows remain nonplayable.
+
+B04 stays at 70% and P03 at 60%. The recorder supplies its own tag.
+Kodi still needs reliable callback attribution and actual focus checks,
+so the 62.89% estimate, hours and dependencies stand.
+
 ### Time to first sample
 
 Run `python3 -m tools.benchmark_tagged_startup` to trace a fabricated
