@@ -733,7 +733,7 @@ skin requirement to Video.
 Use one [reviewer](../tools/widget_completion.py) and callback handle
 for AV start and the terminal event. Review both before returning focus.
 Require independent played time and unchanged history. After the final
-view check, a newer callback blocks submission. Release a reservation
+view check, a newer callback or profile generation blocks submission and Next. Release a reservation
 only when the recorder provably received nothing or confirmed the result.
 A simulated pause preserves resume eligibility. A lost reply with a
 [private checkpoint](../tests/test_widget_reporting_restart.py) blocks
@@ -752,6 +752,7 @@ For a [separate local choice](../tests/test_widget_next_choice.py), select
 the exact successor from the same saved list, show and filter. A season
 change is allowed. Spend the approval once, even on Back. Check the
 original profile and history before offering authorized local fixtures.
+Keep the original recorder and play method through dispatch.
 Read the full series again after a valid choice. A different episode ID,
 new watched state or lost access stops the handoff. Only a fresh recording
 can receive the successor's callbacks. A veto inside the recorder returns

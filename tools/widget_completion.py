@@ -34,7 +34,8 @@ class WidgetCompletion:
         self.local_retired = None
         self._binding = self._attached = None
         self._approved = None
-        self._session = source._menu._local
+        self._menu = source._menu
+        self._session = self._menu._local
 
         def before_submit(title, generation, attempt, sample):
             return self._current() and unmodified(title, generation, attempt, sample) is True and self._attached()
@@ -56,7 +57,8 @@ class WidgetCompletion:
         callbacks, origin = binding
         # The view guard can switch profiles and the generation probe can
         # withdraw the saved row. Recheck the row before the pure flags.
-        return (origin.valid() and source._owned() and origin.valid() and not source._stopped()
+        return (origin.valid() and source._owned() and origin.valid()
+                and source._generation_current(self._menu) and not source._stopped()
                 and source._same_account()
                 and source._return is binding and callbacks is source.local_callbacks
                 and (not callbacks.terminal_captured or callbacks.terminal_accepted)
@@ -174,7 +176,8 @@ class WidgetCompletion:
                              and self._restart.recovery() == 'idle')
                         and previous._session is owner and owner() is self._session
                         and source._local is recorder is previous._player is self._session._player
-                        and previous._playing_file is reader is self._session._playing_file)
+                        and previous._playing_file is reader is self._session._playing_file
+                        and self._session._retained(previous))
 
             if not policy() or not following.candidate(origin) or not policy():
                 return 'stale'
