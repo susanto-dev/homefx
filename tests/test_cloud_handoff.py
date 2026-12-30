@@ -119,6 +119,34 @@ class CloudHandoffTests(DebridFixture, unittest.TestCase):
         self.assertEqual(len(self.network.calls) - self.before, 3)
         self.player.play.assert_called_once_with(item=URL)
 
+    def test_same_url_on_another_reader_cannot_confirm_delayed_cloud_progress(self):
+        self.load()
+        self.assertEqual(self.choose(), ('accepted', None))
+        handle = self.menu.cloud_callbacks
+        self.assertEqual(handle.callback('onAVStarted')(), EventResult.ACCEPTED)
+        delayed = handle.sample(40, 100)
+        original = self.player.getPlayingFile
+        self.player.getPlayingFile = Mock(return_value=URL)
+        self.assertEqual(delayed(), EventResult.STALE)
+        self.player.getPlayingFile.assert_not_called()
+        self.player.getPlayingFile = original
+        self.assertEqual(handle.callback('onPlayBackEnded')(), EventResult.STALE)
+        self.assertEqual(handle.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.assertEqual(self.choose(lambda *_: -1)[0], 'cancelled')
+        self.assertEqual(len(self.network.calls) - self.before, 3)
+
+    def test_reader_switch_inside_cloud_probe_invalidates_av_start(self):
+        self.load()
+        self.assertEqual(self.choose(origin='supplied'), ('accepted', None))
+
+        def switch():
+            self.player.getPlayingFile = Mock(return_value=URL)
+            return URL
+
+        self.player.getPlayingFile.side_effect = switch
+        self.assertEqual(self.menu.cloud_callbacks.callback('onAVStarted')(), EventResult.STALE)
+        self.player.getPlayingFile.assert_not_called()
+
     def test_cloud_rights_still_guard_samples_after_the_menu_closes(self):
         self.load()
         self.assertEqual(self.choose(origin='supplied'), ('accepted', None))

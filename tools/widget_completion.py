@@ -49,7 +49,9 @@ class WidgetCompletion:
     def _current(self):
         source = self._source
         binding = self._binding
-        if binding is None or source._return is not binding:
+        # Check the local flag before a saved-view poll can restore it and
+        # conceal a competing reporter during the stop response.
+        if binding is None or source._return is not binding or self._exclusive() is not True:
             return False
         callbacks, origin = binding
         # The view guard can switch profiles and the generation probe can
@@ -108,15 +110,18 @@ class WidgetCompletion:
                     or following.generation != source._generation or not callable(prompt)):
                 return _review_and_offer(self._review, selection, None, None, None, on_watched=retire)
 
+            def series(show):
+                return following._after_policy(show, self._exclusive)
+
             def confirm(identity):
                 # A view guard can replace series facts after the detached
                 # projection. Check those facts without another callback.
                 return (following.retained() and prompt(identity) is True
-                        and identity == following.successor and following.retained())
+                        and self._exclusive() is True and identity == following.successor and following.retained())
 
             try:
                 status, approved = _review_and_offer(self._review, selection, following.successor,
-                                                    following._after_policy, confirm, on_watched=retire)
+                                                    series, confirm, on_watched=retire)
                 if approved and following.retained():
                     self._approved = binding, selection, following
                     return status, True
@@ -169,19 +174,24 @@ class WidgetCompletion:
             def read(title):
                 # As in RecordingSession.choose_next, reject the entire batch
                 # if any candidate could replay the completed episode.
+                if self._exclusive() is not True:
+                    return None
                 rows = local(title)
+                if self._exclusive() is not True:
+                    return None
                 choices = _group('local', rows, following.successor, generation)
                 if not set(previous._files).isdisjoint(path for _, _, path in choices):
                     return None
                 return rows
 
             def pick(labels, unknown, can_search):
-                if not labels or unknown or can_search:
+                if not labels or unknown or can_search or self._exclusive() is not True:
                     return -1
-                return picker(labels, unknown, can_search)
+                answer = picker(labels, unknown, can_search)
+                return answer if self._exclusive() is True else -1
 
             def finish():
-                return following.matches(origin, policy=policy)
+                return following.matches(origin, policy=policy, exclusive=self._exclusive)
 
             return source._discover(origin, requested=True, local=read, supplied=None, cloud=None,
                                     picker=pick, scope='local', next_guard=current, next_finish=finish)

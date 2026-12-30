@@ -181,6 +181,52 @@ class WidgetCompletionTests(TestCase):
         self.outcome.assert_called_once()
         self.read.assert_not_called()
 
+    def lose_reporter(self, callback, *, on_call=1):
+        # The next saved-view poll can restore exclusive reporting, but
+        # cannot vouch for an answer received under another reporter.
+        original = self.origin._guard
+
+        def restore():
+            original()
+            self.exclusive.return_value = True
+
+        def lose(*_):
+            if callback.call_count == on_call:
+                self.exclusive.return_value = False
+            return callback.return_value
+
+        self.origin._guard = restore
+        callback.side_effect = lose
+
+    def test_restored_reporter_cannot_clear_uncertain_scrobble(self):
+        with TemporaryDirectory() as folder:
+            restart = ReportingRestart(Path(folder), lambda: ('synthetic-account', 4))
+            self.source = WidgetSource(4, lambda: False, lambda: 4, account='synthetic-account')
+            self.review = self.reviewer(restart)
+            self.finish()
+            self.lose_reporter(self.outcome)
+            self.assertEqual(self.report(), ('pending', False))
+            self.exclusive.return_value = True
+            self.assertEqual(restart.recovery(), 'pending')
+            self.assertEqual(self.report(), ('duplicate', False))
+            self.outcome.assert_called_once()
+            self.read.assert_not_called()
+            self.prompt.assert_not_called()
+
+    def test_restored_reporter_cannot_approve_next_after_series_or_prompt_loss(self):
+        for callback, number, prompts, reads in ((self.read, 1, 0, 1), (self.prompt, 1, 1, 1),
+                                                 (self.read, 2, 1, 2)):
+            with self.subTest(prompts=prompts, reads=reads):
+                self.exclusive.return_value = True
+                self.finish()
+                self.following = WidgetNext(self.origin, 4, NEXT, 104, self.read)
+                self.read.reset_mock(side_effect=True)
+                self.prompt.reset_mock(side_effect=True)
+                self.lose_reporter(callback, on_call=number)
+                self.assertEqual(self.report(), ('watched', False))
+                self.assertEqual((self.prompt.call_count, self.read.call_count), (prompts, reads))
+                self.assertEqual(self.source.recorded[-1], FILE)
+
     def test_prompt_reentry_and_manual_correction_cancel_approval(self):
         self.finish()
         nested = []
@@ -281,8 +327,8 @@ class WidgetCompletionTests(TestCase):
                 read_rows = self.following._after_policy
                 projected = []
 
-                def project(show):
-                    result = read_rows(show)
+                def project(show, exclusive):
+                    result = read_rows(show, exclusive)
                     projected.append(show)
                     return result
 

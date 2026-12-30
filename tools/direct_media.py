@@ -16,25 +16,36 @@ def _fixture_key(url):
     return '/homefx-rehearsal/' + match[1] if match else None
 
 
-class _MediaRecorder:
-    """Use the native session's file guards without widening its local path rules."""
+class _FileBinding:
+    """Require the dispatch-time receiver and reader throughout one observation."""
 
-    def __init__(self, player, play, read_file):
-        self._player = player
+    def __init__(self, player, read_file):
+        self._player = self._receiver = player
         self._binding = getattr_static(player, 'getPlayingFile', None)
-        self._play = play
         self._read_file = read_file
 
     def _bound(self):
         # Detect replacements without invoking a newly installed descriptor.
-        return (getattr_static(self._player, 'getPlayingFile', None) is self._binding
+        return (self._player is self._receiver
+                and getattr_static(self._player, 'getPlayingFile', None) is self._binding
                 and _same_control(self._read_file, self._player.getPlayingFile))
 
-    def playing_file(self):
+    def _observe_file(self):
         if not self._bound():
             return None
         value = self._read_file()
-        return _fixture_key(value) if self._bound() else None
+        return value if self._bound() else None
+
+
+class _MediaRecorder(_FileBinding):
+    """Use the native session's file guards without widening its local path rules."""
+
+    def __init__(self, player, play, read_file):
+        super().__init__(player, read_file)
+        self._play = play
+
+    def playing_file(self):
+        return _fixture_key(self._observe_file())
 
     def play(self, *, item):
         _check_fixture(item)

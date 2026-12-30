@@ -140,11 +140,12 @@ class WidgetNext:
         finally:
             self._lock.release()
 
-    def matches(self, origin, *, policy=None):
+    def matches(self, origin, *, policy=None, exclusive=None):
         """Check one explicit selection against the retained proposal and fresh facts.
 
         The caller must independently hold the approval for the original view.
-        An optional pure policy checks current ownership and corrections.
+        An optional policy checks ownership and corrections around view
+        probes. The exclusive flag must be a pure local read.
         Matching never selects a source or authorizes playback.
         """
         if not self._lock.acquire(blocking=False):
@@ -153,7 +154,7 @@ class WidgetNext:
             self._candidate(origin, final=True)
             if policy is not None and policy() is not True:
                 raise ValueError
-            snapshot = self._fresh(self._completed['show_trakt_id'])
+            snapshot = self._fresh(self._completed['show_trakt_id'], exclusive)
             if not origin.valid() or policy is not None and policy() is not True:
                 raise ValueError
             # Both views can process a late revision. Only pure checks may
@@ -176,9 +177,12 @@ class WidgetNext:
         self._latest = snapshot
         return rows
 
-    def _fresh(self, show_id):
+    def _fresh(self, show_id, exclusive):
         snapshot = self._read(show_id)
-        if (type(snapshot) is not WidgetSeries or not _integer(snapshot.generation, 1)
+        # A saved-view poll can restore ownership lost inside the series
+        # reader. Check the response before invoking either view guard.
+        if (exclusive is not None and exclusive() is not True
+                or type(snapshot) is not WidgetSeries or not _integer(snapshot.generation, 1)
                 or snapshot.generation != self._generation or not self._origin.valid()):
             raise ValueError
         return snapshot
@@ -187,19 +191,19 @@ class WidgetNext:
         """Supply fresh evidence to the native offer. A failed read retires the proposal."""
         return self._read_rows(show_id, self._origin.valid)
 
-    def _after_policy(self, show_id):
+    def _after_policy(self, show_id, exclusive):
         # review_and_offer just validated this exact origin, then checked
         # exclusive ownership and corrections. No intervening view poll.
-        return self._read_rows(show_id, None)
+        return self._read_rows(show_id, None, exclusive)
 
-    def _read_rows(self, show_id, check_origin):
+    def _read_rows(self, show_id, check_origin, exclusive=None):
         if not self._lock.acquire(blocking=False):
             return None
         try:
             if (self._read is None or not _integer(show_id, 1) or show_id != self._completed['show_trakt_id']
                     or check_origin is not None and not check_origin()):
                 raise ValueError
-            return self._retain(self._fresh(show_id), detach=True)
+            return self._retain(self._fresh(show_id, exclusive), detach=True)
         except Exception:
             self._read = self._latest = None
             return None

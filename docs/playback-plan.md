@@ -585,10 +585,10 @@ Keep filenames and URLs out of the prompt. Check permission through the
 second traversal and require the same download before recording. Release
 the return target only after delivery of the matching terminal callback.
 
-This path only exercises an already playable fixture. It cannot create
-a download, resolve a host link, refresh credentials or try another source.
-Before a device trial, verify the provider session and playback callback
-identity separately.
+[Cloud callbacks](../tests/test_cloud_handoff.py) require the original
+file reader before and after each observation. A tagged stop can still
+release a stale session. No download creation, resolution, refresh or
+fallback. Verify session and callback identity before device trials.
 
 ### Supplied host link from Video
 
@@ -614,12 +614,10 @@ playback or real service readiness.
 ### Local Video controls after AV start
 
 The [resume rehearsal](../tools/widget_resume.py) uses the saved movie
-or selected episode and the original local callback handle. The trusted
-fixture supplies the same synthetic account and generation as the guarded
-view. Recheck the exact title, file, edition and observation time. Local
-progress requires a measured stop on the preceding recording. The prompt
-only records a decision. A separate position sample is required to
-verify the landing.
+or episode. Bind controls to the session, recorder and reader captured
+at dispatch. Check account, generation, title, file, edition and time.
+Local progress requires a measured stop on the previous recording.
+Verify the recorded choice with an independent landing sample.
 
 [Manual subtitles](../tools/widget_subtitles.py) use synthetic embedded
 streams. The recorder retains the chosen index only after checking the
@@ -742,11 +740,10 @@ to the same synthetic account and generation. No real history is written.
 Only a confirmed synthetic scrobble on a tagged episode end can lead to
 a [Next prompt](../tools/widget_next.py). Supply a known successor and
 complete series evidence. A filtered widget can omit watched episodes.
-Check both Trakt episode IDs, watched state and air dates again after
-acceptance. If that read invalidates the series revision used for the
-prompt, keep the confirmed completion and withdraw Next. Matching episode
-IDs in the replacement snapshot cannot restore the approval. Approval
-alone never opens the source menu.
+Recheck reporting ownership after each interaction before polling the view.
+After consent check both Trakt IDs, watched state and air dates again.
+A new series revision voids Next even for matching IDs. Preserve confirmed
+completion. Approval alone never opens the source menu.
 
 For a [separate local choice](../tests/test_widget_next_choice.py), select
 the exact successor from the same saved list, show and filter. A season

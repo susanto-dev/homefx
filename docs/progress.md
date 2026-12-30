@@ -158,10 +158,10 @@ owner choices in [decisions](decisions.md).
 |---|---:|---:|---|---|---|---|
 | P01 Personal sources | 55% | 4–7 | — | P03 | **Offline** · Timed personal-first selection | Verify authorized local input and measured waits. Errors stop search. External sources remain gated. |
 | P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
-| P03 Native callbacks | 50% | 6–10 | P01, B01 | P02, P04 | **Offline** · Recording player correlates start and stop | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
-| P04 Local playback | 50% | 5–9 | P03 | D06, P05 | **Offline** · Local tracks, seek and resume rehearsed | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
+| P03 Native callbacks | 50% | 6–10 | P01, B01 | P02, P04 | **Offline** · Tagged stop survives a stale Cloud reader | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
+| P04 Local playback | 50% | 5–9 | P03 | D06, P05 | **Offline** · Dispatch-bound local tracks and resume | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
 | P05 Resume and reporting | 45% | 5–9 | P04, B06 | P06 | **Offline** · Session ownership and progress comparisons | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
-| P06 Next episode | 50% | 3–5 | P05, B04 | S07 | **Offline** · Aired successor and completion guards | Check verified completion, seek-only stop, cancellation and failure before Next. |
+| P06 Next episode | 50% | 3–5 | P05, B04 | S07 | **Offline** · Aired successor and reporter checks through selection | Check verified completion, seek-only stop, cancellation and failure before Next. |
 
 ## Distribution, quality and governance
 
