@@ -23,6 +23,18 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Next from a personal source
+
+The [personal source menu](../tests/test_source_next.py) carries a tagged
+episode through completion review to an explicit Next offer. Confirming
+the episode leaves the recorder idle until the viewer selects a fresh,
+authorized local file. A file offered for the prior episode cannot serve
+as the next one, even if the viewer never selected it.
+
+P06 remains at 60%. Callback attribution, live series freshness and focus
+after cancellation still need device evidence. The 41-item estimate stays
+at 62.89% and the reporting path remains 27–47 hours.
+
 ### Refresh a saved Home layout
 
 S05 moves from 40% to 50%. The [saved editor](skin-plan.md#reopen-a-saved-home)

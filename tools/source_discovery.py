@@ -155,11 +155,16 @@ class SourceDiscovery(SourceHandoff):
         if not self._menu.acquire(blocking=False):
             return 'busy', None
         try:
-            if self._lock.locked():  # A subtitle picker may have just delivered a stop.
+            # Retire the old dispatch atomically with respect to tagged
+            # interactions, including a Next choice on a finished episode.
+            if not self._lock.acquire(blocking=False):
                 return 'busy', None
+            try:
+                if not self._begin_choice():
+                    return 'busy', None
+            finally:
+                self._lock.release()
             self._interruption = None
-            if not self._begin_choice():
-                return 'busy', None
             # A busy request did no work. Keep the active selection's measurements.
             self._last_ns = 0
             self.waits_ns = {}
