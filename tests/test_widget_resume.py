@@ -44,6 +44,29 @@ class WidgetResumeTests(WidgetDirectoryFixture, TestCase):
         remote = Activity(account, 4, title, 'cut', 7200, NOW, 2400, True)
         self.view = WidgetProgress(account, 4, title, fixture, 'cut', 7200, NOW, trakt=remote)
 
+    def test_same_file_replacement_before_offer_cannot_read_progress(self):
+        self.start()
+        session = self.menu._menu._local
+        other = type(self.menu._local)()
+        other.items = self.menu._local.items.copy()
+        self.menu._local = session.current._player = session._player = other
+        session.current._playing_file = session._playing_file = other.getPlayingFile
+        self.assertEqual(self.decide(), STALE)
+        self.read.assert_not_called()
+        self.prompt.assert_not_called()
+        self.assertEqual(self.handle.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+
+    def test_detached_session_at_landing_cannot_reread_progress_or_retry(self):
+        self.start()
+        self.assertEqual(self.decide(), ('resume', 2400))
+        self.sample(2400)
+        selection = self.menu._menu._local.current
+        owner, selection._session = selection._session, None
+        self.assertFalse(observe_landing(self.menu, self.handle, 1))
+        self.assertEqual(self.read.call_count, 2)
+        selection._session = owner
+        self.assertFalse(observe_landing(self.menu, self.handle, 2))
+
     def test_matching_replacement_profile_cannot_reuse_previous_recording(self):
         self.start()
         self.menu._account = self.menu._menu._resume_account = 'synthetic-b'

@@ -107,6 +107,21 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
                 self.assertEqual(action(self.source, handle, dialog, requested=True), 'stale')
         dialog.assert_not_called()
 
+    def test_same_file_replacement_before_controls_cannot_inherit_dispatch(self):
+        handle = self.start()
+        session = self.source._menu._local
+        original = self.source._local
+        other = TrackRecorder(original.tracks.copy())
+        other.items = original.items.copy()
+        self.source._local = session.current._player = session._player = other
+        session.current._playing_file = session._playing_file = other.getPlayingFile
+        for action, answer in ((select_subtitle, 1), (search_subtitles, 'selected')):
+            with self.subTest(action=action.__name__):
+                dialog = Mock(return_value=answer)
+                self.assertEqual(action(self.source, handle, dialog, requested=True), 'stale')
+                dialog.assert_not_called()
+        self.assertEqual((original.selected, other.selected), ([], []))
+
     def test_picker_cannot_replace_the_local_selection_player(self):
         handle = self.start()
 

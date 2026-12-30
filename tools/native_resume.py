@@ -7,6 +7,22 @@ from tools.native_playback import LocalSelection
 _SPENT = object()
 
 
+def _same_dispatch(previous, current):
+    # Keep the owner weak across probes and dialogs. Even a replacement
+    # player reporting the same file cannot inherit this resume.
+    session = current._session() if current._session is not None else None
+    if session is None or previous._session is None or previous._session() is not session:
+        return False
+    callbacks = session.callbacks
+    if callbacks is None:
+        return False
+    selection, player, reader, owner = callbacks._timer_binding
+    return (current is selection is callbacks._selection is session.current
+            and current._session is owner
+            and previous._player is current._player is session._player is player
+            and previous._playing_file is current._playing_file is session._playing_file is reader)
+
+
 class ResumeTransfer:
     """Use once after AV start on a fresh selection in the same profile.
 
@@ -37,8 +53,8 @@ class ResumeTransfer:
         if type(previous) is not LocalSelection or previous._attempt_id == current._attempt_id:
             return False
         if bound:
-            if (source is None or source() is not previous or previous._player is not current._player
-                    or previous._attempt_id >= current._attempt_id):
+            if (source is None or source() is not previous or previous._attempt_id >= current._attempt_id
+                    or not _same_dispatch(previous, current)):
                 return False
         elif current._session is not None or previous._session is not None:
             # Unbound transfers belong only to standalone fixtures.
@@ -51,17 +67,26 @@ class ResumeTransfer:
             bookmark = previous.stopped_bookmark()
         finally:
             current._offer_lock.release()
-        if bookmark is None:
+
+        def attached():
+            return not bound or _same_dispatch(previous, current)
+
+        if bookmark is None or not attached():
             return False
 
         def confirm(position):
             # The initial destination check can invalidate the source, and
             # reading the source can pump a new sample on the destination.
-            if previous.stopped_bookmark() != bookmark or not current._eligible('playing'):
+            if (previous.stopped_bookmark() != bookmark or not current._eligible('playing')
+                    or not attached()):
                 return False
             # After approval, offer_resume checks the destination again
             # following the last source probe, before entering seek.
-            return (prompt(position) is True and current._eligible('playing')
-                    and previous.stopped_bookmark() == bookmark)
+            return (prompt(position) is True and attached() and current._eligible('playing')
+                    and previous.stopped_bookmark() == bookmark and attached())
 
-        return current._offer_resume(bookmark, confirm, seek)
+        def guarded_seek(position):
+            # The final destination probe can also replace the recorder.
+            return seek(position) if attached() else False
+
+        return current._offer_resume(bookmark, confirm, guarded_seek)

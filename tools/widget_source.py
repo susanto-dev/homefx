@@ -212,14 +212,17 @@ class WidgetSource:
         direct = callbacks is menu.media_callbacks
         session = menu._resume_session(callbacks, provider)
         cloud = self._cloud
-        adapter = selection._player
-        probe = selection._playing_file
-        reader = getattr_static(adapter, '_read_file', None) if direct else probe
+        # Pin the dispatch itself. A recorder and its reader can be
+        # replaced together before the first control, even on the same file.
+        dispatched, adapter, probe, owner = callbacks._timer_binding
+        reader = getattr_static(adapter, '_read_file', None) if provider else probe
 
         def attached():
             # The last saved-row probe can replace only the menu side of
             # the binding. Matching filenames alone cannot transfer a sample.
             if (session is None or self._menu is not menu or callbacks._selection is not selection
+                    or selection is not dispatched or selection._session is not owner
+                    or owner is None or owner() is not session
                     or getattr_static(player, 'getPlayingFile', None) is not _READ_FILE
                     or menu._resume_session(callbacks, provider) is not session
                     or session.current is not selection or selection._player is not adapter
@@ -227,16 +230,18 @@ class WidgetSource:
                     or session._playing_file is not probe or type(probe) is not MethodType
                     or probe.__self__ is not adapter):
                 return False
-            if provider and not direct:
-                return (cloud is not None and menu._cloud_fixture is self._cloud is cloud
-                        and cloud.player is player is self._sink
-                        and getattr_static(adapter, '_player', None) is player)
             if type(reader) is not MethodType or reader.__self__ is not player or reader.__func__ is not _READ_FILE:
                 return False
             if not provider:
                 return session._player is player is self._local
-            return (menu._media_player is player is self._media
-                    and getattr_static(adapter, '_read_file', None) is reader)
+            if (getattr_static(adapter, '_player', None) is not player
+                    or getattr_static(adapter, '_receiver', None) is not player
+                    or getattr_static(adapter, '_read_file', None) is not reader):
+                return False
+            if direct:
+                return menu._media_player is player is self._media
+            return (cloud is not None and menu._cloud_fixture is self._cloud is cloud
+                    and cloud.player is player is self._sink)
 
         return attached
 

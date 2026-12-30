@@ -91,3 +91,48 @@ class ResumeLineageTests(unittest.TestCase):
         self.assertTrue(self.session.controls.resume(latest, self.prompt, self.seeks.append))
         self.prompt.assert_called_once_with(34)
         self.assertEqual(self.seeks, [34])
+
+    def test_replaced_session_player_spends_resume_before_prompt(self):
+        previous = self.stop_at(self.session, 12)
+        self.start(self.session)
+        self.session._player = RecordingPlayer()
+        self.assertFalse(self.session.controls.resume(previous, self.prompt, self.seeks.append))
+        self.session._player = self.player
+        self.assertFalse(self.session.controls.resume(previous, self.prompt, self.seeks.append))
+        self.prompt.assert_not_called()
+        self.assertEqual(self.seeks, [])
+
+    def test_selection_replacement_during_confirmation_blocks_seek(self):
+        previous = self.stop_at(self.session, 12)
+        self.start(self.session)
+
+        def confirm(_):
+            self.session.current._player = RecordingPlayer()
+            return True
+
+        self.prompt.side_effect = confirm
+        self.assertFalse(self.session.controls.resume(previous, self.prompt, self.seeks.append))
+        self.prompt.assert_called_once_with(12)
+        self.assertEqual(self.seeks, [])
+
+    def test_late_session_detachment_during_seek_check_blocks_seek(self):
+        previous = self.stop_at(self.session, 12)
+        self.start(self.session)
+        replay = self.session.current
+
+        def detach():
+            replay._session = None
+            return 4
+
+        def recheck():
+            # The source was still valid after approval. Detach only on
+            # the following destination probe, just before seeking.
+            if self.prompt.called:
+                replay._current = detach
+            return 4
+
+        previous._current = recheck
+        self.assertFalse(self.session.controls.resume(previous, self.prompt, self.seeks.append))
+        self.prompt.assert_called_once_with(12)
+        self.assertIsNone(replay._session)
+        self.assertEqual(self.seeks, [])

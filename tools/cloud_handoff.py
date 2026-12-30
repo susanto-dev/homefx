@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from tools.cloud_selection import CloudReads, cloud_choice
+from tools.direct_media import _FileBinding
 from tools.direct_restart import DirectRestart
 from resources.lib.debrid_session import Session
 from tools.direct_readiness import check_account, recheck
@@ -9,11 +10,11 @@ from tools.native_session import RecordingSession
 from tools.native_playback import _blocked_owner
 
 
-class _Recorder:
+class _Recorder(_FileBinding):
     """Use an opaque local fixture key for the native session, never a real file."""
 
     def __init__(self, player, ident):
-        self._player = player
+        super().__init__(player, player.getPlayingFile)
         self._ident = ident
         self.key = '/homefx-rehearsal/' + ident + '.mkv'
 
@@ -24,7 +25,7 @@ class _Recorder:
         return self._player.play(item='https://cdn.example/private/' + self._ident)
 
     def playing_file(self):
-        value = self._player.getPlayingFile()
+        value = self._observe_file()
         if type(value) is str and value == 'https://cdn.example/private/' + self._ident:
             return self.key
         return None

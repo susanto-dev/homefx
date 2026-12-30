@@ -227,7 +227,9 @@ class WidgetProviderResumeTests(DebridFixture, TestCase):
             session._player._read_file = other.getPlayingFile
         else:
             session._player._player = other
-        if route != 'direct':
+        if route == 'cloud':
+            self.assertEqual(self.handle.sample(2400, 7200)(), EventResult.STALE)
+        elif route == 'local':
             self.sample()
         self.assertFalse(observe_landing(self.source, self.handle, 1))
         self.assertFalse(observe_landing(self.source, self.handle, 2))
@@ -241,7 +243,10 @@ class WidgetProviderResumeTests(DebridFixture, TestCase):
     def test_cloud_landing_rejects_replaced_fixture_player(self):
         self.check_replaced_recorder('cloud')
 
-    def check_replaced_recorder(self, route):
+    def test_cloud_landing_rejects_changed_reader_in_final_view_probe(self):
+        self.check_replaced_recorder('cloud', reader=True)
+
+    def check_replaced_recorder(self, route, *, reader=False):
         guard = self.movie._guard
         probes = Mock(wraps=guard)
 
@@ -270,7 +275,9 @@ class WidgetProviderResumeTests(DebridFixture, TestCase):
         def swap():
             guard()
             if probes.call_count == last:
-                if route == 'local':
+                if reader:
+                    menu._cloud._player._read_file = other.getPlayingFile
+                elif route == 'local':
                     menu._local._player = other
                 elif route == 'direct':
                     menu._media_player = other
@@ -279,7 +286,9 @@ class WidgetProviderResumeTests(DebridFixture, TestCase):
 
         probes.side_effect = swap
         accepted = observe_landing(self.source, self.handle, 1)
-        if route == 'cloud':
+        if reader:
+            self.assertIs(menu._cloud._player._read_file.__self__, other)
+        elif route == 'cloud':
             self.assertIs(menu._cloud_fixture.player, other)
         else:
             self.assertIs(menu._local._player if route == 'local' else menu._media_player, other)

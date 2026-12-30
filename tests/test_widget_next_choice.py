@@ -102,6 +102,25 @@ class WidgetNextChoiceTests(TestCase):
         self.case.outcome.assert_called_once()
         self.assertEqual(self.case.source.recorded, (fixture.FILE,))
 
+    def check_reporter_loss(self, callback, *, reads, picks):
+        self.approve()
+        self.case.lose_reporter(callback, on_call=callback.call_count + 1)
+        self.assertNotEqual(self.choose(), 'accepted')
+        self.case.exclusive.return_value = True
+        self.assertEqual(self.choose(), 'unavailable')
+        self.assertEqual(self.picker.call_count, picks)
+        self.assertEqual(self.case.read.call_count, reads)
+        self.assertEqual(self.case.source.recorded, (fixture.FILE,))
+
+    def test_reporter_loss_during_source_read_hides_picker(self):
+        self.check_reporter_loss(self.local, reads=2, picks=0)
+
+    def test_reporter_loss_in_picker_prevents_final_read(self):
+        self.check_reporter_loss(self.picker, reads=2, picks=1)
+
+    def test_reporter_loss_during_final_read_prevents_successor(self):
+        self.check_reporter_loss(self.case.read, reads=3, picks=1)
+
     def test_back_spends_approval_without_third_read(self):
         self.approve()
         self.picker.return_value = -1
@@ -150,7 +169,7 @@ class WidgetNextChoiceTests(TestCase):
         following = self.case.following
         matches = following.matches
 
-        def finish(origin, *, policy):
+        def finish(origin, **guards):
             guard = origin._guard
 
             def refresh():
@@ -159,7 +178,7 @@ class WidgetNextChoiceTests(TestCase):
                 return result
 
             origin._guard = refresh
-            return matches(origin, policy=policy)
+            return matches(origin, **guards)
 
         following.matches = Mock(side_effect=finish)
         self.assertNotEqual(self.choose(), 'accepted')
@@ -175,7 +194,7 @@ class WidgetNextChoiceTests(TestCase):
         following = self.case.following
         matches = following.matches
 
-        def finish(origin, *, policy):
+        def finish(origin, **guards):
             guard = self.case.origin._guard
             probes = []
 
@@ -186,7 +205,7 @@ class WidgetNextChoiceTests(TestCase):
                 return guard()
 
             self.case.origin._guard = refresh
-            return matches(origin, policy=policy)
+            return matches(origin, **guards)
 
         following.matches = finish
         self.assertNotEqual(self.choose(), 'accepted')
