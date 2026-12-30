@@ -36,7 +36,12 @@ class _SelectionHistory:
             def owned(*args, **kwargs):
                 if sole_reporter() is not True:
                     raise ValueError('reporter_changed')
-                return callback(*args, **kwargs)
+                answer = callback(*args, **kwargs)
+                # The next profile probe may restore ownership. Reject a
+                # decision or receipt made under a competing reporter first.
+                if sole_reporter() is not True:
+                    raise ValueError('reporter_changed')
+                return answer
             return target.guard(owned)
 
         def scoped_read(version, kind, title):

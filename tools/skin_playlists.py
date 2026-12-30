@@ -123,6 +123,11 @@ class PlaylistCatalogue:
         with self._lock:
             self._rows.pop(id, None)
 
+    def _remaining(self):
+        """Local change detector only. A snapshot can lose rows but never gain them."""
+        with self._lock:
+            return len(self._rows)
+
     def _retains(self, list_id):
         """Final local veto only, after an access check that may pump revocations."""
         with self._lock:

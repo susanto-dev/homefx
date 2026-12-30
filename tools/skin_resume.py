@@ -22,8 +22,10 @@ def resume_local(source, callbacks, *, started_ns, as_of, read, prompt):
 
 def _resume(source, callbacks, started_ns, as_of, read, prompt):
     stale = ('stale', None)
-    if (not _utc(as_of) or not callable(read)
-            or not callable(prompt) or not source.active(callbacks)):
+    if not _utc(as_of) or not callable(read) or not callable(prompt):
+        return stale
+    current = source._recording_guard(callbacks)
+    if current is None or not current() or callbacks.sequence != 1:
         return stale
     menu = source._menu
     selection = menu._local.current
@@ -31,9 +33,18 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt):
     identity = selection._identity
     fixture = selection._selected._fixture
     withdrawn = False
+    expected = 1
+
+    def eligible():
+        # A capture can precede delivery. Only AV start authorizes the
+        # choice. Only the next independent sample can attest its landing.
+        nonlocal withdrawn
+        if not withdrawn and (not current() or callbacks.sequence != expected):
+            withdrawn = True
+        return not withdrawn
 
     def fresh():
-        if withdrawn or not source.active(callbacks):
+        if not eligible():
             return None
         view = read()
         if (type(view) is not ProgressSnapshot or not _utc(view.as_of) or view.as_of != as_of
@@ -50,21 +61,23 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt):
             if (local.completed or bookmark != dict(identity=identity, generation=view.generation,
                                                      fixture=fixture, position=local.position, duration=local.duration)):
                 return None
-        if not source.active(callbacks) or _title(view.identity) != identity:
+        if not eligible() or _title(view.identity) != identity:
             return None
         return ResumeView(view.account, fixture, view.edition, view.duration, local.at if local else None,
                           view.trakt, local.edition if local else None)
 
     def guarded_prompt(*args):
-        if source.active(callbacks):
+        if eligible():
             return prompt(*args)
         return None
 
     decision = menu.resume_local(callbacks, started_ns=started_ns, as_of=as_of, read=fresh, prompt=guarded_prompt)
     # A final card veto must also invalidate the pending landing, even
     # if a transient cancellation has cleared by the next observation.
-    withdrawn = not source.active(callbacks)
-    return stale if withdrawn else decision
+    if not eligible():
+        return stale
+    expected = 2
+    return decision
 
 
 def observe_landing(source, callbacks, at_ns):
@@ -74,6 +87,8 @@ def observe_landing(source, callbacks, at_ns):
     # Consume even if access has been withdrawn. The bound fresh read checks
     # the original card and account again inside the one-shot verifier.
     try:
-        return source._menu.observe_local_landing(callbacks, at_ns) and source.active(callbacks)
+        current = source._recording_guard(callbacks)
+        return (source._menu.observe_local_landing(callbacks, at_ns)
+                and current is not None and current() and callbacks.sequence == 2)
     finally:
         source._lock.release()

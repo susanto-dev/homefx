@@ -157,3 +157,101 @@ class SkinResumeTests(TestCase):
         self.source.active = active
         self.sample(2400)
         self.assertFalse(observe_landing(self.source, self.handle, 1))
+
+    def replacement(self):
+        recorder = type(self.source._recorder)()
+        recorder.items.append(FILE)
+        return recorder
+
+    def test_same_file_reader_replacement_blocks_private_read(self):
+        session = self.source._menu._local
+        session._playing_file = session.current._playing_file = self.replacement().getPlayingFile
+        self.assertEqual(self.decide(), ('stale', None))
+        self.read.assert_not_called()
+        self.prompt.assert_not_called()
+
+    def test_redirected_player_method_cannot_reuse_cached_reader_for_progress(self):
+        reader = Mock(return_value=FILE)
+        self.source._recorder.getPlayingFile = reader
+        self.assertEqual(self.decide(), ('stale', None))
+        self.read.assert_not_called()
+        self.prompt.assert_not_called()
+        reader.assert_not_called()
+
+    def test_recorder_replacement_in_prompt_blocks_second_read_and_landing(self):
+        original = self.source._recorder
+
+        def switch(*_):
+            self.source._recorder = self.replacement()
+            return 0
+
+        self.prompt.side_effect = switch
+        self.assertEqual(self.decide(), ('stale', None))
+        self.prompt.assert_called_once()
+        self.read.assert_called_once()
+        self.source._recorder = original
+        self.sample(2400)
+        self.assertFalse(observe_landing(self.source, self.handle, 1))
+
+    def test_replacement_at_landing_consumes_verifier_without_progress_read(self):
+        self.assertEqual(self.decide(), ('resume', 2400))
+        self.sample(2400)
+        original = self.source._recorder
+        self.source._recorder = self.replacement()
+        self.assertFalse(observe_landing(self.source, self.handle, 1))
+        self.source._recorder = original
+        self.assertFalse(observe_landing(self.source, self.handle, 2))
+        self.assertEqual(self.read.call_count, 2)
+
+    def test_late_capture_during_final_card_check_retires_accepted_offer(self):
+        pending = []
+
+        def capture():
+            if self.source._menu._landing is not None and not pending:
+                pending.append(self.handle.sample(2400, 7200))
+            return self.scope
+
+        self.catalogue._probe = capture
+        self.assertEqual(self.decide(), ('stale', None))
+        self.assertEqual(pending[0](), EventResult.ACCEPTED)
+        self.assertFalse(observe_landing(self.source, self.handle, 1))
+
+    def test_shutdown_in_last_card_probe_suppresses_prompt(self):
+        self.check_last_probe(landing=False)
+
+    def test_capture_in_last_card_probe_invalidates_matching_landing(self):
+        self.check_last_probe(landing=True)
+
+    def check_last_probe(self, *, landing):
+        # Locate the last profile read without assuming a fixed poll count.
+        control = SkinResumeTests()
+        control.setUp()
+        probe = Mock(return_value=self.scope)
+        control.catalogue._probe = probe
+        opening = []
+        control.prompt.side_effect = lambda *_: opening.append(probe.call_count) or 0
+        self.assertEqual(control.decide(), ('resume', 2400))
+        control.sample(2400)
+        self.assertTrue(observe_landing(control.source, control.handle, 1))
+        target = probe.call_count if landing else opening[0]
+        probe.reset_mock()
+        pending = []
+
+        def interrupt():
+            if probe.call_count == target:
+                if landing:
+                    pending.append(self.handle.callback('onPlayBackPaused'))
+                else:
+                    self.source._cancelled = lambda: True
+            return self.scope
+
+        self.catalogue._probe = probe
+        probe.side_effect = interrupt
+        if landing:
+            self.assertEqual(self.decide(), ('resume', 2400))
+            self.sample(2400)
+            self.assertFalse(observe_landing(self.source, self.handle, 1))
+            self.assertEqual(pending[0](), EventResult.ACCEPTED)
+        else:
+            self.assertEqual(self.decide(), ('stale', None))
+            self.prompt.assert_not_called()

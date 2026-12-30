@@ -2,6 +2,7 @@
 from copy import copy
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import Mock
 
 from tools.skin_home import HomeRows
 from tools.skin_playlists import Playlist, PlaylistCatalogue, PlaylistError, Title
@@ -76,6 +77,43 @@ class SearchTests(TestCase):
         self.scope = ('viewer', 4)
         with self.assertRaises(PlaylistError):
             result.containing(rows, 'show', 7)
+
+    def test_lost_matching_alias_during_preview_retires_the_title_choice(self):
+        # The selected public list still contains the show under another
+        # name. Only the private list matched the original search.
+        self.lists[1] = Playlist(8, 'Public', 'maker', False, (Title('show', 7, 'Sea'),))
+        catalogue = self.catalogue()
+        rows = HomeRows(catalogue)
+        result = title_search(rows, 403, 'Ocean')
+        self.assertEqual(result.preview(rows, 'show', 7, 8).cards, (('show', 7, 'Sea'),))
+        get = catalogue.get
+
+        def withdraw_during_heading(key):
+            catalogue.revoke(5)
+            return get(key)
+
+        catalogue.get = withdraw_during_heading
+        with self.assertRaisesRegex(PlaylistError, 'selection_lost'):
+            result.preview(rows, 'show', 7, 8)
+        self.assertEqual(rows.settings(), ())
+        self.assertEqual(title_search(rows, 403, 'Sea').cards, (('show', 7, 'Sea'),))
+
+    def test_preview_rechecks_only_after_withdrawal_and_keeps_remaining_match(self):
+        catalogue = self.catalogue()
+        rows = HomeRows(catalogue)
+        result = title_search(rows, 403, 'Ocean')
+        catalogue.search_titles = Mock(wraps=catalogue.search_titles)
+        expected = result.preview(rows, 'show', 7, 8)
+        self.assertEqual(catalogue.search_titles.call_count, 1)
+        get = catalogue.get
+
+        def withdraw_other_copy(key):
+            catalogue.revoke(5)
+            return get(key)
+
+        catalogue.get = withdraw_other_copy
+        self.assertEqual(result.preview(rows, 'show', 7, 8), expected)
+        self.assertEqual(catalogue.search_titles.call_count, 3)
 
     def test_search_playlist_name_preserves_media_filter(self):
         view = playlist_view(self.rows, 402, query='weekend')

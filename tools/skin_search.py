@@ -48,7 +48,15 @@ class SearchPage:
         if (not _identifier(list_id) or not any(row[0] == list_id
                                                 for row in self.containing(rows, kind, title_id))):
             raise PlaylistError('selection_lost')
-        return preview_list(rows, list_id, _FILTERS[self._control], page=page)
+        catalogue = rows._snapshot()
+        remaining = catalogue._remaining()
+        preview = preview_list(rows, list_id, _FILTERS[self._control], page=page)
+        # A different row may have supplied the matching alias or determined
+        # this page's ordering. Repeat the search only after a withdrawal.
+        if preview.state in ('ready', 'empty') and catalogue._remaining() != remaining:
+            if not any(row[0] == list_id for row in self.containing(rows, kind, title_id)):
+                raise PlaylistError('selection_lost')
+        return preview
 
 
 _FILTERS = {103: 'all', 401: 'all', 402: 'movie', 403: 'show'}
