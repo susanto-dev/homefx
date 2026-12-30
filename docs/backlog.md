@@ -63,8 +63,8 @@ the local profile after a verified completion, pause or ambiguous result.
 Verify storage failures and the actual resume prompt separately on device.
 P05 and P06 require [completion evidence](playback-plan.md#completion-from-a-saved-video-row)
 from the original recorder. Reject detached readers through acknowledgement.
-[Next](progress.md#next-from-a-personal-source) checks ownership and the successor.
-Test Back and focus on TV. Keep autoplay off.
+[Next](progress.md#next-from-a-personal-source) rechecks both episodes.
+[Home Next](skin-plan.md#confirm-next) needs TV focus checks. Keep autoplay off.
 D05 rechecks the saved row and grant before Cloud recording.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel

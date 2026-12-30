@@ -42,6 +42,10 @@ def _read_series(rows, details, read):
     return view
 
 
+def _option(item):
+    return item['season'], item['episode'], item['trakt_id'], item['watched'], item['release_at']
+
+
 def _episodes(view, show):
     """Validate the whole series before projecting any selectable labels."""
     if view is None or len(view.series) > 5000:
@@ -60,15 +64,14 @@ def _episodes(view, show):
             return ()
     # Reuse the series validator for duplicate IDs, ambiguous numbering and
     # invalid progress, then filter by the playback model's season range.
-    return ((item['season'], item['episode'], item['trakt_id'], item['watched'], item['release_at'])
-            for item in trakt_views._regular_progress(view.series)
+    return (_option(item) for item in trakt_views._regular_progress(view.series)
             if item['release_status'] == 'aired' and item['season'] <= 999)
 
 
 class EpisodeChoice:
     """Recheck a selected episode, never infer a successor or grant playback."""
 
-    __slots__ = ('_details', '_episode', '_read', '_checking')
+    __slots__ = ('_checking', '_details', '_episode', '_read', '_verify')
 
     def __init__(self):
         raise TypeError('use_choose_episode')
@@ -83,12 +86,7 @@ class EpisodeChoice:
             return None
         self._checking = True
         try:
-            view = _read_series(rows, details, self._read)
-            # A late card or cancellation check can change the retained
-            # series. Recheck it locally without invoking the reader again.
-            if (self._episode in _episodes(view, details._title_id)
-                    and (final_check is None or final_check() is True
-                         and self._episode in _episodes(view, details._title_id))):
+            if self._verify(rows, details, self._read, self._episode, final_check):
                 season, episode = self._episode[:2]
                 return _identity(dict(show_id=details._title_id, season=season, episode=episode))
         except Exception:  # Omit private fixture errors.
@@ -100,6 +98,23 @@ class EpisodeChoice:
         return None
 
 
+def _bind_episode(rows, details, read, episode, verify):
+    """Keep the original selection rule active through source dispatch."""
+    choice = object.__new__(EpisodeChoice)
+    choice._details, choice._episode = details, episode
+    choice._read, choice._checking, choice._verify = read, False, verify
+    return choice if choice.identity(rows, details) is not None else None
+
+
+def _still_listed(rows, details, read, episode, final_check):
+    view = _read_series(rows, details, read)
+    # A late card or cancellation check can change the retained
+    # series. Recheck it locally without invoking the reader again.
+    return (episode in _episodes(view, details._title_id)
+            and (final_check is None or final_check() is True
+                 and episode in _episodes(view, details._title_id)))
+
+
 def choose_episode(rows, details, read, picker):
     """Present known aired episodes in story order. Back or stale data returns None.
 
@@ -107,7 +122,7 @@ def choose_episode(rows, details, read, picker):
     Read and picker are synchronous offline fixture callbacks only.
     """
     if (type(rows) is not HomeRows or type(details) is not CardDetails
-            or not callable(read) or not callable(picker)):
+            or not callable(read) or not callable(picker) or not rows._dialog_lock.acquire(blocking=False)):
         return None
     try:
         options = sorted(_episodes(_read_series(rows, details, read), details._title_id))
@@ -118,9 +133,8 @@ def choose_episode(rows, details, read, picker):
         index = picker(labels)
         if type(index) is not int or not 0 <= index < len(options):
             return None
-        choice = object.__new__(EpisodeChoice)
-        choice._details, choice._episode = details, options[index]
-        choice._read, choice._checking = read, False
-        return choice if choice.identity(rows, details) is not None else None
+        return _bind_episode(rows, details, read, options[index], _still_listed)
     except Exception:  # Omit private fixture errors.
         return None
+    finally:
+        rows._dialog_lock.release()
