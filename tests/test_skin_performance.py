@@ -21,6 +21,21 @@ class SkinPerformanceTests(TestCase):
             self.assertGreater(sample['peak_bytes'], 0)
         self.assertFalse(tracemalloc.is_tracing())
 
+    def test_search_samples_check_membership_and_access_for_sparse_and_dense_pages(self):
+        samples = skin_performance.measure_search()
+        self.assertEqual({name: row['matches'] for name, row in samples.items()},
+                         {'first': 20, 'last': 20, 'single': 1, 'empty': 0})
+        for row in samples.values():
+            self.assertEqual(row['profile_probes'], 2)
+            self.assertGreater(row['peak_bytes'], 0)
+        self.assertFalse(tracemalloc.is_tracing())
+
+    def test_missing_results_cannot_be_counted_as_a_fast_search(self):
+        with patch.object(skin_performance.PlaylistCatalogue, 'search_titles', return_value=()):
+            with self.assertRaisesRegex(ValueError, 'incomplete_search'):
+                skin_performance.measure_search()
+        self.assertFalse(tracemalloc.is_tracing())
+
     def test_interrupted_memory_run_cannot_report_a_fast_empty_window(self):
         def window(*args, **kwargs):
             if tracemalloc.is_tracing():

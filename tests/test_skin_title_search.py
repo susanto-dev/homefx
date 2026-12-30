@@ -47,6 +47,22 @@ class TitleSearchTests(TestCase):
                     for item, lists in results:
                         self.assertEqual([row.id for row in lists], [1, 2] if item.id <= 10 else [2])
 
+    def test_late_alias_changes_first_page_and_displaces_last_match(self):
+        alias = Title('show', 100, 'Other')
+        match = Title('show', 100, 'Find later')
+        titles = tuple(Title('movie', n, 'Find') for n in range(1, 21))
+        catalogue = PlaylistCatalogue(*SCOPE, [
+            Playlist(1, 'First', 'viewer', True, (alias, *titles)),
+            Playlist(2, 'Later', 'viewer', True, (match, titles[-1])),
+        ], self.current)
+        first = catalogue.search_titles('find')
+        self.assertEqual(tuple(item for item, _ in first), (match, *titles[:-1]))
+        self.assertEqual(first[0][1], catalogue.find())
+        self.assertEqual(catalogue.search_titles('find', page=2), ((titles[-1], catalogue.find()),))
+        catalogue.revoke(2)
+        self.assertEqual(tuple(item for item, _ in catalogue.search_titles('find')), titles)
+        self.assertEqual(catalogue.search_titles('find', page=2), ())
+
     def test_last_page_of_full_catalogue_is_reachable(self):
         entries = [Playlist(i + 1, 'Synthetic', 'viewer', True,
                             tuple(Title('movie', n, 'Sample') for n in range(i * 2000 + 1, i * 2000 + 2001)))

@@ -67,12 +67,12 @@ before enabling any real handoff. Keep autoplay disabled.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.
-[Local Search](skin-plan.md#search-a-title-and-preview-its-lists) can now find a movie or series,
-show its accessible playlists and preview an unpinned list before saving it.
+[Local Search](skin-plan.md#search-a-title-and-preview-its-lists) finds titles and previews
+accessible lists before pinning.
 S04 maps focus to synthetic playlist rows. [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
 check explicit public previews, withdrawn pins and visible rows.
-[First-row measurements](skin-plan.md#measure-the-first-home-row) cover cold and warm
-synthetic reads. Device startup and rendering remain unmeasured.
+[First-row](skin-plan.md#measure-the-first-home-row) and [search](skin-plan.md#measure-local-title-search)
+measurements use fixtures. Device timing remains open.
 [S07](skin-plan.md#return-from-details) connects offline card selection to resume and Next.
 [R5 personal discovery](skin-plan.md#choose-a-personal-source-from-home) now measures scoped and combined
 fixture reads from Home. External discovery and real playback remain disabled.

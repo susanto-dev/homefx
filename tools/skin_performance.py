@@ -91,5 +91,39 @@ def measure():
     return dict(synthetic=True, playlists=len(lists), titles=sum(len(row.items) for row in lists), **timing)
 
 
+def measure_search():
+    """Sample the same synthetic snapshot without returning names or search results."""
+    if tracemalloc.is_tracing():
+        raise RuntimeError('existing_memory_trace')
+    lists, _ = _fixtures()
+    counts = Counter()
+    catalogue = _catalogue(lists, counts)
+    samples = {}
+    for label, query, page, expected in (
+            ('first', 'Title', 1, tuple(range(1, 21))),
+            ('last', 'Title', 500, tuple(range(9981, 10001))),
+            ('single', 'Title 9999', 1, (9999,)),
+            ('empty', 'absent', 1, ())):
+        counts.clear()
+        start = perf_counter_ns()
+        result = catalogue.search_titles(query, page=page)
+        elapsed = perf_counter_ns() - start
+        probes = counts['profile_probes']
+        counts.clear()
+        tracemalloc.start()
+        try:
+            repeated = catalogue.search_titles(query, page=page)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        if (not probes or counts['profile_probes'] != probes or repeated != result
+                or tuple(item.id for item, _ in result) != expected
+                or any(tuple(row.id for row in rows) != ((item.id - 1) // 100 + 1,)
+                       for item, rows in result)):
+            raise ValueError('incomplete_search')
+        samples[label] = dict(matches=len(result), search_ns=elapsed, peak_bytes=peak, profile_probes=probes)
+    return samples
+
+
 if __name__ == '__main__':
-    print(json.dumps(measure(), indent=2))
+    print(json.dumps(dict(measure(), search=measure_search()), indent=2))

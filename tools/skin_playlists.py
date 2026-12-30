@@ -170,26 +170,44 @@ class PlaylistCatalogue:
         needle = query.strip().casefold()
 
         def project():
-            titles = {}
+            # Index matching names only. An earlier nonmatching alias can
+            # still determine the title's place in the result.
+            matches = {}
+            stop = page * 20
+            prefix = True
             for _, items in self._rows.values():
                 for item in items:
                     if kind != 'all' and kind != item.kind:
                         continue
-                    key = (item.kind, item.id)
-                    if titles.setdefault(key, None) is None and needle in item.title.casefold():
-                        titles[key] = item
-            matched = (key for key, item in titles.items() if item is not None)
-            # Collect memberships only for this page, including earlier
-            # aliases. Never retain an index across revocations.
-            members = {key: [] for key in islice(matched, (page - 1) * 20, page * 20)}
-            if not members:
+                    if needle in item.title.casefold():
+                        matches.setdefault((item.kind, item.id), item)
+                    else:
+                        prefix = False
+                if prefix and len(matches) >= stop:
+                    break
+            skip = stop - 20
+            if len(matches) <= skip:
                 return ()
+
+            # Walk all visible rows in catalogue order, including rows
+            # beyond the requested page that contain another copy.
+            # When every eligible name in the prefix matched, insertion
+            # order already accounts for first appearances on deep pages.
+            selected = ({key: (title, []) for key, title in islice(matches.items(), skip, stop)}
+                        if prefix else {})
             for summary, items in self._rows.values():
                 for item in items:
                     key = (item.kind, item.id)
-                    if key in members:
-                        members[key].append(summary)
-            return tuple((titles[key], tuple(lists)) for key, lists in members.items())
+                    entry = selected.get(key)
+                    if entry is not None:
+                        entry[1].append(summary)
+                    elif not prefix and len(selected) < 20 and key in matches:
+                        title = matches.pop(key)
+                        if skip:
+                            skip -= 1
+                        else:
+                            selected[key] = (title, [summary])
+            return tuple((title, tuple(lists)) for title, lists in selected.values())
 
         return self._read(project)
 

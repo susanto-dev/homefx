@@ -250,6 +250,32 @@ A separate pass traces peak incremental Python allocations so tracing does
 not affect the timing sample. These figures exclude fixture creation,
 disk access, network requests, Kodi startup, artwork and TV rendering.
 
+## Measure local title search
+
+The same command reports first and last pages for a broad match, a single
+match and a miss on a fresh catalogue. Each sample validates the IDs and
+containing lists. Timing and allocation passes each check the profile
+twice. The catalogue retains no search index between calls.
+
+On a local Python run with 100 synthetic lists and 10,000 entries,
+the following peak incremental bytes were traced after garbage collection.
+Each range gives the medians of two runs of 51 alternating calls per version.
+These samples compare the search algorithm with the previous full identity
+map at `9680fa2`. They exclude rendering and network access.
+
+| Query and page | Previous bytes | Revised bytes | Previous median µs | Revised median µs |
+|---|---:|---:|---:|---:|
+| Title, 1 | 861,478 | 17,206 | 2,576–4,111 | 657–890 |
+| Title, 500 | 861,478 | 861,974 | 4,471–5,275 | 3,832–3,916 |
+| Title 9999, 1 | 856,979 | 2,225 | 3,848–4,244 | 2,491–2,644 |
+| absent, 1 | 856,239 | 1,781 | 2,403–2,964 | 545–808 |
+
+A fully matching prefix can settle the page at a list boundary. Otherwise
+an earlier name may refer to a later match. Preserve that earlier position
+and collect memberships across all accessible lists. A broad last page
+still needs the whole matching set. Its peak increased by 496 bytes.
+Repeat on the target hardware before drawing conclusions about TV latency.
+
 ## Future offline entry
 
 Keep the [phone trial](playback-plan.md#phone-airplane-mode-check) in Video.
