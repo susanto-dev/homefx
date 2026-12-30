@@ -58,7 +58,8 @@ class WidgetShowTests(WidgetDirectoryFixture, TestCase):
         self.pick.assert_called_once_with('Add show #10 to', ('Watchlist', 'Owned list #9 — Saved'))
         self.confirm.assert_called_once_with('Add show #10 to Owned list #9 — Saved?')
         change = ListChange(4, OWN, 10, 'add', 'show')
-        self.assertEqual(self.read.call_args_list, [call('synthetic-a', change)] * 2)
+        key = replace(change, destination=ListRef(9, 'me', '', False))
+        self.assertEqual(self.read.call_args_list, [call('synthetic-a', key)] * 2)
         self.record.assert_called_once_with('synthetic-a', change)
         self.assertEqual(self.calls, [])
 
