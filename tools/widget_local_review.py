@@ -66,19 +66,28 @@ class WidgetLocalReview:
         return (session._origin is origin and adapter._attached(dispatch)
                 and selection._check_recording())
 
+    def _granted(self):
+        grants = self._menu._dispatch_guard.local_grants
+        return grants is None or grants.current()
+
     def _current(self):
-        if self._binding is None or not self._retained():
+        if self._binding is None or not self._granted() or not self._retained():
             return False
+        origin = self._binding[1]
+        if self._choosing is None:
+            return _current(origin, self._widget._owned) and self._retained()
+
+        # A later view callback could restore a grant revoked by the
+        # previous one. Latch the observation between every pair of probes.
+        def owned():
+            return self._granted() and self._widget._owned() and self._granted()
 
         def original():
-            return _current(self._binding[1], self._widget._owned)
+            return self._granted() and _current(origin, owned) and self._granted()
 
-        if self._choosing is None:
-            return original() and self._retained()
-        # An interactive guard can withdraw the other row. Finish on both
-        # local library snapshots, then check the retained series revision.
         following, target = self._choosing
-        return target.valid(final_check=original) and self._retained() and following.retained()
+        return (target.valid(final_check=original) and self._granted()
+                and self._retained() and following.retained())
 
     def report(self, *, origins=(), edition=None, at=None):
         """Return (review status, local retirement). Call after AV start and termination.
@@ -126,7 +135,17 @@ class WidgetLocalReview:
         def series(show):
             # The final read runs with the successor's grants live.
             grants = self._menu._dispatch_guard.local_grants
-            return _observe_grants(grants, following._after_policy, show, self._exclusive)
+
+            def after_read():
+                # WidgetNext checks this immediately after the reader,
+                # before its own saved-view validation can restore a grant.
+                return self._granted() and self._exclusive() is True
+
+            return _observe_grants(grants, following._after_policy, show, after_read)
+
+        def dispatch_exclusive():
+            return (self._granted() and self._widget._owned() and self._retained()
+                    and following.retained())
 
         def confirm(identity):
             return (following.retained() and prompt(identity) is True and self._exclusive() is True
@@ -137,7 +156,7 @@ class WidgetLocalReview:
                      and following.generation == selection._generation and callable(prompt))
             successor = following.successor if valid else None
             status, approved = _review_and_offer(self._review, selection, successor, series, confirm,
-                                                 on_watched=retire)
+                                                 on_watched=retire, dispatch_exclusive=dispatch_exclusive)
             if approved:
                 if following.retained() and self._adapter._attached(dispatch):
                     self._approved[session._pending] = following
@@ -180,7 +199,7 @@ class WidgetLocalReview:
 
             def pick(labels):
                 choice = picker(labels)
-                return choice if self._exclusive() is True else -1
+                return choice if self._granted() and self._exclusive() is True else -1
 
             return tagged._choose_next(dispatch.selection, following.successor, rows, pick,
                                        self._widget._owned, origin=origin)

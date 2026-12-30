@@ -103,7 +103,7 @@ class NativePlayback:
         # Read ownership last on both sides of the player call.
         return _blocked_owner(self._cancelled, self._current, self._generation)
 
-    def dispatch(self, metadata, *, final_check=None, local_policy=None):
+    def dispatch(self, metadata, *, final_check=None, local_policy=None, refresh=None):
         """Consume this attempt, even on mismatch, cancellation or lost acknowledgement."""
         with self._lock:
             if self._used:
@@ -118,6 +118,18 @@ class NativePlayback:
         blocked = self._blocked(final_check)
         if blocked is not None:
             return blocked
+
+        if refresh is not None:
+            # Saved Next can poll two interactive views and a private
+            # journal. Include all of that in the AV startup budget.
+            try:
+                if refresh() is not True:
+                    return PlaybackResult.CANCELLED
+            except Exception:
+                return PlaybackResult.STATE_UNAVAILABLE
+            blocked = self._blocked()
+            if blocked is not None:
+                return blocked
 
         # The final generation probe can pump a manual correction. Only a
         # bounded, non-pumping local policy sample may follow that probe.
@@ -228,7 +240,7 @@ class LocalSelection:
         # Only the original selection receives callbacks that close resume.
         raise TypeError('noncopyable_selection')
 
-    def choose(self, picker, *, recheck_series=None, final_check=None, local_policy=None):
+    def choose(self, picker, *, recheck_series=None, final_check=None, local_policy=None, refresh=None):
         with self._lock:
             if self._used:
                 return PlaybackResult.ALREADY_ATTEMPTED
@@ -278,7 +290,7 @@ class LocalSelection:
                     and getattr_static(self._player, 'play', None) is binding
                     and _same_control(play, self._selected._play))
 
-        result = self._selected.dispatch(self._identity, final_check=final_check, local_policy=bound)
+        result = self._selected.dispatch(self._identity, final_check=final_check, local_policy=bound, refresh=refresh)
         self._dispatched = result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN)
         # A callback can start checking the selected file inside play().
         # Do not wait for it or repeat the probe. File loss is permanent.

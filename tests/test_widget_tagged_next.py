@@ -254,6 +254,104 @@ class TaggedNextWidgetTests(TestCase):
         self.assertEqual(self.series.call_count, 3)
         self.record.assert_called_once()
 
+    def restore_in_views(self):
+        grant = self.local.return_value[0]
+        self.previous.side_effect = self.current.side_effect = lambda: grant.update(authorized=True)
+        return grant
+
+    def test_picker_revocation_precedes_any_restoring_view(self):
+        self.approve()
+        grant = self.restore_in_views()
+        self.picker.side_effect = lambda _: grant.update(authorized=False) or 0
+        self.assertEqual(self.choose(), 'cancelled')
+        self.assertEqual(self.series.call_count, 2)
+        self.record.assert_called_once()
+
+    def test_final_series_revocation_precedes_its_own_restoring_view(self):
+        self.approve()
+        grant = self.restore_in_views()
+        self.series.side_effect = lambda _: grant.update(authorized=False) or self.series.return_value
+        self.assertEqual(self.choose(), 'cancelled')
+        self.assertEqual(self.series.call_count, 3)
+        self.record.assert_called_once()
+
+    def check_interactive_revocation(self, which):
+        self.approve()
+        grant = self.local.return_value[0]
+        revoked = []
+
+        def change(revoke):
+            if revoked:
+                grant.update(authorized=True)
+            elif revoke and self.local.called:
+                grant.update(authorized=False)
+                revoked.append(True)
+
+        self.previous.side_effect = lambda: change(which == 'original')
+        self.current.side_effect = lambda: change(which == 'successor')
+        self.assertEqual(self.choose(), 'cancelled')
+        self.assertEqual(revoked, [True])
+        self.picker.assert_not_called()
+        self.record.assert_called_once()
+
+    def test_original_view_can_permanently_veto_a_grant(self):
+        self.check_interactive_revocation('original')
+
+    def test_successor_view_can_permanently_veto_a_grant(self):
+        self.check_interactive_revocation('successor')
+
+    def test_last_interactive_view_cannot_outlive_startup_budget(self):
+        self.approve()
+        trace = []
+
+        def clock():
+            trace.append('clock')
+            return 41 if 'expired' in trace else 10
+
+        def slow_view():
+            if trace.count('clock') >= 7:
+                trace.append('expired')
+
+        self.review._adapter.session._clock = clock
+        self.current.side_effect = slow_view
+        self.assertEqual(self.choose(), 'expired')
+        self.assertIn('expired', trace)
+        self.assertEqual(self.series.call_count, 3)
+        self.record.assert_called_once()
+
+    def test_no_view_or_journal_interaction_after_last_startup_clock(self):
+        self.approve()
+        trace = []
+        recovery = self.review._journal.recovery
+        self.review._journal.recovery = lambda: trace.append('journal') or recovery()
+        self.review._adapter.session._clock = lambda: trace.append('clock') or 10
+        self.current.side_effect = self.previous.side_effect = lambda: trace.append('view')
+        self.unchanged.side_effect = lambda *_: trace.append('correction') or True
+        self.record.side_effect = lambda *_: trace.append('record')
+        self.assertEqual(self.choose(), 'accepted')
+        before = trace[:trace.index('record')]
+        self.assertIn('journal', before)
+        self.assertIn('view', before)
+        last = len(before) - 1 - before[::-1].index('clock')
+        self.assertIn('correction', before[last:])
+        self.assertNotIn('view', before[last:])
+        self.assertNotIn('journal', before[last:])
+
+    def test_final_budget_sample_cannot_hide_a_correction(self):
+        self.approve()
+        ticks = []
+
+        def clock():
+            ticks.append(10)
+            if len(ticks) == 9:
+                self.unchanged.return_value = False
+            return 10
+
+        self.review._adapter.session._clock = clock
+        self.assertEqual(self.choose(), 'cancelled')
+        self.assertFalse(self.unchanged.return_value)
+        self.record.assert_called_once()
+
     def test_grant_withdrawn_by_final_series_read_cannot_be_reused(self):
         self.approve()
 

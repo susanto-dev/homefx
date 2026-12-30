@@ -16,7 +16,7 @@ def review_and_offer(review, selection, successor, read_rows, prompt):
     return _review_and_offer(review, selection, successor, read_rows, prompt)
 
 
-def _review_and_offer(review, selection, successor, read_rows, prompt, *, on_watched=None):
+def _review_and_offer(review, selection, successor, read_rows, prompt, *, on_watched=None, dispatch_exclusive=None):
     if type(review) is not CompletionReview:
         raise ValueError('invalid_completion_review')
     following = dict(successor) if type(successor) is dict else None
@@ -39,9 +39,9 @@ def _review_and_offer(review, selection, successor, read_rows, prompt, *, on_wat
     exclusive = review._reporter._exclusive
     unmodified = review._unmodified
 
-    def policy():
-        return (exclusive() is True and unmodified(dict(selection._identity), selection._generation,
-                                                   selection._attempt_id, sample) is True
+    def policy(check=exclusive):
+        return (check() is True and unmodified(dict(selection._identity), selection._generation,
+                                               selection._attempt_id, sample) is True
                 and (restart is None or restart.owns(selection._generation)))
 
     def approval_policy():
@@ -65,5 +65,11 @@ def _review_and_offer(review, selection, successor, read_rows, prompt, *, on_wat
     def confirm(identity):
         return current() and prompt(identity) is True
 
+    def dispatch_policy():
+        # Use the same correction sample without re-entering a saved view
+        # or reopening a journal after the last startup clock reading.
+        return policy(dispatch_exclusive)
+
     session = review._reporter._session
-    return status, session.offer_from_series(selection, following, series, confirm, local_policy=approval_policy)
+    return status, session.offer_from_series(selection, following, series, confirm, local_policy=approval_policy,
+                                             dispatch_policy=dispatch_policy if dispatch_exclusive is not None else None)

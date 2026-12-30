@@ -39,6 +39,11 @@ progress and pauses. Those 18 reads exclude opening the two saved rows.
 A truncated season blocks the offer. A history correction during the
 picker prevents dispatch, even after approval.
 
+[Dispatch checks](../tests/test_widget_tagged_next.py) retain a withdrawn
+grant even when a later view check restores the same value. The startup
+deadline includes saved-view and journal checks. A timeout there keeps
+the second file out of the recorder.
+
 P06 stays at 60%. The independent episode relationship, callback tag
 and series freshness are fixture inputs. Kodi focus and end-to-end
 latency remain unmeasured. Hours and dependencies are unchanged.
