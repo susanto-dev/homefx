@@ -23,6 +23,22 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Compare activity on restart
+
+A [tagged saved movie](../tests/test_tagged_restart_comparison.py) stops
+at 75 seconds. A newer verified rewind to 40 seconds in the fabricated
+Trakt snapshot supplies the suggestion. One prompt and a separate timer
+observation confirm the choice. Neither record changes. A newer verified
+completion suppresses the prompt. A tie between different positions
+offers both, with no default.
+
+The successful rehearsal checks each record four times through consent
+and twice more through landing. These are local comparisons with no
+service requests. Explicit absence leaves the local pause eligible.
+A failed probe or a changed snapshot withdraws the decision. The tagged
+path still needs an exact local stop. It cannot establish cross-device
+freshness or verify real seeks.
+
 ### Keep separate pauses
 
 Previously a second movie displaced the first pause. In the [tagged
