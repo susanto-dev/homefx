@@ -43,6 +43,7 @@ class SourceDiscovery(SourceHandoff):
             raise ValueError('invalid_generation')
         self._menu = Lock()
         self._clock = clock
+        self._last_ns = 0
         self._empty = {}
         self.waits_ns = {}
         self.timing = DiscoveryTiming()
@@ -85,16 +86,24 @@ class SourceDiscovery(SourceHandoff):
         self._interruption = PlaybackResult.CANCELLED if current is False else PlaybackResult.STATE_UNAVAILABLE
         return True
 
+    def _now(self):
+        # Use one monotonic timeline per menu, including gaps between
+        # groups. Picker time is excluded from the accumulated durations.
+        value = self._observe(self._clock)
+        if not _integer(value, self._last_ns):
+            raise ValueError('invalid_discovery_clock')
+        self._last_ns = value
+        return value
+
     def _read(self, origin, reader, title, identity, *, manual=False, view_current=None):
         # Time callbacks only, excluding user decisions. An invalid timer
         # cannot turn an unknown result into permission to search elsewhere.
         self.waits_ns[origin] = None
         try:
-            start = self._observe(self._clock)
+            start = self._now()
             # Either the picker or the final owner probe can withdraw
             # the view. Finish with a local check before sharing a title.
-            if (not _integer(start) or self._view_lost(view_current) or self._blocked() is not None
-                    or self._view_lost(view_current)):
+            if self._view_lost(view_current) or self._blocked() is not None or self._view_lost(view_current):
                 return None
             if view_current is not None:
                 self._interruption = _playback_interruption(lambda: self._observe(self._cancelled))
@@ -115,9 +124,7 @@ class SourceDiscovery(SourceHandoff):
                 if origin != 'external' and not choices:
                     self._empty[origin] = rows
             finally:
-                end = self._observe(self._clock)
-                if _integer(end, start):
-                    self.waits_ns[origin] = end - start
+                self.waits_ns[origin] = self._now() - start
             # Detach all candidates. Only empty observations are retained
             # until this choice ends, solely to veto automatic discovery.
             return [dict(identity=title.copy(), generation=self._generation,
@@ -147,6 +154,7 @@ class SourceDiscovery(SourceHandoff):
                    (self.local_callbacks, self.media_callbacks, self.host_callbacks, self.cloud_callbacks)):
                 return 'busy', None
             # A busy request did no work. Keep the active selection's measurements.
+            self._last_ns = 0
             self.waits_ns = {}
             self.timing = DiscoveryTiming()
             title = _title(identity)

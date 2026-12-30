@@ -231,8 +231,8 @@ median CPU time per poll fell from 161 to 66 µs for movies and 168 to
 `SourceGrants.current` using `process_time`). Test operation counts in CI
 and measure actual latency on device.
 
-With build dependencies, run `python3 tools/benchmark_personal_sources.py`.
-Simulated waits exclude picker time. External calls count reader invocations.
+Run `python3 tools/benchmark_personal_sources.py` with build dependencies.
+Simulated waits exclude picker time. Count external reader calls.
 
 | Fixture | First personal match | First selectable choice | Total reader time | External calls |
 |---|---:|---:|---:|---|
@@ -245,8 +245,9 @@ Simulated waits exclude picker time. External calls count reader invocations.
 | Same change, then explicit search | None | 800 ms | 800 ms | 1 manual |
 | Cloud timeout, no alternative requested | None | None | 510 ms | 0 |
 
-One scope reads only its group. The full menu waits for all personal
-readers. Measure that wait separately from resolution and startup on TV.
+One scope reads one group. A clock error makes a group unknown and
+blocks automatic search. Time all personal reads separately from
+resolution and startup on TV.
 
 ### Source selection scenarios
 

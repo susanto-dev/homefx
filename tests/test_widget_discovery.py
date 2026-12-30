@@ -489,3 +489,13 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
                 self.assertIsNone(original.confirm)
                 self.assert_no_recording()
                 self.assertNotEqual(status, 'accepted')
+
+    def test_invalid_supplied_timer_keeps_only_verified_personal_choices(self):
+        menu = self.source_menu
+        menu._menu._clock = Mock(side_effect=[0, 3, 3, 2, 10, 100])
+        self.assertEqual(self.discover(), 'accepted')
+        self.picker.assert_called_once_with((('local', 'local', 0), ('cloud', 'cloud', 1)), ('supplied',), False)
+        self.assertEqual(menu.timing, DiscoveryTiming(first_match_ns=3))
+        self.assertEqual(menu.recorded, (FILE,))
+        self.assertEqual(menu.media_recorded, ())
+        self.assertEqual(self.calls, [])

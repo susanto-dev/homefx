@@ -190,18 +190,29 @@ class WidgetProviderTrackTests(DebridFixture, TestCase):
     def test_cloud_withdrawal_on_final_generation_probe_blocks_track_change(self):
         self.check_withdrawal(cloud=True)
 
-    def check_withdrawal(self, *, cloud):
+    def test_last_saved_row_check_cannot_transfer_cloud_track_to_new_owner(self):
+        self.check_withdrawal(cloud=True, field='_guard', revoke='owner')
+
+    def test_last_saved_row_check_cannot_apply_track_after_cloud_rights_loss(self):
+        self.check_withdrawal(cloud=True, field='_guard', revoke='rights')
+
+    def test_last_saved_row_check_cannot_apply_track_with_invalidated_guard(self):
+        self.check_withdrawal(cloud=False, field='_guard', revoke='guard')
+
+    def check_withdrawal(self, *, cloud, field='_current', revoke='row'):
         handle = self.choose(cloud)
         player = self.source.track_player(handle)
         probe = Mock()
-        self.source._current = probe
+        target = self.movie if field == '_guard' else self.source
+        original = getattr(target, field)
+        setattr(target, field, probe)
         last = None
 
         def calibrate():
             nonlocal last
             if not player.selected:
                 last = probe.call_count
-            return self.generation
+            return original()
 
         # Locate the last probe before the recorder appends the first choice.
         probe.side_effect = calibrate
@@ -210,15 +221,22 @@ class WidgetProviderTrackTests(DebridFixture, TestCase):
 
         def withdraw():
             if probe.call_count == last:
-                self.data.preferences.save('synthetic-a', [])
-            return self.generation
+                if revoke == 'guard':
+                    self.movie._guard = None
+                elif revoke == 'owner':
+                    self.owner = object()
+                elif revoke == 'rights':
+                    self.rights.return_value = False
+                else:
+                    self.data.preferences.save('synthetic-a', [])
+            return original()
 
         probe.reset_mock()
         probe.side_effect = withdraw
         picker = Mock(return_value=1)
         result = select_subtitle(self.source, handle, picker, requested=True)
         picker.assert_called_once()
-        self.assertFalse(self.movie.valid())
+        self.assertEqual(self.movie.valid(), revoke in ('owner', 'rights'))
         self.assertEqual(player.selected, [0])
         self.assertEqual(result, 'stale')
 

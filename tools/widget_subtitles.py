@@ -84,6 +84,21 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
         if not connected():
             return 'stale'
 
+        cloud = source._cloud if callbacks is menu.cloud_callbacks else None
+        if cloud is not None:
+            title = callbacks._selection._identity.copy()
+            reference = 'cloud:' + callbacks._selection._player._ident
+
+        def cloud_authorized():
+            # CloudFixture supplies strictly local ownership and rights
+            # snapshots. A saved row can lose either while being checked.
+            try:
+                return (source._cloud is cloud and source._cloud_owned()
+                        and binding[1].identity == title
+                        and cloud.authorized(title.copy(), reference) is True)
+            except Exception:
+                return False
+
         def unchanged():
             try:
                 return (attached() and not callbacks.terminal_captured
@@ -94,11 +109,13 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
                 return False
 
         def current():
-            # The last generation probe in resolve can withdraw a saved
-            # row. A second view check can itself pump a stop or reorder
-            # the streams again. Reject changes on either side of it.
+            # The last generation probe can withdraw the row. Its guard can
+            # pump a stop, change streams or invalidate a Cloud grant. Only
+            # local snapshots follow it, never another generation request.
             return (attached() and connected() and resolve() is player and unchanged()
-                    and binding[1].valid() and not source._stopped() and unchanged())
+                    and binding[1].valid() and not source._stopped() and unchanged()
+                    and (cloud is None or cloud_authorized() and unchanged())
+                    and binding[1]._guard is not None)
 
         def show(*args):
             nonlocal vetoed

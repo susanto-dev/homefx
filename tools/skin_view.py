@@ -84,6 +84,7 @@ def home_window(rows, control, *, first=None, count=2):
         return HomeWindow('invalid')
     kind = {202: 'movie', 203: 'show'}.get(control, 'all')
     try:
+        remaining = rows._snapshot()._remaining()
         headers = rows.home(kind)
         if not headers:
             return HomeWindow('empty')
@@ -100,7 +101,10 @@ def home_window(rows, control, *, first=None, count=2):
             visibility = 'Private' if header.private else 'Public'
             label = f'{_plain(header.name)} · {_plain(header.creator)} · {visibility}'
             visible.append(VisibleRow(header.id, label, cards))
-        if rows.home(kind) != headers or rows.revision is not revision:
+        # A catalogue can only lose rows. Repeat the header scan on a
+        # withdrawal, including one pumped by the final profile check.
+        changed = rows._read(lambda source: source._checked_remaining()) != remaining
+        if (changed and rows.home(kind) != headers) or rows.revision is not revision:
             return HomeWindow('unavailable')
     except PlaylistError:
         return HomeWindow('unavailable')
