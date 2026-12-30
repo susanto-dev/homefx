@@ -40,10 +40,9 @@ P03 rejects swapped readers and late samples on Video. Home also checks
 [Supplied media](../tests/test_direct_media.py) and Cloud reject a
 replacement reader even on the same URL. Live playback stays off.
 P04 and P05 bind [Video controls](playback-plan.md#local-video-controls-after-av-start)
-to the original recorder and session. Withdrawal blocks subtitle search
-and track changes. Recheck Cloud rights locally before applying tracks.
-Keep search local and verify [provider controls](playback-plan.md#manual-tracks-on-supplied-media-and-cloud)
-without an extra provider request. R9C now rehearses [Trakt resume](playback-plan.md#resume-on-supplied-media-and-cloud)
+to both resume attempts. Block detached readers and pending samples before
+landing reads. Recheck Cloud rights locally for [provider controls](playback-plan.md#manual-tracks-on-supplied-media-and-cloud)
+and D05 grants after the final Video probe. R9C rehearses [Trakt resume](playback-plan.md#resume-on-supplied-media-and-cloud)
 on both routes. Recheck saved rows and recorder identity before reads, prompts and landing.
 Keep local bookmarks local. Verify landing, subtitles, focus and
 cancellation separately on Android.

@@ -188,10 +188,9 @@ another series read. The final dispatch check still applies.
 
 Keep one coordinator per profile. [Source selection](../tests/test_source_handoff.py)
 checks the original movie or episode during the picker, account read,
-confirmation and dispatch. A host ticket also checks the configured cloud
-profile even if the next profile has the same generation number. A change
-during resolution consumes the ticket without calling the recorder or
-trying another source.
+confirmation and dispatch. A host ticket checks the cloud profile even
+at equal generations. Check the grant after the final view probe. A
+disconnect spends the ticket without recording or fallback.
 
 The [timed discovery menu](../tools/source_discovery.py) forwards cloud
 confirmation and skips all readers while a cloud recording is active.
@@ -510,12 +509,11 @@ The same recording session handles a full widget or one directory page.
 The movie requires a separate authorized fixture and an explicit source
 choice. A show cannot supply an episode implicitly.
 
-After a correlated terminal event, supply a fresh result from the same
-route. The session suggests a title index once. It checks the original
-and refreshed profile guards and matches the opaque title reference and
-movie identity after a reorder. A missing movie, different page or loss
-of access leaves focus unset. The harness never fetches another page to
-find a match. As with Continue, these checks cannot lock both stores.
+After a tagged terminal event, supply a fresh result from the same route.
+Validate unique IDs and references once, then compare every row after
+each guard. Match a reordered movie once by identity and reference.
+Missing titles, page changes or lost access leave focus unset. Never fetch
+another page. These checks cannot lock both stores.
 
 Run `python3 -m tools.benchmark_widget_startup` to compare opening and
 reopening the same saved list through two synthetic Video routes. Each

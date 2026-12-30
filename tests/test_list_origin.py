@@ -1,10 +1,11 @@
 """Guard a saved list movie across synthetic Development Video refreshes."""
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from widget_fixtures import WidgetDirectoryFixture
 from resources.lib.trakt_auth import TokenSet
-from tools.list_origin import ListOrigin
+from tools.list_origin import ListOrigin, ShowOrigin
+from tools.native_origin import _reference
 
 
 class ListOriginTests(WidgetDirectoryFixture, unittest.TestCase):
@@ -27,6 +28,57 @@ class ListOriginTests(WidgetDirectoryFixture, unittest.TestCase):
         self.assertFalse(self.calls)
         self.items.pop()
         self.assertIsNone(original.locate(self.ref, self.reopen().widget_list(self.ref)))
+
+    def test_full_row_checks_reference_format_once_per_item_without_skipping_access_checks(self):
+        items = [dict(kind='movie', trakt_id=i, id=f'trakt:movie:{i}', playable=False,
+                      watched=None, item_ref=f'{i:064x}') for i in range(1, 10001)]
+        guard = Mock(return_value=None)
+        owner = Mock(return_value=True)
+        view = dict(items=items, unsupported_count=0, guard=guard)
+        original = ListOrigin(self.ref, view, len(items) - 1)
+        items.reverse()
+        guard.reset_mock()
+        checks = 0
+
+        def validate(ref):
+            nonlocal checks
+            checks += 1
+            return _reference(ref)
+
+        with patch('tools.list_origin._reference', validate):
+            self.assertEqual(original.locate(self.ref, view, final_check=owner), 0)
+        self.assertEqual(checks, len(items))
+        self.assertEqual(guard.call_count, 4)
+        self.assertEqual(owner.call_count, 2)
+
+    def test_last_owner_probe_cannot_change_an_unselected_card_or_page(self):
+        view = self.reopen().widget_list_page(self.ref, 1)
+        original = ShowOrigin(self.ref, view, 1)
+
+        class Alias(str):
+            pass
+
+        for change in (dict(playable=0), dict(watched=False), dict(trakt_id=10.0),
+                       dict(item_ref=Alias(view['items'][0]['item_ref'])), dict(id='trakt:movie:11'),
+                       dict(item_ref=view['items'][1]['item_ref'])):
+            with self.subTest(change=change):
+                fresh = dict(view, items=[item.copy() for item in view['items']])
+
+                def check():
+                    if owner.call_count == 2:
+                        fresh['items'][0].update(change)
+                    return True
+
+                owner = Mock(side_effect=check)
+                self.assertIsNone(original.locate(self.ref, fresh, final_check=owner))
+        fresh = dict(view, items=view['items'].copy())
+
+        def trim():
+            fresh['items'].pop()
+            fresh['total_items'] = 1
+
+        fresh['guard'] = trim
+        self.assertIsNone(ListOrigin(self.ref, view, 0).locate(self.ref, fresh))
 
     def test_only_original_page_even_when_movie_moves(self):
         self.items.extend({'type': 'movie', 'movie': {'ids': {'trakt': i}, 'title': str(i)}}

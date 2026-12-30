@@ -102,6 +102,11 @@ class ResumeLineageTests(unittest.TestCase):
         self.prompt.assert_not_called()
         self.assertEqual(self.seeks, [])
 
+    def test_matching_replacement_cannot_rebind_both_attempts_to_new_player(self):
+        previous = self.stop_at(self.session, 12)
+        self.session._player = previous._player = RecordingPlayer()
+        self.assert_stale(previous)
+
     def test_selection_replacement_during_confirmation_blocks_seek(self):
         previous = self.stop_at(self.session, 12)
         self.start(self.session)

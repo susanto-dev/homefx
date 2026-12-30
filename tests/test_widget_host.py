@@ -227,6 +227,44 @@ class WidgetHostTests(DebridFixture, TestCase):
         self.assertEqual(self.choose(picker=lambda *_: -1), 'cancelled')
         self.assertEqual(self.requests(), [b'GET /rest/1.0/user', b'POST /rest/1.0/unrestrict/link'])
 
+    def test_view_disconnect_after_final_provider_check_vetoes_host_recording(self):
+        ticket = self.prepare()
+        self.network.responses.append(RESOLVED)
+        guard = self.movie._guard
+        original = self.provider.recovery
+        checked = False
+
+        def recovery(**kwargs):
+            nonlocal checked
+            checked = self.source.host_callbacks is not None
+            return original(**kwargs)
+
+        current = self.provider.current_generation
+        armed = False
+
+        def check_generation():
+            nonlocal armed
+            result = current()
+            if checked:
+                armed = True
+            return result
+
+        def view():
+            nonlocal armed
+            if armed:
+                armed = False
+                self.session.disconnect()
+            return guard()
+
+        self.provider.recovery = recovery
+        self.provider.current_generation = check_generation
+        self.movie._guard = view
+        self.assertEqual(self.play(ticket), 'start_rejected')
+        self.assertEqual(self.snapshot().state, 'disconnected')
+        self.assertEqual(self.source.host_recorded, ())
+        self.assertEqual(self.play(ticket), 'unavailable')
+        self.assertEqual(self.requests(), [b'GET /rest/1.0/user', b'POST /rest/1.0/unrestrict/link'])
+
     def test_queued_stop_during_final_host_probe_prevents_recording(self):
         self._terminal_before_record(deliver=False)
 

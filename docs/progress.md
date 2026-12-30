@@ -1,6 +1,6 @@
 # HomeFX progress and dependencies
 
-30 December 2026 · [Evidence through #309](https://github.com/susanto-dev/homefx/pull/309) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
+30 December 2026 · [Evidence through #312](https://github.com/susanto-dev/homefx/pull/312) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
 **61% estimated engineering progress across 41 items.** The next device
 milestone is one saved Arctic row that survives restart. Native playback
@@ -22,6 +22,15 @@ skin. Together that is roughly **19–34 eight-hour days** for one engineer.
 This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
+
+### Returning to a saved Video list
+
+B02 and Q04 still need on-device timing. In ten alternating offline runs
+against `d9b0196`, median [focus lookup](../tests/test_list_origin.py) on
+10,000 fabricated items fell from 101.6 to 47.3 ms. Peak traced allocations
+fell from 2,932,074 to 2,095,494 bytes. The 20-item page took 0.071 ms
+versus 0.115 ms. These measurements cover local identity checks after a
+refresh, excluding network and rendering.
 
 ## How to read the estimates
 

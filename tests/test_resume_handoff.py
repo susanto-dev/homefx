@@ -55,6 +55,35 @@ class HandoffTests(unittest.TestCase):
         self.event('onPlayBackStopped')
         return self.review.report(self.selection)
 
+    def test_undelivered_sample_cannot_trigger_private_landing_read(self):
+        read = Mock(return_value=self.view)
+        decision, landing = record_resume(self.session, self.selection, account='profile_A', as_of=NOW,
+                                          read=read, prompt=lambda *_: 0)
+        self.assertEqual(decision, ('resume', 2400))
+        read.reset_mock()
+        deliver = self.session.callbacks.sample(2400, 7200)
+        self.assertFalse(landing.observe(self.evidence, 1))
+        read.assert_not_called()
+        self.assertEqual(deliver(), EventResult.ACCEPTED)
+        self.assertFalse(landing.observe(self.evidence, 2))
+
+    def test_invalid_landing_cannot_reopen_private_activity(self):
+        for case in ('reader', 'offset', 'duration', 'paused'):
+            with self.subTest(case=case):
+                self.new_session()
+                read = Mock(return_value=self.view)
+                _, landing = record_resume(self.session, self.selection, account='profile_A', as_of=NOW,
+                                           read=read, prompt=lambda *_: 0)
+                if case == 'paused':
+                    self.event('onPlayBackPaused')
+                else:
+                    self.sample(2401 if case == 'offset' else 2400, 7201 if case == 'duration' else 7200)
+                if case == 'reader':
+                    self.session._playing_file = lambda: self.file
+                read.reset_mock()
+                self.assertFalse(landing.observe(self.evidence, 1))
+                read.assert_not_called()
+
     def test_remote_choice_is_not_a_sample_or_played_time(self):
         decision, pending = self.decide()
         self.assertEqual(decision, ('resume', 2400))

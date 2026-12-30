@@ -120,10 +120,18 @@ class WidgetSource:
         return self._cloud.current_owner() is self._cloud.owner and self._same_account()
 
     def _host_ready(self):
-        return (self._owned() and self._cloud_owned()
+        if not (self._owned() and self._cloud_owned()
                 and recheck(self._provider, self._stopped, self._generation) == 'ready'
                 and _blocked_owner(self._stopped, self._provider.current_generation, self._generation) is None
-                and self._owned() and self._cloud_owned())
+                and self._owned() and self._cloud_owned()):
+            return False
+        # The final saved-view probe can disconnect a grant even though
+        # the Video profile is unchanged. No further clock or view callback.
+        try:
+            self._provider._session._ready_generation(self._generation)
+        except Exception:
+            return False
+        return True
 
     def _record_host(self, _url, title, resume):
         # Never retain the resolved fixture URL. The original source grants
