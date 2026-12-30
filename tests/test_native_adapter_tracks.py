@@ -142,3 +142,35 @@ class EmbeddedTrackTests(WidgetDirectoryFixture, TestCase):
         self.read.side_effect = read
         self.assertEqual(self.choose(tags, lambda _: 0), 'unavailable')
         self.select.assert_not_called()
+
+    def test_final_saved_row_check_cannot_change_the_selected_language(self):
+        tags = self.start()
+        origin = self.adapter.session._origin
+        original = origin._guard
+
+        def change_language():
+            original()
+            if self.read.call_count == 4 and not self.select.called:
+                self.read.return_value[0] = 'esp'
+
+        origin._guard = change_language
+        self.assertEqual(self.choose(tags, lambda _: 0), 'stale')
+        self.select.assert_not_called()
+
+    def test_swapped_reader_during_initial_file_poll_never_runs(self):
+        armed = False
+        replacement = Mock(return_value=['eng'])
+
+        def file():
+            if armed:
+                self.adapter._player.getAvailableSubtitleStreams = replacement
+            return FIXTURE
+
+        self.adapter = RecordingAdapter(4, lambda: False, lambda: 4, record=self.record,
+                                        playing_file=file, position=lambda: 25, duration=lambda: 100,
+                                        read_tracks=self.read, record_track=self.select)
+        tags = self.start()
+        armed = True
+        self.assertEqual(self.choose(tags, lambda _: 0), 'stale')
+        replacement.assert_not_called()
+        self.select.assert_not_called()

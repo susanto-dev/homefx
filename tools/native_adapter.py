@@ -38,11 +38,10 @@ class _Recorder:
         self.getTime = position
         self.getTotalTime = duration
         self._accept = None
-        self._reading = False
 
     def setSubtitleStream(self, index):
         accept, self._accept = self._accept, None
-        if accept is None or self._reading:
+        if accept is None:
             raise ValueError('unrequested_track')
         return accept(index)
 
@@ -75,16 +74,8 @@ class RecordingAdapter:
         if read_tracks is not None:
             # Keep fixture callables (including bound methods) behind one
             # stable, ordinary function for the native binding checks.
-            player = self._player
-
             def streams():
-                if player._reading:
-                    raise ValueError('nested_stream_read')
-                player._reading = True
-                try:
-                    return read_tracks()
-                finally:
-                    player._reading = False
+                return read_tracks()
 
             self._player.getAvailableSubtitleStreams = streams
             tracks = streams, record_track
@@ -198,31 +189,27 @@ class RecordingAdapter:
         if not current():
             return 'stale'
         if track:
-            # Native track checks repeat the stream reads after the picker.
-            # A reader can withdraw the saved row even when the list matches.
-            def pick(labels):
-                nonlocal answer
-                answer = guarded_dialog(labels)
-                if type(answer) is int and 0 <= answer < len(labels):
-                    player._accept = accept
-                return answer
+            def prepare(choice):
+                # Arm only after the final stream comparison. No picker,
+                # stream reader or owner probe may consume this call.
+                def accept(index):
+                    nonlocal vetoed
+                    if (issued or type(index) is not int or index != choice or not current()
+                            or not dispatch.callbacks._record_track(issued, index)):
+                        vetoed = True
+                        raise ValueError('stale_track')
+                    return tracks[1](issued[0], origins[0])
 
-            def accept(index):
-                nonlocal vetoed
-                # Serialize the recording decision with terminal capture.
-                # Never run the fixture callback under the capture lock.
-                if (issued or type(index) is not int or index != answer or not authorized()
-                        or not dispatch.callbacks._record_track(issued, index)):
-                    vetoed = True
-                    raise ValueError('stale_track')
-                return tracks[1](issued[0], origins[0])
+                if player._accept is not None or not current():
+                    return False
+                player._accept = accept
+                return True
 
-            answer = None
             try:
-                outcome = dispatch.controls.select_subtitle(pick, requested=True, preferred=preferred)
+                outcome = dispatch.controls.select_subtitle(
+                    guarded_dialog, requested=True, preferred=preferred, guard=authorized, prepare=prepare)
             finally:
-                if player._accept is accept:
-                    player._accept = None
+                player._accept = None
         else:
             outcome = dispatch.controls.search_subtitles(guarded_dialog, requested=True)
         if vetoed or not authorized():
