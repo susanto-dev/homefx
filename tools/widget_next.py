@@ -57,6 +57,33 @@ def _series_rows(snapshot, show_id, *, detach):
     return result
 
 
+def _evidence(row):
+    # Only scalar inputs of _series_rows and reconcile_snapshot. Presence
+    # matters for optional IDs because explicit None is not a valid ID.
+    return (row['kind'], row['show_id'], row['season'], row['episode'], row['trakt_id'],
+            row['release_at'], row['release_status'], row['watched'], row['aired_unwatched'],
+            row['progress'], row.get('last_played'), 'id' in row, row.get('id'),
+            'show_trakt_id' in row, row.get('show_trakt_id'), row.get('playable', False))
+
+
+def _unchanged(rows, saved):
+    if type(rows) is not list or len(rows) != len(saved):
+        return False
+    for row, old in zip(rows, saved):
+        # Equality alone could confuse flags with integers or accept
+        # different time zones. A replacement needs full validation.
+        if (type(row) is not dict or row['kind'] is not old[0] or row['show_id'] is not old[1]
+                or row['season'] is not old[2] or row['episode'] is not old[3]
+                or row['trakt_id'] is not old[4] or row['release_at'] is not old[5]
+                or row['release_status'] is not old[6] or row['watched'] is not old[7]
+                or row['aired_unwatched'] is not old[8] or row['progress'] is not old[9]
+                or row.get('last_played') is not old[10] or ('id' in row) != old[11]
+                or row.get('id') is not old[12] or ('show_trakt_id' in row) != old[13]
+                or row.get('show_trakt_id') is not old[14] or row.get('playable', False) is not old[15]):
+            return False
+    return True
+
+
 class WidgetNext:
     """A proposal only. Re-read after the prompt, even for the same coordinates."""
 
@@ -74,7 +101,8 @@ class WidgetNext:
         self._ids = origin._item[-1], successor_id
         self._completed, self._successor = completed, following
         self._read, self._lock = read, Lock()
-        self._latest = None
+        self._latest = self._evidence = None
+        self._passes = 0
 
     def __reduce__(self):
         raise TypeError('noncopyable_next')
@@ -94,11 +122,20 @@ class WidgetNext:
     def _checked(self, snapshot, *, detach=False):
         if snapshot.guard() is not None:
             raise ValueError
+        if (not detach and snapshot is self._latest and self._evidence is not None
+                and _unchanged(snapshot.rows, self._evidence)):
+            return None
+        self._evidence = None
         rows = _series_rows(snapshot, self._completed['show_trakt_id'], detach=detach)
         pair = reconcile_snapshot(self._completed, self._successor, self._generation, rows)
         if pair is None or pair[1] != self._ids:
             raise ValueError
-        # Never expose or cache the original rows on a veto-only pass.
+        # The first two veto checks can overlap a detached result in
+        # saved Next. Delay allocating a second series-sized structure
+        # until repeated checks make reuse worthwhile.
+        self._passes = 0 if detach or snapshot is not self._latest else self._passes + 1
+        if self._passes >= 3:
+            self._evidence = [_evidence(row) for row in rows]
         return rows if detach else None
 
     def retained(self):
@@ -115,7 +152,7 @@ class WidgetNext:
             self._checked(self._latest)
             return True
         except Exception:
-            self._read = self._latest = None
+            self._read = self._latest = self._evidence = None
             return False
         finally:
             self._lock.release()
@@ -169,7 +206,7 @@ class WidgetNext:
             self._read = None
             return True
         except Exception:
-            self._read = self._latest = None
+            self._read = self._latest = self._evidence = None
             return False
         finally:
             self._lock.release()
@@ -211,7 +248,7 @@ class WidgetNext:
                 raise ValueError
             return self._retain(self._fresh(show_id, exclusive), detach=True)
         except Exception:
-            self._read = self._latest = None
+            self._read = self._latest = self._evidence = None
             return None
         finally:
             self._lock.release()

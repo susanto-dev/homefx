@@ -1,8 +1,8 @@
 """The saved episode and the proposed successor both need stable provider IDs."""
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest import TestCase
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 from test_native_next import NEXT
 from test_native_playback import EPISODE, FIXTURE, RecordingPlayer
@@ -12,6 +12,7 @@ from tools.episode_origin import EpisodeOrigin
 from tools.native_playback import PlaybackResult
 from tools.native_session import RecordingSession
 from tools.widget_next import WidgetNext, WidgetSeries
+from tools import widget_next
 
 
 NOW = datetime(2026, 12, 29, tzinfo=timezone.utc)
@@ -161,7 +162,8 @@ class WidgetNextTests(TestCase):
                 read = Mock(return_value=self.snapshot)
                 proposal = WidgetNext(self.origin, 4, NEXT, 32, read)
                 self.assertEqual(len(proposal.rows(SHOW)), 5000)
-                self.assertTrue(proposal.retained())
+                for _ in range(3):
+                    self.assertTrue(proposal.retained())
                 rows[-1] = dict(last, **change)
                 self.assertFalse(proposal.retained())
                 rows[-1] = last
@@ -184,3 +186,44 @@ class WidgetNextTests(TestCase):
         self.guard.side_effect = withdraw
         self.assertIsNone(self.proposal.rows(SHOW))
         self.read.assert_called_once_with(SHOW)
+
+    def test_repeated_veto_checks_reuse_only_unchanged_evidence_and_still_read_fresh(self):
+        with patch.object(widget_next, 'reconcile_snapshot', wraps=widget_next.reconcile_snapshot) as check:
+            shown = self.proposal.rows(SHOW)
+            for _ in range(3):
+                self.assertTrue(self.proposal.retained())
+            baseline = check.call_count
+            self.following['title'] = 'Display change'
+            self.assertTrue(self.proposal.retained())
+            self.assertEqual(check.call_count, baseline)
+            self.following['progress'] = 40
+            self.assertTrue(self.proposal.retained())
+            self.assertEqual(check.call_count, baseline + 1)
+            self.assertTrue(self.proposal.retained())
+            fresh = self.proposal.rows(SHOW)
+            self.assertEqual(self.read.call_args_list, [call(SHOW), call(SHOW)])
+            self.assertEqual(self.series_guard.call_count, 8)
+            self.assertEqual((shown[0]['progress'], fresh[0]['progress']), (0, 40))
+            self.assertNotIn('title', fresh[0])
+
+    def test_equal_values_cannot_disguise_invalid_replacements_between_veto_checks(self):
+        elsewhere = self.following['release_at'].astimezone(timezone(timedelta(hours=1)))
+        for change in (dict(watched=0), dict(episode=1.0), dict(release_at=elsewhere),
+                       dict(id=None), dict(show_trakt_id=None), dict(progress=False), dict(playable=0)):
+            with self.subTest(change=change):
+                snapshot = replace(self.snapshot, rows=[self.following.copy(), self.completed.copy()])
+                proposal = WidgetNext(self.origin, 4, NEXT, 32, lambda _: snapshot)
+                self.assertTrue(proposal.rows(SHOW))
+                for _ in range(3):
+                    self.assertTrue(proposal.retained())
+                snapshot.rows[0].update(change)
+                self.assertFalse(proposal.retained())
+                self.assertFalse(proposal.retained())
+
+    def test_revision_loss_after_repeated_checks_prevents_reuse(self):
+        self.assertTrue(self.proposal.rows(SHOW))
+        for _ in range(3):
+            self.assertTrue(self.proposal.retained())
+        self.series_guard.return_value = False
+        self.assertFalse(self.proposal.retained())
+        self.assertIsNone(self.proposal.rows(SHOW))
