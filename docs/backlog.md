@@ -21,6 +21,8 @@ without downloads.
   Public guide wording verified after #285. Keep artwork rights,
   third-party terms and the R7 licence decision open.
 
+B04, B11 and T07 share a [midnight recovery check](progress-workloads.md#recover-across-midnight).
+
 **Video first.** Verify [Kodi widgets](widgets.md) on Android before
 the optional skin. B10 and Q04 [platform checks](development.md#platform-verification)
 reject alternate entry points.

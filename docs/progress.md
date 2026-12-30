@@ -23,6 +23,13 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Saved links across midnight
+
+[Calendar and Continue recovery](progress-workloads.md#recover-across-midnight)
+made zero requests during two blocked opens and refreshed both folders
+after the wait. B04, B11 and T07 keep their estimates. Device timing,
+entitlements and calendar coverage remain open.
+
 ### From a recording to Next
 
 P05 moves from 55% to 60%. The [recording journey](../tests/test_native_adapter_evidence.py)
