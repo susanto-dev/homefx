@@ -48,7 +48,7 @@ def _same_control(original, current):
     )
 
 
-def pick_track(player, picker, active, preferred=None):
+def pick_track(player, picker, active, preferred=None, *, prepare=None):
     """Require an explicit index, then recheck the same list and playback.
 
     Equal language lists cannot prove track identity. Binding checks detect
@@ -116,6 +116,10 @@ def pick_track(player, picker, active, preferred=None):
         if not callable(control):
             return 'unavailable'
         if not _same_control(select, control) or not current() or _streams(player, current) != streams:
+            return 'stale'
+        # A recorder may reserve this one call. This hook is local only:
+        # no I/O, player probes or callbacks between validation and dispatch.
+        if prepare is not None and prepare(choice) is not True:
             return 'stale'
     except Exception:  # noqa: BLE001 - never expose player or picker exception text
         return 'unavailable'

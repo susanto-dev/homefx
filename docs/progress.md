@@ -23,6 +23,15 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Manual subtitle selection
+
+The [recording adapter](../tests/test_native_adapter_tracks.py) now carries
+an explicit embedded track choice through to the same recording and back
+to a reordered saved movie. Cancelling chooses nothing. A stop during the
+setter leaves the result uncertain. The offline recorder cannot confirm
+visible subtitles or synchronization, so P04 remains at 55% and the
+overall estimate holds at 62.74%.
+
 ### Saved folder recovery and memory
 
 T07 moves from 65% to 70%. The [recovery rehearsal](catalogue-workloads.md#recover-a-saved-folder)

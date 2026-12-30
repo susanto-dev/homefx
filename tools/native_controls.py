@@ -21,11 +21,11 @@ class PlaybackControls:
             selection._resume_source = previous_dispatch
         self._selection = selection
 
-    def select_subtitle(self, picker, *, requested, preferred=None):
+    def select_subtitle(self, picker, *, requested, preferred=None, guard=None, prepare=None):
         selection = self._selection
         return selection.select_subtitle(picker, attempt_id=selection._attempt_id,
                                          generation=selection._generation, requested=requested,
-                                         preferred=preferred)
+                                         preferred=preferred, guard=guard, prepare=prepare)
 
     def search_subtitles(self, open_dialog, *, requested):
         selection = self._selection

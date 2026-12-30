@@ -470,9 +470,9 @@ The [callback bridge](../tools/native_callbacks.py) receives an attempt ID,
 account generation and sequence. A late movie end cannot finish a new
 episode. [Viewer controls](../tools/native_controls.py) stay with one choice.
 [Tagged returns](../tests/test_native_adapter_return.py) locate it once after stop. In the [manual subtitle journey](../tests/test_native_journey.py),
-cancelling resumes at the same position. Local track selection keeps
-playback running. An account switch during an episode's track choice prevents the
-setter call. No Kodi dialog, service call or download runs in these tests.
+cancelling resumes at the same position. [Embedded tracks](../tests/test_native_adapter_tracks.py)
+keep their original slots even with duplicate languages. Switching accounts
+blocks the setter. No restart, automatic search or download occurs.
 
 The [recording session](../tools/native_session.py) numbers each attempt.
 The [fixture adapter](../tools/native_adapter.py) binds an opaque dispatch

@@ -4,6 +4,7 @@ Kodi callback names don't include these tags. Only a harness that independently
 knows the emitting dispatch can supply one. Matching files are never evidence
 of which dispatch emitted a notification.
 """
+from inspect import getattr_static
 from threading import Lock
 from typing import NamedTuple
 from weakref import WeakKeyDictionary, ref
@@ -27,6 +28,7 @@ class _Dispatch(NamedTuple):
     sampler: PositionSampler
     selection: LocalSelection
     controls: PlaybackControls
+    tracks: tuple | None
 
 
 class _Recorder:
@@ -35,14 +37,28 @@ class _Recorder:
         self.getPlayingFile = playing_file
         self.getTime = position
         self.getTotalTime = duration
+        self._accept = None
+
+    def setSubtitleStream(self, index):
+        accept, self._accept = self._accept, None
+        if accept is None:
+            raise ValueError('unrequested_track')
+        return accept(index)
+
+
+_SET_TRACK = _Recorder.setSubtitleStream
 
 
 class RecordingAdapter:
     """One session with fabricated file and timer readers, never a live player."""
 
-    def __init__(self, generation, cancelled, current_generation, *, record, playing_file, position, duration):
+    def __init__(self, generation, cancelled, current_generation, *, record, playing_file, position, duration,
+                 read_tracks=None, record_track=None):
         if not all(callable(reader) for reader in (record, playing_file, position, duration)):
             raise ValueError('recording_fixture_required')
+        if ((read_tracks is not None or record_track is not None)
+                and not (callable(read_tracks) and callable(record_track))):
+            raise ValueError('paired_track_fixtures_required')
         self._lock = Lock()
         self._last = None
         self._origins = WeakKeyDictionary()
@@ -51,9 +67,18 @@ class RecordingAdapter:
         dispatch = self._dispatch
 
         def play(*, item):
-            return dispatch(record, item=item)
+            return dispatch(record, tracks, item=item)
 
         self._player = _Recorder(play, playing_file, position, duration)
+        tracks = None
+        if read_tracks is not None:
+            # Keep fixture callables (including bound methods) behind one
+            # stable, ordinary function for the native binding checks.
+            def streams():
+                return read_tracks()
+
+            self._player.getAvailableSubtitleStreams = streams
+            tracks = streams, record_track
         self._session = RecordingSession(self._player, generation, cancelled, current_generation,
                                          playing_file=playing_file)
 
@@ -64,7 +89,7 @@ class RecordingAdapter:
     def __reduce__(self):
         raise TypeError('noncopyable_recording_adapter')
 
-    def _dispatch(self, record, *, item):
+    def _dispatch(self, record, tracks, *, item):
         # RecordingSession serializes choices through the entire player call.
         # Bind the independent tag here, before the recorder can synchronously
         # emit AV start or lose acknowledgement. Never bind on notification.
@@ -82,7 +107,7 @@ class RecordingAdapter:
                 raise ValueError('unbound_controls')
             origin = _Origin()
             self._last = ref(callbacks)
-            self._origins[origin] = _Dispatch(callbacks, PositionSampler(callbacks), selection, controls)
+            self._origins[origin] = _Dispatch(callbacks, PositionSampler(callbacks), selection, controls, tracks)
         return record(item, origin)
 
     def _resolve(self, origins):
@@ -116,17 +141,31 @@ class RecordingAdapter:
 
     def search_subtitles(self, open_dialog, *, requested, origins=()):
         """A viewer request belongs to the dispatch that opened the controls."""
+        return self._manual(open_dialog, requested, origins, track=False)
+
+    def select_subtitle(self, picker, *, requested, preferred=None, origins=()):
+        """Record one explicit embedded index and its tag. Never fall back to search."""
+        return self._manual(picker, requested, origins, track=True, preferred=preferred)
+
+    def _manual(self, dialog, requested, origins, *, track, preferred=None):
         if requested is not True:
             return 'ignored'
         dispatch = self._resolve(origins)
         if dispatch is None or not self._attached(dispatch):
             return 'stale'
         origin = self.session._origin
+        player, tracks = self._player, dispatch.tracks
+        if track and tracks is None:
+            return 'unavailable'
         vetoed = False
+        issued = []
 
         def current():
             return (self._attached(dispatch) and self.session._origin is origin
-                    and not dispatch.callbacks.terminal_captured)
+                    and not dispatch.callbacks.terminal_captured
+                    and (not track or self._player is dispatch.selection._player is player
+                         and getattr_static(player, 'getAvailableSubtitleStreams', None) is tracks[0]
+                         and getattr_static(player, 'setSubtitleStream', None) is _SET_TRACK))
 
         def authorized():
             if not current():
@@ -138,20 +177,43 @@ class RecordingAdapter:
                 return origin.valid(final_check=check) and current()
             return (origin is None or origin.valid()) and check() and current()
 
-        def guarded_dialog():
+        def guarded_dialog(*args):
             nonlocal vetoed
             if not authorized():
                 vetoed = True
                 return None
-            return open_dialog()
+            return dialog(*args)
 
         if origin is not None and not origin.valid():
             return 'stale'
         if not current():
             return 'stale'
-        outcome = dispatch.controls.search_subtitles(guarded_dialog, requested=True)
+        if track:
+            def prepare(choice):
+                # Arm only after the final stream comparison. No picker,
+                # stream reader or owner probe may consume this call.
+                def accept(index):
+                    nonlocal vetoed
+                    if (issued or type(index) is not int or index != choice or not current()
+                            or not dispatch.callbacks._record_track(issued, index)):
+                        vetoed = True
+                        raise ValueError('stale_track')
+                    return tracks[1](issued[0], origins[0])
+
+                if player._accept is not None or not current():
+                    return False
+                player._accept = accept
+                return True
+
+            try:
+                outcome = dispatch.controls.select_subtitle(
+                    guarded_dialog, requested=True, preferred=preferred, guard=authorized, prepare=prepare)
+            finally:
+                player._accept = None
+        else:
+            outcome = dispatch.controls.search_subtitles(guarded_dialog, requested=True)
         if vetoed or not authorized():
-            return 'stale'
+            return 'uncertain' if issued else 'stale'
         return outcome
 
     def return_index(self, source_ref, result, *, origins=()):
