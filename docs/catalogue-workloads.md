@@ -237,6 +237,28 @@ the exact requests, scans the temporary profile for the query and stops when
 Kodi receives the link. Setup, the reference picker and loading titles in
 the destination folder are outside the count.
 
+## Recover a saved folder
+
+Run `python3 -m tools.benchmark_widget_recovery` with the build dependencies.
+Each invocation uses a fresh Video runtime on one temporary profile. A
+synthetic HTTP 429 on page two hides all 100 earlier titles. The failed
+folder has an unknown total. Only a successful empty read shows no entries.
+
+| Step | Simulated GETs | Visible titles |
+|---|---:|---:|
+| First open | 5 | 101 |
+| Limit on second page | 5 | None shown |
+| Browse during wait | 0 | None shown |
+| Widget with one second left | 0 | None shown |
+| First open at expiry | 5 | 101 |
+| Reopen | 5 | 101 |
+| Empty control | 4 | 0 |
+
+The three local status dialogs show 17 seconds, one second and no active
+wait without making a request. Compare `directory_ns` across invocations.
+This measures local execution through directory completion. The virtual
+wait advances separately. Device rendering and network time are excluded.
+
 ## Optional timing check on the TV
 
 Use the **HomeFX Development Video** main menu with your existing Trakt connection

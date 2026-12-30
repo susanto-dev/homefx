@@ -1,5 +1,5 @@
 """Synchronous Home to Video folder visit with fabricated readers only."""
-from tools.list_origin import _snapshot
+from tools.list_origin import _identity, _page
 from tools.native_origin import _reference
 from tools.skin_home import HomeRows
 from tools.skin_playlists import _identifier, _name
@@ -16,15 +16,31 @@ def _resolve(snapshot, account, list_id):
     return refs[keys.index(key)]
 
 
-def _cards(ref, result, kind, page):
+def _cards(result, kind, page):
     # Video's mixed pages cannot be filtered after slicing. Start with its
     # guarded unfiltered list, then use the same window as the Home row.
-    number, _, identities = _snapshot(ref, result)
-    if number is not None or len(identities) > 2000:
+    number, _, items = _page(result)
+    if number is not None or len(items) > 2000:
         raise ValueError
-    selected = [(media, ident, item['title']) for (media, ident, _), item in zip(identities, result['items'])
-                if kind == 'all' or media == kind]
-    cards = selected[(page - 1) * 20:page * 20]
+    # Check the complete list, including hidden kinds and later pages.
+    # Keep only duplicate indexes and the requested display window.
+    refs = set()
+    seen = {'movie': set(), 'show': set()}
+    cards = []
+    offset = (page - 1) * 20
+    for item in items:
+        media, ident, ref = _identity(item)
+        ids = seen[media]
+        if not _reference(ref) or ref in refs or ident in ids:
+            raise ValueError
+        refs.add(ref)
+        ids.add(ident)
+        if kind == 'all' or media == kind:
+            title = item['title']
+            if offset:
+                offset -= 1
+            elif len(cards) < 20:
+                cards.append((media, ident, title))
     if any(not _name(title) for _, _, title in cards):
         raise ValueError
     return tuple((media, ident, _plain(title)) for media, ident, title in cards)
@@ -78,7 +94,7 @@ def visit_folder(rows, selection, *, snapshot, read_list, show, page=1):
         if (not authorized() or rows.revision is not selection.revision
                 or not catalogue._retains(key)):
             raise ValueError
-        cards = _cards(ref, result, kind, page)
+        cards = _cards(result, kind, page)
         if tuple((media, ident) for media, ident, _ in cards) != tuple((item.kind, item.id) for item in expected):
             raise ValueError
         show('ready' if cards else 'empty', cards)
