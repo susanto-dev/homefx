@@ -83,12 +83,14 @@ class HistoryRestart(PrivateCheckpoint):
             # A removal retry still has an earlier, uncertain delivery.
             try:
                 exclusive = self._sole() is True
+                if exclusive:
+                    if generation() != intent.generation:
+                        return None
+                    exclusive = self._sole() is True
             except Exception:
                 exclusive = False
             if not exclusive:
                 unsent = start is not None
-                return None
-            if generation() != intent.generation:
                 return None
             return self._record(intent)
 
@@ -125,6 +127,8 @@ class HistoryRestart(PrivateCheckpoint):
                     return 'blocked'
                 if generation() != version:
                     return 'stale'
+                if self._sole() is not True:
+                    return 'blocked'
                 fresh = self._read(version, kind, title)
                 if self._sole() is not True:
                     return 'blocked'

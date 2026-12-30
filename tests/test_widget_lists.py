@@ -206,3 +206,38 @@ class WidgetListTests(WidgetDirectoryFixture, TestCase):
         self.read.assert_not_called()
         self.confirm.assert_not_called()
         self.record.assert_not_called()
+
+    def test_last_generation_check_cannot_send_a_withdrawn_list_change(self):
+        self.check_withdrawal('_current', 4)
+
+    def test_last_cancellation_check_cannot_share_a_withdrawn_title(self):
+        self.check_withdrawal('_cancelled', False)
+
+    def check_withdrawal(self, field, answer):
+        calls = []
+        entered = []
+
+        def run(limit):
+            calls.clear()
+
+            def probe():
+                calls.append(None)
+                if len(calls) == limit:
+                    self.preferences.save('synthetic-a', [])
+                return answer
+
+            setattr(self.source, field, probe)
+            return self.prompt()
+
+        self.record.side_effect = lambda *_: entered.append(len(calls)) or ActionResult('confirmed', 'added')
+        self.assertEqual(run(None), 'confirmed')
+        self.record.reset_mock()
+        self.assertNotEqual(run(entered[0]), 'confirmed')
+        self.record.assert_not_called()
+        self.assertEqual(self.actions.check(), 'stale')
+        # Reopening the right title can reconcile a reservation, never replay it.
+        self.reopen().select_lists(['trakt-list:1'])
+        reopened = self.open_movie(paged=True)
+        self.assertEqual(reopened.check(), 'unchanged')
+        self.assertEqual(reopened.prompt('add', pick=self.pick, confirm=self.confirm), 'pending')
+        self.record.assert_not_called()

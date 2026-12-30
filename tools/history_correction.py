@@ -103,14 +103,16 @@ class HistoryCorrection:
 
     def _account(self):
         generation = self._current()
-        return type(generation) is int and generation == self._view.generation
+        return type(generation) is int and generation == self._view.generation and self._sole() is True
 
     def _reload(self):
         ref = self._view
-        if not self._account():
+        # A subsequent account or history read could restore ownership
+        # lost inside the confirmation. Stop before invoking either.
+        if self._sole() is not True or not self._account():
             return None
         fresh = self._read(ref.generation, ref.kind, ref.trakt_id)
-        if (type(fresh) is not HistoryView or not self._account()
+        if (type(fresh) is not HistoryView or self._sole() is not True or not self._account()
                 or (fresh.generation, fresh.kind, fresh.trakt_id) != (ref.generation, ref.kind, ref.trakt_id)):
             return None
         return fresh.index()
