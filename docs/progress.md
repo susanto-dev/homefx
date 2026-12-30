@@ -115,7 +115,7 @@ owner choices in [decisions](decisions.md).
 | B03 Shows and episodes | 75% | 3–5 | T05 | B04 | **Built** · Season browsing and cross-season filters | Compare counts, unknown progress and refresh against a known series. |
 | B04 Continue Watching | 70% | 3–5 | B03, T04 | P06 | **Built** · Combined movie and episode rows | Verify partial progress, order and season focus separately from Next. |
 | B05 Save and remove | 50% | 4–7 | T06 | — | **Offline** · Demo saves and pending list readback | Verify owner, membership and removal consent. Recover a lost reply without replay. |
-| B06 Viewing corrections | 50% | 4–7 | T06 | P05 | **Offline** · Reporter checks and v2 recovery | Undo one viewing by ID. Prove earlier plays survive and damaged records block reads. |
+| B06 Viewing corrections | 50% | 4–7 | T06 | P05 | **Offline** · Saved-row and reporter checks through v2 recovery | Undo one viewing by ID. Prove earlier plays survive and damaged records block reads. |
 | B07 Title search | 75% | 2–4 | B02 | B08 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
 | B08 Similar movies | 70% | 2–3 | B07 | — | **Built** · Related movie lookup | Check relevance, entitlement and Back on TV. |
 | B09 Dates and sorting | 75% | 2–3 | B02 | — | **Built** · UTC filters for missing and upcoming dates | Check inclusive day 30 and missing dates. Keep regional rules open. |

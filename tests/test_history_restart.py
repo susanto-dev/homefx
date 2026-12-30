@@ -295,7 +295,8 @@ class HistoryRestartTests(unittest.TestCase):
         flow._sole = Mock(return_value=True)
 
         def retry(_):
-            flow._sole.side_effect = [True, False, False]
+            # Veto the durable recorder after the correction session checks.
+            flow._sole = Mock(return_value=False)
             return True
 
         self.assertEqual(flow.check(retry_removal=retry), 'pending')
@@ -323,3 +324,22 @@ class HistoryRestartTests(unittest.TestCase):
         self.assertEqual(self.open().choose(BEFORE, 'mark_watched', self.confirm, watched_at=NOW), 'pending')
         self.record.assert_not_called()
         self.confirm.assert_called_once()
+
+    def test_identity_probe_after_reservation_cannot_transfer_reporting(self):
+        flow = self.open()
+        saved = flow._save
+
+        def lose():
+            self.exclusive = False
+            return self.account
+
+        def reserve(row):
+            saved(row)
+            if row != ['v1']:
+                flow._current = lose
+
+        with patch.object(flow, '_save', side_effect=reserve):
+            self.assertEqual(flow.choose(TITLE, 'undo_latest', self.confirm), 'blocked')
+        self.record.assert_not_called()
+        self.exclusive = True
+        self.assertEqual(self.open().check(), 'idle')

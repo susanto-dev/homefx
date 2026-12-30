@@ -170,3 +170,17 @@ class HistoryTests(unittest.TestCase):
                                           watched_at=NOW + timedelta(days=1)), 'confirmed')
         self.assertEqual(nested, ['busy', 'busy'])
         self.record.assert_called_once()
+
+    def test_confirmation_loss_cannot_be_hidden_by_a_read_restoring_the_reporter(self):
+        def lose(_):
+            self.reporter = False
+            return True
+
+        def restore(*_):
+            self.reporter = True
+            return TITLE
+
+        self.read.side_effect = restore
+        self.assertEqual(self.flow.choose('undo_latest', lose), 'blocked')
+        self.read.assert_not_called()
+        self.record.assert_not_called()

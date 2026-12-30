@@ -168,3 +168,27 @@ class WidgetHistoryTests(WidgetDirectoryFixture, TestCase):
         self.pick.assert_called_once()
         self.confirm.assert_not_called()
         self.record.assert_not_called()
+
+    def test_withdrawal_during_last_owner_check_hides_history_picker(self):
+        history = self.movie()
+        calls = []
+        entered = []
+
+        def run(limit):
+            calls.clear()
+
+            def generation():
+                calls.append(None)
+                if len(calls) == limit:
+                    self.preferences.save('synthetic-a', [])
+                return 4
+
+            self.source_menu._current = generation
+            return self.prompt(history)
+
+        self.pick.side_effect = lambda *_: entered.append(len(calls)) or -1
+        self.assertEqual(run(None), 'cancelled')
+        self.assertNotEqual(run(entered[0]), 'cancelled')
+        self.pick.assert_called_once()
+        self.confirm.assert_not_called()
+        self.record.assert_not_called()

@@ -98,7 +98,7 @@ fell from 254 to 0.03 ms median in five synthetic runs. Verify on Android.
 [Saved Video actions](playback-plan.md#account-actions-from-saved-video-rows)
 share offline recovery. R2 supports whole shows from lists. [List replies](../tests/test_list_restart.py)
 claiming success with a retry delay stay pending until readback.
-R3 rechecks the viewing before a manual removal retry. Never replay an
+R3 checks the reporter before reads and retries. Never replay an
 unacknowledged Mark watched. [Ambiguous corrections](../tests/test_history_restart.py)
 survive restart. Check new records for damage before reading history.
 Verify Arctic focus and cancellation on device.
@@ -170,9 +170,9 @@ For R4 and R5, [source handoff](../tests/test_source_handoff.py) must keep
 the same title and provider profile from selection through resolution.
 These are offline checks. Live list changes and playback remain disabled.
 
-B05 and P05 offline checks retire stale list selections after a failed
-read across accounts and discard interrupted pause reports without losing
-the recording. Verify focus and callback order on device before activation.
+B05 and B06 recheck saved rows after account probes before list edits
+or history prompts. P05 discards interrupted pause reports without losing
+the recording. Verify focus and callback order on device.
 
 ### Resume and Next follow-up
 

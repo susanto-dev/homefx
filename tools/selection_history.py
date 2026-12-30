@@ -53,7 +53,7 @@ class _SelectionHistory:
 
         self._guard = guarded
         self._read = guarded(scoped_read)
-        self._history = HistoryRestart(profile, current, self._sole, self._read,
+        self._history = HistoryRestart(profile, current, sole_reporter, self._read,
                                        guarded(lambda intent: record(account, intent)))
 
     def prompt(self, pick, confirm, *, watched_at):
