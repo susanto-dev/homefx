@@ -23,6 +23,23 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Returning to a saved movie
+
+The [recording adapter](../tests/test_native_adapter_return.py) now uses
+one dispatch tag for manual subtitle search and return to a reordered
+Video row. Cancelling preserves the position. A delivered stop permits
+one lookup, and an older play of the same movie cannot spend it.
+
+In the [packaged Video rehearsal](../tests/test_video_reopen.py), a
+refused refresh leaves the saved folder unavailable after cooldown.
+Explicit login with a second account cannot reopen the original links.
+Returning to the first account restores all 237 rows in order without
+another list choice. Both accounts use the same numeric list ID.
+
+P03 stays at the offline ceiling of 60%. P04 stays at 55% until picture,
+sound and subtitle timing can be checked. T01 and T03 stay at 80% pending
+device confirmation. The estimate remains 62.62% with unchanged paths.
+
 ### Saved folders in the optional skin
 
 S04 moves from 45% to 55% after connecting the saved Video reader to

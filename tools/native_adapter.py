@@ -9,7 +9,8 @@ from typing import NamedTuple
 from weakref import WeakKeyDictionary, ref
 
 from tools.native_capture import CapturedCallbacks
-from tools.native_playback import EventResult
+from tools.native_controls import PlaybackControls
+from tools.native_playback import EventResult, LocalSelection
 from tools.native_sampling import PositionSampler
 from tools.native_session import RecordingSession
 
@@ -23,6 +24,8 @@ class _Origin:
 class _Dispatch(NamedTuple):
     callbacks: CapturedCallbacks
     sampler: PositionSampler
+    selection: LocalSelection
+    controls: PlaybackControls
 
 
 class _Recorder:
@@ -73,9 +76,12 @@ class RecordingAdapter:
                     or selection._selected is None or not selection._selected._issued
                     or self._last is not None and self._last() is callbacks):
                 raise ValueError('unbound_dispatch')
+            controls = self.session.controls
+            if type(controls) is not PlaybackControls or controls._selection is not selection:
+                raise ValueError('unbound_controls')
             origin = _Origin()
             self._last = ref(callbacks)
-            self._origins[origin] = _Dispatch(callbacks, PositionSampler(callbacks))
+            self._origins[origin] = _Dispatch(callbacks, PositionSampler(callbacks), selection, controls)
         return record(item, origin)
 
     def _resolve(self, origins):
@@ -99,3 +105,20 @@ class RecordingAdapter:
         if dispatch is None:
             return EventResult.INVALID
         return dispatch.sampler.sample()
+
+    def search_subtitles(self, open_dialog, *, requested, origins=()):
+        """A viewer request belongs to the dispatch that opened the controls."""
+        if requested is not True:
+            return 'ignored'
+        dispatch = self._resolve(origins)
+        if (dispatch is None or dispatch.controls._selection is not dispatch.selection
+                or self.session.controls is not dispatch.controls):
+            return 'stale'
+        return dispatch.controls.search_subtitles(open_dialog, requested=True)
+
+    def return_index(self, source_ref, result, *, origins=()):
+        """Consume the saved return only after delivery of this tag's terminal event."""
+        dispatch = self._resolve(origins)
+        if dispatch is None or not dispatch.callbacks.terminal_accepted:
+            return None
+        return self.session.return_index(dispatch.selection, source_ref, result)

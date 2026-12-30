@@ -4,13 +4,14 @@
 
 ## Owner rulings and next work
 
-Apply the [product boundaries](decisions.md#2026-12-29--product-and-distribution-boundaries)
-to existing items. Downloads stay deferred.
+Follow [product boundaries](decisions.md#2026-12-29--product-and-distribution-boundaries)
+without downloads.
+[Movie return and account recovery](progress.md#returning-to-a-saved-movie)
 
 - **P01, P03–P06** — Add the [Galaxy S23 airplane mode check](playback-plan.md#phone-airplane-mode-check)
   to the authorized local milestone. Keep managed offline copies deferred.
 - **B10, Q04** — Log device, Kodi, skin, dataset and cache state.
-  Time cold start to first widget, warm reload, long lists, selection
+  Time cold first widget, warm reload, long lists, selection
   and handoff. Compare requests, memory, focus and cancellation.
   Keep audits off startup.
 - **R5** — [Discovery](../tests/test_source_discovery.py) blocks search
