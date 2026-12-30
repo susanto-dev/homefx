@@ -57,7 +57,7 @@ class WidgetLocal:
             if type(restart) is not LocalRestart or not restart._owns(account, generation):
                 raise ValueError('invalid_widget_checkpoint')
         self._restart = restart
-        self._decision = None
+        self._decision = self._watched = None
 
         def stopped():
             status = cancelled()
@@ -101,7 +101,7 @@ class WidgetLocal:
         tagged = self._menu.local_adapter
         return tagged._run(False, False, self._save, tagged._adapter, edition, at, origins)
 
-    def _save(self, adapter, edition, at, origins):
+    def _save(self, adapter, edition, at, origins, *, watched_current=None):
         restart = self._restart
         dispatch = adapter._resolve(origins)
         session = adapter.session
@@ -123,22 +123,44 @@ class WidgetLocal:
         try:
             if not retained() or not session._returnable(selection):
                 return False
-            bookmark = selection.stopped_bookmark()
-            if bookmark is None:
+            retire = watched_current is not None
+            # Retirement requires this dispatch's confirmed review. The
+            # same completed stop cannot later masquerade as a new pause.
+            watched = self._watched is not None and self._watched() is dispatch.callbacks
+            if watched != retire:
                 return False
+            if retire:
+                sample = selection.snapshot()
+                if sample.state not in ('ended', 'stopped') or sample.progress is None or sample.progress <= 0:
+                    return False
+                fixture = selection._selected._fixture
+                position, duration = None, sample.duration
+            else:
+                bookmark = selection.stopped_bookmark()
+                if bookmark is None:
+                    return False
+                fixture = bookmark['fixture']
+                position, duration = bookmark['position'], bookmark['duration']
             decision = self._decision
             if decision is not None and decision.callbacks() is dispatch.callbacks:
                 # A mismatched landing can leave a measured offset in the
                 # player. It cannot replace the verified pause on disk.
-                if not decision.landed or decision.edition != edition or decision.duration != bookmark['duration']:
+                if not decision.landed or decision.edition != edition or decision.duration != duration:
                     return False
-            target = _target(restart._owner, origin.identity, bookmark['fixture'], edition, episode_id)
+            target = _target(restart._owner, origin.identity, fixture, edition, episode_id)
 
             def verified():
-                return (retained() and selection.stopped_bookmark() == bookmark
-                        and _current(origin, self._owned) and retained())
+                if not retained():
+                    return False
+                if retire:
+                    if selection.snapshot() != sample or not selection._verified_observation(sample.state):
+                        return False
+                elif selection.stopped_bookmark() != bookmark:
+                    return False
+                return (_current(origin, self._owned) and (not retire or watched_current(sample) is True)
+                        and retained())
 
-            return restart._store(target, at, bookmark['position'], bookmark['duration'], verified)
+            return restart._store(target, at, position, duration, verified, retire=retire)
         except Exception:
             return False
 

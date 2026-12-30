@@ -59,9 +59,9 @@ with a separate synthetic Trakt observation when available. A newer local
 rewind can invalidate a completion. A changed activity during a private
 read cancels the pending choice or landing. Verify actual device timing
 and cross-device freshness separately.
-For R9C, [completion checks](../tests/test_widget_retirement.py) now reopen
-the local profile after a verified completion, pause or ambiguous result.
-Verify storage failures and the actual resume prompt separately on device.
+R9C covers [original](../tests/test_widget_retirement.py) and
+[tagged](progress.md#retire-a-completed-pause) stops.
+Verify storage failures and resume prompts on device.
 P05 and P06 require [completion evidence](playback-plan.md#completion-from-a-saved-video-row)
 from the original recorder. Reject detached readers through acknowledgement.
 [Next](progress.md#next-from-a-personal-source) rechecks both episodes.
