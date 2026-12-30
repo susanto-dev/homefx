@@ -125,6 +125,9 @@ class WidgetSource:
                 and _blocked_owner(self._stopped, self._provider.current_generation, self._generation) is None
                 and self._owned() and self._cloud_owned()):
             return False
+        return self._grant_current()
+
+    def _grant_current(self):
         # The final saved-view probe can disconnect a grant even though
         # the Video profile is unchanged. No further clock or view callback.
         try:
@@ -395,6 +398,12 @@ class WidgetSource:
                 if not self._owned() or not self._cloud_owned():
                     return None
 
+                def generation_current():
+                    # Use the original menu's pure generation flag. No view
+                    # callbacks may follow the final membership check.
+                    generation = menu._current()
+                    return type(generation) is int and generation == self._generation
+
                 def record():
                     self._preparing = None
                     handle = menu.cloud_callbacks
@@ -405,6 +414,12 @@ class WidgetSource:
                             and recheck(self._provider, self._stopped, self._generation) == 'ready'
                             and confirmed()
                             and _blocked_owner(self._stopped, self._provider.current_generation, self._generation) is None
+                            # The provider clock can withdraw the view, and
+                            # checking the Video owner can change membership.
+                            # Bracket that probe with saved-row checks before
+                            # the non-pumping grant and rights snapshots.
+                            and view_current() and self._owned() and view_current()
+                            and generation_current() and self._grant_current()
                             and self._cloud_owned()
                             and self._cloud.authorized(title.copy(), reference) is True
                             and self._same_account() and attached())

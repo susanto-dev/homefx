@@ -191,6 +191,7 @@ checks the original movie or episode during the picker, account read,
 confirmation and dispatch. A host ticket checks the cloud profile even
 at equal generations. Check the grant after the final view probe. A
 disconnect spends the ticket without recording or fallback.
+Cloud also rechecks the view and grant after the final provider check.
 
 The [timed discovery menu](../tools/source_discovery.py) forwards cloud
 confirmation and skips all readers while a cloud recording is active.
@@ -529,6 +530,7 @@ network latency or rendering on the Android TV.
 The [episode rehearsal](../tests/test_native_episode_return.py) uses the
 same recorder after an explicit episode choice. Pair the trusted list
 and show references, season and filter with their own guarded result.
+Validate uniqueness once and compare all rows after each probe.
 After a correlated stop, match the show, season, episode number and
 Trakt episode ID in a fresh result from that route. An unfinished title
 can change position as progress changes. A completed title that leaves

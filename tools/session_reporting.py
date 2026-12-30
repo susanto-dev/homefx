@@ -32,10 +32,15 @@ class SessionReporting:
     def __reduce__(self):
         raise TypeError('noncopyable_reporter')
 
+    def _attached(self, selection):
+        # A stopped player need not expose a file. Its original reader and
+        # recorder must still belong to this attempt, including during ack.
+        return self._session.current is selection and selection._check_recording()
+
     def _owned(self, selection):
         try:
             return (self._exclusive() is True and selection._control_owner()
-                    and self._session.current is selection)
+                    and self._attached(selection))
         except Exception:
             return False
 

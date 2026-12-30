@@ -218,6 +218,90 @@ class WidgetCloudTests(DebridFixture, TestCase):
         self.assertEqual(len(self.network.sockets), self.before)
         self.assertEqual(self.source.cloud_recorded, ())
 
+    def test_last_provider_clock_can_withdraw_movie_after_readiness(self):
+        self.check_final_withdrawal()
+        self.assertFalse(self.movie.valid())
+
+    def test_final_movie_probe_cannot_record_after_provider_disconnect(self):
+        self.check_final_withdrawal(self.session.disconnect)
+        self.assertEqual(self.snapshot().state, 'disconnected')
+
+    def test_final_movie_probe_cannot_retire_its_own_guard_and_record(self):
+        self.check_final_withdrawal(lambda: setattr(self.movie, '_guard', None))
+        self.assertFalse(self.movie.valid())
+
+    def test_final_movie_probe_cannot_change_the_video_generation_and_record(self):
+        def change():
+            self.generation += 1
+
+        self.check_final_withdrawal(change)
+        self.assertNotEqual(self.generation, self.initial.generation)
+
+    def test_last_membership_read_cannot_change_the_video_generation_and_record(self):
+        calls = 0
+
+        def change():
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                self.generation += 1
+
+        self.check_final_withdrawal(change)
+        self.assertNotEqual(self.generation, self.initial.generation)
+
+    def test_video_owner_can_withdraw_saved_row_after_provider_check(self):
+        armed = False
+
+        def arm():
+            nonlocal armed
+            armed = True
+
+        def current_video():
+            nonlocal armed
+            if armed:
+                armed = False
+                self.data.reopen().select_lists([])
+            return self.generation
+
+        self.source._current = current_video
+        self.check_final_withdrawal(during_provider=arm)
+        self.assertFalse(self.movie.valid())
+
+    def check_final_withdrawal(self, during_view=None, *, during_provider=None):
+        self.load()
+        current = self.provider.current_generation
+        recover = self.provider.recovery
+        ready = False
+
+        def recovery(**kwargs):
+            nonlocal ready
+            result = recover(**kwargs)
+            ready = self.source.cloud_callbacks is not None and self.source._preparing is None
+            return result
+
+        def withdraw():
+            result = current()
+            if ready:
+                if during_provider is not None:
+                    during_provider()
+                elif during_view is not None:
+                    guard = self.movie._guard
+
+                    def leave():
+                        during_view()
+                        return guard()
+
+                    self.movie._guard = leave
+                else:
+                    self.data.reopen().select_lists([])
+            return result
+
+        self.provider.recovery = recovery
+        self.provider.current_generation = withdraw
+        self.assertEqual(self.discover(), 'start_uncertain')
+        self.assertEqual(self.source.cloud_recorded, ())
+        self.assertEqual(len(self.network.calls) - self.before, 3)
+
     def test_final_provider_status_can_withdraw_the_saved_video_selection(self):
         self.load()
         status = self.provider.status
