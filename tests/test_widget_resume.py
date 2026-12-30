@@ -96,9 +96,16 @@ class WidgetResumeTests(WidgetDirectoryFixture, TestCase):
     def test_cancellation_in_last_view_check_prevents_resume_prompt(self):
         self.check_cancel(self.prompt)
 
-    def check_cancel(self, boundary):
+    def test_generation_switch_in_last_view_check_prevents_progress_read(self):
+        self.check_cancel(self.read, switch=True)
+
+    def test_generation_switch_in_last_view_check_prevents_resume_prompt(self):
+        self.check_cancel(self.prompt, switch=True)
+
+    def check_cancel(self, boundary, switch=False):
         self.start()
-        guard = Mock(wraps=self.origin._guard)
+        original = self.origin._guard
+        guard = Mock(wraps=original)
         self.origin._guard = guard
         entered = []
         boundary.side_effect = lambda *_: entered.append(guard.call_count) or (
@@ -107,9 +114,16 @@ class WidgetResumeTests(WidgetDirectoryFixture, TestCase):
         self.start()
         guard.reset_mock()
         boundary.reset_mock()
-        self.menu._cancelled = lambda: guard.call_count >= entered[0]
+        if switch:
+            def change_profile():
+                if guard.call_count >= entered[0]:
+                    self.generation = 5
+                return original()
+            guard.side_effect = change_profile
+        else:
+            self.menu._cancelled = lambda: guard.call_count >= entered[0]
         self.assertEqual(self.decide(), STALE)
-        self.assertTrue(self.menu._cancelled())
+        self.assertTrue(self.generation == 5 if switch else self.menu._cancelled())
         boundary.assert_not_called()
 
     def test_failed_cancellation_probe_at_final_decision_is_stale(self):

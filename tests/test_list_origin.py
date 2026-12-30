@@ -14,6 +14,21 @@ class ListOriginTests(WidgetDirectoryFixture, unittest.TestCase):
         self.ref = self.library.widget_sources()['items'][0]['ref']
         self.view = self.library.widget_list(self.ref)
 
+    def test_owner_check_cannot_reenter_or_mask_a_deselected_library_row(self):
+        origin = ListOrigin(self.ref, self.view, 0)
+        self.calls.clear()
+        nested = []
+
+        def withdraw():
+            nested.append(origin.valid())
+            self.preferences.save('synthetic-a', [])
+            return True
+
+        self.assertFalse(origin.valid(final_check=withdraw))
+        self.assertEqual(nested, [False])
+        self.assertFalse(origin.valid())
+        self.assertEqual(self.calls, [])
+
     def test_renamed_movie_reordered_with_same_numbered_show(self):
         original = ListOrigin(self.ref, self.view, 0)
         original.identity.clear()

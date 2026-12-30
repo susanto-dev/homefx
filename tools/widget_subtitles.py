@@ -109,11 +109,12 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
                 return False
 
         def current():
-            # The last generation probe can withdraw the row. Its guard can
-            # pump a stop, change streams or invalidate a Cloud grant. Only
-            # local snapshots follow it, never another generation request.
+            # A generation probe can withdraw the saved row. Its guard can
+            # switch profiles in turn, so sample the original menu's pure
+            # generation flag after that guard and before shutdown.
             return (attached() and connected() and resolve() is player and unchanged()
-                    and binding[1].valid() and not source._stopped() and unchanged()
+                    and binding[1].valid(final_check=lambda: source._generation_current(menu))
+                    and not source._stopped() and unchanged()
                     and (cloud is None or cloud_authorized() and unchanged())
                     and binding[1]._guard is not None)
 

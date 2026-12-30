@@ -64,26 +64,38 @@ class _GuardedOrigin:
             raise ValueError(self._error) from None
         self._source, self._page, self._item = source_ref, snapshot[0], item
         self._guard, self._lock = guard, Lock()
+        self._library_guard = guard
 
     def _unchanged(self, source_ref, result, snapshot):
         return snapshot == self._snapshot(source_ref, result)
 
-    def _active(self):
+    def _active(self, *, library=False):
         try:
             guard = self._guard
-            if guard is not None and guard() is None and self._guard is guard:
+            check = self._library_guard if library else guard
+            if guard is not None and check() is None and self._guard is guard:
                 return True
         except Exception:
-            self._guard = None
+            self._guard = self._library_guard = None
             return False
-        self._guard = None
+        self._guard = self._library_guard = None
         return False
 
-    def valid(self):
+    def valid(self, *, final_check=None):
         if not self._lock.acquire(blocking=False):
             return False
         try:
-            return self._active()
+            if not self._active():
+                return False
+            if final_check is None:
+                return True
+            # The interactive view can switch profiles. The profile probe
+            # can itself deselect this list. Finish on the original trusted
+            # library snapshot, under the same non-reentrant reservation.
+            guard = self._guard
+            return final_check() is True and self._guard is guard and self._active(library=True)
+        except Exception:
+            return False
         finally:
             self._lock.release()
 

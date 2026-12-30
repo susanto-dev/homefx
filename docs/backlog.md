@@ -47,9 +47,8 @@ on both routes. Recheck saved rows and recorder identity before reads, prompts a
 Keep local bookmarks local. Verify landing, subtitles, focus and
 cancellation separately on Android.
 P04 and P05 also cover [a measured local stop across a simulated restart](playback-plan.md#reopen-a-local-recording-after-restart).
-Withdrawal or a recorder swap blocks [stop saves](../tests/test_widget_local_restart.py),
-completion and [Next](../tests/test_widget_next_choice.py). A newer stop
-cancels stale resume prompts. Verify offline resume on the Galaxy S23
+[Last-view checks](../tests/test_widget_target.py) block stale history, list,
+subtitle, stop and resume actions after profile changes. Verify offline resume on the Galaxy S23
 after approval. Managed copies remain deferred.
 R9C also [compares a reopened stop](../tests/test_widget_restart_comparison.py)
 with a separate synthetic Trakt observation when available. A newer local

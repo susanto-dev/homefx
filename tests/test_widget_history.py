@@ -193,6 +193,29 @@ class WidgetHistoryTests(WidgetDirectoryFixture, TestCase):
         self.confirm.assert_not_called()
         self.record.assert_not_called()
 
+    def test_generation_change_during_last_saved_view_check_hides_history_picker(self):
+        generation = 4
+        source = WidgetSource(4, lambda: False, lambda: generation, account='synthetic-a')
+        origin = ListOrigin(self.ref, self.reopen().widget_list(self.ref), 0)
+        history = self.history(WidgetTarget(source, origin))
+        guard = origin._guard
+        entered = []
+
+        def switch():
+            nonlocal generation
+            guard()
+            if entered and probe.call_count == entered[0]:
+                generation += 1
+
+        origin._guard = probe = Mock(side_effect=switch)
+        self.pick.side_effect = lambda *_: entered.append(probe.call_count) or -1
+        self.assertEqual(self.prompt(history), 'cancelled')
+        probe.reset_mock()
+        self.assertEqual(self.prompt(history), 'blocked')
+        self.pick.assert_called_once()
+        self.confirm.assert_not_called()
+        self.record.assert_not_called()
+
     def test_withdrawal_during_last_owner_check_hides_history_picker(self):
         self.check_withdrawal('_current', 4)
 

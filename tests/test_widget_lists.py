@@ -208,6 +208,27 @@ class WidgetListTests(WidgetDirectoryFixture, TestCase):
         self.confirm.assert_not_called()
         self.record.assert_not_called()
 
+    def test_final_saved_view_generation_change_keeps_list_reservation_without_dispatch(self):
+        guard = self.origin._guard
+        entered = []
+
+        def switch():
+            guard()
+            if entered and probe.call_count == entered[0]:
+                self.generation += 1
+
+        self.origin._guard = probe = Mock(side_effect=switch)
+        self.record.side_effect = lambda *_: entered.append(probe.call_count) or ActionResult('confirmed', 'added')
+        self.assertEqual(self.prompt(), 'confirmed')
+        probe.reset_mock()
+        self.record.reset_mock()
+        self.assertEqual(self.prompt(), 'pending')
+        self.record.assert_not_called()
+        self.generation = 4
+        self.assertEqual(self.actions.check(), 'stale')
+        self.assertEqual(self.open_movie().check(), 'unchanged')
+        self.record.assert_not_called()
+
     def test_last_generation_check_cannot_send_a_withdrawn_list_change(self):
         self.check_withdrawal('_current', 4)
 

@@ -106,8 +106,9 @@ class LocalRestart(PrivateCheckpoint):
                     or not self._owns(source._account, source._generation)):
                 return False
             origin = binding[1]
-            selection = source._menu._local.current
-            attached = source._recording_guard(source._menu, callbacks, selection, source._local)
+            menu = source._menu
+            selection = menu._local.current
+            attached = source._recording_guard(menu, callbacks, selection, source._local)
             if (not attached() or selection._identity != origin.identity
                     or selection._generation != source._generation):
                 return False
@@ -149,7 +150,8 @@ class LocalRestart(PrivateCheckpoint):
                     return False
                 # Bookmark and generation probes can withdraw the saved row.
                 # The last view check can itself pump a delayed event.
-                if (not source._owned() or not origin.valid() or source._stopped()
+                if (not source._owned() or not origin.valid(final_check=lambda: source._generation_current(menu))
+                        or source._stopped()
                         or not self._owns(source._account, source._generation) or not source._same_account()
                         or retire and current() is not True
                         or source._return is not binding or selection is not source._menu._local.current
