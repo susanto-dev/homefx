@@ -78,11 +78,10 @@ state or reconcile an uncertain outcome by itself.
 
 [List recovery](../tests/test_list_restart.py) distinguishes a movie
 from a show with the same numeric ID. Older pending records identify
-movies only. Read back membership in the exact Watchlist or owned list
-before a separate manual retry. After approval, check membership and
-ownership again, including on a direct retry after restart. If the original
-action took effect during the prompt, stop and keep the pending record
-until explicit readback. These checks use fabricated data only.
+movies only. A saved ID locates a list but grants no access. Require fresh
+membership and ownership before and after initial or retry consent, even on restart.
+If the first action landed during the prompt, leave the marker pending
+until explicit readback. Only fabricated data is used.
 
 The [completion restart rehearsal](../tests/test_completion_restart.py)
 places the marker around the simulated Trakt stop response. Capturing
@@ -734,7 +733,7 @@ skin requirement to Video.
 Use one [reviewer](../tools/widget_completion.py) and callback handle
 for AV start and the terminal event. Review both before returning focus.
 Require independent played time and unchanged history. After the final
-view check, a newer callback blocks submission. Release a reservation
+view check, a newer callback or profile generation blocks submission and Next. Release a reservation
 only when the recorder provably received nothing or confirmed the result.
 A simulated pause preserves resume eligibility. A lost reply with a
 [private checkpoint](../tests/test_widget_reporting_restart.py) blocks
@@ -753,6 +752,7 @@ For a [separate local choice](../tests/test_widget_next_choice.py), select
 the exact successor from the same saved list, show and filter. A season
 change is allowed. Spend the approval once, even on Back. Check the
 original profile and history before offering authorized local fixtures.
+Keep the original recorder and play method through dispatch.
 Read the full series again after a valid choice. A different episode ID,
 new watched state or lost access stops the handoff. Only a fresh recording
 can receive the successor's callbacks. A veto inside the recorder returns

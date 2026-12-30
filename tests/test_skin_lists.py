@@ -52,7 +52,7 @@ class SkinListTests(TestCase):
         self.confirm.assert_called_once_with('Add show #7 to Owned list #9 — Private ＄INFO(fixture)?')
         self.lists.assert_called_once_with('viewer', 4)
         self.assertEqual([call.args for call in self.read.call_args_list],
-                         [('viewer', ListChange(4, OWN, 7, 'add', 'show'))] * 2)
+                         [('viewer', ListChange(4, ListRef(9, 'me', '', False), 7, 'add', 'show'))] * 2)
         self.record.assert_called_once_with('viewer', ListChange(4, OWN, 7, 'add', 'show'))
         self.assertEqual([row.id for row in self.rows.home()], [5])
         self.lists.return_value = [FOLLOWED]

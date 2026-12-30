@@ -44,6 +44,23 @@ class WidgetNextChoiceTests(TestCase):
         self.local.assert_not_called()
         self.assertEqual(self.choose(), 'unavailable')
 
+    def test_reassigned_play_after_approval_does_not_receive_successor(self):
+        self.approve()
+        redirected = self.case.source._local.play = Mock()
+        self.assertEqual(self.choose(), 'stale')
+        redirected.assert_not_called()
+        self.local.assert_not_called()
+        self.assertEqual(self.choose(), 'unavailable')
+
+    def test_play_redirected_in_picker_does_not_receive_successor(self):
+        self.approve()
+        redirected = Mock()
+        self.picker.side_effect = lambda *_: setattr(self.case.source._local, 'play', redirected) or 0
+        self.assertNotEqual(self.choose(), 'accepted')
+        self.picker.assert_called_once()
+        redirected.assert_not_called()
+        self.assertEqual(self.case.source.recorded, (fixture.FILE,))
+
     def test_swap_in_picker_prevents_successor_recording(self):
         self.approve()
 
@@ -243,32 +260,32 @@ class WidgetNextChoiceTests(TestCase):
     def test_correction_at_recorder_boundary_blocks_recording(self):
         self.approve()
         recorder = self.case.source._local
-        play = recorder.play
+        current = recorder.current_handle
 
-        def correct(*, item):
+        def correct():
             self.case.unchanged.return_value = False
-            return play(item=item)
+            return current()
 
-        recorder.play = Mock(side_effect=correct)
+        recorder.current_handle = Mock(side_effect=correct)
         self.assertNotEqual(self.choose(), 'accepted')
-        recorder.play.assert_called_once()
+        recorder.current_handle.assert_called_once()
         self.assertEqual(self.choose(), 'unavailable')
         self.assertEqual(self.case.source.recorded, (fixture.FILE,))
 
     def test_new_series_revision_after_setup_prevents_recorder_append(self):
         self.approve()
         recorder = self.case.source._local
-        play = recorder.play
+        current = recorder.current_handle
         observations = []
 
-        def replace_at_setup(*, item):
+        def replace_at_setup():
             observations.append(self.case.read.call_count)
             rows = [dict(row) for row in self.case.rows]
             rows[1].update(id='trakt:episode:999', trakt_id=999)
             self.case.read.return_value = replace(self.case.read.return_value, rows=rows)
-            return play(item=item)
+            return current()
 
-        recorder.play = replace_at_setup
+        recorder.current_handle = replace_at_setup
         self.assertNotEqual(self.choose(), 'accepted')
         self.assertEqual(observations, [2])
         self.assertEqual(self.case.read.call_count, 3)

@@ -127,7 +127,14 @@ class WidgetCompletionTests(TestCase):
         self.check_cancel(self.prompt)
         self.outcome.assert_called_once()
 
-    def check_cancel(self, boundary):
+    def test_generation_switch_in_final_row_check_prevents_report(self):
+        self.check_cancel(self.outcome, switch=True)
+
+    def test_generation_switch_in_final_row_check_preserves_report_but_hides_next(self):
+        self.check_cancel(self.prompt, switch=True)
+        self.outcome.assert_called_once()
+
+    def check_cancel(self, boundary, switch=False):
         self.finish()
         guard = Mock(wraps=self.origin._guard)
         self.origin._guard = guard
@@ -139,9 +146,15 @@ class WidgetCompletionTests(TestCase):
         self.outcome.reset_mock()
         self.finish()
         guard.reset_mock()
-        self.source._cancelled = lambda: guard.call_count >= entered[0]
+        def changed():
+            return guard.call_count >= entered[0]
+
+        if switch:
+            self.source._current = self.source._menu._current = lambda: 5 if changed() else 4
+        else:
+            self.source._cancelled = changed
         self.assertFalse(self.report()[1])
-        self.assertTrue(self.source._cancelled())
+        self.assertTrue(changed())
         boundary.assert_not_called()
 
     def check_withdrawal(self, boundary):

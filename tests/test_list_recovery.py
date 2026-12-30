@@ -118,6 +118,15 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.session.check(), 'observed')
         self.record.assert_called_once_with(ADD)
 
+    def test_in_memory_recovery_cannot_reuse_the_original_destination_as_proof(self):
+        self.record.return_value = LOST
+        self.assertEqual(self.session.choose(ADD, self.confirm), 'pending')
+        self.read.side_effect = lambda change: replace(SAVED, destination=change.destination)
+        self.assertEqual(self.session.check(), 'pending')
+        self.read.side_effect = None
+        self.assertEqual(self.session.check(), 'observed')
+        self.record.assert_called_once_with(ADD)
+
     def test_manual_retry_prompts_with_fresh_list_name(self):
         renamed = replace(OWN, name='Renamed')
         self.record.side_effect = [LOST, OK]

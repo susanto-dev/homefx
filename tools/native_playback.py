@@ -69,6 +69,7 @@ class NativePlayback:
         self._identity = _metadata(confirmed)
         self._fixture = fixture
         self._play = player.play
+        self._play_control = getattr_static(player, 'play', None)
         # No call can be issued without a callable. Do not reserve the
         # recorder waiting for callbacks from an impossible dispatch.
         if not callable(self._play):
