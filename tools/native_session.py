@@ -94,7 +94,7 @@ class RecordingSession:
         """Bind one approval to the session's exact completed selection."""
         return self._offer_next(previous, prompt, lambda: (candidate, recheck, None))
 
-    def offer_from_series(self, previous, successor, read_rows, prompt, *, local_policy=None):
+    def offer_from_series(self, previous, successor, read_rows, prompt, *, local_policy=None, dispatch_policy=None):
         """Check a supplied successor against fresh synthetic series rows at each decision."""
         def prepare():
             completed = dict(previous._identity)
@@ -124,9 +124,9 @@ class RecordingSession:
 
             return candidate, recheck, episode_ids[1]
 
-        return self._offer_next(previous, prompt, prepare, local_policy=local_policy)
+        return self._offer_next(previous, prompt, prepare, local_policy=local_policy, dispatch_policy=dispatch_policy)
 
-    def _offer_next(self, previous, prompt, prepare, *, local_policy=None):
+    def _offer_next(self, previous, prompt, prepare, *, local_policy=None, dispatch_policy=None):
         with self._lock:
             if (previous is None or previous is not self._current or not self._available()
                     or self._offered or self._last_id >= MAX_ID):
@@ -153,12 +153,16 @@ class RecordingSession:
             def policy():
                 return (local_policy is None or local_policy() is True) and retained()
 
+            def final():
+                return dispatch_policy() is True and retained()
+
             identity = previous._offer_next(candidate, lambda title: retained() and prompt(title), recheck=read)
             if identity is None:
                 return False
             # The episode guard runs after the approval read and can
             # process a correction. Don't publish a superseded offer.
-            offer = NextOffer(previous, identity, read, local_policy=policy, episode_id=episode_id)
+            offer = NextOffer(previous, identity, read, local_policy=policy, episode_id=episode_id,
+                              dispatch_policy=final if dispatch_policy is not None else None)
             if not offer.permitted():
                 return False
             with self._lock:
@@ -168,11 +172,11 @@ class RecordingSession:
             with self._lock:
                 self._choosing = False
 
-    def choose_next(self, previous, candidates, picker):
+    def choose_next(self, previous, candidates, picker, *, origin=None):
         """Use an approved successor once, through the same recorder as a normal choice."""
         if previous is None:
             return PlaybackResult.INVALID_INPUT
-        return self._choose(None, candidates, picker, previous)
+        return self._choose(None, candidates, picker, previous, origin)
 
     def return_index(self, previous, source_ref, result):
         """Consume a terminal selection's return target. Never read a feed or move focus."""
@@ -243,6 +247,11 @@ class RecordingSession:
                 return PlaybackResult.INVALID_INPUT
 
             episode_id = offer.episode_id if offer is not None else None
+            # A saved return needs the exact successor from complete series
+            # evidence. Coordinates alone cannot establish this binding.
+            if offer is not None and origin is not None and (
+                    type(origin) is not EpisodeOrigin or origin._item[-1] != episode_id):
+                return PlaybackResult.INVALID_INPUT
             if type(origin) is EpisodeOrigin:
                 episode_id = origin._item[-1]
             elif type(origin) is ContinueOrigin and selection._identity['kind'] == 'episode':
@@ -266,10 +275,17 @@ class RecordingSession:
                         self._current, self._callbacks, self._controls = selection, callbacks, controls
                 return choice
 
-            # The last series read can pump a correction during its ownership
-            # checks. Recheck local policy at dispatch without rereading the series.
+            # A saved Next offer has interactive access checks. Complete
+            # those before the last budget sample, then only poll pure flags
+            # and the original recorder binding. Plain offers keep their
+            # existing local policy at dispatch.
+            policy = offer.local_policy if offer is not None else None
+            refresh = None
+            if offer is not None and offer.dispatch_policy is not None:
+                refresh, policy = offer.permitted, offer.dispatch_policy
+
             result = selection.choose(pick, recheck_series=offer.valid if offer is not None else None,
-                                      local_policy=offer.local_policy if offer is not None else None,
+                                      local_policy=policy, refresh=refresh,
                                       final_check=origin.valid if origin is not None else None)
             with self._lock:
                 if result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN):
