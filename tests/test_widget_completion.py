@@ -19,6 +19,14 @@ FILE = '/homefx-rehearsal/one.mkv'
 NEXT = dict(kind='episode', show_trakt_id=22, season=1, episode=4)
 
 
+def swap_recorder(source):
+    session = source._menu._local
+    other = type(source._local)()
+    other.items = source._local.items.copy()
+    session.current._player = session._player = source._local = other
+    session.current._playing_file = session._playing_file = other.getPlayingFile
+
+
 class WidgetCompletionTests(TestCase):
     def setUp(self):
         self.data = episodes.EpisodeFilterTests()

@@ -202,6 +202,8 @@ Host and Cloud choices stay unavailable here and cannot redirect to a
 local file. Neither recorder opens a file or URL. Both support returning
 to the original card after the matching terminal notification. Resume and
 subtitle controls in this adapter still apply only to the local recorder.
+Both routes reject a replaced recorder or a terminal event captured
+during final confirmation. Neither case creates a return target.
 
 The [timing checks](../tests/test_skin_discovery.py) use a fabricated clock.
 Local, Supplied and Cloud take 3, 5 and 100 simulated nanoseconds. The first

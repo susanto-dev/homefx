@@ -113,6 +113,92 @@ class PlayingFileTests(unittest.TestCase):
                 self.assertEqual(self.event('onPlayBackStopped'), EventResult.ACCEPTED)
                 self.assertIsNone(self.session.current.stopped_bookmark())
 
+    def test_same_file_replacement_before_delayed_start_needs_a_tagged_stop(self):
+        self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
+        pending = self.session.callbacks.callback('onAVStarted')
+        other = RecordingPlayer()
+        other.getPlayingFile = Mock(return_value=SECOND)
+        self.session._player = self.session.current._player = other
+        self.session._playing_file = self.session.current._playing_file = other.getPlayingFile
+        self.assertEqual(pending(), EventResult.STALE)
+        self.assertEqual(self.session.current.snapshot().state, 'waiting')
+        self.assertEqual(self.choose(), PlaybackResult.ALREADY_ATTEMPTED)
+        self.assertEqual(self.event('onPlayBackStopped'), EventResult.ACCEPTED)
+        self.assertTrue(self.session.callbacks.terminal_accepted)
+        other.getPlayingFile.assert_not_called()
+        self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.event('onAVStarted'), EventResult.ACCEPTED)
+
+    def test_restoration_after_capture_cannot_revalidate_a_replaced_reader(self):
+        self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.event('onAVStarted'), EventResult.ACCEPTED)
+        callbacks = self.session.callbacks
+        self.assertEqual(callbacks.sample(10, 100)(), EventResult.ACCEPTED)
+        replacement = Mock(return_value=SECOND)
+        self.session.current._playing_file = replacement
+        sample = callbacks.sample(75, 100)
+        self.session.current._playing_file = self.player.getPlayingFile
+        self.assertEqual(sample(), EventResult.STALE)
+        self.assertEqual(self.session.current.snapshot().position, 10)
+        self.assertEqual(self.event('onPlayBackEnded'), EventResult.STALE)
+        self.assertEqual(self.event('onPlayBackStopped'), EventResult.ACCEPTED)
+        self.assertIsNone(self.session.current.stopped_bookmark())
+        replacement.assert_not_called()
+
+    def test_matching_file_reply_cannot_hide_recorder_change_inside_reader(self):
+        self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.event('onAVStarted'), EventResult.ACCEPTED)
+
+        def replace():
+            self.session._player = RecordingPlayer()
+            return SECOND
+
+        self.player.getPlayingFile.side_effect = replace
+        self.assertEqual(self.session.callbacks.sample(40, 60)(), EventResult.STALE)
+        self.session._player = self.player
+        self.player.getPlayingFile.side_effect = None
+        self.assertIsNone(self.session.current.snapshot().position)
+        self.assertEqual(self.event('onPlayBackEnded'), EventResult.STALE)
+        self.assertEqual(self.event('onPlayBackError'), EventResult.ACCEPTED)
+
+    def test_detached_reader_before_delayed_stop_cannot_export_progress(self):
+        self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.event('onAVStarted'), EventResult.ACCEPTED)
+        self.assertEqual(self.session.callbacks.sample(15, 60)(), EventResult.ACCEPTED)
+        stop = self.session.callbacks.callback('onPlayBackStopped')
+        self.session._playing_file = None
+        self.assertEqual(stop(), EventResult.ACCEPTED)
+        self.assertIsNone(self.session.current.stopped_bookmark())
+
+    def test_cached_reader_cannot_outlive_original_player_method(self):
+        self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
+        pending = self.session.callbacks.callback('onAVStarted')
+        original = self.player.getPlayingFile
+        self.player.getPlayingFile = Mock(return_value=SECOND)
+        self.assertEqual(pending(), EventResult.STALE)
+        original.assert_not_called()
+        self.player.getPlayingFile.assert_not_called()
+        self.assertEqual(self.event('onPlayBackStopped'), EventResult.ACCEPTED)
+
+    def test_owner_probe_during_stop_cannot_export_detached_bookmark(self):
+        armed = False
+
+        def owner():
+            if armed:
+                self.session._player = RecordingPlayer()
+            return 4
+
+        self.session = RecordingSession(self.player, 4, lambda: False, owner, playing_file=self.player.getPlayingFile)
+        self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
+        self.assertEqual(self.event('onAVStarted'), EventResult.ACCEPTED)
+        self.assertEqual(self.session.callbacks.sample(15, 60)(), EventResult.ACCEPTED)
+        armed = True
+        self.assertEqual(self.event('onPlayBackStopped'), EventResult.ACCEPTED)
+        armed = False
+        self.assertIsNot(self.session._player, self.player)
+        self.session._player = self.player
+        self.assertIsNone(self.session.current.stopped_bookmark())
+
     def test_stop_inside_file_probe_wins_over_earlier_sample(self):
         self.assertEqual(self.choose(), PlaybackResult.ACCEPTED)
         self.assertEqual(self.event('onAVStarted'), EventResult.ACCEPTED)

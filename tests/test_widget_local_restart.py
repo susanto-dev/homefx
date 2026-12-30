@@ -118,6 +118,16 @@ class WidgetLocalRestartTests(TestCase):
         self.assertEqual(self.decide(), fixture.STALE)
         self.case.prompt.assert_not_called()
 
+    def test_replaced_recorder_cannot_overwrite_original_pause(self):
+        from test_widget_completion import swap_recorder
+        self.reopen()
+        self.case.sample(3100)
+        self.assertEqual(self.case.handle.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        swap_recorder(self.case.menu)
+        self.assertFalse(self.open_checkpoint().save(self.case.menu, self.case.handle, edition='cut', at=self.stamp))
+        self.reopen()
+        self.assertEqual(self.decide(), ('resume', 3700))
+
     def test_reopened_position_needs_consent_and_independent_matching_sample(self):
         self.reopen()
         self.assertEqual(self.decide(), ('resume', 3700))

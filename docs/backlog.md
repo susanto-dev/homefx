@@ -5,7 +5,7 @@
 ## Owner rulings and next work
 
 Apply the [product boundaries](decisions.md#2026-12-29--product-and-distribution-boundaries)
-to the existing items. No new implementation batch is open for downloads.
+to existing items. Downloads stay deferred.
 
 - **P01, P03–P06** — Add the [Galaxy S23 airplane mode check](playback-plan.md#phone-airplane-mode-check)
   to the authorized local milestone. Keep managed offline copies deferred.
@@ -35,7 +35,8 @@ to both Video routes offline. R4 and R5 also cover an
 through explicit confirmation and return focus. A [supplied host link](playback-plan.md#supplied-host-link-from-video)
 now requires a separate one-use action. A lost synthetic resolution
 reply blocks another submission across restart.
-P03 checks late stops and errors on all four Video routes.
+P03 rejects swapped readers and late samples on Video. Home also checks
+[terminal events at dispatch](../tests/test_skin_discovery.py).
 [Supplied media](../tests/test_direct_media.py) and Cloud reject a
 replacement reader even on the same URL. Live playback stays off.
 P04 and P05 bind [Video controls](playback-plan.md#local-video-controls-after-av-start)
@@ -47,7 +48,8 @@ on both routes. Recheck saved rows and recorder identity before reads, prompts a
 Keep local bookmarks local. Verify landing, subtitles, focus and
 cancellation separately on Android.
 P04 and P05 also cover [a measured local stop across a simulated restart](playback-plan.md#reopen-a-local-recording-after-restart).
-Withdrawal blocks a stop save, report or Next prompt. A newer stop
+Withdrawal or a recorder swap blocks [stop saves](../tests/test_widget_local_restart.py),
+completion and [Next](../tests/test_widget_next_choice.py). A newer stop
 cancels stale resume prompts. Verify offline resume on the Galaxy S23
 after approval. Managed copies remain deferred.
 R9C also [compares a reopened stop](../tests/test_widget_restart_comparison.py)

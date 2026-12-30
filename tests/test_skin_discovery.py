@@ -176,6 +176,50 @@ class SkinDiscoveryTests(TestCase):
         self.picker.assert_not_called()
         self.assert_no_dispatch()
 
+    def test_terminal_capture_or_recorder_replacement_during_last_check_vetoes_append(self):
+        for scope in ('local', 'supplied'):
+            for event in ('capture', 'deliver', 'replace'):
+                with self.subTest(scope=scope, event=event):
+                    self.check_dispatch(scope, event)
+
+    def check_dispatch(self, scope, event):
+        # Find the last cancellation check before the selected recorder appends.
+        attr = '_recorder' if scope == 'local' else '_media'
+        calls = 0
+        interrupted = []
+
+        def run(limit=None):
+            nonlocal calls
+            calls = 0
+
+            def cancel():
+                nonlocal calls
+                handle = self.source.local_callbacks if scope == 'local' else self.source.media_callbacks
+                if handle is not None and not recorder.items:
+                    calls += 1
+                    if calls == limit:
+                        interrupted.append(handle)
+                        if event == 'replace':
+                            setattr(self.source, attr, type(recorder)())
+                        else:
+                            deliver = handle.callback('onPlayBackStopped')
+                            if event == 'deliver':
+                                deliver()
+                return False
+
+            self.source = SkinSource(self.rows, cancel)
+            recorder = getattr(self.source, attr)
+            return self.discover(scope=scope), recorder
+
+        self.assertEqual(run()[0], 'accepted')
+        result, original = run(calls)
+        self.assertEqual(len(interrupted), 1)
+        self.assertNotEqual(result, 'accepted')
+        self.assertIsNone(original.confirm)
+        self.assertEqual(original.items, [])
+        self.assert_no_dispatch()
+        self.assertIsNone(self.source.take_focus(interrupted[0]))
+
     def test_cancel_and_revoke_at_the_final_probes_block_both_boundaries(self):
         # Calibrate the last profile and cancellation probes before each UI
         # action, then interrupt the same journey precisely at those points.
@@ -188,10 +232,11 @@ class SkinDiscoveryTests(TestCase):
         boundaries = []
         checks = 0
 
-        class Sink(list):
-            def append(self, value):
-                boundaries.append(checks)
-                super().append(value)
+        def checking():
+            nonlocal checks
+            # The recorder accepts only a plain list under the capture lock.
+            if not self.source.recorded and not self.source.media_recorded:
+                checks += 1
 
         def picker(*_):
             boundaries.append(checks)
@@ -202,16 +247,14 @@ class SkinDiscoveryTests(TestCase):
             boundaries.clear()
 
             def profile():
-                nonlocal checks
                 if not revoke:
-                    checks += 1
+                    checking()
                 return self.owner
 
             def cancelled():
-                nonlocal checks
                 if not revoke:
                     return limit is not None and checks >= limit
-                checks += 1
+                checking()
                 if checks == limit:
                     catalogue.revoke(5)
                 return False
@@ -222,13 +265,11 @@ class SkinDiscoveryTests(TestCase):
             self.rows.pin(5)
             self.selection = open_details(self.rows, home_window(self.rows, 202), 5, 'movie', 8)
             self.source = SkinSource(self.rows, cancelled)
-            self.source._recorder.items = Sink()
-            self.source._media.items = Sink()
             checks = 0
             return self.discover(scope=scope, picker=picker)
 
         self.assertEqual(run(None), 'accepted')
-        before_pick, before_record = boundaries
+        before_pick, before_record = boundaries[0], checks
         self.assertNotEqual(run(before_pick), 'accepted')
         self.assertEqual(boundaries, [])
         self.assertNotEqual(run(before_record), 'accepted')

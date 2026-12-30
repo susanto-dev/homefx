@@ -324,6 +324,7 @@ class WidgetSource:
             return 'ignored'
         if type(origin) not in (ListOrigin, EpisodeOrigin) or not callable(picker):
             return 'invalid'
+        menu, recorder, media, sink = self._menu, self._local, self._media, self._sink
         try:
             if any(h is not None and not h.terminal_accepted
                    for h in (self.local_callbacks, self.media_callbacks, self.cloud_callbacks, self.host_callbacks)):
@@ -337,7 +338,10 @@ class WidgetSource:
                 # Keep profile access at the interaction boundaries, outside
                 # the high-frequency native player and callback polls.
                 if (not self._owned() or not origin.valid() or not self._owned()
-                        or next_guard is not None and (next_guard() is not True or not self._owned())):
+                        or next_guard is not None and (next_guard() is not True or not self._owned())
+                        or self._menu is not menu or self._local is not recorder or self._media is not media
+                        or self._sink is not sink or menu._local._player is not recorder
+                        or menu._media_player is not media or menu._media._player._player is not media):
                     self._lost = True
                     return False
                 return True
@@ -393,7 +397,7 @@ class WidgetSource:
                             and self._cloud.authorized(title.copy(), reference) is True
                             and self._same_account())
 
-                self._sink.confirm = record
+                sink.confirm = record
                 return answer
 
             def finish_local():
@@ -405,11 +409,11 @@ class WidgetSource:
                         and selection is self._menu._local.current and handle is self.local_callbacks
                         and selection._selected._still_observed('waiting') and not handle.terminal_captured)
 
-            self._local.confirm = confirmed if next_finish is None else finish_local
-            self._media.confirm = confirmed
+            recorder.confirm = confirmed if next_finish is None else finish_local
+            media.confirm = confirmed
             previous = self.media_callbacks
             previous_cloud = self.cloud_callbacks
-            status, ticket = self._menu.choose(
+            status, ticket = menu.choose(
                 title, local=reader('local', local), supplied=reader('supplied', supplied),
                 cloud=reader('cloud', cloud), picker=pick, scope=scope, before_picker=confirmed,
                 view_current=view_current,
@@ -429,9 +433,9 @@ class WidgetSource:
             return 'unavailable'
         finally:
             self._preparing = None
-            if self._sink is not None:
-                self._sink.confirm = None
-            self._local.confirm = self._media.confirm = self._grants = None
+            if sink is not None:
+                sink.confirm = None
+            recorder.confirm = media.confirm = self._grants = None
             if self._pending_host is None:
                 # Retire the link as well as the view on every spent or
                 # superseded choice, including a veto before menu dispatch.

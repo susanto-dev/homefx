@@ -657,6 +657,8 @@ session, callback and recorder even for identical files. A position
 never authorizes access or a seek.
 Verify restart, storage isolation and landing separately on device.
 
+Keep the original recorder through stop storage, reporting and Next.
+A replacement cannot spend a prior approval or erase the pause.
 When reporting the terminal event in the rehearsal, pass the same private
 checkpoint to [WidgetCompletion](../tools/widget_completion.py) with the
 verified edition and UTC activity time. Only a newer confirmed watched
