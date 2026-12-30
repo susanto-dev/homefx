@@ -1,11 +1,12 @@
 """Real selected-list episode projections backed only by synthetic fixture data."""
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from widget_fixtures import WidgetDirectoryFixture
 from tools.episode_origin import EpisodeOrigin
 from resources.lib.trakt_auth import TokenSet
 from resources.lib.trakt_client import Response
+from resources.lib.trakt_views import _series_rows
 
 
 class EpisodeOriginTests(WidgetDirectoryFixture, unittest.TestCase):
@@ -83,6 +84,47 @@ class EpisodeOriginTests(WidgetDirectoryFixture, unittest.TestCase):
             with self.assertRaisesRegex(ValueError, '^invalid_episode_origin$'):
                 EpisodeOrigin(source, modified, 1)
             self.assertIsNone(origin.locate(source, modified))
+
+    def test_full_season_indexes_once_per_refresh_and_keeps_both_guard_rounds(self):
+        items = [dict(self.view['items'][0], episode=i, trakt_id=i, id=f'trakt:episode:{i}')
+                 for i in range(1, 5001)]
+        original, fresh, owner = Mock(return_value=None), Mock(return_value=None), Mock(return_value=True)
+        view = dict(items=items, unsupported_count=0, guard=original)
+        origin = EpisodeOrigin(self.source, view, 4999)
+        original.reset_mock()
+        items.reverse()
+        with patch('tools.episode_origin._series_rows', wraps=_series_rows) as validate:
+            self.assertEqual(origin.locate(self.source, dict(view, guard=fresh), final_check=owner), 0)
+        validate.assert_called_once()
+        self.assertEqual((original.call_count, fresh.call_count, owner.call_count), (2, 2, 2))
+
+    def test_final_probe_revalidates_every_episode_and_allows_consistent_progress(self):
+        class Alias(str):
+            pass
+
+        origin = EpisodeOrigin(self.source, self.view, 0)
+        row = self.view['items'][-1]
+        changes = [dict(episode=float(row['episode'])), dict(season=True), dict(show_id=20.0),
+                   dict(trakt_id=float(row['trakt_id'])), dict(show_trakt_id=20.0),
+                   dict(watched=0, aired_unwatched=False), dict(release_status='later', aired_unwatched=False),
+                   dict(kind=Alias('episode')), dict(episode=self.view['items'][0]['episode']),
+                   dict(id='trakt:episode:999'), dict(playable=0), dict(watched=True)]
+        progress = dict(watched=True, aired_unwatched=False, title='Updated')
+        filtered = (*self.source[:3], 'aired_unwatched')
+        for source, change, expected in ([(self.source, change, None) for change in changes]
+                                         + [(self.source, progress, 0), (filtered, progress, None)]):
+            with self.subTest(change=change, source=source[-1]):
+                fresh = dict(self.view, items=[item.copy() for item in self.view['items']])
+
+                def check():
+                    if owner.call_count == 2:
+                        fresh['items'][-1].update(change)
+                    return True
+
+                owner = Mock(side_effect=check)
+                selection = origin if source == self.source else EpisodeOrigin(source, self.view, 0)
+                self.assertEqual(selection.locate(source, fresh, final_check=owner), expected)
+                self.assertEqual(owner.call_count, 2)
 
     def test_replaced_login_revokes_original_view(self):
         origin = EpisodeOrigin(self.source, self.view, 1)

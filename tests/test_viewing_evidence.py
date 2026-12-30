@@ -41,6 +41,47 @@ class EvidenceTests(unittest.TestCase):
         self.event('onPlayBackStopped')
         return self.review.report(self.selection)
 
+    def test_queued_pause_cannot_retire_a_temporarily_hidden_recording(self):
+        self.start()
+        self.assertEqual(self.session.callbacks.sample(10, 100)(), EventResult.ACCEPTED)
+        pause = self.session.callbacks.callback('onPlayBackPaused')
+        self.file = None
+        self.assertFalse(self.evidence.observe(self.selection, 'sample', 10 * 10**9))
+        self.file = FIXTURE
+        self.assertEqual(pause(), EventResult.ACCEPTED)
+        self.assertEqual(self.stop(), 'unverified')
+        self.reply.assert_not_called()
+
+    def test_retired_recorder_cannot_supply_terminal_coverage(self):
+        self.start()
+        self.assertTrue(self.measure(80, 80))
+        self.event('onPlayBackStopped')
+        report = (MOVIE, 2, 1, self.selection.snapshot())
+        self.assertTrue(self.evidence(*report))
+        self.session._player = RecordingPlayer()
+        self.assertFalse(self.evidence(*report))
+
+    def test_other_session_cannot_claim_same_title_attempt_and_offset(self):
+        self.check_other_session(self.evidence)
+
+    def test_bound_evidence_method_still_requires_original_session(self):
+        self.check_other_session(self.evidence.__call__)
+
+    def check_other_session(self, played):
+        self.start()
+        self.assertTrue(self.measure(80, 80))
+        self.event('onPlayBackStopped')
+        other = RecordingSession(RecordingPlayer(), 2, lambda: False, lambda: 2, playing_file=lambda: FIXTURE)
+        review = CompletionReview(other, exclusive=lambda: True, played_through=played,
+                                  unmodified=lambda *_: True, outcome=self.reply)
+        self.assertEqual(other.choose(MOVIE, [source()], lambda _: 0), PlaybackResult.ACCEPTED)
+        self.assertEqual(other.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertEqual(review.report(other.current), 'recorded')
+        self.assertEqual(other.callbacks.sample(80, 100)(), EventResult.ACCEPTED)
+        self.assertEqual(other.callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.assertEqual(review.report(other.current), 'unverified')
+        self.reply.assert_not_called()
+
     def test_response_decides_completion_for_continuous_playback(self):
         for response, decision in [('pause', 'resume'), ('scrobble', 'watched')]:
             self.start()

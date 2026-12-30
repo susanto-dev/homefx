@@ -1,8 +1,10 @@
 """R8B offline decision for a single owner's synthetic recording observations."""
 from threading import Lock
+from types import MethodType
 
 from tools.reporting_restart import ReportingRestart
 from tools.session_reporting import SessionReporting
+from tools.viewing_evidence import ViewingEvidence
 
 
 class CompletionReview:
@@ -59,7 +61,7 @@ class CompletionReview:
                                 selection._attempt_id, sample)
 
             def current():
-                return (selection._verified_observation(sample.state)
+                return (self._reporter._attached(selection) and selection._verified_observation(sample.state)
                         and selection._sequence == selection._selected._events._sequence)
 
             def eligible():
@@ -76,6 +78,11 @@ class CompletionReview:
                     return False
 
             try:
+                # Attempt numbers, generations and measurements can coincide
+                # across sessions. Never borrow another recorder's prefix.
+                evidence = self._played.__self__ if type(self._played) is MethodType else self._played
+                if isinstance(evidence, ViewingEvidence) and evidence._session is not self._reporter._session:
+                    return 'unverified'
                 check = eligible if self._restart is not None else ready
                 if probe(self._played) is not True or not check():
                     return 'unverified'

@@ -66,6 +66,27 @@ class CompletionRestartTests(unittest.TestCase):
         self.read.assert_not_called()
         self.prompt.assert_not_called()
 
+    def test_reader_replacement_in_final_check_retires_unsent_marker(self):
+        def replace_reader(*_):
+            self.session._playing_file = lambda: FIXTURE
+            return True
+
+        self.review._before_submit = replace_reader
+        self.assertEqual(self.report(), ('unverified', False))
+        self.assertEqual(self.checkpoint.recovery(), 'idle')
+        self.outcome.assert_not_called()
+        self.read.assert_not_called()
+        self.prompt.assert_not_called()
+
+    def test_player_replacement_in_outcome_keeps_pending_marker(self):
+        def retire(*_):
+            self.session._player = RecordingPlayer()
+            return 'scrobble'
+
+        self.outcome.side_effect = retire
+        self.assertEqual(self.report(), ('pending', False))
+        self.assert_no_replay()
+
     def test_interrupted_outcome_sees_durable_marker_before_process_loss(self):
         observed = []
 

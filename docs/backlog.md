@@ -59,11 +59,11 @@ and cross-device freshness separately.
 For R9C, [completion checks](../tests/test_widget_retirement.py) now reopen
 the local profile after a verified completion, pause or ambiguous result.
 Verify storage failures and the actual resume prompt separately on device.
-P06 now rehearses [completion from a saved Video row](playback-plan.md#completion-from-a-saved-video-row)
-through Next and a separate local choice. Veto stale reports on late callbacks.
-Check reporting ownership before refreshing the view after a prompt or
-read. Recheck the successor after selection. Verify Back and focus on TV
-before enabling any real handoff. Keep autoplay disabled.
+P05 and P06 require [completion evidence](playback-plan.md#completion-from-a-saved-video-row)
+from the original recording session. Reject detached readers through
+acknowledgement. Verify reporting ownership before refresh and the
+successor after selection. Test Back and focus on TV. Keep autoplay off.
+D05 rechecks the saved row and grant before Cloud recording.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.

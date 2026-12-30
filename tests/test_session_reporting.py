@@ -31,6 +31,23 @@ class SessionReportingTests(unittest.TestCase):
     def report(self):
         return self.reporter.report(self.selection)
 
+    def test_terminal_owner_check_cannot_transfer_report_to_replacement_player(self):
+        self.deliver('onAVStarted')
+        self.assertEqual(self.report(), 'recorded')
+        self.deliver('onPlayBackStopped')
+        original = self.session._player
+
+        def replace():
+            self.session._player = RecordingPlayer()
+            return True
+
+        self.exclusive.side_effect = replace
+        self.assertEqual(self.report(), 'stale')
+        self.session._player = original
+        self.exclusive.side_effect = None
+        self.assertEqual(self.report(), 'stale')
+        self.record.assert_called_once()
+
     def test_one_observation_per_transition_without_watched_inference(self):
         self.assertEqual(self.report(), 'ignored')
         for name in ('onAVStarted', 'onPlayBackPaused', 'onPlayBackResumed', 'onPlayBackEnded'):

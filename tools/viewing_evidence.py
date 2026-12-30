@@ -41,7 +41,12 @@ class ViewingEvidence:
             sequence = selection._sequence
             try:
                 sample = selection.snapshot()
-                if selection._playing_file is None or not selection._recording_active():
+                # A queued transition can temporarily hide the file. Lose
+                # coverage for the gap without retiring the recorder.
+                if (selection._playing_file is None or not selection._dispatched
+                        or sample.state not in ('playing', 'paused')
+                        or sequence != selection._sequence or sequence != selection._selected._events._sequence
+                        or not selection._file_and_owner_active()):
                     return False
             except EventError:
                 return False
@@ -100,6 +105,7 @@ class ViewingEvidence:
                     and title == selection._identity and generation == selection._generation
                     and attempt == selection._attempt_id and selection._finished
                     and type(sample) is Observation and sample.state in ('ended', 'stopped')
+                    and selection._check_recording() and selection._verified_observation(sample.state)
                     and selection._sequence == self._sequence + 1 == selection._selected._events._sequence
                     and sample.duration is not None and sample.duration == self._last.duration
                     and sample.position == self._last.position and 0 < sample.position <= self._covered)

@@ -218,6 +218,47 @@ class WidgetCloudTests(DebridFixture, TestCase):
         self.assertEqual(len(self.network.sockets), self.before)
         self.assertEqual(self.source.cloud_recorded, ())
 
+    def test_last_provider_clock_can_withdraw_movie_after_readiness(self):
+        self.check_final_withdrawal(disconnect=False)
+        self.assertFalse(self.movie.valid())
+
+    def test_final_movie_probe_cannot_record_after_provider_disconnect(self):
+        self.check_final_withdrawal(disconnect=True)
+        self.assertEqual(self.snapshot().state, 'disconnected')
+
+    def check_final_withdrawal(self, *, disconnect):
+        self.load()
+        current = self.provider.current_generation
+        recover = self.provider.recovery
+        ready = False
+
+        def recovery(**kwargs):
+            nonlocal ready
+            result = recover(**kwargs)
+            ready = self.source.cloud_callbacks is not None and self.source._preparing is None
+            return result
+
+        def withdraw():
+            result = current()
+            if ready:
+                if disconnect:
+                    guard = self.movie._guard
+
+                    def leave():
+                        self.session.disconnect()
+                        return guard()
+
+                    self.movie._guard = leave
+                else:
+                    self.data.reopen().select_lists([])
+            return result
+
+        self.provider.recovery = recovery
+        self.provider.current_generation = withdraw
+        self.assertEqual(self.discover(), 'start_uncertain')
+        self.assertEqual(self.source.cloud_recorded, ())
+        self.assertEqual(len(self.network.calls) - self.before, 3)
+
     def test_final_provider_status_can_withdraw_the_saved_video_selection(self):
         self.load()
         status = self.provider.status

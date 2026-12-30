@@ -1,6 +1,6 @@
 # HomeFX progress and dependencies
 
-30 December 2026 · [Evidence through #312](https://github.com/susanto-dev/homefx/pull/312) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
+30 December 2026 · [Evidence through #314](https://github.com/susanto-dev/homefx/pull/314) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
 **61% estimated engineering progress across 41 items.** The next device
 milestone is one saved Arctic row that survives restart. Native playback
@@ -31,6 +31,12 @@ against `d9b0196`, median [focus lookup](../tests/test_list_origin.py) on
 fell from 2,932,074 to 2,095,494 bytes. The 20-item page took 0.071 ms
 versus 0.115 ms. These measurements cover local identity checks after a
 refresh, excluding network and rendering.
+
+On 5,000 synthetic aired, unwatched episodes, median [episode focus
+lookup](../tests/test_episode_origin.py) fell from 32.2 to 25.6 ms over ten
+alternating runs against `33ebf51`. Peak traced allocations fell from
+905,048 to 463,168 bytes. Both owner checks still run and every row
+must remain eligible for the filter.
 
 ## How to read the estimates
 
