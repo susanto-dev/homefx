@@ -23,6 +23,32 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Time to first sample
+
+Run `python3 -m tools.benchmark_tagged_startup` to trace a fabricated
+episode from personal discovery through a local recording, tagged AV
+start and the first accepted position and duration. Each column of host
+times shows an independent median of seven runs in milliseconds. The
+total excludes fixture setup and the picker body, including a simulated
+30 seconds of viewer deliberation. Reader waits use a separate virtual clock.
+
+| Choices | Virtual reader wait | To picker | Choice to recorder | Recorder to AV | AV to sample | Host total |
+|---|---:|---:|---:|---:|---:|---:|
+| One local | 4 | 0.21 | 0.25 | 0.04 | 0.10 | 0.57 |
+| 20 local | 4 | 0.66 | 1.31 | 0.09 | 0.12 | 2.26 |
+| 60 combined | 100 | 3.07 | 1.18 | 0.10 | 0.12 | 4.37 |
+| 40 after cloud timeout | 510 | 1.99 | 1.35 | 0.11 | 0.12 | 3.74 |
+
+Local scope skips both other readers. A cloud timeout leaves the
+available personal choices intact. No case searched externally.
+[Controls](../tests/test_tagged_startup.py) show that Back, local-only
+timeout and revoked authorization stop before recording. A failed
+position read stops before duration and yields no accepted sample.
+
+AV and polling are immediate here. P01 and P03 still need device timing
+and callback evidence. Host variance and simulated waits give no basis
+to change the 62.89% estimate, hours or critical path.
+
 ### Next from a personal source
 
 The [personal source menu](../tests/test_source_next.py) carries a tagged

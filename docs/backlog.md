@@ -129,7 +129,7 @@ for both Development builds. MIT remains in force.
 ### Offline selection checks
 
 - P01 and Q04 [check mutable grants](playback-plan.md#measuring-discovery-waits)
-  once per poll per title. [P01 waits and P03 dispatch tags](progress.md#offline-dispatch-and-picker-timing).
+  once per poll per title. [Picker](progress.md#offline-dispatch-and-picker-timing) and [first sample](progress.md#time-to-first-sample).
 - P01 stops a personal or external read when the selected title changes
   during the account check. A profile change also stops further personal
   reads, cancels a pending host choice and prevents restoring the previous
