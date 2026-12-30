@@ -46,9 +46,9 @@ class RestartRecovery(PrivateCheckpoint):
             raise PreferencesError('stale')
         if destination != WATCHLIST:
             # Only the stable ID is saved. A retry needs a fresh owned name.
-            destination = ListRef(destination, 'me', 'Pending list', True)
+            destination = ListRef(destination, 'me', '', False)
         change = ListChange(generation, destination, trakt_id, operation, kind)
-        if not change.valid():
+        if not change.valid_key():
             raise ValueError
         return change
 

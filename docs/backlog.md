@@ -160,13 +160,14 @@ Device checks remain open.
 ### Changes during confirmation
 
 For R2, [retry after restart](../tests/test_list_restart.py) checks whether
-the original add landed or ownership changed during confirmation. A blocked
-retry leaves the uncertainty visible until a separate membership check.
+the original add landed or ownership changed. Echoing a saved list ID
+cannot prove access. A blocked retry stays pending until readback.
 New pending records detect accidental changes to the destination, title,
 kind or operation before recovery reads any list.
 For R4 and R5, [source handoff](../tests/test_source_handoff.py) must keep
 the same title and provider profile from selection through resolution.
-These are offline checks. Live list changes and playback remain disabled.
+P06 keeps Next and return focus bound to the completed recorder and
+reader. Live list changes and playback remain disabled.
 
 B05 and B06 recheck rows after account probes. Home and Video skip history
 reads for new prompts while corrections or reports are pending. P05 drops

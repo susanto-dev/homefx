@@ -29,17 +29,24 @@ class ListChange:
     operation: str
     kind: str
 
-    def valid(self):
+    def valid_key(self):
+        """Validate lookup coordinates only. Dispatch requires valid()."""
         if (type(self.generation) is not int or not 0 <= self.generation < 2 ** 63
                 or type(self.kind) is not str or self.kind not in ('movie', 'show') or not _ident(self.trakt_id)
                 or type(self.operation) is not str or self.operation not in ('add', 'remove')):
             return False
         if type(self.destination) is str:
             return self.destination == WATCHLIST
-        if (type(self.destination) is not ListRef or type(self.destination.owner) is not str
-                or self.destination.owner != 'me' or self.destination.writable is not True
-                or not _ident(self.destination.trakt_id)
-                or type(self.destination.name) is not str or len(self.destination.name) > 1000):
+        return (type(self.destination) is ListRef and type(self.destination.owner) is str
+                and self.destination.owner == 'me' and _ident(self.destination.trakt_id))
+
+    def valid(self):
+        if not self.valid_key():
+            return False
+        if type(self.destination) is str:
+            return True
+        if (self.destination.writable is not True or type(self.destination.name) is not str
+                or len(self.destination.name) > 1000):
             return False
         # Both directions require the same owned-list and title checks.
         try:
@@ -67,7 +74,8 @@ class Membership:
             return False
         if type(self.destination) is str:
             return change.destination == WATCHLIST
-        # Both references must be writable and owned. A rename keeps the list ID.
+        # A saved ID only locates the list. The independently read reference
+        # above must establish ownership and writability even after a rename.
         return (type(change.destination) is ListRef
                 and self.destination.trakt_id == change.destination.trakt_id)
 
@@ -104,6 +112,13 @@ class ListRecovery:
         finally:
             self._busy.release()
 
+    def _read_pending(self, change):
+        # Even the second read following consent must prove access itself.
+        # Do not pass a writable reference that a reader could echo back.
+        if type(change.destination) is ListRef and change.destination.writable is True:
+            change = replace(change, destination=ListRef(change.destination.trakt_id, 'me', '', False))
+        return self._read(change)
+
     def _attempt(self, change, confirm):
         if not self._same_account(change):
             return 'stale'
@@ -118,7 +133,7 @@ class ListRecovery:
             # Even a direct retry can race the original submission during
             # consent. Keep its pending checkpoint until explicit readback.
             try:
-                fresh = self._read(change)
+                fresh = self._read_pending(change) if self._pending is not None else self._read(change)
             except Exception:
                 return 'blocked'
             if not self._same_account(change):
@@ -169,7 +184,7 @@ class ListRecovery:
             if not self._same_account(change):
                 return 'stale'
             try:
-                view = self._read(change)
+                view = self._read_pending(change)
             except Exception:
                 return 'pending'
             if not self._same_account(change):

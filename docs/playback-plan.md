@@ -78,11 +78,10 @@ state or reconcile an uncertain outcome by itself.
 
 [List recovery](../tests/test_list_restart.py) distinguishes a movie
 from a show with the same numeric ID. Older pending records identify
-movies only. Read back membership in the exact Watchlist or owned list
-before a separate manual retry. After approval, check membership and
-ownership again, including on a direct retry after restart. If the original
-action took effect during the prompt, stop and keep the pending record
-until explicit readback. These checks use fabricated data only.
+movies only. A saved ID locates a list but grants no access. Require fresh
+membership and ownership before and after retry consent, even on restart.
+If the first action landed during the prompt, leave the marker pending
+until explicit readback. Only fabricated data is used.
 
 The [completion restart rehearsal](../tests/test_completion_restart.py)
 places the marker around the simulated Trakt stop response. Capturing

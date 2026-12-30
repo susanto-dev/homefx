@@ -30,6 +30,39 @@ class SeriesOfferTests(unittest.TestCase):
     def finish(self, event='onPlayBackEnded'):
         self.assertEqual(self.session.callbacks.callback(event)(), EventResult.ACCEPTED)
 
+    def test_replaced_player_after_end_cannot_read_series(self):
+        self.finish()
+        self.session._player = RecordingPlayer()
+        read, prompt = Mock(return_value=rows()), Mock(return_value=True)
+        self.assertFalse(self.session.offer_from_series(self.previous, NEXT, read, prompt))
+        read.assert_not_called()
+        prompt.assert_not_called()
+
+    def test_replaced_reader_in_series_read_cannot_prompt(self):
+        self.finish()
+
+        def replace(_):
+            self.session._playing_file = lambda: FIXTURE
+            return rows()
+
+        prompt = Mock(return_value=True)
+        self.assertFalse(self.session.offer_from_series(self.previous, NEXT, replace, prompt))
+        prompt.assert_not_called()
+
+    def test_predecessor_reader_replaced_after_source_choice_cancels_dispatch(self):
+        self.finish()
+        read = Mock(return_value=rows())
+        self.assertTrue(self.session.offer_from_series(self.previous, NEXT, read, lambda _: True))
+
+        def detach(_):
+            self.previous._playing_file = lambda: FIXTURE
+            return rows()
+
+        read.side_effect = detach
+        self.assertEqual(self.session.choose_next(self.previous, self.candidates, lambda _: 0),
+                         PlaybackResult.CANCELLED)
+        self.assertEqual(self.player.items, [FIXTURE])
+
     def test_playing_or_stopped_never_reads(self):
         read, prompt = Mock(), Mock()
         self.assertFalse(self.session.offer_from_series(self.previous, NEXT, read, prompt))

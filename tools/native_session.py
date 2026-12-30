@@ -1,6 +1,7 @@
 """Coordinate explicit local attempts for one offline recording player."""
 import time
 import weakref
+from inspect import getattr_static
 from threading import Lock
 
 from tools.native_capture import CapturedCallbacks
@@ -63,6 +64,21 @@ class RecordingSession:
                                        self._current._finished and not self._current._offer_lock.locked()
                                        and not self._current._file_lock.locked())
 
+    def _retained(self, previous):
+        if self._last_id == previous._attempt_id:
+            return self._current is previous and previous._check_recording()
+        # The successor takes session.current before its final series read.
+        # Check the completed dispatch directly without polling a stopped
+        # file or requiring the predecessor to own the new callback slot.
+        player, reader, owner = previous._recording
+        return (self._choosing and self._last_id == previous._attempt_id + 1
+                and owner is not None and owner() is self and previous._session is owner
+                and previous._player is self._player is player
+                and previous._playing_file is self._playing_file is reader
+                and (previous._file_control is None
+                     or getattr_static(player, 'getPlayingFile', None) is previous._file_control)
+                and previous._finished and not previous._file_lost)
+
     def offer_next(self, previous, candidate, prompt, recheck):
         """Bind one approval to the session's exact completed selection."""
         return self._offer_next(previous, prompt, lambda: (candidate, recheck, None))
@@ -76,7 +92,7 @@ class RecordingSession:
             proposal = dict(completed=completed, next=successor, generation=self._generation,
                             aired=True, watched=False)
             following = next_identity(completed, proposal, self._generation)
-            if following is None or not previous._eligible('ended'):
+            if following is None or not previous._eligible('ended') or not self._retained(previous):
                 return None, None, None
 
             def read_snapshot():
@@ -114,12 +130,24 @@ class RecordingSession:
                 return False
             if not callable(recheck):
                 return False
-            identity = previous._offer_next(candidate, prompt, recheck=recheck)
+            owner = weakref.ref(self)
+
+            def retained():
+                session = owner()
+                return session is not None and session._retained(previous)
+
+            def read():
+                return recheck() if retained() else None
+
+            def policy():
+                return (local_policy is None or local_policy() is True) and retained()
+
+            identity = previous._offer_next(candidate, lambda title: retained() and prompt(title), recheck=read)
             if identity is None:
                 return False
             # The episode guard runs after the approval read and can
             # process a correction. Don't publish a superseded offer.
-            offer = NextOffer(previous, identity, recheck, local_policy=local_policy, episode_id=episode_id)
+            offer = NextOffer(previous, identity, read, local_policy=policy, episode_id=episode_id)
             if not offer.permitted():
                 return False
             with self._lock:
@@ -156,7 +184,8 @@ class RecordingSession:
     def _returnable(self, previous):
         try:
             return (previous.snapshot().state in ('ended', 'stopped', 'error')
-                    and _blocked_owner(self._cancelled, self._owner, self._generation) is None)
+                    and _blocked_owner(self._cancelled, self._owner, self._generation) is None
+                    and self._retained(previous))
         except EventError:
             return False
 

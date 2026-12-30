@@ -97,6 +97,44 @@ class RestartTests(unittest.TestCase):
         self.confirm.assert_called_with(replace(ADD, destination=renamed))
         self.assertEqual(self.start().check(), 'idle')
 
+    def test_echoed_checkpoint_destination_neither_confirms_nor_authorizes_retry(self):
+        self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
+        self.confirm.reset_mock()
+        self.record.side_effect = [ActionResult('confirmed', 'added')]
+
+        def echo(change):
+            return replace(SAVED, destination=change.destination, present=present)
+
+        self.read.side_effect = echo
+        present = True
+        self.assertEqual(self.start().check(), 'pending')
+        present = False
+        self.assertEqual(self.start().prompt_retry(self.confirm), 'pending')
+        self.confirm.assert_not_called()
+        self.record.assert_called_once_with(ADD)
+        self.read.side_effect = None
+        self.assertEqual(self.start().check(), 'observed')
+
+    def test_post_consent_membership_must_supply_its_own_writable_list(self):
+        self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
+        absent = replace(SAVED, present=False)
+        self.record.side_effect = [ActionResult('confirmed', 'added')]
+
+        def echo_second(change):
+            if self.read.call_count == 1:
+                return absent
+            return replace(absent, destination=change.destination)
+
+        self.read.side_effect = echo_second
+        self.assertEqual(self.start().request_retry(self.confirm), 'blocked')
+        self.confirm.assert_called_with(ADD)
+        self.record.assert_called_once_with(ADD)
+        self.read.side_effect = None
+        self.read.return_value = absent
+        self.assertEqual(self.start().request_retry(self.confirm), 'confirmed')
+        self.record.assert_called_with(ADD)
+        self.assertEqual(self.start().check(), 'idle')
+
     def test_restarted_retry_never_replays_when_pending_add_lands_during_consent(self):
         self.assertEqual(self.start().choose(ADD, self.confirm), 'pending')
         self.read.return_value = replace(SAVED, present=False)

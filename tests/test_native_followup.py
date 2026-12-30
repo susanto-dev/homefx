@@ -24,6 +24,31 @@ class NextSelectionTests(unittest.TestCase):
         self.assertEqual(session.callbacks.callback('onPlayBackEnded')(), EventResult.ACCEPTED)
         return session, session.current
 
+    def test_replaced_player_cannot_inherit_or_retry_an_approved_successor(self):
+        session, previous = self.ended()
+        self.assertTrue(session.offer_next(previous, evidence(), lambda _: True, evidence))
+        replacement = RecordingPlayer()
+        session._player = replacement
+        picker = Mock(return_value=0)
+        self.assertEqual(session.choose_next(previous, self.candidates, picker), PlaybackResult.CANCELLED)
+        session._player = self.player
+        self.assertEqual(session.choose_next(previous, self.candidates, picker), PlaybackResult.ALREADY_ATTEMPTED)
+        picker.assert_not_called()
+        self.assertEqual(replacement.items, [])
+        self.assertEqual(self.player.items, [FIXTURE])
+
+    def test_session_detached_in_prompt_cannot_recheck_or_publish_offer(self):
+        session, previous = self.ended()
+        read = Mock(return_value=evidence())
+
+        def detach(_):
+            previous._session = None
+            return True
+
+        self.assertFalse(session.offer_next(previous, evidence(), detach, read))
+        read.assert_not_called()
+        self.assertEqual(session.choose_next(previous, self.candidates, self.fail), PlaybackResult.ALREADY_ATTEMPTED)
+
     def test_copy_cannot_dispatch_the_same_approved_successor_twice(self):
         session, previous = self.ended()
         self.assertTrue(session.offer_next(previous, evidence(), lambda _: True, evidence))

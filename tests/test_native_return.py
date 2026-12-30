@@ -32,6 +32,26 @@ class RecordingReturnTests(unittest.TestCase):
         self.assertEqual(self.session.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
         return self.session.current
 
+    def test_reader_replacement_in_fresh_view_cannot_return_focus(self):
+        previous = self.start()
+        self.assertEqual(self.session.callbacks.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+
+        def replace():
+            self.session._playing_file = lambda: None
+
+        self.assertIsNone(self.session.return_index(previous, REF, view(replace)))
+        self.session._playing_file = None
+        self.assertIsNone(self.session.return_index(previous, REF, view()))
+
+    def test_selection_retired_by_view_check_cannot_return_focus(self):
+        previous = self.start()
+        self.assertEqual(self.session.callbacks.callback('onPlayBackEnded')(), EventResult.ACCEPTED)
+
+        def retire():
+            self.session._current = None
+
+        self.assertIsNone(self.session.return_index(previous, REF, view(retire)))
+
     def test_series_cannot_replace_the_recorded_continue_episode(self):
         previous = self.start()
         self.session.callbacks.callback('onPlayBackEnded')()
