@@ -129,6 +129,19 @@ and episode selection.
 [Panel tests](../tests/test_skin_panel.py) simulate a correction, revocation
 and profile change. This display does not request a source or start a player.
 
+### Confirm Next
+
+[Home Next](../tools/skin_next.py) asks the viewer to confirm a fresh
+details panel. Back leaves the source picker closed. Confirmation selects
+only the episode. The viewer must still request and choose a source.
+Recheck both episode IDs, airing times, viewing status and story order
+through recorder entry. Reject older snapshots and corrected history
+that changes the offer. Manual replay remains available separately.
+
+[Offline cases](../tests/test_skin_next.py) follow a cross-season choice
+through a local recording and a single return to the filtered Home row.
+Kodi focus, live progress and real playback remain unverified.
+
 ## Record a local choice
 
 In the S07 [offline handoff](../tools/skin_source.py), a separate user

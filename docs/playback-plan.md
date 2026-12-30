@@ -97,6 +97,7 @@ Damaged records require review. Neither path resets the other.
 
 ### Completion and resume evidence
 
+Compare [time to first sample](progress.md#time-to-first-sample) across local and combined choices.
 Use [adapter evidence](progress.md#from-a-recording-to-next) for completion.
 Time AV start, pause, resume and samples in monotonic nanoseconds.
 Mark manual seek landings explicitly.

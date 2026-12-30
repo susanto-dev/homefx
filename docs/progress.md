@@ -23,6 +23,32 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Time to first sample
+
+Run `python3 -m tools.benchmark_tagged_startup` to trace a fabricated
+episode from personal discovery through a local recording, tagged AV
+start and the first accepted position and duration. Each column of host
+times shows an independent median of seven runs in milliseconds. The
+total excludes fixture setup and the picker body, including a simulated
+30 seconds of viewer deliberation. Reader waits use a separate virtual clock.
+
+| Choices | Virtual reader wait | To picker | Choice to recorder | Recorder to AV | AV to sample | Host total |
+|---|---:|---:|---:|---:|---:|---:|
+| One local | 4 | 0.21 | 0.25 | 0.04 | 0.10 | 0.57 |
+| 20 local | 4 | 0.66 | 1.31 | 0.09 | 0.12 | 2.26 |
+| 60 combined | 100 | 3.07 | 1.18 | 0.10 | 0.12 | 4.37 |
+| 40 after cloud timeout | 510 | 1.99 | 1.35 | 0.11 | 0.12 | 3.74 |
+
+Local scope skips both other readers. A cloud timeout leaves the
+available personal choices intact. No case searched externally.
+[Controls](../tests/test_tagged_startup.py) show that Back, local-only
+timeout and revoked authorization stop before recording. A failed
+position read stops before duration and yields no accepted sample.
+
+AV and polling are immediate here. P01 and P03 still need device timing
+and callback evidence. Host variance and simulated waits give no basis
+to change the 62.89% estimate, hours or critical path.
+
 ### Next from a personal source
 
 The [personal source menu](../tests/test_source_next.py) carries a tagged
@@ -394,6 +420,6 @@ owner choices in [decisions](decisions.md).
 | S04 Video adapter | 55% | 4–7 | S01, S02, S03 | S05, S06, S07, S08 | **Offline** · Saved Video folder, guarded pages and return by pin ID | Verify loading, denial, revocation and Back on Kodi. |
 | S05 Discovery and refresh | 50% | 3–6 | S02, S04 | S09 | **Offline** · Saved refresh prunes withdrawals independently of pending edits | Verify public URLs, private refresh and revoked access with consent. |
 | S06 Performance and artwork | 40% | 4–6 | S04 | S09 | **Offline** · One header scan per stable window and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
-| S07 Details and return | 60% | 4–7 | S04, P06, D06 | S09 | **Offline** · Recorder and terminal checks plus [episode revalidation](skin-plan.md#record-a-local-choice) at dispatch | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |
+| S07 Details and return | 60% | 4–7 | S04, P06, D06 | S09 | **Offline** · [Confirmed Next](skin-plan.md#confirm-next), separate source choice and one return to the filtered row | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |
 | S08 Kodi integration | 0% | 7–12 | S04 | S09 | **Pending** · No installable skin manifest | Supply licensed fonts, windows, settings, accessibility, packaging and a safe switch back. |
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
