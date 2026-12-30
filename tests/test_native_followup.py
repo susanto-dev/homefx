@@ -37,6 +37,33 @@ class NextSelectionTests(unittest.TestCase):
         self.assertEqual(replacement.items, [])
         self.assertEqual(self.player.items, [FIXTURE])
 
+    def test_rebound_play_method_cannot_take_over_after_approval(self):
+        session, previous = self.ended()
+        self.assertTrue(session.offer_next(previous, evidence(), lambda _: True, evidence))
+        replacement = RecordingPlayer()
+        self.player.play = replacement.play
+        picker = Mock(return_value=0)
+        self.assertEqual(session.choose_next(previous, self.candidates, picker), PlaybackResult.CANCELLED)
+        picker.assert_not_called()
+        self.assertEqual(replacement.items, [])
+        self.assertEqual(self.player.items, [FIXTURE])
+
+    def test_proxy_play_method_must_still_target_the_original_recorder(self):
+        class Proxy:
+            def __getattr__(proxy, name):
+                return getattr(proxy.target, name)
+
+        original = self.player
+        self.player = Proxy()
+        self.player.target = original
+        session, previous = self.ended()
+        self.assertTrue(session.offer_next(previous, evidence(), lambda _: True, evidence))
+        replacement = RecordingPlayer()
+        self.player.target = replacement
+        self.assertEqual(session.choose_next(previous, self.candidates, lambda _: 0), PlaybackResult.CANCELLED)
+        self.assertEqual(replacement.items, [])
+        self.assertEqual(original.items, [FIXTURE])
+
     def test_session_detached_in_prompt_cannot_recheck_or_publish_offer(self):
         session, previous = self.ended()
         read = Mock(return_value=evidence())

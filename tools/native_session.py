@@ -13,6 +13,7 @@ from tools.list_origin import ListOrigin
 from tools.episode_origin import EpisodeOrigin
 from tools.native_playback import LocalSelection, PlaybackResult, _blocked_owner
 from tools.native_series import reconcile_snapshot
+from tools.native_tracks import _same_control
 from resources.lib.playback_events import MAX_ID, EventError
 
 
@@ -65,6 +66,16 @@ class RecordingSession:
                                        and not self._current._file_lock.locked())
 
     def _retained(self, previous):
+        # The player object can stay put while its play method is rebound.
+        # For proxies compare the actual callables once the successor has
+        # captured its dispatch target. Never invoke a lookup in this guard.
+        dispatch = previous._selected
+        if dispatch is None or getattr_static(self._player, 'play', None) is not dispatch._play_control:
+            return False
+        successor = self._current
+        if (successor is not None and successor is not previous and successor._selected is not None
+                and not _same_control(dispatch._play, successor._selected._play)):
+            return False
         if self._last_id == previous._attempt_id:
             return self._current is previous and previous._check_recording()
         # The successor takes session.current before its final series read.
