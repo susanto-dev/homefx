@@ -53,6 +53,45 @@ class DirectJourneyTests(DebridFixture, unittest.TestCase):
         self.assertEqual(tracks.mock_calls, [])
         return recording, tracks
 
+    def test_disconnect_on_last_poll_prevents_dispatch(self):
+        self.check_last_poll(tracks=False)
+
+    def test_disconnect_on_last_poll_prevents_subtitle_change(self):
+        self.check_last_poll(tracks=True)
+
+    def check_last_poll(self, *, tracks):
+        # Measure the last poll before the operation on a stable grant.
+        # Repeat with a fresh recorder and an explicit new selection.
+        boundary = []
+        for withdraw in (False, True):
+            session = self.open().session
+            generation = self.initial.generation
+            controls = Mock(spec_set=['getAvailableSubtitleStreams', 'setSubtitleStream'])
+            controls.getAvailableSubtitleStreams.return_value = ['eng']
+
+            def cancelled():
+                if withdraw and poll.call_count == boundary[0]:
+                    session.disconnect()
+                return False
+
+            poll = Mock(side_effect=cancelled)
+            if tracks:
+                controls.setSubtitleStream.side_effect = lambda _: boundary.append(poll.call_count)
+            else:
+                self.player.side_effect = lambda *_: boundary.append(poll.call_count) or True
+            recording = DirectRecordingSession(session, self.player, poll, track_player=controls)
+            self.network.responses.append(RESOLVED)
+            result = recording.play(self.confirmed(generation), EPISODE, generation)
+            if tracks:
+                self.assertEqual(result, PlaybackResult.ACCEPTED)
+                self.assertEqual(recording.callbacks.callback('onAVStarted')(), EventResult.ACCEPTED)
+                result = recording.tracks.select_subtitle(lambda _: 0, requested=True)
+                self.assertEqual(result, 'stale' if withdraw else 'selected')
+            else:
+                self.assertEqual(result, PlaybackResult.SESSION_CHANGED if withdraw else PlaybackResult.ACCEPTED)
+            self.assertEqual(len(boundary), 1)
+        self.assertEqual(self.snapshot().state, 'disconnected')
+
     def test_paused_track_choice_hides_private_names_and_needs_no_provider_request(self):
         before = len(self.network.calls)
         recording, tracks = self.start_with_tracks()

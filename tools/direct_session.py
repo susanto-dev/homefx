@@ -6,10 +6,13 @@ from weakref import ref
 
 from tools.direct_playback import PlaybackResult, _AttemptClock, _playback_owner, play_selected_with_recovery
 from tools.direct_readiness import check_account, recheck
+from tools.direct_restart import DirectRestart
 from tools.direct_selection import DirectSelection, selection_title
 from tools.direct_tracks import EmbeddedTracks
 from tools.native_capture import CapturedCallbacks
 from tools.native_playback import _blocked_owner
+from resources.lib.debrid_auth import AuthError
+from resources.lib.debrid_session import Session
 from resources.lib.playback_events import MAX_ID, EventError, PlaybackEvents
 
 
@@ -63,6 +66,24 @@ class DirectRecordingSession:
 
         return EmbeddedTracks(self._track_player, active)
 
+    def _blocked_control(self, owner, generation):
+        blocked = _blocked_owner(self._cancelled, owner, generation)
+        if blocked is not None:
+            return blocked
+        # A final shutdown poll can disconnect this grant. Check the local
+        # store without another callback before issuing a recorder control.
+        session = self._session
+        if isinstance(session, DirectRestart):
+            session = session._session
+        if isinstance(session, Session):
+            try:
+                session._ready_generation(generation)
+            except AuthError as error:
+                if error.args == ('session_changed',):
+                    return PlaybackResult.SESSION_CHANGED
+                raise
+        return None
+
     def _track_active(self, attempt, generation):
         with self._lock:
             if self._busy or attempt != self._last_id or self._observer is None:
@@ -73,7 +94,7 @@ class DirectRecordingSession:
                 return False
         except EventError:
             return False
-        if _blocked_owner(self._cancelled, self._session.current_generation, generation) is not None:
+        if self._blocked_control(self._session.current_generation, generation) is not None:
             return False
         # A callback may be invalidating playback during the final ownership
         # check. Never act on its previous state or wait for delivery.
@@ -190,7 +211,7 @@ class DirectRecordingSession:
                 elif tick.expired():
                     blocked = PlaybackResult.EXPIRED
                 else:
-                    blocked = _blocked_owner(self._cancelled, owner, generation)
+                    blocked = self._blocked_control(owner, generation)
             except Exception:  # noqa: BLE001 - no private dependency errors
                 blocked = PlaybackResult.STATE_UNAVAILABLE
             if blocked is not None:

@@ -137,6 +137,66 @@ class DirectReadinessJourneyTests(DebridFixture, unittest.TestCase):
         self.assertEqual(self.requests_since(before), [b'GET /rest/1.0/user'])
         self.player.assert_not_called()
 
+    def test_final_owner_probe_crossing_refresh_margin_discards_choice(self):
+        session = self.open().session
+        owner = session.current_generation
+
+        def approve(_):
+            def slow_final_probe():
+                if session.current_generation.call_count == 2:
+                    self.fixture.tick[0] = 3550
+                return owner()
+
+            session.current_generation = Mock(side_effect=slow_final_probe)
+            return YES
+
+        self.network.responses.append(ACCOUNT)
+        before = len(self.network.calls)
+        recording = DirectRecordingSession(session, self.player, lambda: False)
+        self.assertEqual(recording.prepare(EPISODE, SOURCE, approve), ('changed', None, None))
+        self.assertEqual(session.status()['state'], 'refresh_required')
+        self.assertEqual(self.requests_since(before), [b'GET /rest/1.0/user'])
+        self.player.assert_not_called()
+
+    def test_final_shutdown_poll_cannot_return_a_disconnected_choice(self):
+        self.check_final_disconnect(after_consent=True)
+
+    def test_final_shutdown_poll_before_consent_suppresses_prompt(self):
+        self.check_final_disconnect(after_consent=False)
+
+    def check_final_disconnect(self, *, after_consent):
+        session = self.open().session
+        probe = Mock(wraps=session.current_generation)
+        session.current_generation = probe
+        status = session.status
+        pending = False
+
+        def final_status():
+            nonlocal pending
+            result = status()
+            pending = probe.call_count == (6 if after_consent else 4)
+            return result
+
+        session.status = final_status
+
+        before = len(self.network.calls)
+        self.network.responses.append(ACCOUNT)
+
+        def cancelled():
+            # Two ownership probes per guard, before GET, after GET and
+            # after confirmation. Disconnect on the last poll of that guard.
+            if pending:
+                session.disconnect()
+            return False
+
+        recording = DirectRecordingSession(session, self.player, cancelled)
+        result = recording.prepare(EPISODE, SOURCE, self.confirm)
+        self.assertEqual(result, ('changed', None, None))
+        self.assertEqual(self.confirm.called, after_consent)
+        self.assertEqual(self.snapshot().state, 'disconnected')
+        self.assertEqual(self.requests_since(before), [b'GET /rest/1.0/user'])
+        self.player.assert_not_called()
+
     def test_disconnect_during_confirmation_still_reports_disconnected(self):
         session = self.open().session
 
