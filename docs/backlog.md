@@ -1,6 +1,6 @@
 # Complete project backlog
 
-[Progress, dependencies and critical path](progress.md)
+[62% across 41 items · 152–268 hours left · changes through #317](progress.md)
 
 ## Owner rulings and next work
 
