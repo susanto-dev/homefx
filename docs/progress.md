@@ -23,6 +23,25 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Restart a tagged Video recording
+
+The [restart rehearsal](../tests/test_widget_tagged_restart.py) stops a
+900-second movie at 75 seconds. A fresh recorder offers that local pause
+for the same account, file, edition and duration. Confirmation alone
+does not count as a seek. One independent position and duration reading
+must verify the landing. The viewer selects the second of two matching
+subtitle tracks, stops at 120 seconds and returns to the moved movie.
+No feed reads occur between opening the fresh row and requesting return.
+
+Both recorder paths use the same private checkpoint. A stop saved at
+200 seconds by the earlier recorder reopens on the tagged path. A later
+rewind to 160 seconds survives a delayed save from the old recorder.
+A new episode ID at the same coordinates cannot inherit the old pause.
+
+P04 stays at 55% and P05 at 60%. This covers local restart with
+fabricated data. Picture, audio, actual seek behavior and callback
+attribution still require Kodi. The critical path and 152–268 hours stand.
+
 ### Refresh after a tagged stop
 
 The [saved Video coordinator](../tools/widget_local.py) ties an explicit

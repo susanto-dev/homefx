@@ -16,7 +16,7 @@ from tools.native_controls import PlaybackControls
 from tools.native_playback import EventError, EventResult, LocalSelection, _integer
 from tools.native_sampling import PositionSampler
 from tools.native_session import RecordingSession
-from tools.resume_handoff import record_resume
+from tools.resume_handoff import _record_resume
 from tools.viewing_evidence import ViewingEvidence
 
 
@@ -243,6 +243,9 @@ class RecordingAdapter:
         Use one adapter per profile and retain the preceding tag for a local
         stop. The fixture supplies AV start time and fresh ResumeView values.
         """
+        return self._resume(started_ns, as_of, read, prompt, origins)
+
+    def _resume(self, started_ns, as_of, read, prompt, origins, *, restart_read=None, restart_current=None):
         stale = ('stale', None)
         dispatch = self._resolve(origins)
         if (dispatch is None or type(dispatch.resume_account) is not str or not self._attached(dispatch)
@@ -269,8 +272,10 @@ class RecordingAdapter:
                     return False
                 check = selection._file_and_owner_active
                 if isinstance(origin, _GuardedOrigin):
-                    return origin.valid(final_check=check) and current(sequence)
-                return (origin is None or origin.valid()) and check() and current(sequence)
+                    allowed = origin.valid(final_check=check)
+                else:
+                    allowed = (origin is None or origin.valid()) and check()
+                return allowed and (restart_current is None or restart_current()) and current(sequence)
 
             def fresh():
                 sequence = 2 if accepted else 1
@@ -278,6 +283,15 @@ class RecordingAdapter:
                     return None
                 view = read()
                 return view if visible(sequence) else None
+
+            def checkpoint():
+                # Recheck the tagged file and view around the private read,
+                # including when the independent landing is measured.
+                sequence = 2 if accepted else 1
+                if not visible(sequence):
+                    return None
+                activity = restart_read()
+                return activity if visible(sequence) else None
 
             def guarded_prompt(*args):
                 return prompt(*args) if visible(1) else None
@@ -291,8 +305,9 @@ class RecordingAdapter:
             # A pending or rejected choice must not be bypassed by an
             # ordinary timer sample, even one that happens to read zero.
             coverage.eligible = False
-            decision, landing = record_resume(self.session, selection, account=account, as_of=as_of,
-                                              read=fresh, prompt=guarded_prompt)
+            decision, landing = _record_resume(self.session, selection, account=account, as_of=as_of,
+                                               read=fresh, prompt=guarded_prompt,
+                                               restart_read=checkpoint if restart_read is not None else None)
             accepted = landing is not None
             if not visible(1):
                 return stale

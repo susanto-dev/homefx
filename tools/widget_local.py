@@ -1,12 +1,26 @@
 """Rehearse a saved Video row through tagged local recording and one fresh return."""
+from dataclasses import dataclass
 from time import monotonic_ns
+from weakref import ref
 
 from tools.episode_origin import EpisodeOrigin
 from tools.list_origin import ListOrigin
+from tools.local_restart import LocalRestart, _target
 from tools.native_origin import ContinueOrigin
 from tools.native_playback import _blocked_owner
+from tools.resume_choice import _edition, _utc
+from tools.resume_prompt import ResumeView
 from tools.source_discovery import SourceDiscovery
 from tools.source_handoff import LocalFixture
+from resources.lib.playback_events import MAX_SECONDS, _seconds
+
+
+@dataclass(slots=True, repr=False)
+class _Decision:
+    callbacks: ref
+    edition: str
+    duration: float
+    landed: bool = False
 
 
 def _current(origin, owned):
@@ -30,19 +44,36 @@ class WidgetLocal:
 
     Supply a trusted origin paired with its exact library result. Keep the
     opaque tag passed to record(item, tag) for capture, sample and take_focus.
+    Supply account and LocalRestart together for a disposable profile.
+    The profile, cancellation and generation probes are pure flag reads.
     A file match alone cannot identify the emitter. No Kodi calls are made.
     """
 
-    def __init__(self, generation, cancelled, current_generation, *, local_fixture, clock=monotonic_ns):
+    def __init__(self, generation, cancelled, current_generation, *, local_fixture, clock=monotonic_ns,
+                 account=None, restart=None):
         if type(local_fixture) is not LocalFixture or not all(map(callable, (cancelled, current_generation, clock))):
             raise ValueError('invalid_widget_fixture')
-        self._menu = SourceDiscovery(generation, cancelled, current_generation,
-                                     local_fixture=local_fixture, clock=clock)
+        if account is not None or restart is not None:
+            if type(restart) is not LocalRestart or not restart._owns(account, generation):
+                raise ValueError('invalid_widget_checkpoint')
+        self._restart = restart
+        self._decision = None
+
+        def stopped():
+            status = cancelled()
+            if status is False and (self._restart is not restart
+                                    or restart is not None and not restart._owns(account, generation)):
+                return True
+            return status
+
+        self._menu = SourceDiscovery(generation, stopped, current_generation,
+                                     local_fixture=local_fixture, clock=clock, resume_account=account)
+        self.select_subtitle = self._menu.local_adapter.select_subtitle
         self.capture = self._menu.local_adapter.capture
         self.sample = self._menu.local_adapter.sample
 
         def owned():
-            return _blocked_owner(cancelled, current_generation, generation) is None
+            return _blocked_owner(stopped, current_generation, generation) is None
 
         self._owned = owned
 
@@ -64,6 +95,108 @@ class WidgetLocal:
                                       scope='local', picker=picker, local_origin=origin,
                                       view_current=lambda: _current(origin, self._owned))
         return status
+
+    def save_stop(self, *, edition, at, origins=()):
+        """Save a measured partial stop before spending the saved return."""
+        tagged = self._menu.local_adapter
+        return tagged._run(False, False, self._save, tagged._adapter, edition, at, origins)
+
+    def _save(self, adapter, edition, at, origins):
+        restart = self._restart
+        dispatch = adapter._resolve(origins)
+        session = adapter.session
+        origin = session._origin
+        if (restart is None or dispatch is None or origin is None or not _utc(at) or not _edition(edition)
+                or not dispatch.callbacks.terminal_accepted or not adapter._attached(dispatch)):
+            return False
+        selection = dispatch.selection
+        account = dispatch.resume_account
+        episode_id = session._episode_id
+
+        def retained():
+            return (session._origin is origin and session._episode_id == episode_id
+                    and selection._identity == origin.identity and adapter._same_profile(dispatch)
+                    and restart._owns(account, selection._generation) and adapter._attached(dispatch)
+                    and dispatch.callbacks.sequence == selection._selected._events._sequence
+                    and selection._check_recording())
+
+        try:
+            if not retained() or not session._returnable(selection):
+                return False
+            bookmark = selection.stopped_bookmark()
+            if bookmark is None:
+                return False
+            decision = self._decision
+            if decision is not None and decision.callbacks() is dispatch.callbacks:
+                # A mismatched landing can leave a measured offset in the
+                # player. It cannot replace the verified pause on disk.
+                if not decision.landed or decision.edition != edition or decision.duration != bookmark['duration']:
+                    return False
+            target = _target(restart._owner, origin.identity, bookmark['fixture'], edition, episode_id)
+
+            def verified():
+                return (retained() and selection.stopped_bookmark() == bookmark
+                        and _current(origin, self._owned) and retained())
+
+            return restart._store(target, at, bookmark['position'], bookmark['duration'], verified)
+        except Exception:
+            return False
+
+    def resume(self, *, edition, duration, as_of, prompt, origins=()):
+        """Offer a matching local checkpoint on a fresh recorder. Never seek."""
+        tagged = self._menu.local_adapter
+        return tagged._run(('busy', None), ('stale', None), self._resume, tagged._adapter,
+                           edition, duration, as_of, prompt, origins)
+
+    def _resume(self, adapter, edition, duration, as_of, prompt, origins):
+        stale = ('stale', None)
+        restart = self._restart
+        dispatch = adapter._resolve(origins)
+        session = adapter.session
+        if (restart is None or dispatch is None or not adapter._attached(dispatch)
+                or session._origin is None or not _utc(as_of) or not _edition(edition)
+                or not _seconds(duration, MAX_SECONDS) or not duration
+                or not self._owned() or not adapter._same_profile(dispatch)):
+            return stale
+        selection = dispatch.selection
+        if selection._attempt_id != 1 or selection._resume_source is not None:
+            return stale
+        account = dispatch.resume_account
+        episode_id = session._episode_id
+        fixture = selection._selected._fixture
+        media = ResumeView(account, fixture, edition, duration, None, None)
+        revision = restart._revision()
+
+        def unchanged():
+            # Checking the revision after every view probe closes the gap
+            # between a private read and the prompt, decision or landing.
+            return (revision is not None and session._episode_id == episode_id
+                    and revision == restart._revision())
+
+        def checkpoint():
+            return restart.read(account, selection._generation, selection._identity.copy(),
+                                fixture, edition, episode_id=episode_id)
+
+        decision = adapter._resume(dispatch.coverage.started_ns, as_of, lambda: media, prompt, origins,
+                                   restart_read=checkpoint, restart_current=unchanged)
+        if decision[0] in ('resume', 'beginning'):
+            self._decision = _Decision(ref(dispatch.callbacks), edition, duration)
+        return decision
+
+    def observe_landing(self, at_ns, *, origins=()):
+        """Consume one independent timer pair on the same tagged recording."""
+        tagged = self._menu.local_adapter
+        return tagged._run(False, False, self._land, tagged._adapter, at_ns, origins)
+
+    def _land(self, adapter, at_ns, origins):
+        dispatch = adapter._resolve(origins)
+        decision = self._decision
+        if dispatch is None or decision is None or decision.callbacks() is not dispatch.callbacks:
+            return False
+        if not adapter.observe_landing(at_ns, origins=origins):
+            return False
+        decision.landed = True
+        return True
 
     def take_focus(self, read, *, origins=()):
         """Read the original route once, returning a zero-based index or None.

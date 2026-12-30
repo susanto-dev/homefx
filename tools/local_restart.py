@@ -120,26 +120,14 @@ class LocalRestart(PrivateCheckpoint):
                 if (not selection._finished or sample.state not in ('ended', 'stopped')
                         or sample.progress is None or sample.progress <= 0):
                     return False
-                row = ['v1-retired', *self._owner, target, at.isoformat(), None, sample.duration]
+                position, duration = None, sample.duration
             else:
                 bookmark = selection.stopped_bookmark()
                 if bookmark is None:
                     return False
-                row = ['v1', *self._owner, target, at.isoformat(), bookmark['position'], bookmark['duration']]
-            row.append(_digest(row))
+                position, duration = bookmark['position'], bookmark['duration']
 
-            def commit(owner, old):
-                if owner != self._owner:
-                    return False
-                if old == ['v1']:
-                    if retire:
-                        return False
-                else:
-                    previous = _stamp(owner, old)
-                    if at < previous or at == previous and old != row:
-                        return False
-                    if retire and (old[3] != target or old[6] != sample.duration):
-                        return False
+            def verified():
                 # Recheck the measured state after waiting for the lock.
                 if not origin.valid():
                     return False
@@ -160,13 +148,36 @@ class LocalRestart(PrivateCheckpoint):
                         or callbacks.sequence != selection._selected._events._sequence
                         or not attached()):
                     return False
-                if old != row:
-                    self._save(row)
                 return True
 
-            return self._transaction(commit) is True
+            return self._store(target, at, position, duration, verified, retire=retire)
         except Exception:
             return False
+
+    def _store(self, target, at, position, duration, verified, *, retire=False):
+        """Commit either recorder's observation under the same monotonic stop policy."""
+        row = ['v1-retired' if retire else 'v1', *self._owner, target, at.isoformat(), position, duration]
+        row.append(_digest(row))
+
+        def commit(owner, old):
+            if owner != self._owner:
+                return False
+            if old == ['v1']:
+                if retire:
+                    return False
+            else:
+                previous = _stamp(owner, old)
+                if at < previous or at == previous and old != row:
+                    return False
+                if retire and (old[3] != target or old[6] != duration):
+                    return False
+            if verified() is not True:
+                return False
+            if old != row:
+                self._save(row)
+            return True
+
+        return self._transaction(commit) is True
 
     def _revision(self):
         # Atomic saves replace the file. Detect a concurrent stop even
