@@ -1,5 +1,7 @@
 # Complete project backlog
 
+[Progress, dependencies and critical path](progress.md)
+
 ## Owner rulings and next work
 
 Apply the [product boundaries](decisions.md#2026-12-29--product-and-distribution-boundaries)
