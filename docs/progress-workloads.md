@@ -19,6 +19,36 @@ The [multi-widget workload](widget-load.md) compares three sequential and
 overlapping refreshes using the same Development Video profile. It also checks
 how rows recover from a shared Trakt cooldown.
 
+## Recover across midnight
+
+Run `python3 -m tools.benchmark_midnight_recovery` separately. Eleven
+Development Video opens reuse a temporary profile and saved links.
+A fabricated 429 on the sixth Continue GET at 23:55:01 UTC on 31 December
+sets a ten-minute wait. Calendar at midnight and a saved detail one second
+before expiry submit no requests. Calendar reopens at 00:05:01 UTC.
+
+Both folders still show two tiles. The workload compares ordered media
+types and IDs. A rescheduled episode keeps its link and shows the revised
+date. The old link for the episode that aired at midnight expires. Its new
+Continue entry requires independent pause data. The watched movie with
+the same numeric ID disappears and its saved detail stays unavailable.
+
+| Invocation | GET attempts | Median ms |
+|---|---:|---:|
+| Initial Calendar | 2 | 25.5 |
+| Initial Continue | 6 | 39.5 |
+| Limited Continue | 6 | 32.0 |
+| Blocked Calendar | 0 | 11.6 |
+| Blocked detail | 0 | 12.7 |
+| Reopened Calendar | 2 | 24.7 |
+| Reopened Continue | 6 | 53.8 |
+
+The four other detail opens account for 11 of the 33 GETs across the
+journey. These are per-invocation wall time medians from nine local runs
+in one Python 3.12.14 process. They include temporary storage and doubles,
+exclude setup and the virtual wait, and cannot predict network or TV latency.
+The JSON reports counts, success, virtual seconds and elapsed nanoseconds.
+
 ## Reading the JSON
 
 Each sample reports total GET attempts and submitted media rows. Separate counters
