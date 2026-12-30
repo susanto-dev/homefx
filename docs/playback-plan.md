@@ -640,6 +640,8 @@ service or activate Kodi playback.
 
 ### Reopen a local recording after restart
 
+[Tagged Video restart](progress.md#restart-a-tagged-video-recording)
+
 In a disposable synthetic profile, [save](../tools/local_restart.py) one
 partial sample from a tagged local stop before returning focus. A newer
 stop can replace it. Store only account namespace, generation, target
