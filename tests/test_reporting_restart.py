@@ -22,9 +22,10 @@ class ReportingRestartTests(unittest.TestCase):
         self.start()
 
     def start(self):
+        self.playing = FIXTURE
         self.checkpoint = ReportingRestart(self.path, lambda: (self.account, self.generation))
         self.session = RecordingSession(RecordingPlayer(), self.generation, lambda: False,
-                                        lambda: self.generation, playing_file=lambda: FIXTURE)
+                                        lambda: self.generation, playing_file=lambda: self.playing)
         self.reporter = SessionReporting(self.session, lambda: True, self.sink, restart=self.checkpoint)
         self.assertEqual(self.session.choose(MOVIE, [source()], lambda _: 0), PlaybackResult.ACCEPTED)
         self.deliver('onAVStarted')
@@ -132,12 +133,13 @@ class ReportingRestartTests(unittest.TestCase):
             save(row)
             if len(row) > 1:
                 queued.append(self.session.callbacks.callback('onPlayBackResumed'))
+                self.playing = None
 
-        with patch.object(self.session.current, '_playing_file', lambda: None if queued else FIXTURE), \
-                patch.object(self.checkpoint, '_save', reserve):
+        with patch.object(self.checkpoint, '_save', reserve):
             self.assertEqual(self.report(), 'stale')
         self.assertEqual(self.checkpoint.recovery(), 'idle')
         self.sink.assert_called_once()
+        self.playing = FIXTURE
         self.assertEqual(queued[0](), EventResult.ACCEPTED)
         self.deliver('onPlayBackStopped')
         self.assertEqual(self.report(), 'recorded')
