@@ -1,5 +1,7 @@
 # HomeFX Skin implementation plan
 
+[Skin estimates and dependencies](progress.md#optional-skin)
+
 [Owner decisions R10 and R11](decisions.md#2026-12-29--homefx-skin)
 extend [B10](backlog.md#browsing-and-personal-library). This is an optional
 Kodi 21 skin in development. There is no skin download or installation step.
