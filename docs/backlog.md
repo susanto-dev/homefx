@@ -136,19 +136,18 @@ for both Development builds. MIT remains in force.
   profile’s focus or reading resume data for its callback, even when both
   profiles share a generation. Keep external
   wait time separate from discovery.
-- P01 and Q04 count a source as selectable only when the saved view
-  remains valid and the account and cancellation checks still pass.
-  After the final view check, veto shutdown or revoked grants before
-  sharing a title or showing choices.
-  [Video timing tests](../tests/test_widget_discovery.py)
-  retain the first match and failed reader wait after withdrawal. A busy
-  request preserves the active selection’s measurements.
+- P01 and Q04 [check for shutdown](../tests/test_source_discovery.py)
+  after the final view probe. Count reads but no selectable result if
+  the picker cannot open. [Video tests](../tests/test_widget_discovery.py)
+  retain first match and failed waits. Busy requests preserve timing.
+- S03 [rejects stale saves](skin-plan.md#reopen-a-saved-home) after pin
+  withdrawal or an edit during the last account check.
 - P03 and P04 [discard a timer sample](../tests/test_native_sampling.py)
   on pause, recorder replacement or a changed file or timer reader.
   Verify pause and bookmark delivery on device.
 - P04 keeps the embedded subtitle choice tied to the recorder control
   shown at selection. [Check both reader and setter](../tests/test_native_tracks.py).
-  Changing controls, recorder, file reader, profile or view vetoes dispatch. A control
+  Pin player and file reader from source choice through subtitles. A control
   change during dispatch leaves the outcome uncertain. Never retry automatically.
 - P06 rechecks completion before approving Next and before
   opening its source picker. If a refresh invalidates the

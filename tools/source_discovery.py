@@ -86,6 +86,15 @@ class SourceDiscovery(SourceHandoff):
         self._interruption = PlaybackResult.CANCELLED if current is False else PlaybackResult.STATE_UNAVAILABLE
         return True
 
+    def _view_blocked(self, view_current):
+        if self._view_lost(view_current):
+            return True
+        # Even a successful view probe can finish during shutdown. Avoid
+        # another owner callback between this check and disclosure.
+        if view_current is not None:
+            self._interruption = _playback_interruption(lambda: self._observe(self._cancelled))
+        return self._interruption is not None
+
     def _now(self):
         # Use one monotonic timeline per menu, including gaps between
         # groups. Picker time is excluded from the accumulated durations.
@@ -103,11 +112,9 @@ class SourceDiscovery(SourceHandoff):
             start = self._now()
             # Either the picker or the final owner probe can withdraw
             # the view. Finish with a local check before sharing a title.
-            if self._view_lost(view_current) or self._blocked() is not None or self._view_lost(view_current):
+            if self._view_lost(view_current) or self._blocked() is not None or self._view_blocked(view_current):
                 return None
-            if view_current is not None:
-                self._interruption = _playback_interruption(lambda: self._observe(self._cancelled))
-            if self._interruption is not None or _title(identity) != title:
+            if _title(identity) != title:
                 return None
             try:
                 if origin == 'external':
@@ -201,7 +208,7 @@ class SourceDiscovery(SourceHandoff):
                 # check so no further player poll precedes display.
                 if before_picker is not None and (before_picker() is not True or self._blocked() is not None):
                     return -1
-                if view_current is not None and view_current() is not True:
+                if self._view_blocked(view_current):
                     return -1
                 if _title(identity) != title:
                     return -1

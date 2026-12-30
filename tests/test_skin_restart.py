@@ -69,6 +69,46 @@ class RestartTests(TestCase):
         with self.assertRaises(PlaylistError):
             editor.rows.settings()
 
+    def test_withdrawal_before_replacement_cannot_restore_a_new_pin_on_regrant(self):
+        source = self.catalogue()
+        editor = SavedHome(self.path, source)
+        editor.rows.pin(971)
+        editor.save()
+        editor.rows.pin(953)
+        read = editor._store._read_row
+
+        def withdraw():
+            snapshot = read()
+            source.revoke(953)
+            return snapshot
+
+        with patch.object(editor._store, '_read_row', withdraw), self.assertRaisesRegex(PlaylistError, '^stale$'):
+            editor.save()
+        self.assertEqual(home_window(editor.rows, 201).state, 'unavailable')
+        reopened = SavedHome(self.path, self.catalogue())
+        self.assertEqual([row.id for row in reopened.rows.home()], [971])
+
+    def test_edit_during_final_account_check_cannot_publish_a_hidden_row(self):
+        editor = self.create()
+        editor.rows.pin(971)
+        source = editor.rows._snapshot()
+        read = editor._store._read_row
+
+        def hide():
+            source._probe = lambda: self.scope
+            editor.rows.hide(971)
+            return self.scope
+
+        def arm():
+            snapshot = read()
+            source._probe = hide
+            return snapshot
+
+        with patch.object(editor._store, '_read_row', arm), self.assertRaisesRegex(PlaylistError, '^stale$'):
+            editor.save()
+        reopened = SavedHome(self.path, self.catalogue())
+        self.assertEqual([row.id for row in reopened.rows.home()], [953])
+
     def test_lost_update_retires_old_view(self):
         editor = self.create()
         peer = SavedHome(self.path, self.catalogue())

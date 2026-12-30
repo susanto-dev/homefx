@@ -77,11 +77,13 @@ def pick_track(player, picker, active, preferred=None):
         if not callable(read):
             return 'unavailable'
 
+        def setter_bound():
+            return getattr_static(player, 'setSubtitleStream', None) is setter
+
         def bound():
             # Check concrete bindings without invoking replacement descriptors.
             # For proxy-only methods compare the resolved receiver and function.
-            return (getattr_static(player, 'setSubtitleStream', None) is setter
-                    and getattr_static(player, 'getAvailableSubtitleStreams', None) is getter
+            return (setter_bound() and getattr_static(player, 'getAvailableSubtitleStreams', None) is getter
                     and (setter is not None or _same_control(select, player.setSubtitleStream))
                     and (getter is not None or _same_control(read, player.getAvailableSubtitleStreams)))
 
@@ -106,6 +108,10 @@ def pick_track(player, picker, active, preferred=None):
             return 'cancelled'
         # Resolve the control again before the final stream check. The
         # picker or lookup may change ownership or reorder tracks.
+        # Even resolving a replacement descriptor can restore the old
+        # binding, hiding the change from the subsequent stream checks.
+        if not setter_bound():
+            return 'stale'
         control = player.setSubtitleStream
         if not callable(control):
             return 'unavailable'
@@ -118,7 +124,8 @@ def pick_track(player, picker, active, preferred=None):
         if select(choice) is not None or active() is not True:
             return 'uncertain'
         # The stream at this index can change during the void setter.
-        if _same_control(select, player.setSubtitleStream) and current() and _streams(player, current) == streams:
+        if (setter_bound() and _same_control(select, player.setSubtitleStream)
+                and current() and _streams(player, current) == streams):
             return 'selected'
     except Exception:  # noqa: BLE001 - the setter may already have applied the change
         return 'uncertain'

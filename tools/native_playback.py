@@ -248,7 +248,7 @@ class LocalSelection:
             return blocked
         if type(choice) is not int or not -1 <= choice < len(labels):
             return PlaybackResult.INVALID_INPUT
-        if choice == -1:
+        if choice == -1 or not self._check_recording():
             return PlaybackResult.CANCELLED
         try:
             self._selected = NativePlayback(self._player, self._attempt_id, self._generation,
@@ -264,7 +264,13 @@ class LocalSelection:
                     return PlaybackResult.CANCELLED
             except Exception:
                 return PlaybackResult.STATE_UNAVAILABLE
-        result = self._selected.dispatch(self._identity, final_check=final_check, local_policy=local_policy)
+
+        def bound():
+            # Never redirect the pick or use a detached recorder after
+            # setup, series checks or the last local policy sample.
+            return (local_policy is None or local_policy() is True) and self._check_recording()
+
+        result = self._selected.dispatch(self._identity, final_check=final_check, local_policy=bound)
         self._dispatched = result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN)
         # A callback can start checking the selected file inside play().
         # Do not wait for it or repeat the probe. File loss is permanent.
@@ -364,7 +370,10 @@ class LocalSelection:
     def _file_and_owner_active(self):
         if not self._attached() or self._terminal_captured or self._check_file() is not None:
             return False
-        return (self._control_owner() and not self._finished and not self._terminal_captured
+        # The owner probe can detach the player or file reader even on the
+        # final confirmation. Recheck the binding without polling either.
+        return (self._control_owner() and self._check_recording()
+                and not self._finished and not self._terminal_captured
                 and self._verified_observation('playing', 'paused'))
 
     def _verified_observation(self, *states):

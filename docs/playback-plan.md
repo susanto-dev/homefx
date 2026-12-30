@@ -232,7 +232,8 @@ median CPU time per poll fell from 161 to 66 µs for movies and 168 to
 and measure actual latency on device.
 
 Run `python3 tools/benchmark_personal_sources.py` with build dependencies.
-Simulated waits exclude picker time. Count external reader calls.
+Exclude picker time. Shutdown before display retains reader costs
+and calls but earns no selectable time.
 
 | Fixture | First personal match | First selectable choice | Total reader time | External calls |
 |---|---:|---:|---:|---|
@@ -490,10 +491,10 @@ in-memory session with a recorder that knows which call emitted the event.
 
 Capturing a tagged stop, end or error immediately blocks local subtitle
 controls, local resume and [direct track choices](../tests/test_direct_pending_tracks.py).
-A pending event can cancel a choice in the picker. If the setter has
-already run, the outcome is uncertain. Capture alone never changes the
-observed playback state or frees the recorder. Delivery still follows
-the original sequence rules, even if the event arrives late.
+Recheck recorder and file reader after ownership probes. A pending
+event cancels a choice or leaves an issued setter uncertain. Capture
+alone never changes playback state or frees the recorder. Deliver
+late events in sequence.
 
 [Kodi 21.2 player callbacks](https://github.com/xbmc/xbmc/blob/d1a1d48c3cb3722d39264ffdd8132f755ffecd27/xbmc/interfaces/legacy/Player.h)
 for AV start, pause, resume, end, stop and error carry no attempt IDs.

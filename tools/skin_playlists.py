@@ -137,6 +137,11 @@ class PlaylistCatalogue:
         with self._lock:
             return not self._expired and list_id in self._rows
 
+    def _retains_all(self, pins):
+        """Check a prepared layout under one local lock, including hidden rows."""
+        with self._lock:
+            return not self._expired and pins.keys() <= self._rows.keys()
+
     def _read(self, project):
         # Never hold a lock across the account probe. A callback may revoke
         # access while a page is being prepared. Discard that snapshot.
