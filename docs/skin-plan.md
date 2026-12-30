@@ -127,6 +127,9 @@ selected card at AV start. Displayed progress alone cannot establish a
 local bookmark. Match it to a measured stop on the previous attempt with
 the same file and title. A resume choice requires a separate recorded
 position sample to verify the landing. No seek is issued.
+[Resume checks](../tests/test_skin_resume.py) bind the choice and landing
+to the recorder and file reader captured at dispatch. The same path on a
+replacement recorder cannot establish continuity.
 
 An explicit [subtitle request](../tools/skin_subtitles.py) opens a simulated
 Kodi dialog. Home supplies no service credentials, downloads or tracks.
@@ -174,7 +177,10 @@ list in its own order with the active filter. My List also opens
 [previews](../tools/skin_list_preview.py) directly. Show creator and
 visibility before a separate local pin action. Neither route follows or
 edits a Trakt list. On a lost result or account change, discard the old
-screen. Never substitute a nearby title or a new creator at the old ID.
+screen. If a playlist disappears during preview, recheck the search
+page before showing it. The chosen list may still contain the same ID
+under an unrelated name after the matching list disappears.
+Never substitute a nearby title or a new creator at the old ID.
 
 [Offline journeys](../tests/test_skin_search.py) include an unpinned
 private list, saving the layout and reopening Home. The [catalogue tests](../tests/test_skin_title_search.py)
@@ -217,7 +223,11 @@ allows one dialog at a time across list, history and source choices.
   evidence and a separate confirmation.
 - [History corrections](../tools/skin_history.py) require a movie or an
   explicitly selected episode, complete viewing history and a single
-  reporter. Check the episode ID independently of the series ID. Recheck
+  reporter. [Home and Video](../tools/selection_history.py) recheck
+  ownership as soon as a prompt or recording callback returns. A later
+  profile check cannot restore a lost confirmation. Read back an
+  uncertain receipt before any separate retry.
+  Check the episode ID independently of the series ID. Recheck
   remaining plays after a lost acknowledgement. This screen offers no
   automatic replay or bulk removal.
 

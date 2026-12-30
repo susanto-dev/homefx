@@ -115,7 +115,7 @@ owner choices in [decisions](decisions.md).
 | B03 Shows and episodes | 75% | 3–5 | T05 | B04 | **Built** · Season browsing and cross-season filters | Compare counts, unknown progress and refresh against a known series. |
 | B04 Continue Watching | 70% | 3–5 | B03, T04 | P06 | **Built** · Combined movie and episode rows | Verify partial progress, order and season focus separately from Next. |
 | B05 Save and remove | 50% | 4–7 | T06 | — | **Offline** · Demo saves and pending list readback | Verify owner, membership and removal consent. Recover a lost reply without replay. |
-| B06 Viewing corrections | 50% | 4–7 | T06 | P05 | **Offline** · Local overrides and v2 recovery | Undo one viewing by ID. Prove earlier plays survive and damaged records block reads. |
+| B06 Viewing corrections | 50% | 4–7 | T06 | P05 | **Offline** · Reporter checks and v2 recovery | Undo one viewing by ID. Prove earlier plays survive and damaged records block reads. |
 | B07 Title search | 75% | 2–4 | B02 | B08 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
 | B08 Similar movies | 70% | 2–3 | B07 | — | **Built** · Related movie lookup | Check relevance, entitlement and Back on TV. |
 | B09 Dates and sorting | 75% | 2–3 | B02 | — | **Built** · UTC filters for missing and upcoming dates | Check inclusive day 30 and missing dates. Keep regional rules open. |
@@ -190,8 +190,8 @@ owner choices in [decisions](decisions.md).
 | S02 Playlist catalogue | 55% | 3–5 | — | S03, S04, S05 | **Offline** · Synthetic visibility and preview cases | Verify Trakt IDs, permissions, pagination and limits. |
 | S03 Row controls | 70% | 2–4 | S02 | S04 | **Offline** · Pin, reorder, hide, restore and restart | Check persistence and isolation on actual device storage. |
 | S04 Video adapter | 45% | 4–7 | S01, S02, S03 | S05, S06, S07, S08 | **Offline** · Focus and row identity adapter | Connect Kodi folders. Exercise loading, denial and revocation. |
-| S05 Discovery and refresh | 40% | 3–6 | S02, S04 | S09 | **Offline** · Creator and visibility changes | Verify public URLs, private refresh and revoked access with consent. |
+| S05 Discovery and refresh | 40% | 3–6 | S02, S04 | S09 | **Offline** · Creator, visibility and lost search alias checks | Verify public URLs, private refresh and revoked access with consent. |
 | S06 Performance and artwork | 30% | 4–7 | S04 | S09 | **Offline** · Bounded visible rows and fixture timing | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
-| S07 Details and return | 60% | 4–7 | S04, P06, D06 | S09 | **Offline** · Recording player, resume, Next and subtitle guards | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |
+| S07 Details and return | 60% | 4–7 | S04, P06, D06 | S09 | **Offline** · Dispatch-bound resume and subtitle checks, Next | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |
 | S08 Kodi integration | 0% | 7–12 | S04 | S09 | **Pending** · No installable skin manifest | Supply licensed fonts, windows, settings, accessibility, packaging and a safe switch back. |
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |

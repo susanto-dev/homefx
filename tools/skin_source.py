@@ -1,4 +1,5 @@
 """One offline Home personal source rehearsal per synthetic profile."""
+from inspect import getattr_static
 from time import monotonic_ns
 
 from tools.direct_selection import _title
@@ -8,6 +9,9 @@ from tools.skin_episodes import EpisodeChoice
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
 from tools.source_discovery import SourceDiscovery
+
+
+_READ_FILE = FixtureRecorder.getPlayingFile
 
 
 class SkinSource:
@@ -72,6 +76,45 @@ class SkinSource:
                     and not callbacks.terminal_captured)
         except Exception:
             return False
+
+    def _recording_guard(self, callbacks):
+        """Pin the original card, dispatch and local file across a manual control."""
+        menu, binding, rows = self._menu, self._return, self._rows
+        if (callbacks is None or binding is None or callbacks is not binding[0]
+                or callbacks is not self.local_callbacks):
+            return None
+        session = menu._local
+        card = binding[1]
+        scope = self._scope
+        # A replacement reader can report the same file. Use the binding
+        # captured when the recorder first received this dispatch.
+        selection, recorder, reader, owner = callbacks._timer_binding
+        fixture = selection._selected._fixture
+
+        def current():
+            # Card and shutdown probes can pump callbacks. Finish with
+            # local observations only, including any late list withdrawal.
+            try:
+                if not self.active(callbacks) or self._cancelled() is not False:
+                    return False
+                if self._rows is not rows or rows.revision is not card._revision:
+                    return False
+                if not rows._snapshot()._retains(card._row_id):
+                    return False
+            except Exception:
+                return False
+            return (self._return is binding and self._menu is menu and menu._local is session
+                    and self._scope is scope and type(menu._resume_account) is str and menu._resume_account == scope[0]
+                    and callbacks is self.local_callbacks and not callbacks.terminal_captured
+                    and callbacks._selection is session.current is selection
+                    and selection._session is owner and owner is not None and owner() is session
+                    and self._recorder is session._player is selection._player is recorder
+                    and type(recorder) is FixtureRecorder
+                    and getattr_static(recorder, 'getPlayingFile', None) is _READ_FILE
+                    and selection._playing_file is session._playing_file is reader
+                    and _READ_FILE(recorder) == fixture)
+
+        return current
 
     def _generation(self):
         if self._rows._read(lambda source: source.belongs_to(*self._scope)):

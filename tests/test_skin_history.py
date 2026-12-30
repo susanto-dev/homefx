@@ -123,6 +123,54 @@ class SkinHistoryTests(TestCase):
         self.assertEqual(self.prompt(), 'blocked')
         self.record.assert_not_called()
 
+    def restore_on_probe(self):
+        # Returning to Home can restore exclusive reporting. It cannot
+        # validate an earlier answer given while another reporter was active.
+        self.sole.return_value = True
+        return self.scope
+
+    def test_return_to_home_cannot_restore_consent_for_mark_or_removal_retry(self):
+        self.catalogue._probe = self.restore_on_probe
+
+        def collision(_):
+            self.sole.return_value = False
+            return True
+
+        self.confirm.side_effect = collision
+        self.assertEqual(self.prompt(), 'blocked')
+        self.record.assert_not_called()
+
+        self.confirm.side_effect = None
+        self.read.return_value = WATCHED
+        self.pick.return_value = 1
+        self.record.side_effect = [TimeoutError(), ActionResult('confirmed', 'removed')]
+        self.assertEqual(self.prompt(self.show, self.choice), 'pending')
+        self.assertEqual(self.history(self.show, self.choice).retry(collision), 'blocked')
+        self.record.assert_called_once()
+        self.assertEqual(self.history(self.show, self.choice).check(), 'unchanged')
+
+    def test_return_to_home_cannot_accept_receipt_or_readback_after_reporter_loss(self):
+        self.catalogue._probe = self.restore_on_probe
+        observed = replace(MOVIE, plays=((19, NOW),))
+
+        def record(*_):
+            self.sole.return_value = False
+            return ActionResult('confirmed', 'added')
+
+        def read(*_):
+            self.sole.return_value = False
+            return observed
+
+        self.record.side_effect = record
+        self.assertEqual(self.prompt(), 'pending')
+        self.read.side_effect = read
+        self.assertEqual(self.history().check(), 'pending')
+        self.read.side_effect = None
+        self.read.return_value = observed
+        self.assertEqual(self.history().check(), 'observed')
+        self.assertEqual(self.history().check(), 'idle')
+        self.record.assert_called_once()
+
     def test_restart_cannot_replay_mark_or_read_back_from_another_account_or_card(self):
         self.record.side_effect = TimeoutError()
         self.assertEqual(self.prompt(), 'pending')
