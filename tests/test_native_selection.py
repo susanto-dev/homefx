@@ -34,6 +34,25 @@ class LocalSelectionTests(unittest.TestCase):
         self.assertEqual(self.player.items, [])
         self.assertEqual(replacement.items, [])
 
+    def test_same_player_cannot_redirect_play_during_choice_or_setup(self):
+        for stage in ('picker', 'series', 'policy'):
+            with self.subTest(stage=stage):
+                self.player = RecordingPlayer()
+                selection = self.selection([source()])
+                replacement = RecordingPlayer()
+
+                def check(point):
+                    if stage == point:
+                        self.player.play = replacement.play
+                    return True
+
+                result = selection.choose(lambda _: 0 if check('picker') else -1,
+                                          recheck_series=lambda: check('series'),
+                                          local_policy=lambda: check('policy'))
+                self.assertEqual(result, PlaybackResult.CANCELLED)
+                self.assertEqual(self.player.items, [])
+                self.assertEqual(replacement.items, [])
+
     def test_reader_change_at_final_policy_check_vetoes_local_dispatch(self):
         selection = self.selection([source()])
 

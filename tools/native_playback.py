@@ -13,7 +13,7 @@ from threading import Lock
 from types import MethodType
 
 from tools.native_next import next_identity
-from tools.native_tracks import pick_track
+from tools.native_tracks import _same_control, pick_track
 
 _ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
 if _ADDON not in sys.path:
@@ -240,6 +240,10 @@ class LocalSelection:
         labels = tuple(f'Source {index} ({path[-3:].upper()})'
                        for index, path in enumerate(self._files, 1))
         try:
+            # Bind the dispatch target before the dialog, without starting
+            # the AV timeout until a source has actually been selected.
+            play = self._player.play
+            binding = getattr_static(self._player, 'play', None)
             choice = picker(labels)
         except Exception:
             return PlaybackResult.STATE_UNAVAILABLE
@@ -248,7 +252,8 @@ class LocalSelection:
             return blocked
         if type(choice) is not int or not -1 <= choice < len(labels):
             return PlaybackResult.INVALID_INPUT
-        if choice == -1 or not self._check_recording():
+        if (choice == -1 or not self._check_recording()
+                or getattr_static(self._player, 'play', None) is not binding):
             return PlaybackResult.CANCELLED
         try:
             self._selected = NativePlayback(self._player, self._attempt_id, self._generation,
@@ -268,7 +273,9 @@ class LocalSelection:
         def bound():
             # Never redirect the pick or use a detached recorder after
             # setup, series checks or the last local policy sample.
-            return (local_policy is None or local_policy() is True) and self._check_recording()
+            return ((local_policy is None or local_policy() is True) and self._check_recording()
+                    and getattr_static(self._player, 'play', None) is binding
+                    and _same_control(play, self._selected._play))
 
         result = self._selected.dispatch(self._identity, final_check=final_check, local_policy=bound)
         self._dispatched = result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN)
