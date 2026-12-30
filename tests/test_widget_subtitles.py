@@ -61,7 +61,8 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
         self.ref = self.library.widget_sources()['items'][0]['ref']
         self.movie = ListOrigin(self.ref, self.library.widget_list(self.ref), 0)
         self.tracks = ['private-file.srt', 'en', 'id']
-        self.source = WidgetSource(4, lambda: self.abort, lambda: 4, tracks=self.tracks)
+        self.generation = 4
+        self.source = WidgetSource(4, lambda: self.abort, lambda: self.generation, tracks=self.tracks)
         self.calls.clear()
 
     def choose(self, scope='local'):
@@ -214,12 +215,18 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
         self.check_last_row(search=False)
 
     def test_shutdown_in_last_row_check_blocks_search(self):
-        self.check_last_row(search=True, shutdown=True)
+        self.check_last_row(search=True, change='shutdown')
 
     def test_shutdown_in_last_row_check_blocks_setter(self):
-        self.check_last_row(search=False, shutdown=True)
+        self.check_last_row(search=False, change='shutdown')
 
-    def check_last_row(self, *, search, shutdown=False):
+    def test_generation_switch_in_last_row_check_blocks_search(self):
+        self.check_last_row(search=True, change='generation')
+
+    def test_generation_switch_in_last_row_check_blocks_setter(self):
+        self.check_last_row(search=False, change='generation')
+
+    def check_last_row(self, *, search, change='player'):
         handle = self.start()
         player = self.source._local
         guard = self.movie._guard
@@ -245,7 +252,9 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
 
         def interrupt():
             if probes.call_count == target:
-                if shutdown:
+                if change == 'generation':
+                    self.generation += 1
+                elif change == 'shutdown':
                     self.source._cancelled = lambda: True
                 else:
                     self.source._local = TrackRecorder(self.tracks)
@@ -254,7 +263,10 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
         probes.side_effect = interrupt
         choice = Mock(return_value=2)
         result = action(self.source, handle, choice, requested=True)
-        if shutdown:
+        if change == 'generation':
+            self.assertEqual(self.generation, 5)
+            self.assertTrue(self.movie.valid())
+        elif change == 'shutdown':
             self.assertTrue(self.source._cancelled())
         else:
             self.assertIsNot(self.source._local, player)
@@ -332,6 +344,27 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
         self.assertEqual(search_subtitles(self.source, handle, dialog, requested=True), 'stale')
         self.assertEqual(observed, ['busy', None])
         self.assertEqual(self.source.take_focus(handle, self.ref, fresh), 0)
+
+    def test_generation_switch_at_final_result_cannot_confirm_or_retry_a_sent_choice(self):
+        handle = self.start()
+        guard = self.movie._guard
+        probes = Mock(wraps=guard)
+        self.movie._guard = probes
+        self.assertEqual(select_subtitle(self.source, handle, lambda _: 1, requested=True), 'selected')
+        final = probes.call_count
+        probes.reset_mock()
+
+        def switch():
+            if probes.call_count == final:
+                self.generation += 1
+            return guard()
+
+        probes.side_effect = switch
+        picker = Mock(return_value=2)
+        self.assertEqual(select_subtitle(self.source, handle, picker, requested=True), 'uncertain')
+        self.assertEqual(select_subtitle(self.source, handle, picker, requested=True), 'stale')
+        picker.assert_called_once()
+        self.assertEqual(self.source._local.selected, [1, 2])
 
     def test_post_dispatch_access_loss_is_uncertain_and_never_retried(self):
         handle = self.start()

@@ -129,6 +129,12 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
     def test_last_view_check_cannot_begin_a_reader_during_shutdown(self):
         self.check_final_view('reader')
 
+    def test_generation_switch_in_last_view_check_does_not_share_title(self):
+        self.check_final_view('switch_reader')
+
+    def test_generation_switch_in_last_view_check_hides_choices_and_timing(self):
+        self.check_final_view('switch_picker')
+
     def check_final_view(self, change):
         guard = self.movie._guard
         checks = Mock(wraps=guard)
@@ -147,13 +153,15 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
 
         self.assertEqual(self.discover(local=read, picker=pick), 'cancelled')
         self.assertEqual(len(counts), 2)
-        target = counts[0 if change == 'reader' else 1]
+        target = counts[0 if change in ('reader', 'switch_reader') else 1]
         checks.reset_mock()
         self.reads.clear()
 
         def interrupt():
             if checks.call_count == target:
-                if change == 'revoke':
+                if change.startswith('switch'):
+                    self.generation += 1
+                elif change == 'revoke':
                     rows[0]['authorized'] = False
                 else:
                     self.abort = True
@@ -162,12 +170,14 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
 
         checks.side_effect = interrupt
         self.discover(local=read)
-        if change == 'revoke':
+        if change.startswith('switch'):
+            self.assertEqual(self.generation, 5)
+        elif change == 'revoke':
             self.assertFalse(rows[0]['authorized'])
         else:
             self.assertTrue(self.abort)
         self.picker.assert_not_called()
-        if change == 'reader':
+        if change in ('reader', 'switch_reader'):
             self.assertEqual(self.reads, [])
         self.assertIsNone(self.source_menu.timing.first_selectable_ns)
         self.assert_no_recording()
@@ -437,6 +447,32 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
         handle.callback('onPlayBackStopped')()
         self.assertIsNone(self.source_menu.take_focus(handle, self.ref, self.reopen().widget_list(self.ref)))
         self.assertIsNone(self.source_menu.take_focus(handle, self.ref, page))
+
+    def test_deselection_in_last_profile_check_vetoes_local_and_supplied_recording(self):
+        for scope in ('local', 'supplied'):
+            with self.subTest(scope=scope):
+                self.preferences.save('synthetic-a', ['trakt-list:1'])
+                movie = ListOrigin(self.ref, self.reopen().widget_list(self.ref), 0)
+                guard = movie._guard
+                ready = []
+
+                def refresh():
+                    guard()
+                    handle = menu.local_callbacks if scope == 'local' else menu.media_callbacks
+                    if handle is not None:
+                        ready.append(True)
+
+                def withdraw():
+                    if ready:
+                        self.preferences.save('synthetic-a', [])
+                    return 4
+
+                movie._guard = refresh
+                self.source_menu = menu = WidgetSource(4, lambda: False, withdraw)
+                self.assertNotEqual(self.discover(movie, scope=scope), 'accepted')
+                self.assertTrue(ready)
+                self.assertFalse(movie.valid())
+                self.assert_no_recording()
 
     def test_terminal_event_during_final_view_check_prevents_local_or_supplied_recording(self):
         guard = self.movie._guard

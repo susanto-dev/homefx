@@ -190,6 +190,12 @@ class WidgetProviderTrackTests(DebridFixture, TestCase):
     def test_cloud_withdrawal_on_final_generation_probe_blocks_track_change(self):
         self.check_withdrawal(cloud=True)
 
+    def test_video_generation_switch_on_last_saved_row_check_blocks_direct_track(self):
+        self.check_withdrawal(cloud=False, field='_guard', revoke='generation')
+
+    def test_video_generation_switch_on_last_saved_row_check_blocks_cloud_track(self):
+        self.check_withdrawal(cloud=True, field='_guard', revoke='generation')
+
     def test_last_saved_row_check_cannot_transfer_cloud_track_to_new_owner(self):
         self.check_withdrawal(cloud=True, field='_guard', revoke='owner')
 
@@ -221,7 +227,9 @@ class WidgetProviderTrackTests(DebridFixture, TestCase):
 
         def withdraw():
             if probe.call_count == last:
-                if revoke == 'guard':
+                if revoke == 'generation':
+                    self.generation += 1
+                elif revoke == 'guard':
                     self.movie._guard = None
                 elif revoke == 'owner':
                     self.owner = object()
@@ -236,7 +244,7 @@ class WidgetProviderTrackTests(DebridFixture, TestCase):
         picker = Mock(return_value=1)
         result = select_subtitle(self.source, handle, picker, requested=True)
         picker.assert_called_once()
-        self.assertEqual(self.movie.valid(), revoke in ('owner', 'rights'))
+        self.assertEqual(self.movie.valid(), revoke in ('owner', 'rights', 'generation'))
         self.assertEqual(player.selected, [0])
         self.assertEqual(result, 'stale')
 

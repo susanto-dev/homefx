@@ -98,7 +98,9 @@ the supplied successor and series snapshot. Keep the requested pair
 fixed across card and account checks. Read the latest series state
 after the final check so a newly watched episode cannot appear as Next.
 Recheck access to the selected row locally before display. A layout
-change or withdrawn pin requires a fresh panel.
+change or withdrawn pin requires a fresh panel. Never treat a series row as
+playable. A playable flag or a pause dated after the snapshot blocks Next
+and episode selection.
 
 [Panel tests](../tests/test_skin_panel.py) simulate a correction, revocation
 and profile change. This display does not request a source or start a player.
@@ -110,7 +112,9 @@ action opens a picker for authorized local fixtures only. For a show,
 [first choose an episode](../tools/skin_episodes.py) from an account-bound
 snapshot of aired regular episodes. A watched episode can be selected again.
 The source chooser checks the episode before and after the picker and once
-more at the recorder. A withdrawn choice cannot start another source.
+more at the recorder. After the last card and cancellation checks, validate
+the retained series again without another read. A withdrawn choice cannot
+start another source.
 An uncertain dispatch stays blocked without replay.
 
 Hold the dispatch callback handle. After its terminal event is accepted,
@@ -299,6 +303,20 @@ an earlier name may refer to a later match. Preserve that earlier position
 and collect memberships across all accessible lists. A broad last page
 still needs the whole matching set. Its peak increased by 496 bytes.
 Repeat on the target hardware before drawing conclusions about TV latency.
+
+### Preview a title shared by many lists
+
+[Search preview](../tests/test_skin_search.py) checks all current memberships
+by ID. Only the chooser needs labels for every list. Opening a preview formats
+the selected title and list header, preserving the six profile checks and
+one page read in the stable case.
+
+In a separate local comparison against `122f940`, one title appeared in
+100 synthetic lists of 100 entries each. Across two trials of 101 alternating calls per
+version, median preview times fell from 1.593–1.677 to 1.006–1.039 ms. The median of
+five separately traced allocation peaks fell from 41,168 to 19,422 bytes.
+A one-list control showed little change. This measures local preview work
+only, excluding Kodi rendering and network waits.
 
 ## Future offline entry
 

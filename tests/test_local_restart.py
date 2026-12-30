@@ -36,7 +36,8 @@ class LocalRestartTests(WidgetDirectoryFixture, TestCase):
         return LocalRestart(self.path, lambda: self.owner)
 
     def start(self, *, origin=None, fixture=FILE, position=2700):
-        self.menu = WidgetSource(4, lambda: False, lambda: 4, account=ACCOUNT)
+        self.generation = 4
+        self.menu = WidgetSource(4, lambda: False, lambda: self.generation, account=ACCOUNT)
 
         def read(title):
             return [dict(identity=title, fixture=fixture, authorized=True, generation=4)]
@@ -147,6 +148,26 @@ class LocalRestartTests(WidgetDirectoryFixture, TestCase):
         self.assertTrue(self.save(NOW + timedelta(seconds=1)))
         self.assertEqual(nested, [False, None, False, None])
         self.assertEqual(self.load().position, 3000)
+
+    def test_generation_switch_in_last_row_guard_keeps_previous_stop(self):
+        self.start()
+        self.stop()
+        self.assertTrue(self.save())
+        self.start(position=3200)
+        self.stop()
+        guard = self.movie._guard
+        checks = []
+
+        def switch():
+            checks.append(True)
+            if len(checks) == 2:
+                self.generation = 5
+            return guard()
+
+        self.movie._guard = switch
+        self.assertFalse(self.save(NOW + timedelta(seconds=1)))
+        self.assertEqual(self.generation, 5)
+        self.assertEqual(self.load().position, 2700)
 
     def test_cancellation_in_last_row_guard_vetoes_save(self):
         self.start()

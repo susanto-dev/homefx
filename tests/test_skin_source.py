@@ -147,6 +147,28 @@ class SkinSourceTests(TestCase):
         self.assertEqual(self.source.recorded, ())
         self.assertEqual(self.choose(), 'busy')
 
+    def test_final_shutdown_poll_cannot_replace_episode_before_picker_or_recorder(self):
+        for boundary in (2, 4):
+            with self.subTest(boundary=boundary):
+                view = SeriesSnapshot('viewer', 4, datetime(2026, 12, 1, tzinfo=timezone.utc),
+                                      [row(EPISODE, False, 44)])
+                read = Mock(return_value=view)
+                choice = choose_episode(self.rows, self.show, read, lambda _: 0)
+                read.reset_mock()
+                self.picker.reset_mock()
+
+                def poll():
+                    if read.call_count == boundary:
+                        view.series[0]['trakt_id'] = 45
+                    return False
+
+                self.source = SkinSource(self.rows, poll)
+                result = self.choose(selection=self.show, identity=choice, local=[local(EPISODE)])
+                self.assertNotEqual(result, 'accepted')
+                self.assertEqual(self.picker.call_count, int(boundary == 4))
+                self.assertEqual(read.call_count, boundary)
+                self.assertEqual(self.source.recorded, ())
+
     def test_cancel_during_episode_read_before_menu_or_record(self):
         for stop_at in (2, 4):
             with self.subTest(stop_at=stop_at):

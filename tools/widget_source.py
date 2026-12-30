@@ -122,6 +122,14 @@ class WidgetSource:
         generation = menu._current()
         return self._menu is menu and type(generation) is int and generation == self._generation
 
+    def _view_current(self, origin, menu):
+        # Recheck the live probes as well as the original menu. Either
+        # side may be replaced while the saved view processes callbacks.
+        def owned():
+            return self._owned() and self._generation_current(menu)
+
+        return origin.valid(final_check=owned)
+
     def _cloud_owned(self):
         return self._cloud.current_owner() is self._cloud.owner and self._same_account()
 
@@ -354,8 +362,11 @@ class WidgetSource:
             def confirmed():
                 # Keep profile access at the interaction boundaries, outside
                 # the high-frequency native player and callback polls.
-                if (not self._owned() or not origin.valid() or not self._owned()
-                        or next_guard is not None and (next_guard() is not True or not self._owned())
+                def retained():
+                    return (self._owned() and (next_guard is None or next_guard() is True and self._owned())
+                            and self._generation_current(menu))
+
+                if (not self._owned() or not origin.valid(final_check=retained)
                         or self._menu is not menu or self._local is not recorder or self._media is not media
                         or self._sink is not sink or menu._local._player is not recorder
                         or menu._media_player is not media or menu._media._player._player is not media):
@@ -366,7 +377,7 @@ class WidgetSource:
             def view_current():
                 # A saved-view check can cancel discovery or revoke an earlier
                 # grant. Do not expose the title or count a choice in that case.
-                return (origin.valid() and _playback_interruption(self._stopped) is None
+                return (self._view_current(origin, menu) and _playback_interruption(self._stopped) is None
                         and self._same_account())
 
             def reader(group, callback):
@@ -375,7 +386,8 @@ class WidgetSource:
                 def guarded(identity):
                     # The last owner or Next probe may withdraw this saved
                     # view. Finish locally before handing a title to a reader.
-                    if not confirmed() or not view_current():
+                    if (not confirmed() or _playback_interruption(self._stopped) is not None
+                            or not self._same_account()):
                         self._lost = True
                         raise ValueError('stale')
                     return read(identity)
@@ -419,7 +431,7 @@ class WidgetSource:
                             # Bracket that probe with saved-row checks before
                             # the non-pumping grant and rights snapshots.
                             and view_current() and self._owned() and view_current()
-                            and self._generation_current(menu) and self._grant_current()
+                            and self._grant_current()
                             and self._cloud_owned()
                             and self._cloud.authorized(title.copy(), reference) is True
                             and self._same_account() and attached())

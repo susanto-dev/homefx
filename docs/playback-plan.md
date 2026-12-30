@@ -563,14 +563,14 @@ Only the in-memory append runs under the capture lock. A lost start
 acknowledgment never authorizes replay or a second resolution. Real Kodi
 callback attribution still requires separate device evidence.
 
-An authorized local fixture or directly playable fabricated link can
-reach the recorder. An [existing Cloud download](#existing-cloud-download-from-video)
-requires a separate confirmation. Failed reads stay unknown. Host and
-cloud choices cannot fall through to another source. The reader, picker and recorder
-boundaries check the saved selection and mutable grants. The harness
-must use pure synchronous owner and cancellation probes. Preserve the
-callback handle from dispatch and supply fresh rows after terminal
-delivery. A new choice supersedes an unclaimed return.
+Record authorized local fixtures or fabricated direct links. Confirm
+[Cloud downloads](#existing-cloud-download-from-video) separately.
+Failed reads stay unknown. No Host or Cloud fallback. Check selection and
+grants at read, pick and dispatch. Keep owner and cancellation probes pure.
+Discovery, resume, subtitles, history, lists and stops check Video generation
+after the view poll, then recheck the trusted local library snapshot.
+Keep the dispatch handle and supply fresh rows after termination.
+A new choice supersedes an unclaimed return.
 
 ### Existing Cloud download from Video
 

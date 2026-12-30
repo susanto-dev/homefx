@@ -73,7 +73,8 @@ class EpisodeChoiceTests(TestCase):
         picker = Mock()
         for change in (dict(show_id=999), dict(show_trakt_id=2), dict(trakt_id=31), dict(trakt_id=True),
                        dict(id='trakt:episode:31'), dict(season=2, episode=3), dict(watched=None),
-                       dict(episode=True), dict(aired_unwatched=False), dict(release_at=self.future['release_at'])):
+                       dict(episode=True), dict(aired_unwatched=False), dict(release_at=self.future['release_at']),
+                       dict(playable=True), dict(last_played=self.now + timedelta(seconds=1), progress=12)):
             self.read.return_value = replace(self.view, series=[self.earlier, dict(self.following, **change)])
             self.assertIsNone(self.choose(picker))
         for series in ([], [self.future], [dict(self.following, season=0)], [self.earlier] * 5001):

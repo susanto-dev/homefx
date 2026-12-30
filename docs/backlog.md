@@ -14,7 +14,8 @@ to existing items. Downloads stay deferred.
   and handoff. Compare requests, memory, focus and cancellation.
   Keep audits off startup.
 - **R5** — [Discovery](../tests/test_source_discovery.py) blocks search
-  on view loss. A changed empty list or clock failure blocks automatic search.
+  on view loss. A profile switch blocks title reads and the picker.
+  A changed empty list or clock failure blocks automatic search.
 - **G02, G03, Q01, Q02, R02, R03** — Follow the [brand and release review](security.md#brand-and-release-review).
   Public guide wording verified after #285. Keep artwork rights,
   third-party terms and the R7 licence decision open.
@@ -47,9 +48,8 @@ on both routes. Recheck saved rows and recorder identity before reads, prompts a
 Keep local bookmarks local. Verify landing, subtitles, focus and
 cancellation separately on Android.
 P04 and P05 also cover [a measured local stop across a simulated restart](playback-plan.md#reopen-a-local-recording-after-restart).
-Withdrawal or a recorder swap blocks [stop saves](../tests/test_widget_local_restart.py),
-completion and [Next](../tests/test_widget_next_choice.py). A newer stop
-cancels stale resume prompts. Verify offline resume on the Galaxy S23
+[Last-view checks](../tests/test_widget_target.py) block stale history, list,
+subtitle, stop and resume actions after profile changes. Verify offline resume on the Galaxy S23
 after approval. Managed copies remain deferred.
 R9C also [compares a reopened stop](../tests/test_widget_restart_comparison.py)
 with a separate synthetic Trakt observation when available. A newer local
@@ -67,13 +67,12 @@ D05 rechecks the saved row and grant before Cloud recording.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 have offline prototypes.
-[Local Search](skin-plan.md#search-a-title-and-preview-its-lists) finds titles and previews
-accessible lists before pinning.
+[Local Search](skin-plan.md#search-a-title-and-preview-its-lists) previews by ID without formatting other lists.
 S04 maps focus to synthetic playlist rows. [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
 check explicit public previews, withdrawn pins and visible rows.
 [Home windows](skin-plan.md#measure-the-first-home-row) scan headers once while stable.
 Verify [search](skin-plan.md#measure-local-title-search) timing on TV.
-[S07](skin-plan.md#return-from-details) rechecks the selected title and Next after profile changes.
+[S07](skin-plan.md#return-from-details) rejects future pauses and withdrawn episodes.
 [R5 personal discovery](skin-plan.md#choose-a-personal-source-from-home) now measures scoped and combined
 fixture reads from Home. External discovery and real playback remain disabled.
 [Explicit local selection](skin-plan.md#record-a-local-choice) now exercises the recording player

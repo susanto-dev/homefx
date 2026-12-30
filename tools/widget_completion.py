@@ -57,8 +57,9 @@ class WidgetCompletion:
         callbacks, origin = binding
         # The view guard can switch profiles and the generation probe can
         # withdraw the saved row. Recheck the row before the pure flags.
-        return (origin.valid() and source._owned() and origin.valid()
-                and source._generation_current(self._menu) and not source._stopped()
+        return (origin.valid() and source._owned()
+                and source._view_current(origin, self._menu)
+                and not source._stopped()
                 and source._same_account()
                 and source._return is binding and callbacks is source.local_callbacks
                 and (not callbacks.terminal_captured or callbacks.terminal_accepted)

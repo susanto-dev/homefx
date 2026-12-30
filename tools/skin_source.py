@@ -130,14 +130,14 @@ class SkinSource:
             return True
         return self._check is not None and not self._check()
 
-    def _identity(self, selection, identity):
+    def _identity(self, selection, identity, *, final_check=None):
         kind, key, _ = selection.card(self._rows)
         if kind == 'movie':
             title = _title(identity)
-            if title == {'kind': 'movie', 'trakt_id': key}:
+            if title == {'kind': 'movie', 'trakt_id': key} and (final_check is None or final_check()):
                 return title
         elif kind == 'show' and type(identity) is EpisodeChoice:
-            title = _title(identity.identity(self._rows, selection))
+            title = _title(identity.identity(self._rows, selection, final_check=final_check))
             if title and title.get('show_trakt_id') == key:
                 return title
         return None
@@ -193,11 +193,13 @@ class SkinSource:
                 selection.card(self._rows)
                 return granted()
 
+            def finish():
+                return current() and self._cancelled() is False and granted()
+
             def confirmed():
-                # The series reader can process cancellation while rebuilding
-                # its snapshot. Recheck the card and grant after it returns.
-                return (not self._stopped() and self._identity(selection, identity) == title
-                        and current() and self._cancelled() is False and granted())
+                # Keep the final card and cancellation polls inside the
+                # episode check so a late series correction can veto dispatch.
+                return not self._stopped() and self._identity(selection, identity, final_check=finish) == title
 
             def pick(*args):
                 if not confirmed():

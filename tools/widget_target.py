@@ -23,6 +23,7 @@ class WidgetTarget:
         except PreferencesError:
             raise ValueError('invalid_target') from None
         self._source, self._origin = source, origin
+        self._menu, self._cancelled = source._menu, source._cancelled
         self._scope = source._account, source._generation
         self._item = origin._item
         self._checking = Lock()
@@ -54,10 +55,12 @@ class WidgetTarget:
             return None
         try:
             source = self._source
-            # The last generation or cancellation check can withdraw the saved row. Observe it
-            # again before disclosing history, submitting or accepting a reply.
+            # An owner probe can withdraw the saved row. The final view check
+            # can in turn switch profiles or cancel. Finish with the original
+            # menu and pure flags before sharing history or recording a change.
             if (not self._lost and source._owned() and self._origin.valid() and source._owned()
-                    and self._origin.valid() and source._same_account()
+                    and source._view_current(self._origin, self._menu)
+                    and self._cancelled() is False and source._same_account()
                     and self._origin._item is self._item and type(source._account) is str
                     and (source._account, source._generation) == self._scope):
                 return self._scope
