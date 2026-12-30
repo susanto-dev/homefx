@@ -28,8 +28,8 @@ You need:
 - Android TV or Google TV with **Kodi 21.2** already installed, a working remote,
   internet access and enough free storage for an add-on installation.
 - Access to Kodi settings. The wording or position of settings can vary with your skin.
-- Your existing skin. The widget example targets **Arctic Zephyr Reloaded 3.0.3**
-  with a vertical multi-widget layout. HomeFX does not install or distribute it.
+- Keep your current skin. HomeFX works through Kodi folders. Adding a home
+  row is optional and requires a skin that supports custom widgets.
 
 You do not need a Trakt or Real-Debrid account to try this preview. Do not enter
 account credentials or tokens into the File manager source or a plugin URL.
@@ -233,9 +233,10 @@ operation works. See the [detailed TV checklist](https://github.com/susanto-dev/
 
 ## 6. Put a demo list on your existing home screen
 
-The following is an **unverified setup path** for Arctic Zephyr Reloaded 3.0.3 with
-a vertical multi-widget layout. The exact skin settings and heading behavior still
-need a real-TV check; keep your current layout and other widget sources.
+These optional steps describe a vertical multi-widget layout. Keep your current
+skin and other widget sources. If there is no widget editor, open the same list
+from **Video add-ons → HomeFX Preview → Widget sources**. The exact settings
+and heading behavior still need a TV check.
 
 ### Choose lists in HomeFX
 
@@ -249,7 +250,7 @@ This selection controls HomeFX's offered lists. **It does not create a skin row.
 
 1. Open your skin's settings for editing the home menu and its widgets. Find the
    widget source selector for the home-menu item you want to use. Exact labels
-   vary; this guide does not assume a tested sequence of Arctic settings screens.
+   vary by skin and language.
 2. Add a row or edit a row you are willing to change. Browse **Video add-ons →
    HomeFX Preview → Widget sources**, then choose the desired demo list folder.
 3. If offered, choose the skin's poster/thumbnail presentation. Save the skin change

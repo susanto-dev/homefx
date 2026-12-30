@@ -3,7 +3,7 @@
 ## Development Video on Kodi 21.2
 
 **First check — one saved row after restart.** Keep the working login, saved
-lists and Arctic Zephyr Reloaded 3.0.3 layout. The owner already opened a
+lists and current home layout. The owner already opened a
 saved list with over 100 movies in Development Video. The synthetic storage
 check and the separate program's account tests also passed. This check asks
 whether the skin restores that row and its focus.

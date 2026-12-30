@@ -115,8 +115,8 @@ episode. No real account is needed for embedded tracks.
 
 ## Evidence boundary
 
-On 2026-12-27 the [Kodi Omega mirror](https://mirrors.kodi.tv/addons/omega/service.subtitles.opensubtitles-com/)
-listed [OpenSubtitles.com 1.0.90](https://mirrors.kodi.tv/addons/omega/service.subtitles.opensubtitles-com/service.subtitles.opensubtitles-com-1.0.90.zip).
+On 2026-12-27 the Kodi Omega mirror
+listed OpenSubtitles.com 1.0.90.
 The archive measured 465,613 bytes with SHA-256
 `e327c92ac9d09bfcb2330eb217a15632b3b04d655ccf064aaf8a33e3f04c7660`.
 The manifest declares `service.subtitles.opensubtitles-com`, the

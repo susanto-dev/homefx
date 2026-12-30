@@ -94,7 +94,7 @@ fully restart Kodi, retaining your current login and saved lists.
 
 Open **Widget folders → Upcoming episodes (personal calendar)**. Choose the first
 folder for the whole personal calendar or **Personal calendar — selected shows only**
-for the filtered row. In Arctic Zephyr Reloaded's widget source chooser, enter
+for the filtered row. In your skin's widget source chooser, enter
 that terminal folder and select **Use as widget**. HomeFX does not create the skin row itself.
 See [the source-verified skin steps](widget-setup.md).
 

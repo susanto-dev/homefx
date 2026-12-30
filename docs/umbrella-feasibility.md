@@ -20,14 +20,14 @@ Never switch providers automatically.
 
 ## 2. Source snapshot and licence
 
-On 2026-12-24 the [Omega index](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/d5c195e4506ca0d3ed6d47235a5039b2fbc83e89/omega/zips/addons.xml)
-and [manifest](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/d5c195e4506ca0d3ed6d47235a5039b2fbc83e89/omega/plugin.video.umbrella/addon.xml)
+On 2026-12-24 the Omega index (`omega/zips/addons.xml`)
+and manifest (`addon.xml`)
 both identified `plugin.video.umbrella` **6.8.04**. The previous inspection
-covered [6.8.00](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/e4f24004462d22757d375ebbea0bad26e9d983cc/omega/plugin.video.umbrella/addon.xml).
+covered 6.8.00 at `e4f24004462d22757d375ebbea0bad26e9d983cc`.
 Recheck the installed version before relying on these observations.
 
-- Upstream revision `d5c195e4506ca0d3ed6d47235a5039b2fbc83e89`.
-- [Omega ZIP](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/d5c195e4506ca0d3ed6d47235a5039b2fbc83e89/omega/zips/plugin.video.umbrella/plugin.video.umbrella-6.8.04.zip)
+- Upstream repository `umbrellaplug/umbrellaplug.github.io`, revision `d5c195e4506ca0d3ed6d47235a5039b2fbc83e89`.
+- Omega ZIP
   measured 14,261,828 bytes. SHA-256
   `f1a599721c53d6c35c180734d5d004461979833c7f8b397e69aa617892eb1da4`.
 - Compared each archive member below with the same relative path under
@@ -38,23 +38,23 @@ Recheck the installed version before relying on these observations.
   files and establishes neither package authenticity nor TV compatibility.
 
 The manifest declares Python API 3.0.0, requests and optional YouTube. It
-declares GPL version 3 and includes the [GPLv3 text](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/d5c195e4506ca0d3ed6d47235a5039b2fbc83e89/omega/plugin.video.umbrella/LICENSE.txt).
+declares GPL version 3 and includes the GPLv3 text (`LICENSE.txt`).
 Keep the installation separate. Do not redistribute that source as MIT-only.
 Any bundling or code reuse needs an exact-file provenance, dependency and
 licence review.
 
 ## 3. Observed routing contract
 
-The [entry point](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/d5c195e4506ca0d3ed6d47235a5039b2fbc83e89/omega/plugin.video.umbrella/umbrella.py#L7-L10)
+The entry point (`umbrella.py#L7-L10`)
 passes Kodi's query argument to the router. These observations describe
 6.8.04 internals. No supported minimal external parameter set was established.
 
 | Feature | Observed behavior | HomeFX implication |
 |---|---|---|
-| Dispatch | The [router](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/d5c195e4506ca0d3ed6d47235a5039b2fbc83e89/omega/plugin.video.umbrella/resources/lib/modules/router.py#L1671-L1685) handles matching playlist entries in `play_Item` before source lookup. `play_info` skips that step. [Legacy play](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/d5c195e4506ca0d3ed6d47235a5039b2fbc83e89/omega/plugin.video.umbrella/resources/lib/modules/router.py#L1813-L1815) supports older stream files. | These actions have different queue semantics. Never try a second route after an uncertain first dispatch. |
-| Identity | [Source selection](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/d5c195e4506ca0d3ed6d47235a5039b2fbc83e89/omega/plugin.video.umbrella/resources/lib/modules/sources.py#L144-L166) treats an absent show title as a movie and can look up missing metadata using IMDb, TMDb and TVDb IDs. | [HomeFX widget IDs](../addons/plugin.video.homefx/resources/lib/trakt_widget_ui.py#L83-L93) include Trakt and sometimes TMDb. An episode's parent show TMDb ID is distinct from the episode ID. Never substitute a Trakt ID or infer missing identity from a filename. |
-| Sources | [Provider and queue checks](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/d5c195e4506ca0d3ed6d47235a5039b2fbc83e89/omega/plugin.video.umbrella/resources/lib/modules/sources.py#L85-L119) can return a notification when providers are missing or reuse a pre-resolved episode. | A dispatched request proves neither correct content nor playback. Check the title, year, show identity and episode numbering independently. |
-| Resume | The [player](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/d5c195e4506ca0d3ed6d47235a5039b2fbc83e89/omega/plugin.video.umbrella/resources/lib/modules/player.py#L312-L316) consults Kodi's resume argument and its own bookmark logic. | Let Umbrella handle the prompt. HomeFX must not issue a second seek or resume decision. |
+| Dispatch | The router (`resources/lib/modules/router.py#L1671-L1685`) handles matching playlist entries in `play_Item` before source lookup. `play_info` skips that step. Legacy play (`resources/lib/modules/router.py#L1813-L1815`) supports older stream files. | These actions have different queue semantics. Never try a second route after an uncertain first dispatch. |
+| Identity | Source selection (`resources/lib/modules/sources.py#L144-L166`) treats an absent show title as a movie and can look up missing metadata using IMDb, TMDb and TVDb IDs. | [HomeFX widget IDs](../addons/plugin.video.homefx/resources/lib/trakt_widget_ui.py#L83-L93) include Trakt and sometimes TMDb. An episode's parent show TMDb ID is distinct from the episode ID. Never substitute a Trakt ID or infer missing identity from a filename. |
+| Sources | Provider and queue checks (`resources/lib/modules/sources.py#L85-L119`) can return a notification when providers are missing or reuse a pre-resolved episode. | A dispatched request proves neither correct content nor playback. Check the title, year, show identity and episode numbering independently. |
+| Resume | The player (`resources/lib/modules/player.py#L312-L316`) consults Kodi's resume argument and its own bookmark logic. | Let Umbrella handle the prompt. HomeFX must not issue a second seek or resume decision. |
 
 ## 4. Bounded TV experiment
 
@@ -76,10 +76,10 @@ links, tokens, viewing history and raw logs. No full Kodi backup is needed.
 ## 5. Playback ownership and security
 
 Umbrella added a Trakt read-only setting after the previous inspection.
-Its [Trakt module](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/d5c195e4506ca0d3ed6d47235a5039b2fbc83e89/omega/plugin.video.umbrella/resources/lib/modules/trakt.py#L629-L631)
-checks `trakt.readonly`. The [player](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/d5c195e4506ca0d3ed6d47235a5039b2fbc83e89/omega/plugin.video.umbrella/resources/lib/modules/player.py#L1080-L1101)
+Its Trakt module (`resources/lib/modules/trakt.py#L629-L631`)
+checks `trakt.readonly`. The player (`resources/lib/modules/player.py#L1080-L1101`)
 gates automatic Trakt reporting separately from other services. The
-[changelog](https://github.com/umbrellaplug/umbrellaplug.github.io/blob/d5c195e4506ca0d3ed6d47235a5039b2fbc83e89/omega/plugin.video.umbrella/changelog.txt#L24-L25)
+changelog (`changelog.txt#L24-L25`)
 explicitly allows manual watched changes. Avoid manual changes and check
 other services and Kodi add-ons independently. If reporting cannot be
 isolated, stop before starting media.

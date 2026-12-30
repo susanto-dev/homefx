@@ -100,9 +100,10 @@ even when the title is outside your lists.
 
 ## Add one row
 
-These English labels are from **Arctic: Zephyr - Reloaded 3.0.3**, using
-a vertical multi-widget layout on Kodi 21.2. They still need checking on
-the TV. Language and Skin Shortcuts version can change the labels.
+Keep your current skin. If it has no widget editor, open the folder in
+HomeFX Development Video instead. The English labels below describe one
+vertical multi-widget layout on Kodi 21.2. They vary by skin and language
+and still need checking on the TV.
 
 1. Go to **Skin settings → Home → Customise home menu**.
 2. Select the menu item for your row. Open **Widgets** and choose a free

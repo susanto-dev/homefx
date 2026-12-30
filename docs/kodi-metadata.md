@@ -22,7 +22,7 @@ unchanged. Public Preview/Production live routes remain inactive.
 
 The owner identified **TMDb Helper 5.4.16**, add-on ID
 `plugin.video.themoviedb.helper`, from Kodi's add-on repository. The exact
-[official 5.4.16 archive](https://mirrors.kodi.tv/addons/nexus/plugin.video.themoviedb.helper/plugin.video.themoviedb.helper-5.4.16.zip)
+official 5.4.16 archive
 was inspected on 14 November 2026. SHA-256:
 `fdd9d9e4b77d1e1db6b1c6f42c72b562039233f5a8322f53d5d950d9a46e6e1a`.
 Its manifest declares GPL-3.0-or-later and includes the GPLv3 licence text.
@@ -76,6 +76,6 @@ cache benefit or speed improvement is claimed. Direct TMDB integration remains
    only correct/incorrect/no visible change and approximate timings. Do not share
    private titles/list names, history, tokens, profile paths or full backups.
 
-Actual Helper/skin interaction is unverified on the target Kodi 21.2 / Arctic
-Zephyr Reloaded 3.0.3 setup. A useful next decision depends on that observation;
+Actual Helper/skin interaction is unverified on the existing Kodi 21.2
+setup. A useful next decision depends on that observation;
 HomeFX must not add a custom skin or a bulk Helper lookup loop on assumption.

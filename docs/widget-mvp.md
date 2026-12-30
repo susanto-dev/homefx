@@ -4,8 +4,8 @@ The root entry is **Widget folders (choose in your skin)**, shortened below to
 **Widget folders**. **Widget setup help** is available alongside it.
 
 The next device milestone is **one existing real list in one row**, using HomeFX
-Development Video and the installed Kodi 21.2 / Arctic: Zephyr - Reloaded 3.0.3
-vertical multi-widget layout. Start with the already saved list; then test
+Development Video and the existing Kodi 21.2 vertical multi-widget layout.
+Start with the already saved list, then test
 a second row and the movie/show views. [Widget setup](widget-setup.md) gives the
 folder-picker steps. HomeFX selection and skin row configuration are separate.
 
@@ -165,13 +165,13 @@ Real-Debrid, remote writes, scrobbling or replacement skin.
 
 ## Skin source and license evidence
 
-Source inspection is read-only. No upstream skin code, artwork, fonts or other
-assets are included in HomeFX. The paths and English labels above are supported by
+The version below identifies a personal compatibility check only. HomeFX
+does not require a skin change or distribute the inspected packages.
+HomeFX includes no upstream skin code, artwork, fonts or other assets. The paths and English labels above are supported by
 source; the installed TV's picker, heading clicks, focus, Back, restart and timing
 remain **untested until reported**.
 
-- The [official Kodi Omega archive listing](https://mirrors.kodi.tv/addons/omega/skin.arctic.zephyr.mod/)
-  serves [skin.arctic.zephyr.mod 3.0.3](https://mirrors.kodi.tv/addons/omega/skin.arctic.zephyr.mod/skin.arctic.zephyr.mod-3.0.3.zip).
+- The inspected Kodi Omega skin was version 3.0.3.
   Inspected archive SHA-256:
   `1ec00396d43a3bf35a7699639bbbcb0c7701c457e71825ecc11bb8ec42573a7e`.
   Its `addon.xml` identifies `skin.arctic.zephyr.mod`, version `3.0.3`, name
@@ -187,10 +187,10 @@ remain **untested until reported**.
 - The skin archive's manifest abbreviates the license as **Creative Commons Non
   Commercial 3.0 License**. Its `LICENSE.txt` explicitly names **Creative Commons
   Attribution-NonCommercial-ShareAlike 3.0 Unported**
-  ([CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/)). The
-  manifest links the [upstream source repository](https://github.com/beatmasterRS/skin.arctic.zephyr.mod).
-  This inspection does not license copying its assets into HomeFX.
-- The [official Omega Skin Shortcuts 2.0.3 archive](https://mirrors.kodi.tv/addons/omega/script.skinshortcuts/script.skinshortcuts-2.0.3.zip)
+  ([CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/)).
+  Keep its code, layout, fonts and assets out of HomeFX. See the
+  [original design decision](decisions.md#original-homefx-identity).
+- The Kodi Omega Skin Shortcuts 2.0.3 archive
   was inspected for picker behavior. Its `resources/lib/skinshorcuts/library.py`
   `explorer` adds **Use as widget** to the current folder in widget mode and stores
   that folder as `widgetPath`. In menu mode the action is **Create menu item to
