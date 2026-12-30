@@ -182,6 +182,22 @@ class WidgetCloudTests(DebridFixture, TestCase):
         self.assertEqual(self.source._account, 'synthetic-b')
         self.assertEqual(self.source.cloud_recorded, ())
 
+    def test_last_authorization_cannot_transfer_recording(self):
+        self.load()
+        original = self.source._sink
+
+        def switch(*_):
+            if self.source.cloud_callbacks is not None and self.source._preparing is None:
+                self.source._sink = FixtureRecorder()
+            return True
+
+        self.rights.side_effect = switch
+        self.assertNotEqual(self.discover(), 'accepted')
+        self.assertIsNot(original, self.source._sink)
+        self.assertEqual(original.items, [])
+        self.assertIsNone(original.confirm)
+        self.assertEqual(self.source.cloud_recorded, ())
+
     def test_owner_change_after_stop_prevents_focus(self):
         self.load()
         self.assertEqual(self.discover(), 'accepted')

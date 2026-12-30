@@ -241,12 +241,12 @@ Simulated waits exclude picker time. External calls count reader invocations.
 | Cloud only | 90 ms | 90 ms | 90 ms | 0 |
 | Full menu, then request alternatives | 4 ms | 100 ms | 800 ms | 1 manual |
 | Confirmed absence with external results | None | 800 ms | 800 ms | 1 automatic |
+| Empty local list changes during Cloud read | None | None | 100 ms | 0 |
+| Same change, then explicit search | None | 800 ms | 800 ms | 1 manual |
 | Cloud timeout, no alternative requested | None | None | 510 ms | 0 |
 
-An explicit source scope reads only that group. An empty or unknown
-result never broadens that request. The full menu waits for the other personal readers even when local
-media matches early. On TV, measure that delay separately from provider
-resolution and playback startup.
+One scope reads only its group. The full menu waits for all personal
+readers. Measure that wait separately from resolution and startup on TV.
 
 ### Source selection scenarios
 
@@ -657,6 +657,8 @@ session, callback and recorder even for identical files. A position
 never authorizes access or a seek.
 Verify restart, storage isolation and landing separately on device.
 
+Keep the original recorder through stop storage, reporting and Next.
+A replacement cannot spend a prior approval or erase the pause.
 When reporting the terminal event in the rehearsal, pass the same private
 checkpoint to [WidgetCompletion](../tools/widget_completion.py) with the
 verified edition and UTC activity time. Only a newer confirmed watched

@@ -31,6 +31,10 @@ class SkinSource:
         self._menu = SourceDiscovery(self._scope[1], self._stopped, self._generation, clock=clock,
                                      local_player=self._recorder, media_player=self._media,
                                      resume_account=self._scope[0])
+        # Serialize the final append with terminal capture, including a
+        # notification pumped inside the last card or shutdown probe.
+        self._recorder.current_handle = lambda: self.local_callbacks
+        self._media.current_handle = lambda: self.media_callbacks
 
     @property
     def timing(self):
@@ -166,6 +170,7 @@ class SkinSource:
             return 'invalid'
         if not self._lock.acquire(blocking=False):
             return 'busy'
+        menu, recorder, media = self._menu, self._recorder, self._media
         try:
             if self._cancelled() is not False:
                 return 'cancelled'
@@ -176,7 +181,9 @@ class SkinSource:
 
             def granted():
                 # No callback after the final cancellation probe.
-                return (self._rows.revision is selection._revision
+                return (self._menu is menu and self._recorder is recorder is menu._local._player
+                        and self._media is media is menu._media_player is menu._media._player._player
+                        and self._rows.revision is selection._revision
                         and self._rows._snapshot()._retains(selection._row_id)
                         and (type(identity) is EpisodeChoice or _title(identity) == title)
                         and grants.current())
@@ -201,10 +208,9 @@ class SkinSource:
                 return answer
 
             self._check = current
-            self._recorder.confirm = confirmed
-            self._media.confirm = confirmed
+            recorder.confirm = media.confirm = confirmed
             previous = self.media_callbacks
-            status, _ = self._menu.choose(
+            status, _ = menu.choose(
                 title, scope=scope, local=grants.wrap('local', local),
                 supplied=grants.wrap('supplied', supplied), cloud=grants.wrap('cloud', cloud), picker=pick)
             if status == 'accepted':
@@ -215,7 +221,7 @@ class SkinSource:
             # Fixture failures cannot leak private labels or paths.
             return 'unavailable'
         finally:
-            self._recorder.confirm = self._media.confirm = None
+            recorder.confirm = media.confirm = None
             self._check = None
             self._lock.release()
 

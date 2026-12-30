@@ -17,6 +17,8 @@ class PersonalTimingTests(unittest.TestCase):
                 ('personal', 4, 100, 100, 100, 0, 0),
                 ('alternatives', 4, 100, 100, 800, 0, 1),
                 ('absent', None, None, 800, 800, 1, 0),
+                ('refreshed', None, None, None, 100, 0, 0),
+                ('refreshed_manual', None, None, 800, 800, 0, 1),
                 ('cloud_timeout', None, None, None, 510, 0, 0),
                 ('timeout_manual', None, None, 1210, 1210, 0, 1)):
             with self.subTest(scenario=name):

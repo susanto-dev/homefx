@@ -32,12 +32,12 @@ class WidgetCompletion:
         self._restart = restart
         self._exclusive = exclusive
         self.local_retired = None
-        self._binding = None
+        self._binding = self._attached = None
         self._approved = None
         self._session = source._menu._local
 
         def before_submit(title, generation, attempt, sample):
-            return self._current() and unmodified(title, generation, attempt, sample) is True
+            return self._current() and unmodified(title, generation, attempt, sample) is True and self._attached()
 
         self._review = CompletionReview(self._session, exclusive=self._current, played_through=played_through,
                                         unmodified=unmodified, outcome=outcome, restart=restart,
@@ -62,7 +62,8 @@ class WidgetCompletion:
                 and (not callbacks.terminal_captured or callbacks.terminal_accepted)
                 and type(source._account) is str and source._account == self._account
                 and self._exclusive() is True and (self._restart is None
-                    or self._restart.matches(self._account, source._generation) is True))
+                    or self._restart.matches(self._account, source._generation) is True)
+                and self._attached())
 
     def report(self, callbacks, *, following=None, prompt=None, local_stop=None, edition=None, at=None):
         """Return (fixture status, approved). Approval never authorizes playback.
@@ -83,6 +84,10 @@ class WidgetCompletion:
                 return 'stale', False
             self._binding = binding
             selection = self._session.current
+            self._attached = source._recording_guard(source._menu, callbacks, selection, source._local)
+            if not self._attached():
+                return 'stale', False
+
             def retire():
                 if local_stop is None:
                     return
@@ -122,7 +127,7 @@ class WidgetCompletion:
             try:
                 status, approved = _review_and_offer(self._review, selection, following.successor,
                                                     series, confirm, on_watched=retire)
-                if approved and following.retained():
+                if approved and following.retained() and self._attached():
                     self._approved = binding, selection, following
                     return status, True
                 return status, False
@@ -132,7 +137,7 @@ class WidgetCompletion:
                 with self._session._lock:
                     self._session._pending = None
         finally:
-            self._binding = None
+            self._binding = self._attached = None
             source._lock.release()
 
     def choose_next(self, callbacks, origin, *, requested, local, picker):
@@ -151,6 +156,9 @@ class WidgetCompletion:
                     or callbacks is not source.local_callbacks or previous is not self._session.current
                     or not callable(local) or not callable(picker)):
                 return 'stale'
+            if not source._recording_guard(source._menu, callbacks, previous, source._local)():
+                return 'stale'
+            _, recorder, reader, owner = callbacks._timer_binding
             sample = previous.snapshot()
             generation = previous._generation
 
@@ -163,7 +171,10 @@ class WidgetCompletion:
                         and self._review._unmodified(dict(previous._identity), generation,
                                                      previous._attempt_id, sample) is True
                         and (self._restart is None or self._restart.matches(self._account, generation)
-                             and self._restart.recovery() == 'idle'))
+                             and self._restart.recovery() == 'idle')
+                        and previous._session is owner and owner() is self._session
+                        and source._local is recorder is previous._player is self._session._player
+                        and previous._playing_file is reader is self._session._playing_file)
 
             if not policy() or not following.candidate(origin) or not policy():
                 return 'stale'

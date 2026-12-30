@@ -107,7 +107,9 @@ class LocalRestart(PrivateCheckpoint):
                 return False
             origin = binding[1]
             selection = source._menu._local.current
-            if selection._identity != origin.identity or selection._generation != source._generation:
+            attached = source._recording_guard(source._menu, callbacks, selection, source._local)
+            if (not attached() or selection._identity != origin.identity
+                    or selection._generation != source._generation):
                 return False
             fixture = selection._selected._fixture
             episode_id = origin._item[-1] if type(origin) is EpisodeOrigin else None
@@ -154,7 +156,7 @@ class LocalRestart(PrivateCheckpoint):
                         or callbacks is not source.local_callbacks or not callbacks.terminal_accepted
                         or FixtureRecorder.getPlayingFile(source._local) != fixture
                         or callbacks.sequence != selection._selected._events._sequence
-                        or source._local is not source._menu._local._player):
+                        or not attached()):
                     return False
                 if old != row:
                     self._save(row)

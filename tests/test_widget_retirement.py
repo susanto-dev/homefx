@@ -69,6 +69,24 @@ class WidgetRetirementTests(TestCase):
         self.case.outcome.assert_called_once()
         self.assert_reopened(retired=True)
 
+    def test_replaced_recorder_cannot_report_or_retire_a_pause(self):
+        fixture.swap_recorder(self.case.source)
+        self.assertFalse(self.report(offer=True)[1])
+        self.case.outcome.assert_not_called()
+        self.assert_reopened(retired=False)
+
+    def test_recorder_replaced_during_response_blocks_retirement_and_next(self):
+        def replace(*args):
+            fixture.swap_recorder(self.case.source)
+            return 'scrobble'
+
+        self.case.outcome.side_effect = replace
+        self.assertFalse(self.report(offer=True)[1])
+        self.case.prompt.assert_not_called()
+        self.report()
+        self.case.outcome.assert_called_once()
+        self.assert_reopened(retired=False)
+
     def test_uncertain_report_preserves_measured_pause(self):
         self.case.outcome.return_value = None
         self.assertEqual(self.report(), ('pending', False))

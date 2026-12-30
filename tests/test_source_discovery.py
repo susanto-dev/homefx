@@ -370,3 +370,89 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(self.choose(scope='supplied', local_only=True), 'invalid')
         self.assertEqual(self.calls, [])
         self.picker.assert_not_called()
+
+    def test_personal_match_arriving_during_cloud_read_cannot_trigger_automatic_search(self):
+        local = []
+
+        def refresh(_):
+            self.calls.append('cloud')
+            self.now += 100
+            local.append(row())
+            return []
+
+        self.picker.side_effect = ['search', -1]
+        self.assertEqual(self.choose(local=self.reader('local', 3, local), cloud=refresh), 'cancelled')
+        self.assertEqual(self.calls, ['local', 'supplied', 'cloud', 'external'])
+        self.assertEqual(self.picker.call_args_list[0].args, ((), ('local',), True))
+        self.assertEqual(self.menu.timing, DiscoveryTiming(first_selectable_ns=808, total_ns=808, manual_calls=1))
+        self.player.play.assert_not_called()
+
+    def test_empty_group_replaced_at_final_search_check_requires_fresh_discovery(self):
+        for origin in ('local', 'supplied', 'cloud'):
+            with self.subTest(origin=origin):
+                self.calls.clear()
+                empty = []
+
+                def final_check():
+                    empty.append(None)
+                    return True
+
+                options = {origin: self.reader(origin, 10, empty)}
+                self.assertEqual(self.choose(**options, view_current=final_check), 'state_unavailable')
+                self.assertEqual(self.calls, ['local', 'supplied', 'cloud'])
+                self.assertEqual(self.menu.timing.automatic_calls, 0)
+                self.assertNotIn('external', self.menu.waits_ns)
+                self.assertEqual(self.menu.timing.total_ns, sum(self.menu.waits_ns.values()))
+                self.picker.assert_not_called()
+        self.picker.return_value = -1
+        self.assertEqual(self.choose(), 'cancelled')
+        self.assertEqual(self.menu.timing.automatic_calls, 1)
+
+    def test_later_reader_cannot_restore_a_withdrawn_empty_observation(self):
+        empty = []
+
+        def supplied(_):
+            empty.append(row())
+            return ()
+
+        def cloud(_):
+            empty.clear()
+            return ()
+
+        self.picker.return_value = -1
+        self.assertEqual(self.choose(local=lambda _: empty, supplied=supplied, cloud=cloud), 'cancelled')
+        self.picker.assert_called_once_with((), ('local',), True)
+        self.assertEqual(self.menu.timing.automatic_calls, 0)
+        self.assertEqual(self.calls, [])
+
+    def test_owner_cannot_hide_a_match_that_arrived_in_another_reader(self):
+        empty = []
+
+        def supplied(_):
+            empty.append(row())
+            return []
+
+        def current():
+            empty.clear()
+            return 7
+
+        self.menu._current = current
+        self.picker.return_value = -1
+        self.assertEqual(self.choose(local=lambda _: empty, supplied=supplied), 'cancelled')
+        self.picker.assert_called_once_with((), ('local',), True)
+        self.assertEqual(self.calls, ['cloud'])
+
+    def test_second_view_check_cannot_restore_permission_to_search(self):
+        empty = []
+
+        def check():
+            if empty:
+                empty.clear()
+            else:
+                empty.append(row())
+            return True
+
+        self.assertEqual(self.choose(local=lambda _: empty, view_current=check), 'state_unavailable')
+        self.assertEqual(self.calls, ['supplied', 'cloud'])
+        self.assertEqual(self.menu.timing.automatic_calls, 0)
+        self.picker.assert_not_called()

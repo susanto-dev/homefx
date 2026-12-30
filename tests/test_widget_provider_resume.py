@@ -227,10 +227,8 @@ class WidgetProviderResumeTests(DebridFixture, TestCase):
             session._player._read_file = other.getPlayingFile
         else:
             session._player._player = other
-        if route == 'cloud':
+        if route in ('cloud', 'local'):
             self.assertEqual(self.handle.sample(2400, 7200)(), EventResult.STALE)
-        elif route == 'local':
-            self.sample()
         self.assertFalse(observe_landing(self.source, self.handle, 1))
         self.assertFalse(observe_landing(self.source, self.handle, 2))
 

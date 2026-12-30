@@ -55,7 +55,7 @@ class CapturedCallbacks:
         # Keep the original weak session reference. A timer can be set up
         # after a player replacement, even for a replay of the same file.
         if self._selection is not None:
-            self._timer_binding = target, target._player, target._playing_file, target._session
+            self._timer_binding = (target, *target._recording)
         self._bridge = NativeCallbacks(target)
         self._attempt, self._generation = attempt_id, generation
         # LocalSelection also accepts explicitly tagged observations. Share
@@ -103,7 +103,8 @@ class CapturedCallbacks:
         try:
             if self._closed or self._terminal_captured:
                 return False
-            if self._selection is not None and not self._selection._selected._still_observed(*states):
+            if self._selection is not None and (not self._selection._check_recording()
+                                                or not self._selection._selected._still_observed(*states)):
                 return False
             items.append(item)
             return True
@@ -157,6 +158,10 @@ class CapturedCallbacks:
                 selection._resume_closed = True
                 if self._terminal_captured:
                     selection._terminal_captured = True
+            # The original player could be restored before delivery. Retire
+            # the evidence now, but preserve sequencing and tagged cleanup.
+            if selection is not None and not selection._finished:
+                selection._check_recording()
             counter._sequence += 1
             sequence = counter._sequence
         attempt, generation = self._attempt, self._generation

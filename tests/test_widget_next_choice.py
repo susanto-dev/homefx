@@ -37,6 +37,25 @@ class WidgetNextChoiceTests(TestCase):
         self.assertEqual(self.case.source.recorded, (fixture.FILE,))
         self.local.assert_not_called()
 
+    def test_same_file_recorder_cannot_spend_next_approval(self):
+        self.approve()
+        fixture.swap_recorder(self.case.source)
+        self.assertEqual(self.choose(), 'stale')
+        self.local.assert_not_called()
+        self.assertEqual(self.choose(), 'unavailable')
+
+    def test_swap_in_picker_prevents_successor_recording(self):
+        self.approve()
+
+        def swap(*_):
+            fixture.swap_recorder(self.case.source)
+            return 0
+
+        self.picker.side_effect = swap
+        self.assertNotEqual(self.choose(), 'accepted')
+        self.picker.assert_called_once()
+        self.assertEqual(self.case.source.recorded, (fixture.FILE,))
+
     def test_approval_requires_fresh_action_and_final_read_then_returns_to_successor(self):
         self.assertEqual(self.choose(), 'unavailable')
         self.approve()

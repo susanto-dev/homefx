@@ -7,8 +7,10 @@ need both an authorized media picker and a way to correlate Kodi callbacks.
 import re
 import sys
 import time
+from inspect import getattr_static
 from pathlib import Path
 from threading import Lock
+from types import MethodType
 
 from tools.native_next import next_identity
 from tools.native_tracks import pick_track
@@ -197,6 +199,14 @@ class LocalSelection:
         self._identity = _metadata(confirmed)
         self._session = _session
         self._playing_file = playing_file
+        self._recording = player, playing_file, _session
+        # A supplied probe can be independent of the player. Only pin a
+        # player method when the outgoing recording actually uses it.
+        control = getattr_static(player, 'getPlayingFile', None)
+        self._file_control = None
+        if (control is playing_file or type(playing_file) is MethodType
+                and playing_file.__self__ is player and playing_file.__func__ is control):
+            self._file_control = control
         self._file_lock = Lock()
         self._file_lost = False
         self._files = _candidate_files(candidates, self._identity)
@@ -262,8 +272,24 @@ class LocalSelection:
             return PlaybackResult.START_UNCERTAIN
         return result
 
+    def _check_recording(self):
+        """Retire a changed binding without polling the recorder or taking a session lock."""
+        player, reader, owner = self._recording
+        if self._player is not player or self._playing_file is not reader or self._session is not owner:
+            self._file_lost = True
+        elif self._file_control is not None and getattr_static(player, 'getPlayingFile', None) is not self._file_control:
+            self._file_lost = True
+        elif owner is not None:
+            session = owner()
+            if (session is None or session._current is not self or session._player is not player
+                    or session._playing_file is not reader):
+                self._file_lost = True
+        return not self._file_lost
+
     def _check_file(self):
         """Veto a mismatched file. Even an exact match cannot identify a replay."""
+        if not self._check_recording():
+            return EventResult.STALE
         if self._playing_file is None:
             return None
         if not self._file_lock.acquire(blocking=False):
@@ -272,10 +298,11 @@ class LocalSelection:
             if not self._file_lost:
                 try:
                     actual = self._playing_file()
-                    self._file_lost = type(actual) is not str or actual != self._selected._fixture
+                    if type(actual) is not str or actual != self._selected._fixture:
+                        self._file_lost = True
                 except Exception:  # noqa: BLE001 - never expose player errors or private paths
                     self._file_lost = True
-            return EventResult.STALE if self._file_lost else None
+            return None if self._check_recording() else EventResult.STALE
         finally:
             self._file_lock.release()
 
@@ -287,19 +314,25 @@ class LocalSelection:
         # Never query the new file for an old callback. Stop and error remain
         # deliverable even when the recorder can no longer report a file.
         events = self._selected._events
-        if (self._playing_file is not None and type(event) is str
-                and event in {'av_started', 'sample', 'paused', 'resumed', 'ended'}
+        if (type(event) is str and event in events._EVENTS
                 and _integer(attempt_id, 1) and attempt_id == self._attempt_id
                 and _integer(generation) and generation == self._generation
                 and _integer(sequence, 1) and sequence > events._sequence
                 and events._state not in events._TERMINAL):
-            blocked = self._check_file()
-            if blocked is not None:
-                return blocked
+            if event in {'stopped', 'error'}:
+                # Release the attempt but never export a detached bookmark.
+                self._check_recording()
+            else:
+                blocked = self._check_file()
+                if blocked is not None:
+                    return blocked
         result = self._selected.observe(attempt_id, generation, sequence, event, position, duration)
         # A pause/resume pair can restore "playing" while a prompt is open.
         # Once the viewer interacts or we sample progress, never rewind them.
         if result == EventResult.ACCEPTED:
+            # The observer can pump another change during its ownership
+            # check. Preserve the event but retire detached evidence.
+            self._check_recording()
             with self._lock:
                 # Explicitly tagged events and the capture handle share one
                 # counter. A delayed delivery cannot rewind pending captures.
