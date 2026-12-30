@@ -41,7 +41,27 @@ class ListPromptTests(unittest.TestCase):
         self.confirm.assert_called_once_with('Add movie #12 to Owned list #9 — (B)Private?')
         choice = ListChange(3, OTHER, 12, 'add', 'movie')
         self.record.assert_called_once_with(choice)
-        self.assertEqual([call.args for call in self.read.call_args_list], [(choice,), (choice,)])
+        key = replace(choice, destination=ListRef(9, 'me', '', False))
+        self.assertEqual([call.args for call in self.read.call_args_list], [(key,), (key,)])
+
+    def test_echoed_destination_cannot_authorize_an_owned_list_prompt(self):
+        self.read.side_effect = lambda key: replace(ABSENT, destination=key.destination)
+        self.assertEqual(self.prompt(), 'blocked')
+        self.confirm.assert_not_called()
+        self.record.assert_not_called()
+        self.assertEqual(self.open().check(), 'idle')
+
+    def test_echo_after_remove_confirmation_cannot_prove_continued_ownership(self):
+        present = replace(ABSENT, present=True)
+
+        def read(key):
+            return present if self.read.call_count == 1 else replace(present, destination=key.destination)
+
+        self.read.side_effect = read
+        self.assertEqual(self.prompt('remove'), 'blocked')
+        self.confirm.assert_called_once()
+        self.record.assert_not_called()
+        self.assertEqual(self.open().check(), 'idle')
 
     def test_watchlist_removal_requires_fresh_consent_even_after_restart(self):
         self.lists.return_value = [FOLLOWED]

@@ -79,7 +79,7 @@ state or reconcile an uncertain outcome by itself.
 [List recovery](../tests/test_list_restart.py) distinguishes a movie
 from a show with the same numeric ID. Older pending records identify
 movies only. A saved ID locates a list but grants no access. Require fresh
-membership and ownership before and after retry consent, even on restart.
+membership and ownership before and after initial or retry consent, even on restart.
 If the first action landed during the prompt, leave the marker pending
 until explicit readback. Only fabricated data is used.
 

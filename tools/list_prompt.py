@@ -56,7 +56,7 @@ def choose_destination(session, generation, kind, trakt_id, operation, read_list
         if not session._same_account(base):
             return 'stale'
         change = choices[index]
-        membership = session._read(change)
+        membership = session._membership(change)
         if not session._same_account(change):
             return 'stale'
         if type(membership) is not Membership or not membership.matches(change):

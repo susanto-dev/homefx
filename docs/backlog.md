@@ -160,8 +160,8 @@ Device checks remain open.
 ### Changes during confirmation
 
 For R2, [retry after restart](../tests/test_list_restart.py) checks whether
-the original add landed or ownership changed. Echoing a saved list ID
-cannot prove access. A blocked retry stays pending until readback.
+the original add landed or ownership changed. An echoed list ID cannot prove
+access on first use or retry. A blocked retry stays pending until readback.
 New pending records detect accidental changes to the destination, title,
 kind or operation before recovery reads any list.
 For R4 and R5, [source handoff](../tests/test_source_handoff.py) must keep

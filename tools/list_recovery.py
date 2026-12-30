@@ -112,7 +112,7 @@ class ListRecovery:
         finally:
             self._busy.release()
 
-    def _read_pending(self, change):
+    def _membership(self, change):
         # Even the second read following consent must prove access itself.
         # Do not pass a writable reference that a reader could echo back.
         if type(change.destination) is ListRef and change.destination.writable is True:
@@ -133,7 +133,7 @@ class ListRecovery:
             # Even a direct retry can race the original submission during
             # consent. Keep its pending checkpoint until explicit readback.
             try:
-                fresh = self._read_pending(change) if self._pending is not None else self._read(change)
+                fresh = self._membership(change)
             except Exception:
                 return 'blocked'
             if not self._same_account(change):
@@ -184,7 +184,7 @@ class ListRecovery:
             if not self._same_account(change):
                 return 'stale'
             try:
-                view = self._read_pending(change)
+                view = self._membership(change)
             except Exception:
                 return 'pending'
             if not self._same_account(change):
