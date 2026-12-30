@@ -156,7 +156,7 @@ owner choices in [decisions](decisions.md).
 
 | Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
 |---|---:|---:|---|---|---|---|
-| P01 Personal sources | 55% | 4–7 | — | P03 | **Offline** · Timed personal-first selection | Verify authorized local input and measured waits. Errors stop search. External sources remain gated. |
+| P01 Personal sources | 55% | 4–7 | — | P03 | **Offline** · Timed search after confirmed absence or explicit request | Verify authorized local input and measured waits. Errors block automatic search. External sources remain gated. |
 | P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
 | P03 Native callbacks | 50% | 6–10 | P01, B01 | P02, P04 | **Offline** · Tagged stop survives a stale Cloud reader | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
 | P04 Local playback | 50% | 5–9 | P03 | D06, P05 | **Offline** · Dispatch-bound tracks, resume, stop and Next | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |

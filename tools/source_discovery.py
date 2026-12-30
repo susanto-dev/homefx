@@ -71,7 +71,7 @@ class SourceDiscovery(SourceHandoff):
         self._interruption = PlaybackResult.CANCELLED if current is False else PlaybackResult.STATE_UNAVAILABLE
         return True
 
-    def _read(self, origin, reader, title, identity, *, manual=False, view_current=None):
+    def _read(self, origin, reader, title, identity, *, empty, manual=False, view_current=None):
         # Time callbacks only, excluding user decisions. An invalid timer
         # cannot turn an unknown result into permission to search elsewhere.
         self.waits_ns[origin] = None
@@ -88,15 +88,23 @@ class SourceDiscovery(SourceHandoff):
                 return None
             try:
                 if origin == 'external':
+                    # Account, view, clock and cancellation checks can all run
+                    # after the menu decided to search. Do not disclose the
+                    # title automatically if any absence has been withdrawn.
+                    if not manual and (empty.keys() != {'local', 'supplied', 'cloud'} or any(empty.values())):
+                        self._interruption = PlaybackResult.STATE_UNAVAILABLE
+                        return None
                     self.timing = replace(self.timing, manual_calls=int(manual), automatic_calls=int(not manual))
                 rows = reader(title.copy())
                 choices = _group(origin, rows, title, self._generation)
+                if origin != 'external' and not choices:
+                    empty[origin] = rows
             finally:
                 end = self._clock()
                 if _integer(end, start):
                     self.waits_ns[origin] = end - start
-            # Don't retain references to a reader's mutable response while
-            # another reader runs. Only validated fixtures can reach the menu.
+            # Detach all candidates. Only empty observations are retained
+            # until this choice ends, solely to veto automatic discovery.
             return [dict(identity=title.copy(), generation=self._generation,
                          authorized=True, fixture=fixture) for _, _, fixture in choices]
         except Exception:
@@ -138,10 +146,11 @@ class SourceDiscovery(SourceHandoff):
                 scope = 'local'
             self.timing = DiscoveryTiming(total_ns=0)
             snapshots = dict(local=[], supplied=[], cloud=[])
+            empty = {}
             for origin, reader in readers.items():
                 if scope is not None and origin != scope:
                     continue
-                snapshots[origin] = self._read(origin, reader, title, identity)
+                snapshots[origin] = self._read(origin, reader, title, identity, empty=empty)
                 blocked = self._blocked()
                 if blocked is not None:
                     return blocked.value, None
@@ -151,10 +160,17 @@ class SourceDiscovery(SourceHandoff):
                 if snapshots[origin] and self.timing.first_match_ns is None:
                     self.timing = replace(self.timing, first_match_ns=self.timing.total_ns)
 
+                # Once a reader invalidates an earlier empty response,
+                # a later clear cannot restore proof of absence.
+                for group, rows in empty.items():
+                    if rows:
+                        snapshots[group] = None
+
             manual = False
 
             def external(request):
-                return self._read('external', search, request, identity, manual=manual, view_current=view_current)
+                return self._read('external', search, request, identity, empty=empty, manual=manual,
+                                  view_current=view_current)
 
             def guarded_picker(labels, unknown, can_search):
                 nonlocal manual
