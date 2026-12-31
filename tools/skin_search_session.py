@@ -81,7 +81,8 @@ class SearchSession:
         """A different filter starts at page one. Reselecting keeps the current page."""
         if type(control) is not int or control not in (401, 402, 403):
             raise PlaylistError('invalid_search')
-        return self._move(rows, control, self._page if control == self._control else 1)
+        same_kind = _FILTERS[control] == _FILTERS.get(self._control)
+        return self._move(rows, control, self._page if same_kind else 1)
 
     def next_page(self, rows):
         page = self._page + 1 if self._page * 20 < len(self._visible) else self._page

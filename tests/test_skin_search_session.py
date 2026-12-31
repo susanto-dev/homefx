@@ -53,6 +53,16 @@ class SearchSessionTests(TestCase):
         with self.assertRaises(PlaylistError):
             session.next_page(rows)
 
+    def test_search_tab_and_all_keep_the_same_page_but_restore_the_original_control(self):
+        local = search.local_search(self.rows, 103, 'Sand', page=2)
+        session = SearchSession(local)
+        session.search_trakt(self.rows, self.fixture)
+        second = session.next_page(self.rows)
+        same = session.change_filter(self.rows, 401)
+        self.assertEqual((same.control, same.page, same.cards), (401, 2, second.cards))
+        self.assertEqual(same.back(self.rows), local)
+        self.assertEqual(session.back(self.rows), local)
+
     def test_only_visible_labels_formatted_across_one_hundred_pages(self):
         fixture = tuple(Title('show', i, f'Sand {i}') for i in range(1, 2001))
         with patch.object(search, '_plain', wraps=search._plain) as label:
