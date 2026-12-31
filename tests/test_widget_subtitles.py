@@ -7,6 +7,7 @@ from tools.list_origin import ListOrigin
 from tools.native_playback import EventResult
 from tools.native_tracks import _snapshot
 from tools.widget_source import WidgetSource
+from tools.widget_subtitles import set_subtitle_visibility
 from tools.widget_subtitles import TrackRecorder, search_subtitles, select_subtitle
 
 
@@ -78,6 +79,57 @@ class WidgetSubtitleTests(WidgetDirectoryFixture, TestCase):
         handle = self.choose()
         handle.callback('onAVStarted')()
         return handle
+
+    def test_local_visibility_during_pause_without_discovery_or_track_selection(self):
+        handle = self.start()
+        player = self.source._local
+        with patch.object(player, 'getAvailableSubtitleStreams', side_effect=AssertionError):
+            self.assertEqual(set_subtitle_visibility(self.source, handle, False, requested=True), 'recorded')
+            self.assertEqual(handle.callback('onPlayBackPaused')(), EventResult.ACCEPTED)
+            self.assertEqual(set_subtitle_visibility(self.source, handle, True, requested=True), 'recorded')
+        self.assertEqual(self.source.visibility_requests, (False, True))
+        self.assertEqual(player.selected, [])
+
+    def test_visibility_needs_an_explicit_boolean_and_live_local_handle(self):
+        handle = self.choose()
+        change = set_subtitle_visibility
+        self.assertEqual(change(self.source, handle, False, requested=True), 'stale')
+        handle.callback('onAVStarted')()
+        self.assertEqual(change(self.source, handle, False, requested=1), 'ignored')
+        self.assertEqual(change(self.source, handle, 1, requested=True), 'invalid')
+        stop = handle.callback('onPlayBackStopped')
+        self.assertEqual(change(self.source, handle, True, requested=True), 'stale')
+        self.assertEqual(stop(), EventResult.ACCEPTED)
+        self.assertEqual(self.source._local.visibility, [])
+
+    def test_supplied_widget_cannot_redirect_a_local_visibility_request(self):
+        handle = self.choose('supplied')
+        handle.callback('onAVStarted')()
+        self.assertEqual(set_subtitle_visibility(self.source, handle, True, requested=True), 'stale')
+        self.assertEqual(self.source._local.visibility, [])
+
+    def test_visibility_rejects_replaced_sink_or_another_reserved_source_action(self):
+        handle = self.start()
+        with self.source._menu._lock:
+            self.assertEqual(set_subtitle_visibility(self.source, handle, False, requested=True), 'busy')
+        self.source._local.visibility = []
+        self.assertEqual(set_subtitle_visibility(self.source, handle, True, requested=True), 'stale')
+        self.assertEqual(self.source.visibility_requests, ())
+        self.assertEqual(self.source._local.visibility, [])
+
+    def test_visibility_is_uncertain_on_late_list_loss_and_never_repeats(self):
+        handle = self.start()
+        guard = self.movie._guard
+
+        def withdraw():
+            if self.source._local.visibility:
+                self.preferences.save('synthetic-a', [])
+            return guard()
+
+        self.movie._guard = withdraw
+        self.assertEqual(set_subtitle_visibility(self.source, handle, False, requested=True), 'uncertain')
+        self.assertEqual(set_subtitle_visibility(self.source, handle, False, requested=True), 'stale')
+        self.assertEqual(self.source._local.visibility, [False])
 
     def test_manual_paused_choice_redacts_paths_and_keeps_duplicate_language_slots(self):
         handle = self.start()

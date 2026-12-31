@@ -54,6 +54,7 @@ class WidgetSource:
         self._landing_check = None
         self._lost = False
         self._local = FixtureRecorder() if tracks is None else TrackRecorder(tracks)
+        self._visibility = self._local.visibility
         self._media = FixtureRecorder() if media_tracks is None else TrackRecorder(media_tracks)
         self._menu = SourceDiscovery(generation, self._stopped, current_generation, clock=clock,
                                      local_player=self._local, media_player=self._media,
@@ -72,6 +73,11 @@ class WidgetSource:
     @property
     def recorded(self):
         return tuple(self._local.items)
+
+    @property
+    def visibility_requests(self):
+        """Ordered explicit requests across local recordings, without assuming a rendered state."""
+        return tuple(self._visibility)
 
     @property
     def media_recorded(self):

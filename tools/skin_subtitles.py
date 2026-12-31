@@ -106,6 +106,31 @@ def _choose_track(source, callbacks, current, picker, preferred):
         player._accept = None
 
 
+def set_subtitle_visibility(source, callbacks, visible, *, requested):
+    """Record a viewer's show or hide request without requiring an embedded track."""
+    if requested is not True:
+        return SubtitleView('ignored')
+    if type(visible) is not bool:
+        return SubtitleView('invalid')
+    if type(source) is not SkinSource:
+        return SubtitleView('stale')
+    if not source._lock.acquire(blocking=False):
+        return SubtitleView('busy')
+    try:
+        menu = source._menu
+        current = source._recording_guard(callbacks)
+        requests = source._visibility
+        if current is None:
+            return SubtitleView('stale')
+
+        def attached():
+            return current() and source._recorder.visibility is source._visibility is requests
+
+        return SubtitleView(menu._record_visibility(callbacks, visible, requests, attached))
+    finally:
+        source._lock.release()
+
+
 def search_subtitles(source, callbacks, open_dialog, *, requested):
     """Present a fixed result for one explicit request on the original recording.
 

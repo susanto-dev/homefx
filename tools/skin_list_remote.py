@@ -42,7 +42,7 @@ def _label(row):
     return f'{_plain(row.name)} · {_plain(row.creator)} · {visibility}{owner}'
 
 
-def _pick_page(total, current, prompt, verify):
+def _pick_page(total, current, prompt, verify, *, compact=False):
     """Choose a one-based page of twenty items after the caller checks access."""
     def choose(labels, focus):
         try:
@@ -52,21 +52,30 @@ def _pick_page(total, current, prompt, verify):
         verify()
         return answer if type(answer) is int and 0 <= answer < len(labels) else None
 
-    pages = (total + 19) // 20
-    if pages <= 1:
+    def label(index):
+        return f'Page {index + 1} · {index * 20 + 1}–{min(total, (index + 1) * 20)}'
+
+    end = (total + 19) // 20
+    if end <= 1:
         return None
-    offset = 0
-    if pages > 10:
-        labels = tuple(f'Pages {i + 1}–{min(i + 10, pages)}' for i in range(0, pages, 10))
-        group = choose(labels, (current - 1) // 10)
+    start = 0
+    while end - start > 10:
+        # Local search can span 500 pages. Keep the existing ten-page
+        # grouping for smaller responses and list previews.
+        step = 100 if end - start > 100 else 10
+        labels = tuple(label(i) if compact and i + 1 == end else f'Pages {i + 1}–{min(i + step, end)}'
+                       for i in range(start, end, step))
+        focus = (current - 1 - start) // step if start < current <= end else 0
+        group = choose(labels, focus)
         if group is None:
             return None
-        offset = group * 10
-    labels = tuple(f'Page {i + 1} · {i * 20 + 1}–{min(total, (i + 1) * 20)}'
-                   for i in range(offset, min(offset + 10, pages)))
-    focus = current - offset - 1
-    index = choose(labels, focus if 0 <= focus < len(labels) else 0)
-    return None if index is None else offset + index + 1
+        start += group * step
+        end = min(end, start + step)
+    if compact and end == start + 1:
+        return end
+    labels = tuple(label(i) for i in range(start, end))
+    index = choose(labels, current - start - 1 if start < current <= end else 0)
+    return None if index is None else start + index + 1
 
 
 class ListRemote:

@@ -190,6 +190,40 @@ class PlaylistCatalogue:
         return self._read(lambda: tuple(row for row, _ in self._rows.values()
                                         if needle in row.name.casefold() or needle in row.creator.casefold()))
 
+    def _title_matches(self, needle, kind, stop=None):
+        """Share the identity and alias rules for page projection and optional counts."""
+        # Index matching names only. An earlier nonmatching alias can
+        # still determine the title's place in the result.
+        # Separate maps reuse the original integer IDs even when a
+        # movie and a show have the same number.
+        movies, shows = {}, {}
+        matches = {'movie': movies, 'show': shows}
+        prefix = stop is not None
+        for _, items in self._rows.values():
+            can_fill = prefix and len(movies) + len(shows) + len(items) >= stop
+            for item in items:
+                if kind != 'all' and kind != item.kind:
+                    continue
+                if needle in item.title.casefold():
+                    matches[item.kind].setdefault(item.id, item)
+                    if can_fill and len(movies) + len(shows) == stop:
+                        break
+                else:
+                    can_fill = prefix = False
+            if prefix and len(movies) + len(shows) == stop:
+                break
+        return matches
+
+    def _title_count(self, query, kind):
+        """Count a validated local search on demand without projecting pages or memberships."""
+        needle = query.strip().casefold()
+
+        def project():
+            matches = self._title_matches(needle, kind)
+            return len(matches['movie']) + len(matches['show'])
+
+        return self._read(project)
+
     def search_titles(self, query, kind='all', *, page=1):
         """Return up to 20 unique titles with their accessible playlists.
 
@@ -203,29 +237,9 @@ class PlaylistCatalogue:
         needle = query.strip().casefold()
 
         def project():
-            # Index matching names only. An earlier nonmatching alias can
-            # still determine the title's place in the result.
-            # Separate maps reuse the original integer IDs even when a
-            # movie and a show have the same number.
-            movies, shows = {}, {}
-            matches = {'movie': movies, 'show': shows}
-            stop = page * 20
-            prefix = True
-            for _, items in self._rows.values():
-                can_fill = prefix and len(movies) + len(shows) + len(items) >= stop
-                for item in items:
-                    if kind != 'all' and kind != item.kind:
-                        continue
-                    if needle in item.title.casefold():
-                        matches[item.kind].setdefault(item.id, item)
-                        if can_fill and len(movies) + len(shows) == stop:
-                            break
-                    else:
-                        can_fill = prefix = False
-                if prefix and len(movies) + len(shows) == stop:
-                    break
-            skip = stop - 20
-            if len(movies) + len(shows) <= skip:
+            matches = self._title_matches(needle, kind, page * 20)
+            skip = (page - 1) * 20
+            if len(matches['movie']) + len(matches['show']) <= skip:
                 return ()
 
             # Consume each matching identity at its first appearance.
@@ -254,6 +268,20 @@ class PlaylistCatalogue:
         if not _identifier(id):
             raise PlaylistError('invalid_identifier')
         return self._read(lambda: self._rows[id][0] if id in self._rows else None)
+
+    def _containing_pins(self, headers, title):
+        """One guarded pass over candidate pins, in Home order. No page projection."""
+        def project():
+            matching = []
+            for row in headers:
+                entry = self._rows.get(row.id)
+                if entry is None or entry[0] is not row:
+                    raise PlaylistError('selection_lost')
+                if any(item.kind == title.kind and item.id == title.id for item in entry[1]):
+                    matching.append(row)
+            return tuple(matching)
+
+        return self._read(project)
 
     def _containing_page(self, list_id, title):
         """Locate a Search hit in the original mixed list, independent of result order."""

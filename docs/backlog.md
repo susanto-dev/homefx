@@ -2,7 +2,7 @@
 
 [63.56% · 41 items · 156–277 h](progress.md)
 
-[Skin 51.11% · 38–71 h](progress.md#saved-startup) · [Critical path 35–62 h](progress.md#critical-path)
+[Skin 51.11% · 38–71 h](progress.md#saved-pin-selection) · [Critical path 35–62 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 
@@ -20,16 +20,11 @@ without downloads.
   on view loss. A profile switch blocks title reads and the picker.
   A changed empty list or clock failure blocks automatic search.
 - **G02, G03, Q01, Q02, R02, R03** — Follow the [brand and release review](security.md#brand-and-release-review).
-  Keep artwork rights,
-  third-party terms and the R7 licence decision open.
+  Artwork rights, third-party terms and R7 remain open.
 
 B04, B11 and T07 share a [midnight recovery check](progress-workloads.md#recover-across-midnight).
 
-Verify [Kodi widgets](widgets.md) before the optional skin.
-B10 and Q04 [platform checks](development.md#platform-verification)
-reject alternate entry points.
-
-B10, P04, Q04 test cold and warm opens, Back and focus on TV.
+Check [Kodi widgets](widgets.md) before the skin. B10 and Q04 [platform checks](development.md#platform-verification) reject alternate entry points. Include P04 for TV focus and Back.
 Verify [movie](playback-plan.md#return-to-a-selected-list) and
 [episode](playback-plan.md#return-to-a-selected-episode) return.
 Time seasons and episodes separately. B04 and P03 now share a
@@ -54,8 +49,7 @@ P04 and P05 cover [local stops](playback-plan.md#reopen-a-local-recording-after-
 and [rewatch](progress.md#resume-a-rewatch-after-completion).
 Verify landing, subtitle visibility, focus and cancellation on Android.
 [Last-view checks](../tests/test_widget_target.py) block stale history, list,
-subtitle, stop and resume actions after profile changes. Check S23 offline resume
-after approval. Managed copies stay deferred.
+subtitle, stop and resume actions after profile changes. Verify S23 resume only after approval.
 R9C compares a saved pause with fabricated Trakt activity on the
 [original](../tests/test_widget_restart_comparison.py) and
 [tagged](progress.md#compare-activity-on-restart) recorders.
@@ -81,7 +75,7 @@ fixture reads from Home. External discovery and real playback remain disabled.
 [Explicit local selection](skin-plan.md#record-a-local-choice) now exercises the recording player
 and returns to the original filtered card after a correlated stop.
 [Home controls](skin-plan.md#resume-and-subtitles-on-the-same-recording)
-pin resume and subtitles to the original recorder and reader.
+pin resume and [subtitle visibility](subtitle-feasibility.md#offline-manual-controls) to one recording.
 Verify rendering, discovery and distribution separately. [Saved rows](skin-plan.md#reopen-a-saved-home)
 survive a simulated restart. Verify storage and disconnect on device.
 

@@ -5,9 +5,11 @@ from tools.skin_artwork import Artwork, artwork
 from tools.skin_episodes import choose_episode
 from tools.skin_list_remote import ListRemote, _pick_page
 from tools.skin_local_progress import saved_search_panel
+from tools.skin_saved_pin import choose_pin
 from tools.skin_next import choose_next
 from tools.skin_playlists import PlaylistError
 from tools.skin_restart import SavedHome
+from tools.skin_search import _FILTERS
 from tools.skin_view import _plain
 from tools.skin_search_details import SearchPanel, request_sources, search_panel
 from tools.skin_source import SkinSource
@@ -76,7 +78,7 @@ class SearchRemote:
         self._state = 'input'
         self._page = self._local_card = self._card_view = None
         self._index = self._remaining = 0
-        self._details = self._panel = self._episode = None
+        self._details = self._panel = self._episode = self._saved_pin = None
 
     def close(self):
         if self.busy:
@@ -207,7 +209,7 @@ class SearchRemote:
             state = 'search_trakt' if page.source == 'local' else 'filter'
         self._page, self._state, self._index = page, state, index
         self._remaining = self._rows._snapshot()._remaining()
-        self._details = self._panel = self._episode = None
+        self._details = self._panel = self._episode = self._saved_pin = None
         view = SearchView(state, page.query, page.control, page.source, page.page,
                           page.cards, index if state == 'card' else None)
         self._card_view = view if state == 'card' else None
@@ -339,7 +341,7 @@ class SearchRemote:
         return self._show(result, 'filter')
 
     def pick_page(self, prompt):
-        """Choose among at most ten ranges then ten pages of an explicit response.
+        """Choose among up to ten ranges or pages per prompt without another lookup.
 
         Prompt receives labels and the focused zero-based index. Back or a
         failed dialog retains the current card only after rechecking access.
@@ -354,19 +356,31 @@ class SearchRemote:
             if result.state == 'invalid':
                 return SearchView('invalid')
             raise PlaylistError('selection_lost')
-        if (not callable(prompt) or self._state != 'card' or self._details is not None
-                or self._page.source != 'trakt'):
+        if not callable(prompt) or self._state != 'card' or self._details is not None or self._empty_lists:
             return SearchView('invalid')
         page = self._page
+        local = page.source == 'local'
 
         def verify():
-            self._rows._read(lambda source: source._checked_remaining())
+            remaining = self._rows._read(lambda source: source._checked_remaining())
+            if local and remaining != self._remaining:
+                raise PlaylistError('selection_lost')
             return page._origin.check(self._rows)
 
-        total = len(verify()._visible)
+        if local:
+            # Only an explicit jump needs a total. A short page already
+            # establishes it. Discard the count after this dialog.
+            if len(page.cards) < 20:
+                total = (page.page - 1) * 20 + len(page.cards)
+            else:
+                page._origin.check(self._rows)
+                total = self._rows._read(lambda source: source._title_count(page.query, _FILTERS[page.control]))
+            verify()
+        else:
+            total = len(verify()._visible)
         if total <= 20:
             return self._show(page, index=self._index)
-        return self._jump(_pick_page(total, page.page, prompt, verify))
+        return self._jump(_pick_page(total, page.page, prompt, verify, compact=local))
 
     def jump(self, page):
         """From a title card, jump to a one-based page. None cancels.
@@ -407,11 +421,12 @@ class SearchRemote:
         panel = search_panel(self._rows, self._details, episode=self._episode)
         if panel.state == 'unavailable':
             raise PlaylistError('selection_lost')
+        self._saved_pin = None
         self._panel = panel
         self._shows_episode = self._episode is not None
         return SearchView('details', control=self._page.control, panel=panel)
 
-    def saved_details(self, panel, home, restart, *, list_id, home_scope, snapshot,
+    def saved_details(self, panel, home, restart, *, list_id=None, pin_prompt=None, home_scope, snapshot,
                       read_list, grant, edition, duration, as_of, read_trakt=None):
         """Explicitly refresh the current details from independently authorized fixtures."""
         if self.busy:
@@ -420,13 +435,26 @@ class SearchRemote:
                 or home.rows is not self._rows):
             return SearchView('invalid')
 
+        if pin_prompt is not None and (list_id is not None or not callable(pin_prompt)):
+            return SearchView('invalid')
+
         def refresh():
+            chosen = None
+            key = list_id
+            if pin_prompt is not None:
+                if self._details._kind == 'show' and self._episode is None:
+                    return SearchView('invalid')
+                chosen = choose_pin(home, self._details, pin_prompt)
+                if chosen is None:
+                    return SearchView('details', control=self._page.control, panel=panel)
+                key = chosen.list_id
             verified = saved_search_panel(home, self._details, restart, episode=self._episode,
-                                          list_id=list_id, home_scope=home_scope, snapshot=snapshot,
+                                          list_id=key, home_scope=home_scope, snapshot=snapshot,
                                           read_list=read_list, grant=grant, edition=edition,
                                           duration=duration, as_of=as_of, read_trakt=read_trakt)
-            if verified.state == 'unavailable':
+            if verified.state == 'unavailable' or chosen is not None and not chosen.current(home):
                 raise PlaylistError('selection_lost')
+            self._saved_pin = chosen
             self._panel = verified
             self._shows_episode = self._episode is not None
             return SearchView('details', control=self._page.control, panel=verified)
@@ -486,7 +514,7 @@ class SearchRemote:
         source, handle = self._pending
         if callbacks is not handle or not handle.terminal_accepted or self._rows._dialog_lock.locked():
             return None
-        self._pending = None
+        self._pending = self._saved_pin = None
         return self._turn(self._return_from_video, source, handle)
 
     def _return_from_video(self, source, handle):

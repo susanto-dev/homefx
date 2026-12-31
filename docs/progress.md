@@ -23,6 +23,22 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Saved pin selection
+
+[Search to saved Video](skin-plan.md#choose-a-saved-pin-from-search)
+now lets the viewer pick a matching visible pin once and retain it
+through source choice and resume. One membership scan and two replies
+reached pin 100. S04 remains 75% pending Kodi integration. S07 still
+needs real focus and return checks. No dependency or hour change.
+
+### Local page picker
+
+[Home and Search](skin-plan.md#jump-through-local-titles) now reach
+pages 100 and 500 with two and three picker replies respectively. No
+offscreen previews or Trakt calls were needed. S04 and S07 already allowed
+for direct jumps. Replacing numeric page entry with a compact remote
+picker leaves the device work, estimates and dependencies unchanged.
+
 ### Saved startup
 
 [Choose a saved start](skin-plan.md#choose-a-saved-start) now connects
@@ -948,7 +964,7 @@ owner choices in [decisions](decisions.md).
 | P01 Personal sources | 60% | 4–7 | — | P03 | **Offline** · Measured reader waits and cancellation before title disclosure | Verify authorized local input and measured waits. Errors block automatic search. External sources remain gated. |
 | P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
 | P03 Native callbacks | 65% | 6–9 | P01, B01 | P02, P04 | **Offline** · [Tagged manual seeks](#seek-and-restart-evidence) and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
-| P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · Subtitle, seek and stop choices tied to the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
+| P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · [Show and hide subtitles](subtitle-feasibility.md#offline-manual-controls), seek and stop on the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
 | P05 Resume and reporting | 65% | 4–7 | P04, B06 | P06 | **Offline** · [Saved pauses and completions](#seek-and-restart-evidence), measured coverage and Next | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
 | P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · Successor, series revision and original play method checked through dispatch | Check verified completion, seek-only stop, cancellation and failure before Next. |
 

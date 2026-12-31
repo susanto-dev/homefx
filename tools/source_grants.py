@@ -84,6 +84,7 @@ class FixtureRecorder:
 
     def __init__(self):
         self.items = []
+        self.visibility = []
         self.confirm = None
         self.current_handle = None
 
