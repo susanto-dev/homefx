@@ -149,8 +149,9 @@ class TabVideo:
                    read_trakt=None):
         """Confirm the successor of the selected saved episode. Never open a source.
 
-        Supply the complete synthetic SeriesSnapshot for the same observation
-        time and a known successor. As for saved startup, read_trakt, home_scope,
+        Supply a known successor and a complete synthetic series at the same
+        observation time. Use a SeriesSnapshot reader for mutable rows or an
+        EpisodeIndex for replace-only refreshes. As for saved startup, read_trakt, home_scope,
         journal owners and library guards must be pure local fixture probes.
         They also run during recorder entry and a later saved stop's final veto.
         """

@@ -1,6 +1,6 @@
 """Confirm the current synthetic Home or Search Next panel before choosing any source."""
 from tools.skin_details import CardDetails
-from tools.skin_episodes import _bind_episode, _option
+from tools.skin_episodes import _EpisodeRevision, _bind_episode, _option
 from tools.skin_home import HomeRows
 from tools.skin_panel import details_panel
 from tools.skin_playlists import Title
@@ -12,6 +12,9 @@ from tools.skin_unified_search import SearchDetails
 
 def _pair(snapshot):
     """Detach both rows after Next reconciliation has established uniqueness."""
+    if type(snapshot.series) is _EpisodeRevision:
+        return snapshot.series.next_pair(snapshot)
+
     def option(identity):
         return next(_option(row) for row in snapshot.series
                     if row['season'] == identity['season'] and row['episode'] == identity['episode'])
@@ -29,12 +32,14 @@ def _offer(rows, details, read):
     panel = render(rows, details, snapshot)
     if panel.state != 'next':
         return None
+    pair = _pair(snapshot)
+    if pair is None:
+        return None
     if type(read) is _SavedNext:
-        pair = _pair(snapshot)
         if (not read.current(details, pair[0]) or _project(title, snapshot).state != 'next'
                 or _pair(snapshot) != pair):
             return None
-    return title, snapshot, panel
+    return title, snapshot, panel, pair
 
 
 def choose_next(rows, details, read, confirm):
@@ -50,8 +55,7 @@ def choose_next(rows, details, read, confirm):
         offer = _offer(rows, details, read)
         if offer is None:
             return None
-        _, snapshot, panel = offer
-        completed, successor = _pair(snapshot)
+        _, snapshot, panel, (completed, successor) = offer
         as_of = snapshot.as_of
         if confirm(panel) is not True:
             return None
@@ -61,8 +65,8 @@ def choose_next(rows, details, read, confirm):
             fresh = _offer(rows, details, read)
             if fresh is None:
                 return None
-            title, view, _ = fresh
-            if view.as_of < as_of or _pair(view) != (completed, episode):
+            title, view, _, pair = fresh
+            if view.as_of < as_of or pair != (completed, episode):
                 return None
             as_of = view.as_of
 
