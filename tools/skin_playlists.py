@@ -196,46 +196,48 @@ class PlaylistCatalogue:
         def project():
             # Index matching names only. An earlier nonmatching alias can
             # still determine the title's place in the result.
-            # Validated IDs are strictly positive. Use opposite signs for
-            # movies and shows to avoid allocating a pair per match.
-            matches = {}
+            # Separate maps reuse the original integer IDs even when a
+            # movie and a show have the same number.
+            movies, shows = {}, {}
+            matches = {'movie': movies, 'show': shows}
             stop = page * 20
             prefix = True
             for _, items in self._rows.values():
+                can_fill = prefix and len(movies) + len(shows) + len(items) >= stop
                 for item in items:
                     if kind != 'all' and kind != item.kind:
                         continue
                     if needle in item.title.casefold():
-                        matches.setdefault(item.id if item.kind == 'movie' else -item.id, item)
-                        if prefix and len(matches) == stop:
+                        matches[item.kind].setdefault(item.id, item)
+                        if can_fill and len(movies) + len(shows) == stop:
                             break
                     else:
-                        prefix = False
-                if prefix and len(matches) >= stop:
+                        can_fill = prefix = False
+                if prefix and len(movies) + len(shows) == stop:
                     break
             skip = stop - 20
-            if len(matches) <= skip:
+            if len(movies) + len(shows) <= skip:
                 return ()
 
-            # Walk all visible rows in catalogue order, including rows
-            # beyond the requested page that contain another copy.
-            # When every eligible name in the prefix matched, insertion
-            # order already accounts for first appearances on deep pages.
-            selected = ({key: (title, []) for key, title in islice(matches.items(), skip, stop)}
-                        if prefix else {})
+            # Consume each matching identity at its first appearance.
+            # Keep collecting memberships even after the page is full.
+            selected = []
+            memberships = {'movie': {}, 'show': {}}
             for summary, items in self._rows.values():
                 for item in items:
-                    key = item.id if item.kind == 'movie' else -item.id
-                    entry = selected.get(key)
-                    if entry is not None:
-                        entry[1].append(summary)
-                    elif not prefix and len(selected) < 20 and key in matches:
-                        title = matches.pop(key)
-                        if skip:
+                    if skip:
+                        if matches[item.kind].pop(item.id, None) is not None:
                             skip -= 1
-                        else:
-                            selected[key] = (title, [summary])
-            return tuple((title, tuple(lists)) for title, lists in selected.values())
+                        continue
+                    lists = memberships[item.kind].get(item.id)
+                    if lists is not None:
+                        lists.append(summary)
+                    elif len(selected) < 20:
+                        title = matches[item.kind].pop(item.id, None)
+                        if title is not None:
+                            memberships[item.kind][item.id] = lists = [summary]
+                            selected.append((title, lists))
+            return tuple((title, tuple(lists)) for title, lists in selected)
 
         return self._read(project)
 

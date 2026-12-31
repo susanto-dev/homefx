@@ -2,7 +2,7 @@
 
 [63.22% · 41 items · 158–284 h](progress.md)
 
-[Skin 47.22% · 40–76 h](progress.md#from-typing-to-video) · [Critical path 36–65 h](progress.md#critical-path)
+[Skin 47.22% · 40–76 h](progress.md#search-memory-and-startup-choices) · [Critical path 36–65 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 
