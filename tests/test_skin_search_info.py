@@ -26,7 +26,7 @@ class SearchInfoTests(TestCase):
             render.assert_not_called()
             with patch.object(self.catalogue, 'search_titles', wraps=self.catalogue.search_titles) as read:
                 panel = panels.search_panel(self.rows, movie)
-                self.assertEqual(read.call_count, 1)
+                read.assert_not_called()
             self.assertEqual(panel.description, '(B) ＄INFO(x) Moon\n\nTrakt rating: 7.2/10 (11 votes).')
             self.assertNotIn('Moon', repr(panel))
             render.assert_called_once()

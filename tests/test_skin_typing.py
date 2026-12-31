@@ -24,6 +24,32 @@ class TypingSearchTests(TestCase):
         self.fixture = (Title('movie', 1, 'Sand Dunes'), Title('show', 1, 'Sand [Lake]'),
                         Title('movie', 2, 'Rain'))
 
+    def test_final_probe_withdrawal_relocates_the_exact_surviving_title(self):
+        self.tab.edit(401, 'Sand')
+        current = self.tab.flush().select(self.rows, 'show', 1)
+        self.probe.reset_mock()
+
+        def revoke():
+            if self.probe.call_count == 2:
+                self.catalogue.revoke(1)
+            return self.scope
+
+        self.probe.side_effect = revoke
+        page, slot = current.return_focus(self.rows)
+        self.assertEqual((page.cards, slot), ((('show', 1, 'Sandstone'),), 0))
+        self.catalogue.revoke(2)
+        with self.assertRaisesRegex(PlaylistError, '^selection_lost$'):
+            current.return_focus(self.rows)
+
+    def test_edited_display_cannot_redirect_an_existing_choice_or_its_return(self):
+        self.tab.edit(401, 'Sand')
+        page = self.tab.flush()
+        chosen = page.select(self.rows, 'movie', 1)
+        object.__setattr__(page, 'cards', (('movie', 1, 'Substitute'),))
+        with self.assertRaisesRegex(PlaylistError, '^selection_lost$'):
+            page.select(self.rows, 'movie', 1)
+        self.assertEqual(chosen.card(self.rows), ('movie', 1, 'Sand'))
+
     def test_one_local_read_per_turn_with_latest_text_and_filter(self):
         tab = self.tab
         with (patch.object(self.catalogue, 'search_titles', wraps=self.catalogue.search_titles) as local,

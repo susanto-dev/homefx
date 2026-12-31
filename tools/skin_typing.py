@@ -17,7 +17,14 @@ class _TypedOrigin(_Origin):
     def read(self, rows, details=None):
         owner = self.check(rows, details)
         previous = owner._selected
-        result = super().read(rows, details)
+        # A catalogue cannot gain or replace a list. If both profile
+        # probes keep every row, the already projected page is exact.
+        # A withdrawal can change aliases or order, so read it afresh.
+        count, result = owner._projection
+        remaining = rows._read(lambda source: source._checked_remaining())
+        if remaining != count:
+            self.check(rows, details)
+            result = super().read(rows, details)
         # Local membership checks can pump another edit or a cancellation.
         self.check(rows, details)
         if owner._selected is not previous:
@@ -59,7 +66,7 @@ class TypingSearch:
         self._rows = rows
         self._revision = rows.revision
         self._pending = self._session = None
-        self._current = self._selected = None
+        self._current = self._selected = self._projection = None
         self._busy = False
 
     def __reduce__(self):
@@ -69,7 +76,7 @@ class TypingSearch:
         if self._session is not None:
             self._session.close()
         self._pending = self._session = None
-        self._current = self._selected = None
+        self._current = self._selected = self._projection = None
 
     def edit(self, control, query):
         """Replace the single queued input. Blank text and keyboard exit clear it."""
@@ -98,17 +105,19 @@ class TypingSearch:
         current.check(self._rows)
         self._busy = True
         try:
+            count = self._rows._snapshot()._remaining()
             result = local_search(self._rows, current.control, current.query, page=page)
             if current is not self._current:
                 raise PlaylistError('stale')
             if not result.cards:
                 return None
             self.cancel()
-            return self._publish_local(result)
+            return self._publish_local(result, count)
         finally:
             self._busy = False
 
-    def _publish_local(self, result):
+    def _publish_local(self, result, count):
+        self._projection = count, result
         # Keep the original local query for Back. The displayed page has
         # a shorter lifetime and expires as soon as focus leaves local search.
         self._session = _TypedSession(result, self)
@@ -126,11 +135,12 @@ class TypingSearch:
             raise PlaylistError('stale')
         self._busy = True
         try:
+            count = self._rows._snapshot()._remaining()
             result = local_search(self._rows, pending[0], pending[1], page=pending[2])
             if pending is not self._pending:
                 return None
             self._pending = None
-            return self._publish_local(result)
+            return self._publish_local(result, count)
         except PlaylistError:
             self.cancel()
             raise
@@ -141,7 +151,7 @@ class TypingSearch:
         """Only a completed local page can start one explicit fixture lookup."""
         if self._busy or self._current is None:
             raise PlaylistError('invalid_search')
-        self._current = self._selected = None
+        self._current = self._selected = self._projection = None
         return self._browse(SearchSession.search_trakt, fixture)
 
     def jump(self, page):
@@ -170,8 +180,9 @@ class TypingSearch:
             raise PlaylistError('invalid_search')
         self._busy = True
         try:
+            count = self._rows._snapshot()._remaining()
             result = action(session, self._rows, *args)
-            return self._publish_local(result) if result.source == 'local' else result
+            return self._publish_local(result, count) if result.source == 'local' else result
         except PlaylistError:
             # A nested edit closes this session. Preserve the newer queued text.
             if session is self._session:

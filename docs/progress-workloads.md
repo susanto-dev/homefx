@@ -599,3 +599,168 @@ stream reads. Earlier tracks may need an extra confirmation. With a
 measured resume at 40 minutes, the recorder stays paused during selection.
 A stop during the range dialog blocks the next prompt. No language
 preference selects a track automatically.
+
+## Five-hour sprint through #317
+
+The [#305 baseline](https://github.com/susanto-dev/homefx/pull/305) averaged
+60.98% across 41 items. The revised estimate is 62.47%, up 1.49 percentage
+points. The earlier updates recorded evidence without revising the scores.
+Nine top-level items advanced directly. B10 also advanced through S06.
+No item reached final acceptance. The remaining estimate fell from 154–272
+to 152–268 engineer-hours.
+
+| Work | Estimate change | Evidence and remaining work |
+|---|---|---|
+| Owned lists and history | B05 50→60%, B06 50→55%, T06 45→50% | [Recovery](https://github.com/susanto-dev/homefx/pull/310) and [fresh list access](https://github.com/susanto-dev/homefx/pull/316) cover lost replies and changed ownership. Live changes still require consent. |
+| Provider and source selection | D05 50→55%, P01 55→60% | [Provider grants](https://github.com/susanto-dev/homefx/pull/312) and [personal discovery](https://github.com/susanto-dev/homefx/pull/317) now survive additional offline checks. Real handoff remains untested. |
+| Native controls | P03 and P04 each 50→55% | [Callback identity](https://github.com/susanto-dev/homefx/pull/308) and [subtitle checks](https://github.com/susanto-dev/homefx/pull/313) protect the selected recording. Verify playback on hardware. |
+| Resume and Next | P05 45→55%, P06 50→60% | [Resume](https://github.com/susanto-dev/homefx/pull/314), [completion](https://github.com/susanto-dev/homefx/pull/315) and [Next](https://github.com/susanto-dev/homefx/pull/316) retain the original recording. Real reporting remains disabled. |
+| Home search | S06 30→40%, B10 40→41% | [Search](https://github.com/susanto-dev/homefx/pull/307) and [preview](skin-plan.md#preview-a-title-shared-by-many-lists) use less memory. Device timing and artwork rights remain open. |
+
+The revised forecast removes one hour at both ends for B05 and P05
+after the recovery rehearsals. P06 and S06 each lose one hour at the
+high end because selection and preview regressions now have repeatable
+checks. Other effort ranges and dependencies remain unchanged. T02 and
+T04 take equal time before T06, so either branch can determine the finish.
+
+[Final validation](https://github.com/susanto-dev/homefx/actions/runs/52701941075)
+passed on both Python versions. The added profile checks cost about 2 ms
+of local CPU time before the source picker in the saved-movie fixture.
+The skin preview speedup concerns a separate operation.
+
+## Returning to a saved Video list
+
+B02 and Q04 still need on-device timing. The current reader indexes
+existing canonical IDs once and compares every ordered row again after
+callbacks. Five view checks and two owner checks remain.
+
+| Saved movie lookup against `0980812` | Median CPU before → after | Peak traced bytes before → after |
+|---|---:|---:|
+| 10,000 rows | 37.855 → 25.694 ms | 2,335,622 → 1,222,022 |
+| 20 rows on page two | 0.0633 → 0.0487 ms | 8,614 → 4,286 |
+
+For each version use the [full row fixture](../tests/test_list_origin.py)
+with a no-op guard. Select the last movie, reverse the list and require
+index zero with a positive owner check. For 20 rows use page two of two
+with 40 total items. In CPython 3.12.14 run eight cycles of old, new,
+new, old. Collect garbage before each batch. Time only the lookup with
+`process_time_ns`, once per batch for the long list and 100 times per
+batch for the short one. Trace one call separately for peak allocation.
+These host results exclude fetching and rendering. The device milestone,
+dependencies and remaining hours are unchanged.
+
+Earlier measurements used a different baseline. In ten alternating offline runs
+against `d9b0196`, median [focus lookup](../tests/test_list_origin.py) on
+10,000 fabricated items fell from 101.6 to 47.3 ms. Peak traced allocations
+fell from 2,932,074 to 2,095,494 bytes. The 20-item page took 0.071 ms
+versus 0.115 ms. These measurements cover local identity checks after a
+refresh, excluding network and rendering.
+
+On 5,000 synthetic aired, unwatched episodes, median [episode focus
+lookup](../tests/test_episode_origin.py) fell from 32.2 to 25.6 ms over ten
+alternating runs against `33ebf51`. Peak traced allocations fell from
+905,048 to 463,168 bytes. Both owner checks still run and every row
+must remain eligible for the filter.
+
+## Validation through the first roadmap review
+
+The section links below lead to the detailed tests, prior results and
+acceptance criteria. [#301](https://github.com/susanto-dev/homefx/pull/301)
+covers stale media progress, [#302](https://github.com/susanto-dev/homefx/pull/302)
+covers search cancellation and [#303](https://github.com/susanto-dev/homefx/pull/303)
+covers uncertain list changes. [#304](https://github.com/susanto-dev/homefx/pull/304)
+checks history records and Home subtitle identity. [#307](https://github.com/susanto-dev/homefx/pull/307)
+reduces search allocations. [#308](https://github.com/susanto-dev/homefx/pull/308)
+and [#309](https://github.com/susanto-dev/homefx/pull/309) protect recording identity,
+resume, Next and personal discovery.
+[Pages](https://github.com/susanto-dev/homefx/actions/runs/52701941092)
+verified 466 files. There were 112 of 128 retained package slots in use.
+The [security run](https://github.com/susanto-dev/homefx/actions/runs/52701941070)
+covered 32 tooling dependencies. Private alerts were inaccessible.
+
+## Reopen Continue Watching after a reorder
+
+The [50-item mixed feed](../tests/test_continue_origin_cost.py) uses
+two synthetic sessions and one temporary account profile. Move the first
+episode to last place by changing its pause timestamp before reopening.
+Both opens use 58 simulated reads each. Binding the original selection
+and locating it again add zero reads. The viewer returns to the episode
+in slot 50. A changed identity on an unselected row during either
+ownership check blocks the return.
+
+Compare with 14ea7a8 on the same preloaded views. Alternate old and new
+calls, with a positive owner check on return. After 11 warmup pairs,
+101 pairs timed with perf_counter_ns gave these host medians.
+
+| Step | Identity builds before → after | Local time before → after |
+|---|---:|---:|
+| Select | 100 → 50 | 666 → 563 µs |
+| Return | 150 → 50 | 1,740 → 1,488 µs |
+
+Each snapshot builds its identity and uniqueness indexes once. After
+each guard the reader still compares every typed identity in order.
+These savings cover local work only. Network waits and device rendering
+remain separate checks.
+
+## Observe a saved completion
+
+Use the [offline completion review](../tests/test_skin_completion.py)
+with a manually selected recording and an exact prior local pause. Bind
+one reporter before dispatch. Observe AV start and measured play from
+zero, excluding time paused. The episode fixture reached 7,000 seconds
+of 7,200. Only the simulated scrobble reply retired the 127-second
+bookmark. There is no local percentage threshold. A simulated pause
+keeps resume available. A lost response blocks replay after restart.
+
+Restart Home before confirming the next episode. Verify that confirmation
+alone records nothing. Choose another file explicitly and check the
+original card on return. This covers one transition. See the
+[successor check](#complete-the-chosen-successor) for the second.
+Mid-file resumed completion, live service behavior and device callback
+attribution remain open.
+
+## Return from local title details
+
+Keep just the current local result page in the typing session. Select
+and Back still check the profile. The catalogue cannot add or replace a
+list in place. If a list disappears, recompute the page because a duplicate
+title may move or use another name. A new edit, explicit Trakt action or
+exit releases the old projection. No query or title is saved to disk.
+
+For the [large Search rehearsal](../tests/test_skin_search_remote.py),
+build five lists of 2,000 distinct movies named Night 1 through Night
+10000. Search for “night” in Movies. Open details on the first card
+and press Back. Time just those two commands with perf_counter_ns,
+excluding typing and the jump. Repeat on page 500. Use two batches of
+101 fresh searches per version in baseline, new, new, baseline order.
+
+| Page | Median per batch at d4aaa11 | With one active projection |
+|---|---:|---:|
+| 1 | 0.155 and 0.133 ms | 0.042 and 0.042 ms |
+| 500 | 9.29 and 9.08 ms | 0.118 and 0.104 ms |
+
+Select and Back no longer rescan all titles three times. In the same
+fixture, opening details again, selecting an explicit local fixture,
+stopping and returning to the same card added one local source read,
+zero title scans and zero Trakt requests. Hardware rendering and real
+controller input are outside these host timings.
+
+## Complete the chosen successor
+
+On [Home episode details](../tests/test_skin_home_episode_actions.py),
+choose an aired episode. Refresh details after selection and check the
+episode number before asking for sources. One redraw and three keys
+produce four local series checks, no saved-list reads and no source
+requests. Changing the episode retires its previous progress label.
+Back forgets the choice. A corrected Next offer loses its action.
+
+The [two-episode rehearsal](../tests/test_skin_successor_completion.py)
+starts with separate pauses on two files. Finish S1E2, reopen Search,
+confirm S2E1 and choose another authorized local fixture. Observe from
+zero to 6,900 seconds, then deliver the end event and a separate synthetic
+scrobble reply. Neither elapsed time nor the end event decides completion.
+
+The original Next offer expires when reporting starts. Only the terminal
+review follows its own pending and cleared checkpoint replacements.
+Reopen the profile and check both completions independently. On Home,
+confirm S2E2 with fresh series evidence. This does not start a recording.
