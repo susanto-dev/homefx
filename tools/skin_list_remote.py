@@ -1,10 +1,13 @@
 """Single-threaded My List navigation over a fabricated Home catalogue."""
 from dataclasses import dataclass
+from weakref import ref
 
 from tools.skin_home import HomeRows
 from tools.skin_list_preview import preview_list
 from tools.skin_playlists import PlaylistError
 from tools.skin_reference import preview_reference
+from tools.skin_search import _FILTERS
+from tools.skin_unified_search import SearchResults, _Origin
 from tools.skin_view import _plain
 
 
@@ -81,6 +84,27 @@ def _pick_page(total, current, prompt, verify, *, compact=False):
     return None if index is None else start + index + 1
 
 
+class _PreviewOrigin(_Origin):
+    """Only this list may supply metadata, even for a title found elsewhere."""
+
+    __slots__ = ()
+
+    def read(self, rows, details=None):
+        owner = self.check(rows, details)
+        row = owner._entries[owner._index]
+        # Within one revision a list can only disappear. Recheck its exact
+        # header around every return, without rescanning its filtered page.
+        visible = rows._read(lambda source: source.get(row.id))
+        self.check(rows, details)
+        if (visible != row or owner._kind() != _FILTERS[self.control]
+                or owner._page != self.local_page or owner._query != self.query):
+            raise PlaylistError('selection_lost')
+        return self.display()
+
+    def lookup(self, rows, fixture, *, page=1, browse=False):
+        raise PlaylistError('invalid_search')
+
+
 class ListRemote:
     """Down enters the XML filters, then the headers. Select previews one list.
 
@@ -125,6 +149,7 @@ class ListRemote:
         self._page = 0
 
     def _clear_preview(self):
+        self._current = self._selected = None
         self._preview = self._display = None
         self._needle = self._focus = self._matched = None
 
@@ -161,6 +186,68 @@ class ListRemote:
         """
         return self._run('find_title', query=query)
 
+    def _pick_title(self, prompt):
+        """Focus an explicit slot on this Search preview. Preserve Find on cancel."""
+        preview = self._preview
+        row = self._entries[self._index]
+
+        def verify():
+            if (self._rows.revision is not self._revision or preview is not self._preview
+                    or self._rows._read(lambda source: source.get(row.id)) != row):
+                raise PlaylistError('selection_lost')
+
+        def label(index):
+            kind, _, title = preview.cards[index]
+            return f"{index + 1} · {'Movie' if kind == 'movie' else 'Series'} · {title}"
+
+        verify()
+        count = len(preview.cards)
+        focus = self._focus or 0
+        start = 0
+        if count > 10:
+            groups = ('Titles 1–10', f'Titles 11–{count}' if count > 11 else label(10))
+            group = _prompt_index(prompt, verify, groups, focus // 10)
+            if group is None:
+                return False
+            start = group * 10
+        # A final singleton was explicitly labelled in the range prompt.
+        if start and count == start + 1:
+            self._focus = start
+        else:
+            labels = tuple(label(i) for i in range(start, min(start + 10, count)))
+            slot = focus - start
+            answer = _prompt_index(prompt, verify, labels, slot if 0 <= slot < len(labels) else 0)
+            if answer is None:
+                return False
+            self._focus = start + answer
+        self._needle = self._matched = None
+        return True
+
+    def _select_match(self, control):
+        """Enter Search details only from a successful Find or explicit title choice."""
+        if not self._preview_only or self._focus is None or self._matched is False:
+            return None
+        preview = self._preview
+        row = self._entries[self._index]
+        if (self._rows.revision is not self._revision or preview._revision is not self._revision
+                or preview._list_id != row.id or preview._kind != _FILTERS[control]
+                or preview._page != self._page):
+            raise PlaylistError('selection_lost')
+        items = self._rows._read(lambda source: source.preview(row.id, preview._kind, page=self._page))
+        if items is None or self._matched and self._needle not in items[self._focus].title.casefold():
+            raise PlaylistError('selection_lost')
+        self._current = _PreviewOrigin(self._revision, control, self._query, self._page,
+                                       items=items, session=ref(self))
+        page = SearchResults(self._current, preview.cards)
+        return page.select(self._rows, *preview.cards[self._focus][:2])
+
+    def _return_match(self, page, index):
+        if (page._origin is not self._current or index != self._focus
+                or page.cards != self._preview.cards or page._origin.check(self._rows) is not self):
+            raise PlaylistError('selection_lost')
+        self._current = self._selected = None
+        return self._show_preview(self._preview, self._page)
+
     def open_reference(self, reference):
         """Explicit synthetic input on the Public filter. Never fetch or save it."""
         return self._run('reference', query=reference)
@@ -180,7 +267,7 @@ class ListRemote:
         return self._run('pick_page', prompt=prompt)
 
     def _run(self, key, preview=None, *, query=None, prompt=None):
-        if self._busy:
+        if self._busy or self._current is not None:
             return ListView('busy')
         if self._rows is None:
             return ListView('closed')

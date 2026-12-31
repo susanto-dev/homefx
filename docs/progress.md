@@ -204,6 +204,28 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+### Share the focused poster
+
+[S01 and S06](progress-workloads.md#share-the-focused-poster) reuse the
+focused swatch for the feature or omit artwork altogether. This adds
+offline display evidence. Rendering and hardware costs remain open.
+
+### Choose a title or start over
+
+[S07](progress-workloads.md#choose-a-visible-title-without-typing)
+reaches the last visible title in two replies without typing.
+[P05](progress-workloads.md#restart-a-recording-from-zero) checks a
+fresh rewatch after a saved landing. Real remote input and callback
+timing remain open, so estimates and dependencies hold.
+
+### Find a title inside a list
+
+[S06](progress-workloads.md#open-one-row-among-100-pins) returns two
+headers for one row even with all 100 pins visible.
+[S07 and P01](progress-workloads.md#open-a-match-and-retry-one-reader)
+cover details and return from a specific list and a single failed reader
+retry. Device timing, access and focus checks still govern the estimates.
+
 ### Verify two episodes separately
 
 [P05, P06 and S07](progress-workloads.md#complete-the-chosen-successor)

@@ -95,6 +95,23 @@ class TypingSearch:
         if current is None or type(page) is not int or not 1 <= page <= 500:
             raise PlaylistError('invalid_search')
         current.check(self._rows)
+        if page == current.local_page:
+            # Returning from a list preview. Retire the old selection even
+            # if the original, immutable local page is still accurate.
+            count, result = self._projection
+            self._busy = True
+            try:
+                remaining = self._rows._read(lambda source: source._checked_remaining())
+            except PlaylistError:
+                if current is self._current:
+                    self.cancel()
+                raise
+            finally:
+                self._busy = False
+            current.check(self._rows)
+            if remaining == count:
+                self.cancel()
+                return self._publish_local(result, count)
         self.cancel()
         self._pending = (current.control, current.query, page)
         return self.flush()

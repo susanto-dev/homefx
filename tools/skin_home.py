@@ -143,7 +143,10 @@ class HomeRows:
         """List headers only. Read cards when their row is opened."""
         if type(kind) is not str or kind not in ('all', 'movie', 'show'):
             raise PlaylistError('invalid_filter')
-        headers, missing = self._read(lambda source: source._home_headers(self._pins, kind))
+        return self._window_headers(kind, None, None)
+
+    def _window_headers(self, kind, first, limit):
+        headers, missing = self._read(lambda source: source._home_headers(self._pins, kind, first, limit))
         if missing:
             for key in missing:
                 del self._pins[key]

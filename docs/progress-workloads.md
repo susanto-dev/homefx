@@ -764,3 +764,94 @@ The original Next offer expires when reporting starts. Only the terminal
 review follows its own pending and cleared checkpoint replacements.
 Reopen the profile and check both completions independently. On Home,
 confirm S2E2 with fresh series evidence. This does not start a recording.
+
+## Open one row among 100 pins
+
+Home checks every pin for withdrawals, including hidden pins. It returns
+only the filtered rows on screen and one more header to support Next.
+Opening Movies at pin 91 with pin 92 hidden returns 91 and 93, with 94
+as the continuation. The [window tests](../tests/test_skin_window.py)
+also distinguish a lost selection from a tab with no matching rows.
+
+The [synthetic sampler](../tools/skin_performance.py) opens one row of 20
+cards from 100 lists with 10,000 titles. Compare `d646f23` with the bounded
+window. Each row below gives warm medians from 101 host timings and five
+separate allocation samples per version.
+
+| Pins visible out of 100 | Headers returned | Time in µs | Peak bytes |
+|---|---:|---:|---:|
+| 100 | 100 → 2 | 67.0 → 63.4 | 4,218 → 3,338 |
+| 3 | 3 → 2 | 57.8 → 59.4 | 3,378 → 3,338 |
+
+Both layouts read one title page with six warm profile checks. A cold
+restore still reads all 100 headers for Settings, then two for Home,
+with eight checks. The sparse run was slightly slower. The repeatable
+benefit is the limit on headers, irrespective of how many lists are
+visible. These samples exclude Kodi, artwork and network latency.
+
+## Open a match and retry one reader
+
+In [Search matching lists](../tests/test_skin_preview_details.py), Find
+lands on the third movie of page 50 among 983 movies. Select opens that
+list’s details, even if another list gives the same ID a different
+description. Back or a recording stop restores the filtered preview.
+Select and Back together required one preview read and nine profile
+checks, with no global title scan or source request. A missed Find cannot
+open the previous match.
+
+With [retry enabled](../tests/test_skin_source_retry.py), a viewer may
+ask Video to recheck one failed group. The first synthetic local,
+supplied and cloud reads took 4, 6 and 90 ms. The new supplied read
+took 7 ms. Total reader wait was 107 ms, excluding time in the dialogs.
+The other groups were read once each. The new menu drops all previous
+choices. Back cancels, and a fresh choice is required even for one
+result. No external search or automatic retry occurs.
+
+## Choose a visible title without typing
+
+[Pick a title](../tests/test_skin_preview_title_picker.py) from the current
+Search list preview. One prompt covers up to ten titles. On a full page
+the viewer can reach item 20 with two replies including the range.
+That path took one preview read and 13 profile checks, with no Find,
+catalogue search or source read. Cancelling retains the Find position
+without reading another page. Details still require an explicit Video
+action. Back and recording stop restore the chosen preview slot.
+
+When leaving matching lists, [return to local results](../tests/test_skin_list_return.py)
+checks the profile and the surviving list count. A stable snapshot can
+reuse its page while retiring the old selection. A withdrawal forces a
+fresh search because it may change the title, order or visible aliases.
+In the 100-list sampler, rename the first list to Title, search for Title,
+move one slot right on page 500 and open matching lists. Timing only Back,
+two batches of 101 host trials gave medians of 2.58 and 2.83 ms on
+`d2033bb` and 0.014 and 0.013 ms with reuse. Neither path contacted Trakt.
+
+## Restart a recording from zero
+
+A [saved landing](../tests/test_skin_completion_landing.py) verifies the
+chosen offset using the recording timer. Resuming at 127 seconds earns
+no coverage for those seconds. The viewer can rewind to zero and earn
+fresh continuous coverage in this session. Rewinding to one second,
+skipping ahead or omitting the prefix still leaves the recording
+unverified. A confirmed synthetic reply is required to retire the pause.
+No elapsed time carries across restarts.
+
+## Share the focused poster
+
+The [featured strip](../tests/test_skin_featured.py) in the Home and
+Search rehearsal uses the current remote focus. Set `featured=True` on
+`SkinTabs.flush_artwork` to receive the featured title and visible
+posters in one guarded pass. Pass `read=None` to show only captions.
+A failed swatch keeps its label. Cancellation or access loss discards
+the entire strip. A feature never opens details or requests a source.
+
+Queue the visible five slots on entry and after ten Right presses. Flush
+in order. Only the last ticket reads swatches, starting with title 11.
+The five reads also serve the feature. They take 24 profile probes and
+no extra title pages. Text only takes four probes and no swatch reads.
+
+With all 100 fixture lists pinned, median time for 501 settled deliveries
+of slots 9–13 was 76.5 µs for swatches alone on `7a3634d`, 82.4 µs
+including the featured labels and 21.9 µs for text alone. The roughly
+6 µs host cost for labels excludes image decoding and Kodi rendering.
+Measure both on a device before accepting the design.

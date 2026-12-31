@@ -17,6 +17,7 @@ class SkinPerformanceTests(TestCase):
         self.assertGreater(cold['header_reads'], warm['header_reads'])
         for sample in (cold, warm):
             self.assertEqual(sample['page_reads'], 1)
+            self.assertEqual(sample['headers_returned'], 102 if sample is cold else 2)
             self.assertGreater(sample['profile_probes'], 0)
             self.assertGreater(sample['peak_bytes'], 0)
         self.assertFalse(tracemalloc.is_tracing())
@@ -27,7 +28,7 @@ class SkinPerformanceTests(TestCase):
                 result = skin_performance.measure(pins=pins, visible=3)
                 self.assertEqual((result['playlists'], result['titles']), (100, 10000))
                 self.assertEqual((result['pins'], result['visible']), (pins, 3))
-                for phase, reads, returned, probes in (('cold', 2, 103, 8), ('warm', 1, 3, 6)):
+                for phase, reads, returned, probes in (('cold', 2, 102, 8), ('warm', 1, 2, 6)):
                     sample = result[phase]
                     self.assertEqual((sample['header_reads'], sample['headers_returned']), (reads, returned))
                     self.assertEqual((sample['page_reads'], sample['profile_probes']), (1, probes))

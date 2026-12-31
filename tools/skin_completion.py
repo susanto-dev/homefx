@@ -118,6 +118,26 @@ class SkinCompletion:
                 self._clear()
             source._lock.release()
 
+    def landing(self, handle, at_ns):
+        """Measure and verify the first timer pair after a saved startup choice.
+
+        Use instead of sample and Video.landing for this one observation.
+        A resume offset earns no credit. Only a measured return to zero and
+        continuous viewing on this recording can establish the missing prefix.
+        """
+        source = self._source
+        if (handle is None or handle is not self._handle or not self._eligible
+                or source._saved_guard is None or handle.sequence != 1 or handle._seek_captured):
+            return False
+        view = self._evidence[0]
+        if (source._resume_media != (view.edition, view.duration)
+                or self._video.sample(handle) != EventResult.ACCEPTED
+                or not self._video.landing(handle, at_ns)):
+            return False
+        # The handoff checked the exact requested offset against fresh
+        # activity. Record the same delivery without crediting the jump.
+        return self._observe(handle, 'seek', at_ns)
+
     def sample(self, handle, at_ns):
         """A scrub interrupts coverage. Only the independent timer supplies position."""
         if handle is None or handle is not self._handle or not self._eligible:

@@ -6,6 +6,17 @@
 
 ## Owner rulings and next work
 
+- **S01, S06** — Compare [featured posters and text alone](progress-workloads.md#share-the-focused-poster)
+  on hardware when authorized. Verify remote focus with delayed artwork.
+
+- **S07, P05** — Verify [title choice and return](progress-workloads.md#choose-a-visible-title-without-typing)
+  with a remote and [rewind coverage](progress-workloads.md#restart-a-recording-from-zero)
+  with native timer observations once device checks are authorized.
+
+- **S06, S07** — [Limit Home to the requested rows](progress-workloads.md#open-one-row-among-100-pins)
+  and [return to the exact Find match](progress-workloads.md#open-a-match-and-retry-one-reader).
+  Verify remote focus after cancelling a source retry on Kodi when authorized.
+
 - **P05, P06, S07** — Verify [two separate completions](progress-workloads.md#complete-the-chosen-successor)
   after restart. Check the episode on every Home redraw, then confirm
   that a third offer leaves the source picker closed.

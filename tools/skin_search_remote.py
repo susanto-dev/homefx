@@ -100,7 +100,7 @@ class SearchRemote:
     def flush(self):
         return self._turn(self._flush)
 
-    def artwork(self, view, *, read, cancelled, viewport=None):
+    def artwork(self, view, *, read, cancelled, viewport=None, featured=False):
         """Decorate only the latest focused title page, without repeating the search."""
         if self.busy:
             return Artwork('busy')
@@ -122,7 +122,8 @@ class SearchRemote:
 
         self._busy = True
         try:
-            return artwork(page.cards, self._index, read, cancelled, current, viewport=viewport)
+            return artwork(page.cards, self._index, read, cancelled, current,
+                           viewport=viewport, featured=featured)
         finally:
             self._busy = False
             self._rows._dialog_lock.release()
@@ -236,6 +237,9 @@ class SearchRemote:
         if restored is None:
             raise PlaylistError('selection_lost')
         page, index = restored
+        if self._lists is not None:
+            self._details = self._panel = self._episode = self._saved_pin = None
+            return self._lists._return_match(page, index)
         return self._show(page, index=index)
 
     def _leave_lists(self):
@@ -253,7 +257,7 @@ class SearchRemote:
         return self._turn(self._find_title, query)
 
     def _find_title(self, query):
-        if self._lists is None:
+        if self._lists is None or self._details is not None:
             return SearchView('invalid')
         view = self._lists.find_title(query)
         if view.state == 'invalid':
@@ -261,6 +265,19 @@ class SearchRemote:
         if view.state != 'preview':
             raise PlaylistError('selection_lost')
         return view
+
+    def pick_title(self, prompt):
+        """Open a visible preview title. Prompt receives labels and zero-based focus."""
+        return self._turn(self._pick_title, prompt)
+
+    def _pick_title(self, prompt):
+        lists = self._lists
+        if (lists is None or self._details is not None or not callable(prompt)
+                or lists._preview is None or not lists._preview.cards):
+            return SearchView('invalid')
+        if not lists._pick_title(prompt):
+            return lists._show_preview(lists._preview, lists._page)
+        return self._list_key('select')
 
     def _open_lists(self):
         page = self._page
@@ -275,6 +292,10 @@ class SearchRemote:
     def _list_key(self, key):
         if key == 'refresh':
             return SearchView('invalid')
+        if key == 'select':
+            self._details = self._lists._select_match(self._page.control)
+            if self._details is not None:
+                return self._display_details()
         view = self._lists.press(key)
         if view.state in ('list', 'preview'):
             return view
@@ -288,7 +309,7 @@ class SearchRemote:
 
     def _restore_titles(self):
         self._empty_lists = False
-        # Back or Up returns to the same local title. Re-read because a
+        # Return to the same local title. Recheck access because a
         # withdrawal can shift the index or remove the original match.
         page = self._typing.local_page(self._page.page)
         if self._page.cards:
@@ -301,7 +322,7 @@ class SearchRemote:
     def _navigate(self, key, fixture):
         if self._empty_lists:
             return self._restore_titles() if key in ('back', 'up') else SearchView('empty_lists')
-        if self._lists is not None:
+        if self._lists is not None and self._details is None:
             return self._list_key(key)
         page, state, index = self._page, self._state, self._index
         if page is None:
@@ -375,6 +396,8 @@ class SearchRemote:
         return self._turn(self._pick_page, prompt, True)
 
     def _pick_page(self, prompt, headers=False):
+        if self._details is not None:
+            return SearchView('invalid')
         if self._lists is not None:
             result = self._lists.jump_menu(prompt) if headers else self._lists.pick_page(prompt)
             if result.state in ('list', 'preview'):
@@ -382,7 +405,7 @@ class SearchRemote:
             if result.state == 'invalid':
                 return SearchView('invalid')
             raise PlaylistError('selection_lost')
-        if not callable(prompt) or self._state != 'card' or self._details is not None or self._empty_lists:
+        if not callable(prompt) or self._state != 'card' or self._empty_lists:
             return SearchView('invalid')
         page = self._page
         local = page.source == 'local'

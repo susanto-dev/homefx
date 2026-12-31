@@ -153,7 +153,7 @@ class SkinTabs:
         self._strip = ticket, ref(view), first, count
         return ticket
 
-    def flush_artwork(self, ticket, *, read, cancelled):
+    def flush_artwork(self, ticket, *, read, cancelled, featured=False):
         """A delayed notification cannot consume the next strip or retry a failed read."""
         if self._busy:
             return Artwork('busy')
@@ -164,13 +164,15 @@ class SkinTabs:
         view = owner()
         if view is None:
             return Artwork('stale')
-        return self.artwork(view, first=first, count=count, read=read, cancelled=cancelled)
+        return self.artwork(view, first=first, count=count, read=read, cancelled=cancelled, featured=featured)
 
-    def artwork(self, view, *, first, count, read, cancelled):
+    def artwork(self, view, *, first, count, read, cancelled, featured=False):
         """Decorate the visible strip once navigation settles.
 
         Supply a zero-based first card and display capacity, including
         the focused slot. Leave the rest of the page as placeholders.
+        With featured=True the same guarded pass supplies poster labels
+        and the featured title. Set read=None for a text-only display.
         """
         if self._busy:
             return Artwork('busy')
@@ -179,7 +181,8 @@ class SkinTabs:
             return Artwork('stale')
         self._busy = True
         try:
-            return self._active.artwork(view, read=read, cancelled=cancelled, viewport=(first, count))
+            return self._active.artwork(view, read=read, cancelled=cancelled, viewport=(first, count),
+                                        featured=featured)
         finally:
             self._busy = False
 
