@@ -10,8 +10,11 @@ from resources.lib.playback import _metadata
 from resources.lib.playback_events import _integer
 
 
+_REFERENCE = re.compile('[a-f0-9]{64}')
+
+
 def _reference(value):
-    return type(value) is str and re.fullmatch('[a-f0-9]{64}', value) is not None
+    return type(value) is str and _REFERENCE.fullmatch(value) is not None
 
 
 def _rows(result):

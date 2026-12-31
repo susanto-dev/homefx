@@ -11,14 +11,14 @@ without downloads.
 - **P01, P03–P06** — Add the [Galaxy S23 airplane mode check](playback-plan.md#phone-airplane-mode-check)
   to the authorized local milestone. Keep managed offline copies deferred.
 - **B10, Q04** — Log device, Kodi, skin, dataset and cache state.
-  Time cold first widget, warm reload, long lists, selection
-  and handoff. Compare requests, memory, focus and cancellation.
-  Keep audits off startup.
+  Time cold/warm widgets, [list return](progress.md#returning-to-a-saved-video-list),
+  selection and handoff. Check requests, memory, focus and cancellation.
+  No startup audits.
 - **R5** — [Discovery](../tests/test_source_discovery.py) blocks search
   on view loss. A profile switch blocks title reads and the picker.
   A changed empty list or clock failure blocks automatic search.
 - **G02, G03, Q01, Q02, R02, R03** — Follow the [brand and release review](security.md#brand-and-release-review).
-  Guides checked after #285. Keep artwork rights,
+  Keep artwork rights,
   third-party terms and the R7 licence decision open.
 
 B04, B11 and T07 share a [midnight recovery check](progress-workloads.md#recover-across-midnight).

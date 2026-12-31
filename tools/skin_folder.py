@@ -29,7 +29,7 @@ def _cards(result, kind, page):
     cards = []
     offset = (page - 1) * 20
     for item in items:
-        media, ident, ref = _identity(item)
+        media, ident, ref, _ = _identity(item)
         ids = seen[media]
         if not _reference(ref) or ref in refs or ident in ids:
             raise ValueError
