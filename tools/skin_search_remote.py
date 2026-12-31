@@ -79,6 +79,7 @@ class SearchRemote:
         self._state = 'input'
         self._page = self._local_card = self._card_view = None
         self._index = self._remaining = 0
+        self._local_total = None
         self._details = self._panel = self._episode = self._saved_pin = None
 
     def close(self):
@@ -208,8 +209,14 @@ class SearchRemote:
     def _show(self, page, state='card', index=0):
         if state == 'card' and not page.cards:
             state = 'search_trakt' if page.source == 'local' else 'filter'
+        remaining = self._rows._snapshot()._remaining()
+        if (remaining != self._remaining or page.source != 'local' or self._page is None
+                or page.control != self._page.control or page.query != self._page.query):
+            self._local_total = None
+        if page.source == 'local' and len(page.cards) < 20:
+            self._local_total = (page.page - 1) * 20 + len(page.cards)
         self._page, self._state, self._index = page, state, index
-        self._remaining = self._rows._snapshot()._remaining()
+        self._remaining = remaining
         self._details = self._panel = self._episode = self._saved_pin = None
         view = SearchView(state, page.query, page.control, page.source, page.page,
                           page.cards, index if state == 'card' else None)
@@ -373,14 +380,13 @@ class SearchRemote:
             return page._origin.check(self._rows)
 
         if local:
-            # Only an explicit jump needs a total. A short page already
-            # establishes it. Discard the count after this dialog.
-            if len(page.cards) < 20:
-                total = (page.page - 1) * 20 + len(page.cards)
-            else:
+            # Keep one integer for this local query. No memberships or extra pages.
+            if self._local_total is None:
                 page._origin.check(self._rows)
-                total = self._rows._read(lambda source: source._title_count(page.query, _FILTERS[page.control]))
+                self._local_total = self._rows._read(
+                    lambda source: source._title_count(page.query, _FILTERS[page.control]))
             verify()
+            total = self._local_total
         else:
             total = len(verify()._visible)
         if total <= 20:
@@ -411,13 +417,15 @@ class SearchRemote:
         if page.source == 'trakt':
             result = self._typing.jump(min(100, target))
         else:
-            # A full local page need not have a successor. Reopen the old
-            # page if the probe misses, since local_page retired its origin.
-            result = self._typing.local_page(min(500, target))
-            if not result.cards:
-                result = self._typing.local_page(page.page)
+            if target > 500 or self._local_total is not None and (target - 1) * 20 >= self._local_total:
+                return self._navigate('refresh', None)
+            result = self._typing._probe_local_page(target)
             if self._rows._snapshot()._remaining() != self._remaining:
                 raise PlaylistError('selection_lost')
+            if result is None:
+                if target == page.page + 1:
+                    self._local_total = (page.page - 1) * 20 + len(page.cards)
+                result = page
         if keep_slot or result.page == page.page:
             return self._show(result, index=min(self._index, len(result.cards) - 1))
         return self._show(result, index=0 if result.page > page.page else len(result.cards) - 1)
