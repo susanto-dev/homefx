@@ -23,6 +23,21 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Compare progress on saved Home cards
+
+A reopened [movie](../tests/test_skin_local_progress.py) or an explicitly
+[selected episode](../tests/test_skin_local_episode.py) can show a newer
+40-second rewind instead of the 127-second local stop. One list read and
+one journal read establish the selection and local evidence. Two local
+probes check that the synthetic Trakt activity stays the same. A missing
+observation keeps the local suggestion. A changed answer hides the label.
+
+A completed movie can show a later rewatch without restoring its retired
+pause. The label neither seeks nor changes the journal. S04 and S07 stay
+at 60% pending Kodi rendering and return checks. The mean remains 63.14%
+with 152–268 hours left. This optional display adds no dependency to the
+saved widget milestone or the 35–62 hour critical path.
+
 ### Recover viewing corrections after a title disappears
 
 [Saved Video](../tests/test_widget_history.py) can now check a lost

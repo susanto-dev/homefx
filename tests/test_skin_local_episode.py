@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import test_local_restart as video
 import test_selected_next_ui as series
 from tools.episode_origin import EpisodeOrigin
+from tools.resume_choice import Activity
 from tools.skin_details import open_details
 from tools.skin_episodes import SeriesSnapshot, choose_episode
 from tools.skin_local_progress import saved_episode_progress
@@ -90,6 +91,44 @@ class SavedEpisodeProgressTests(TestCase):
         later = video.NOW + timedelta(minutes=1)
         self.save_stop(68, later)
         self.assertEqual(self.view(as_of=later), ProgressView('resume', 'S1E2 · Resume at 1:08 · Local'))
+
+    def test_compare_only_the_chosen_episode_on_a_mixed_card(self):
+        self.select(control=201)
+        later = video.NOW + timedelta(minutes=1)
+        pause = Activity(*self.scope, self.origin.identity, video.CUT, 7200, later, 40, True)
+        probe = Mock(return_value=pause)
+        self.assertEqual(self.view(as_of=later, read_trakt=probe),
+                         ProgressView('resume', 'S1E2 · Resume at 0:40 · Trakt'))
+        self.read.assert_called_once_with(self.video.ref)
+        self.restart.read.assert_called_once()
+        self.assertEqual(probe.call_count, 2)
+        probe.return_value = replace(pause, identity=dict(self.origin.identity, episode=1))
+        self.assertEqual(self.view(as_of=later, read_trakt=probe), DENIED)
+        probe.return_value = replace(pause, position=None, completed=True)
+        self.assertEqual(self.view(as_of=later, read_trakt=probe), ProgressView('completed', 'S1E2 · Completed'))
+
+    def test_correction_during_final_series_read_discards_the_old_suggestion(self):
+        later = video.NOW + timedelta(minutes=1)
+        pause = Activity(*self.scope, self.origin.identity, video.CUT, 7200, later, 40, True)
+        probe = Mock(return_value=pause)
+
+        def correct():
+            if probe.called:
+                probe.return_value = replace(pause, position=None, completed=True)
+            return self.snapshot
+
+        self.series.side_effect = correct
+        self.assertEqual(self.view(as_of=later, read_trakt=probe), DENIED)
+        self.assertEqual(probe.call_count, 2)
+        self.assertTrue(probe.return_value.completed)
+
+    def test_replaced_episode_cannot_project_independent_activity(self):
+        probe = Mock(return_value=Activity(*self.scope, self.origin.identity, video.CUT, 7200, video.NOW, 40, True))
+        self.snapshot.series[1].update(trakt_id=99, id='trakt:episode:99')
+        self.select()
+        self.assertEqual(self.view(read_trakt=probe), DENIED)
+        self.restart.read.assert_called_once()
+        probe.assert_not_called()
 
     def test_never_infer_an_episode_from_a_grant_or_reuse_another_card_choice(self):
         original = self.episode

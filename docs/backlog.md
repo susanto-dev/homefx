@@ -69,7 +69,7 @@ D05 rechecks the saved row and grant before Cloud recording.
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 run offline.
 [Local Search](skin-plan.md#search-a-title-and-preview-its-lists) previews by ID.
-S04 [opens folders](skin-plan.md#open-a-saved-video-folder) and [shows pauses beyond card 20](skin-plan.md#show-a-saved-movie-pause). [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
+S04 [opens folders](skin-plan.md#open-a-saved-video-folder) and [compares pauses](progress.md#compare-progress-on-saved-home-cards). [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
 cover previews, [saved refresh](skin-plan.md#reopen-a-saved-home) and visible rows.
 [Home windows](skin-plan.md#measure-the-first-home-row) scan headers once while stable.
 [Search](skin-plan.md#measure-local-title-search) uses 38% less peak
