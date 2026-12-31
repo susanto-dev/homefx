@@ -39,17 +39,21 @@ class SearchSessionTests(TestCase):
             session.change_filter(rows, 401)
             middle = session.next_page(rows)
             end = session.next_page(rows)
-            self.assertEqual(session.previous_page(rows), middle)
+            revisited = session.previous_page(rows)
+            self.assertEqual(revisited, middle)
             self.assertEqual((end.query, end.page, end.control, end.source), (' sAnD ', 3, 401, 'trakt'))
             self.assertEqual(end.cards, (('movie', 21, 'Sand (21)'), ('show', 21, 'Sand (21)')))
-            restored, index = middle.select(rows, 'show', 20).return_focus(rows)
+            with self.assertRaisesRegex(PlaylistError, '^stale$'):
+                middle.select(rows, 'show', 20)
+            restored, index = revisited.select(rows, 'show', 20).return_focus(rows)
             self.assertEqual((restored, index), (middle, 19))
             with self.assertRaises(PlaylistError):
                 restored.select(rows, 'movie', 21)
             scan.assert_called_once()
             local.assert_not_called()
         self.assertEqual(restored.back(rows), self.local)
-        self.assertEqual(session.back(rows), self.local)
+        with self.assertRaises(PlaylistError):
+            session.back(rows)
         with self.assertRaises(PlaylistError):
             session.next_page(rows)
 
@@ -60,8 +64,9 @@ class SearchSessionTests(TestCase):
         second = session.next_page(self.rows)
         same = session.change_filter(self.rows, 401)
         self.assertEqual((same.control, same.page, same.cards), (401, 2, second.cards))
-        self.assertEqual(same.back(self.rows), local)
         self.assertEqual(session.back(self.rows), local)
+        with self.assertRaisesRegex(PlaylistError, '^stale$'):
+            same.back(self.rows)
 
     def test_only_visible_labels_formatted_across_one_hundred_pages(self):
         fixture = tuple(Title('show', i, f'Sand {i}') for i in range(1, 2001))

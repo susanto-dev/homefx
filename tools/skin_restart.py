@@ -67,7 +67,12 @@ class SavedHome:
         self._namespace, self._revision, data = self._store.load()
         self._rows = restore_layout(catalogue, self._namespace, data)
         self._initial = None
-        if encode_layout(self._rows, self._namespace) != data:
+        # Restore preserves order and visibility. This unpublished snapshot
+        # can only lose pins, including during the final two profile probes.
+        # Recheck all IDs locally before deciding whether to persist pruning.
+        self._rows._read(lambda source: source._checked_remaining())
+        pins = self._rows._pins
+        if len(pins) != len(data) or not catalogue._retains_all(pins):
             self.save()
 
     def __reduce__(self):

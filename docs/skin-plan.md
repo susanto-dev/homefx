@@ -551,3 +551,58 @@ Both paths read one page with six warm or eight cold profile probes.
 Cold peak allocation rose by eight bytes in each case. The timings
 exclude real storage, network, artwork and Kodi rendering. Check these
 costs with a remote before accepting the design on a device.
+
+### Find pins in Settings
+
+The [offline picker](../tools/skin_visibility.py) shows ten labels at a
+time without opening title pages. Clear the current selection, filter by
+name or creator, check a list and repeat. A new filter keeps previous
+checks. Clear and All affect the whole selection, even when filtered.
+Apply stages the edit in saved order. Save persists it. Back cancels the
+picker. A profile change or withdrawn pin stops the interaction.
+[Tests](../tests/test_skin_visibility_picker.py) select lists 98 and 1
+from 100 without paging through the other 98.
+
+### Navigate a large Home
+
+Compare with 63716ab on CPython 3.12.14 using 100 fabricated lists of
+100 titles. Alternate 101 samples per version. Cold figures include
+restoring the in-memory layout and requesting one mixed row.
+
+| Pins | Median µs before → after | Peak bytes before → after |
+|---|---:|---:|
+| None | 682 → 424 | 38,847 → 29,568 |
+| First three | 657 → 426 | 38,967 → 29,568 |
+| Last three | 708 → 622 | 38,967 → 29,568 |
+| All | 765 → 703 | 47,404 → 36,785 |
+
+Header matching stops once every saved pin is found. Late or missing
+pins can still require the whole catalogue. Hiding keeps a saved pin.
+Reopening the editor from temporary POSIX storage with all 100 pinned
+took 1.93 → 1.52 ms without opening Home.
+
+With all 100 visible, [remote navigation](../tools/skin_remote.py)
+retains up to two rows of 20 cards while browsing. Every move checks
+access. Opening details and returning both read fresh data. Two trials
+gave these ranges of medians. Peak allocations use the median of five
+separate samples after garbage collection, excluding fixture setup
+and any previously displayed window.
+
+| Keys | Preview reads | Time before → after in ms | Peak bytes |
+|---|---:|---:|---:|
+| First Down | 2 → 2 | 0.056–0.062 → 0.059–0.064 | 8,923 → 8,923 |
+| Then 19 Right | 38 → 0 | 1.714–1.884 → 0.184–0.191 | 31,072 → 3,694 |
+| Instead 99 more Down | 296 → 98 | 16.299–16.590 → 6.472–6.725 | 156,363 → 71,927 |
+
+First entry was slightly slower. These local measurements exclude
+Kodi rendering, remote input latency, artwork and service requests.
+
+### Return to a filtered search
+
+Keep the session open during the [Video journey](../tests/test_skin_search_journey.py).
+One explicit synthetic lookup supplies 82 hits. Filter to Movies, open
+a title on page two, cancel source selection or choose a local recording
+fixture. A matching stop restores that selection once. Page three uses
+the same response. Back from either the result or session rechecks local
+page two and closes the session. Changing the page or selection retires
+the previous return target. No focus change starts playback.

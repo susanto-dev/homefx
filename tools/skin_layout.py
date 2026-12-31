@@ -11,6 +11,9 @@ from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
 
 
+_FRAME = json.JSONEncoder(ensure_ascii=False, separators=(',', ':'))
+
+
 def _validate_namespace(namespace):
     if type(namespace) is not str or not namespace or re.search(r'[\ud800-\udfff]', namespace):
         raise PlaylistError('invalid_layout')
@@ -18,8 +21,7 @@ def _validate_namespace(namespace):
 
 def _digest(namespace, row):
     # Typed JSON fields keep creator names and decimal IDs unambiguous.
-    frame = json.dumps([namespace, row.creator, row.id, row.private],
-                       ensure_ascii=False, separators=(',', ':'))
+    frame = _FRAME.encode([namespace, row.creator, row.id, row.private])
     return sha256(frame.encode('utf-8')).hexdigest()
 
 
@@ -49,8 +51,21 @@ def restore_layout(catalogue, namespace, data):
     _validate_namespace(namespace)
     pins = _parse(data)
     rows = HomeRows(catalogue)
-    available = {_digest(namespace, row): row.id for row in catalogue.find()}
-    # Initialize the unpublished view in one pass. No repeated catalogue
-    # reads or partially restored state while account probes are running.
-    rows._pins = {available[key]: visible for key, visible in pins.items() if key in available}
+    if not pins:
+        # Keep both access checks even when there are no headers to match.
+        catalogue._checked_remaining()
+        return rows
+
+    # Keep only saved keys in Settings order. A validated snapshot has
+    # unique playlist IDs, so each match settles one pin, hidden or visible.
+    matches = dict.fromkeys(pins)
+    missing = len(pins)
+    for row in catalogue.find():
+        key = _digest(namespace, row)
+        if key in matches:
+            matches[key] = row.id
+            missing -= 1
+            if not missing:
+                break
+    rows._pins = {list_id: pins[key] for key, list_id in matches.items() if list_id is not None}
     return rows
