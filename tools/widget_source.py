@@ -12,7 +12,7 @@ from tools.direct_selection import _title
 from tools.episode_origin import EpisodeOrigin
 from tools.list_origin import ListOrigin
 from tools.native_playback import _blocked_owner, _playback_interruption
-from tools.source_discovery import SourceDiscovery
+from tools.source_discovery import SourceDiscovery, _FINISH
 from tools.source_grants import FixtureRecorder, SourceGrants
 from tools.widget_subtitles import TrackRecorder
 from resources.lib.playback_events import _integer
@@ -342,7 +342,7 @@ class WidgetSource:
 
     def discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
                  confirm_cloud=None, confirm_host=None, search=None, reviewed=False,
-                 configured=False, enabled=False, before_group=None):
+                 configured=False, enabled=False, before_group=None, when_ready=None):
         """Rehearse one saved-row menu with optional, fabricated alternatives.
 
         Only a combined search with all three gates can call the injected
@@ -350,10 +350,18 @@ class WidgetSource:
         External labels cannot dispatch or prepare a provider ticket.
         Optional before_group receives only a group name before each
         read. Return True to continue or Back to abandon this pass.
+
+        For a combined personal pass without search, when_ready(remaining)
+        gets the readers still pending after a local or supplied direct
+        match. Return 0 to open the picker now, 1 to keep reading or -1
+        for Back. The early picker's unknown groups include remaining.
+        Reply 'finish' there to check just those groups and choose again.
         """
         if requested is not True:
             return 'ignored'
         if type(origin) not in (ListOrigin, EpisodeOrigin) or not callable(picker):
+            return 'invalid'
+        if when_ready is not None and (not callable(when_ready) or search is not None or scope is not None):
             return 'invalid'
         if before_group is not None and not callable(before_group):
             return 'invalid'
@@ -363,13 +371,13 @@ class WidgetSource:
             return self._discover(origin, requested=requested, local=local, supplied=supplied, cloud=cloud,
                                   picker=picker, scope=scope, confirm_cloud=confirm_cloud, confirm_host=confirm_host,
                                   search=search, reviewed=reviewed, configured=configured, enabled=enabled,
-                                  before_group=before_group)
+                                  before_group=before_group, when_ready=when_ready)
         finally:
             self._lock.release()
 
     def _discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
                   confirm_cloud=None, confirm_host=None, next_guard=None, next_finish=None,
-                  search=None, reviewed=False, configured=False, enabled=False, before_group=None):
+                  search=None, reviewed=False, configured=False, enabled=False, before_group=None, when_ready=None):
         """Run under the existing dialog reservation, including a separate Next choice."""
         if requested is not True:
             return 'ignored'
@@ -424,10 +432,32 @@ class WidgetSource:
                     return read(identity)
                 return guarded
 
+            early = False
+
+            def ready(remaining):
+                nonlocal early
+                if not confirmed():
+                    return -1
+                # Missing readers stay unavailable, never "skipped". If
+                # nothing can still be read, open the ordinary picker.
+                readers = {'supplied': supplied, 'cloud': cloud}
+                pending = tuple(name for name in remaining if callable(readers[name]))
+                if not pending:
+                    return 1
+                answer = when_ready(pending)
+                if type(answer) is not int or answer not in (0, 1) or not confirmed():
+                    return -1
+                early = answer == 0
+                return answer
+
             def pick(*args):
+                nonlocal early
                 answer = picker(*args)
                 if not confirmed():
                     return -1
+                if early and type(answer) is str and answer == 'finish':
+                    early = False
+                    return _FINISH
                 labels = args[0]
                 if (self._sink is not None and type(answer) is int and 0 <= answer < len(labels)
                         and labels[answer][0] != 'external' and labels[answer][1] in ('cloud', 'host')):
@@ -487,6 +517,7 @@ class WidgetSource:
                 title, local=reader('local', local), supplied=reader('supplied', supplied),
                 cloud=reader('cloud', cloud), picker=pick, scope=scope, before_picker=confirmed,
                 view_current=view_current, before_group=progress if before_group is not None else None,
+                when_ready=ready if when_ready is not None else None,
                 # SourceDiscovery checks the saved view and shutdown immediately
                 # before counting an external read. Retain its mutable grants too.
                 search=self._grants.wrap('external', search) if callable(search) else None,

@@ -184,8 +184,7 @@ class SourceDiscovery(SourceHandoff):
             if (title is None or type(local_only) is not bool or not callable(picker)
                     or local_origin is not None and self._tagged is None
                     or when_ready is not None and (not callable(when_ready) or search is not None
-                                                   or self._tagged is not None or view_current is not None
-                                                   or before_picker is not None)
+                                                   or self._tagged is not None)
                     or before_group is not None and not callable(before_group)
                     or before_picker is not None and not callable(before_picker)
                     or view_current is not None and not callable(view_current)):
@@ -302,6 +301,8 @@ class SourceDiscovery(SourceHandoff):
                         and (origin == 'local' or origin == 'supplied'
                              and any(_DIRECT.fullmatch(row['fixture']) for row in snapshots[origin]))):
                     remaining = ('supplied', 'cloud') if origin == 'local' else ('cloud',)
+                    if self._view_blocked(view_current):
+                        return self._interruption.value, None
                     try:
                         answer = self._observe(when_ready, remaining)
                     except Exception:
@@ -310,6 +311,8 @@ class SourceDiscovery(SourceHandoff):
                     blocked = self._blocked()
                     if blocked is not None:
                         return blocked.value, None
+                    if self._view_blocked(view_current):
+                        return self._interruption.value, None
                     if type(answer) is not int or answer not in (0, 1) or _title(identity) != title:
                         return 'cancelled', None
                     if answer == 0:
