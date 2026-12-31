@@ -405,9 +405,14 @@ class RecordingAdapter:
         """A viewer request belongs to the dispatch that opened the controls."""
         return self._manual('search', open_dialog, requested, origins)
 
-    def select_subtitle(self, picker, *, requested, preferred=None, origins=()):
-        """Record one explicit embedded index and its tag. Never fall back to search."""
-        return self._manual('track', picker, requested, origins, preferred=preferred)
+    def select_subtitle(self, picker, *, requested, preferred=None, origins=(), compact=False):
+        """Compact pickers receive up to ten rows and a focus index per prompt.
+
+        Both modes require an explicit final choice. Never fall back to search.
+        """
+        if requested is True and type(compact) is not bool:
+            return 'invalid'
+        return self._manual('track', picker, requested, origins, preferred=preferred, compact=compact)
 
     def set_subtitle_visibility(self, visible, *, requested, origins=()):
         """Record show or hide for this tag without selecting a stream or opening search.
@@ -416,7 +421,7 @@ class RecordingAdapter:
         """
         return self._manual('visibility', None, requested, origins, visible=visible)
 
-    def _manual(self, action, dialog, requested, origins, *, preferred=None, visible=None):
+    def _manual(self, action, dialog, requested, origins, *, preferred=None, visible=None, compact=False):
         if requested is not True:
             return 'ignored'
         if action == 'visibility' and type(visible) is not bool:
@@ -479,7 +484,8 @@ class RecordingAdapter:
 
             try:
                 outcome = dispatch.controls.select_subtitle(
-                    guarded_dialog, requested=True, preferred=preferred, guard=authorized, prepare=prepare)
+                    guarded_dialog, requested=True, preferred=preferred, guard=authorized,
+                    prepare=prepare, compact=compact)
             finally:
                 player._accept = None
         elif action == 'visibility':

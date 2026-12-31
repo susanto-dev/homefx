@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 
 from tools.direct_selection import _title
-from tools.native_tracks import _language, _snapshot
+from tools.native_tracks import _compact_track, _snapshot
 from tools.skin_source import SkinSource
 from tools.widget_subtitles import TrackRecorder, _bound
 
@@ -23,37 +23,6 @@ _MESSAGES = {
     'throttled': 'The subtitle service is limiting requests. Try again later.',
     'unavailable': 'Subtitle search is unavailable. Check the subtitle service in Kodi.',
 }
-
-
-def _compact_track(picker, labels, streams, preferred, attached):
-    """Navigate a single guarded snapshot. Only the final reply names a stream."""
-    codes = tuple(_language(value) or 'Unknown' for value in streams)
-    hint = preferred.lower() if preferred else None
-
-    def ask(options, focus):
-        index = picker(options, focus)
-        if index is None or type(index) is int and index == -1:
-            return -1
-        # An invalid visible index might be a valid index in the full menu.
-        return index if type(index) is int and 0 <= index < len(options) else None
-
-    start = 0
-    if len(labels) > 10:
-        ranges = []
-        for offset in range(0, len(labels), 10):
-            group = codes[offset:offset + 10]
-            end = offset + len(group)
-            span = f'Tracks {offset + 1}–{end}' if len(group) > 1 else f'Track {end}'
-            ranges.append(f'{span} · {", ".join(dict.fromkeys(group))}')
-        choice = ask(tuple(ranges), codes.index(hint) // 10 if hint in codes else 0)
-        if choice is None or choice == -1:
-            return choice
-        if not attached():
-            return -1
-        start = choice * 10
-    group = codes[start:start + 10]
-    index = ask(labels[start:start + 10], group.index(hint) if hint in group else 0)
-    return index if index is None or index == -1 else start + index
 
 
 def select_subtitle(source, callbacks, picker, *, requested, preferred=None, compact=False):

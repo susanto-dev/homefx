@@ -450,16 +450,17 @@ class LocalSelection:
             self._offer_lock.release()
 
     def select_subtitle(self, picker, *, attempt_id, generation, requested, preferred=None,
-                        guard=None, prepare=None):
+                        guard=None, prepare=None, compact=False):
         """Choose a simulated local track. A missing track never opens search."""
         def active():
             # Check any adapter binding inside each stream probe, before
             # pick_track compares the mutable values with its snapshot.
             return self._subtitle_active() and (guard is None or guard() is True)
 
-        return self._manual_subtitles(requested, attempt_id, generation,
-                                      lambda: pick_track(self._player, picker, active, preferred, prepare=prepare),
-                                      track=True)
+        def choose():
+            return pick_track(self._player, picker, active, preferred, prepare=prepare, compact=compact)
+
+        return self._manual_subtitles(requested, attempt_id, generation, choose, track=True)
 
     def search_subtitles(self, open_dialog, *, attempt_id, generation, requested):
         """Rehearse one viewer-initiated search with a zero-argument dialog recorder.
