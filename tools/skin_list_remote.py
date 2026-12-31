@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from weakref import ref
 
+from tools.skin_artwork import artwork
 from tools.skin_home import HomeRows
 from tools.skin_list_preview import preview_list
 from tools.skin_playlists import PlaylistError
@@ -22,7 +23,7 @@ class PreviewPage:
         raise TypeError('private_page')
 
 
-@dataclass(frozen=True, slots=True, repr=False)
+@dataclass(frozen=True, slots=True, repr=False, weakref_slot=True)
 class ListView:
     """Replace the whole screen on each result. Focus is relative to this page."""
     state: str
@@ -150,7 +151,7 @@ class ListRemote:
 
     def _clear_preview(self):
         self._current = self._selected = None
-        self._preview = self._display = None
+        self._preview = self._display = self._focused_view = None
         self._needle = self._focus = self._matched = None
 
     @property
@@ -236,6 +237,7 @@ class ListRemote:
         items = self._rows._read(lambda source: source.preview(row.id, preview._kind, page=self._page))
         if items is None or self._matched and self._needle not in items[self._focus].title.casefold():
             raise PlaylistError('selection_lost')
+        self._focused_view = None
         self._current = _PreviewOrigin(self._revision, control, self._query, self._page,
                                        items=items, session=ref(self))
         page = SearchResults(self._current, preview.cards)
@@ -484,5 +486,25 @@ class ListRemote:
         return self._preview_view()
 
     def _preview_view(self):
-        return ListView('preview', self._control, focus=self._focus, preview=self._display,
+        view = ListView('preview', self._control, focus=self._focus, preview=self._display,
                         page=self._page, matched=self._matched)
+        focused = self._preview_only and self._focus is not None and self._matched is not False
+        self._focused_view = view if focused else None
+        return view
+
+    def _preview_artwork(self, view, read, cancelled, viewport, featured):
+        """The enclosing Search turn owns the dialog lock. Never use display IDs."""
+        row = self._entries[self._index]
+
+        def current():
+            # In one revision the list can disappear but cannot change its
+            # order or metadata. Recheck its header after every callback.
+            return (view is self._focused_view and self._rows.revision is self._revision
+                    and self._rows._read(lambda source: source.get(row.id)) == row)
+
+        self._busy = True
+        try:
+            return artwork(self._preview.cards, self._focus, read, cancelled, current,
+                           viewport=viewport, featured=featured)
+        finally:
+            self._busy = False

@@ -8,7 +8,7 @@ from tools.skin_order import edit_order
 from tools.skin_playlists import PlaylistError
 from tools.skin_remote import HomeRemote, RemoteView
 from tools.skin_restart import SavedHome
-from tools.skin_search_remote import SearchRemote, SearchView
+from tools.skin_search_remote import SearchRemote
 from tools.skin_unpin import edit_unpin
 from tools.skin_visibility import edit_visible
 
@@ -146,8 +146,7 @@ class SkinTabs:
         self._strip = None
         if (type(first) is not int or type(count) is not int or not 0 <= first < 20 or not 1 <= count <= 20
                 or not (type(self._active) is HomeRemote and type(view) is RemoteView and view is self._active._view
-                        or type(self._active) is SearchRemote and type(view) is SearchView
-                        and view is self._active._card_view)):
+                        or type(self._active) is SearchRemote and self._active._can_decorate(view))):
             return None
         ticket = object()
         self._strip = ticket, ref(view), first, count
