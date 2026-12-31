@@ -66,10 +66,10 @@ class SearchPage:
 _FILTERS = {103: 'all', 401: 'all', 402: 'movie', 403: 'show'}
 
 
-def _matches(rows, control, query, page):
+def _matches(rows, control, query, page, *, memberships=True):
     if type(rows) is not HomeRows or type(control) is not int or control not in _FILTERS:
         raise PlaylistError('invalid_search')
-    return rows._read(lambda source: source.search_titles(query, _FILTERS[control], page=page))
+    return rows._read(lambda source: source.search_titles(query, _FILTERS[control], page=page, memberships=memberships))
 
 
 def title_search(rows, control, query, *, page=1):

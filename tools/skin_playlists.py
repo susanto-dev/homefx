@@ -224,45 +224,65 @@ class PlaylistCatalogue:
 
         return self._read(project)
 
-    def search_titles(self, query, kind='all', *, page=1):
-        """Return up to 20 unique titles with their accessible playlists.
+    def search_titles(self, query, kind='all', *, page=1, memberships=True):
+        """Return up to 20 unique titles, optionally skipping playlist collection.
 
         Keep the first appearance of each identity as its sort key. If lists
         use different names for one title, display the first matching name.
         """
         if (type(query) is not str or not 1 <= len(query) <= 128 or not query.isprintable()
                 or not query.strip() or type(kind) is not str or kind not in ('all', 'movie', 'show')
-                or type(page) is not int or not 1 <= page <= 500):
+                or type(page) is not int or not 1 <= page <= 500 or type(memberships) is not bool):
             raise PlaylistError('invalid_search')
         needle = query.strip().casefold()
 
         def project():
             matches = self._title_matches(needle, kind, page * 20)
             skip = (page - 1) * 20
-            if len(matches['movie']) + len(matches['show']) <= skip:
+            count = len(matches['movie']) + len(matches['show'])
+            if count <= skip:
                 return ()
+
+            if not memberships:
+                return self._cards_only(matches, skip, min(20, count - skip))
 
             # Consume each matching identity at its first appearance.
             # Keep collecting memberships even after the page is full.
             selected = []
-            memberships = {'movie': {}, 'show': {}}
+            by_kind = {'movie': {}, 'show': {}}
             for summary, items in self._rows.values():
                 for item in items:
                     if skip:
                         if matches[item.kind].pop(item.id, None) is not None:
                             skip -= 1
                         continue
-                    lists = memberships[item.kind].get(item.id)
+                    lists = by_kind[item.kind].get(item.id)
                     if lists is not None:
                         lists.append(summary)
                     elif len(selected) < 20:
                         title = matches[item.kind].pop(item.id, None)
                         if title is not None:
-                            memberships[item.kind][item.id] = lists = [summary]
+                            by_kind[item.kind][item.id] = lists = [summary]
                             selected.append((title, lists))
             return tuple((title, tuple(lists)) for title, lists in selected)
 
         return self._read(project)
+
+    def _cards_only(self, matches, skip, limit):
+        """Keep first appearance order even for a later matching alias."""
+        selected = []
+        for _, items in self._rows.values():
+            for item in items:
+                title = matches[item.kind].pop(item.id, None)
+                if title is None:
+                    continue
+                if skip:
+                    skip -= 1
+                    continue
+                selected.append((title, ()))
+                if len(selected) == limit:
+                    return tuple(selected)
+        raise PlaylistError('invalid_catalogue')
 
     def get(self, id):
         if not _identifier(id):
