@@ -1,4 +1,7 @@
 """Reconcile an explicitly known episode pair against an offline series view."""
+from dataclasses import dataclass
+from weakref import ref
+
 from tools.native_next import next_identity
 from resources.lib import trakt_views
 from resources.lib.playback_events import _integer
@@ -52,3 +55,63 @@ def reconcile_snapshot(completed, successor, generation, rows):
             evidence = dict(pair, completed=dict(completed), next=dict(successor))
             return evidence, (row['trakt_id'], following[0]['trakt_id'])
     return None
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _NextRevision:
+    owner: object
+    episode_ids: tuple
+
+    def __reduce__(self):
+        raise TypeError('private_series')
+
+    def current(self):
+        index = self.owner() if type(self.owner) is ref else None
+        return type(index) is NextSeries and index._revision is self
+
+    def matches(self, previous, completed, following, generation):
+        if not self.current():
+            return False
+        index = self.owner()
+        return (index._previous() is previous and index._generation == generation
+                and index._completed == completed and index._successor == following)
+
+
+class NextSeries:
+    """Replace-only offline reader for one ended selection and proposed successor.
+
+    Publish the complete synthetic series after the tagged end. Republish on
+    every correction or withdraw on loss. Never use for in-place changes.
+    Only the two verified episode IDs survive a publication. Any refresh
+    during approval or choice retires that offer, even for identical data.
+    """
+
+    def __init__(self, previous, successor):
+        self._previous = ref(previous)
+        self._completed = dict(previous._identity)
+        self._successor = dict(successor) if type(successor) is dict else None
+        self._generation = previous._generation
+        self._revision = None
+
+    def __reduce__(self):
+        raise TypeError('private_series')
+
+    def withdraw(self):
+        self._revision = None
+
+    def publish(self, rows):
+        self.withdraw()
+        previous = self._previous()
+        try:
+            if previous is None or not previous._finished or not previous._verified_observation('ended'):
+                return False
+            result = reconcile_snapshot(self._completed, self._successor, self._generation, rows)
+        except Exception:
+            return False
+        if result is None:
+            return False
+        self._revision = _NextRevision(ref(self), result[1])
+        return True
+
+    def __call__(self, show):
+        return self._revision if show == self._completed.get('show_trakt_id') else None
