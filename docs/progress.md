@@ -1,27 +1,75 @@
 # HomeFX progress and dependencies
 
-31 December 2026 · [Five-hour baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
+31 December 2026 · [Sprint baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
-**63% estimated engineering progress across 41 items.** The next device
+**63.18% estimated engineering progress across 41 items.** The next device
 milestone is one saved widget row that survives restart. Native playback
 starts with one authorized local movie and one aired episode. Neither
 milestone needs the optional HomeFX skin or a provider account.
 
 | Area | Items | Mean progress | Remaining engineer-hours |
 |---|---:|---:|---:|
-| [Browsing and personal library](#browsing-and-personal-library) | 11 | 69% | 59–104 including skin |
+| [Browsing and personal library](#browsing-and-personal-library) | 11 | 70% | 67–122 including skin |
 | [Trakt and account data](#trakt-and-account-data) | 8 | 65% | 25–43 |
 | [Real-Debrid](#real-debrid) | 6 | 47% | 22–37 |
 | [Sources and playback](#sources-and-playback) | 6 | 52% | 25–44 |
 | [Distribution, quality and governance](#distribution-quality-and-governance) | 10 | 72% | 21–40 |
-| [Optional skin](#optional-skin) | 9 under B10 | 44% | 34–60 |
-| **All work counting B10 once** | **41** | **63%** | **152–268** |
+| [Optional skin](#optional-skin) | 9 under B10 | 46% | 42–78 |
+| **All work counting B10 once** | **41** | **63%** | **160–286** |
 
-Allow **118–208 hours** outside the skin and **34–60 hours** for the
-skin. Together that is roughly **19–34 eight-hour days** for one engineer.
+Allow **118–208 hours** outside the skin and **42–78 hours** for the
+skin. Together that is roughly **20–36 eight-hour days** for one engineer.
 This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
+
+### Choose what appears on Home
+
+[Settings and remote navigation](skin-plan.md#choose-visible-lists) move
+list selection out of daily browsing. A viewer can keep a few rows visible
+without deleting the other pins. From Home, Down reaches a title directly.
+Opening details still needs Select. Nothing starts playing on focus.
+
+| Change since the first redesign estimate | Completion | Remaining hours | Basis |
+|---|---:|---:|---|
+| **S01** layout | 60% | 7–13 → 6–11 | Featured title and caption positions are in the XML study. Actual rendering remains open. |
+| **S03** Settings | 70 → 75% | 2–4 | One visibility edit with saved order and restart. Verify the editor on a device. |
+| **S04** Home and Search | 60% | 6–11 → 5–10 | Local and explicit results now share selection and return logic. Connect the controls on Kodi. |
+| **S06** performance | 40 → 50% | 7–12 → 6–11 | Measured catalogue work and XML cost. Artwork, hardware and network waits remain open. |
+| **S07** details | 60% | 7–13 → 6–11 | The recording player covers separate source and resume choices. Verify real callbacks after approval. |
+
+The nine skin estimates total 410 points, moving B10 from 43.89% to
+45.56%. B10 counts once, so overall progress moves from 63.14% to
+63.18%. The remaining work falls by 4–6 hours against the expanded
+164–292 hour plan. The earlier 152–268 hour plan excluded the redesign.
+The snapshots below describe earlier estimates.
+
+### Filter an explicit search without another request
+
+[Browse one response](skin-plan.md#browse-one-response) now covers 100
+pages from one simulated lookup. Only the current page formats labels.
+The [four-tab study](skin-plan.md#measure-the-layout-study) adds a featured
+title and horizontal captions. Its XML took about 0.19 ms more CPU to parse
+on the host. Kodi focus and artwork costs are still unknown. S01, S04 and
+S07 remain at 60% pending integration. No change to the 164–292 hours or
+38–68 hour critical path.
+
+### Unified Search and Video details
+
+[Search and return](skin-plan.md#unified-search-and-return) now connects
+a local match or explicit fixture lookup to episode choice, personal
+sources and the recording player. Back restores the selected card.
+[Performance samples](skin-plan.md#measure-the-new-search-path) show
+unchanged local peak allocations and read counts. Device timing is open.
+
+The expanded design adds an estimated 12–24 hours to the previous plan.
+Allow 4–8 for S01 layout, 2–4 for S04 Search controls, 3–6 for S06 artwork
+and device performance, and 3–6 for S07 details and return. This reserves
+the full preliminary allowance until integration shows which tasks overlap.
+The extra S07 work extends the full critical path from 35–62 to 38–68 hours.
+The existing widget milestone is independent. The previous estimates below
+are historical. S04 and S07 stay at 60% and the mean stays at 63.14%
+because XML integration and device checks are still outstanding.
 
 ### Compare progress on saved Home cards
 
@@ -604,7 +652,15 @@ below are elapsed working time under those assumptions, excluding waits.
 | Conditional provider trial | Q01 → R02 → R01 → B01 → P03 → P04 → D06 | 21–37 |
 | Reporting through Next | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 | 27–47 |
 | Conditional public access review | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → T07 → Q04 → T08 | 22–38 |
-| Full scope including skin | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 → S09 | 35–62 |
+| Search controls and guarded results | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → B07 → S04 | 19–35 |
+| Search through playback and return | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 | 33–58 |
+| Full scope including skin | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 → S09 | 37–66 |
+
+**Search to playback.** B07 now explicitly feeds S04. Search can be
+rehearsed separately while the full interaction waits for the S04 adapter,
+P06 playback and conditional D06 trial to join at S07. S08 runs alongside
+S07. Both must finish before S09. These milestone times overlap. Do not
+add them to the project hours. T04 ties T02 on the path into T06.
 
 **Full-scope constraint.** The account and history branch reaches P05 later
 than the local player branch in this model. S07 then waits for P06 and the
@@ -665,10 +721,10 @@ owner choices in [decisions](decisions.md).
 | B04 Continue Watching | 70% | 3–5 | B03, T04 | P06 | **Built** · Combined movie and episode rows | Verify partial progress, order and season focus separately from Next. |
 | B05 Save and remove | 60% | 3–6 | T06 | — | **Offline** · Fresh ownership and [empty folder recovery](#recover-a-removal-from-an-empty-folder) | Verify owner, membership and removal consent. Recover a lost reply without replay. |
 | B06 Viewing corrections | 60% | 4–7 | T06 | P05 | **Offline** · [Readback after view loss](#recover-viewing-corrections-after-a-title-disappears) with one reporter | Undo one viewing by ID. Prove earlier plays survive and damaged records block reads. |
-| B07 Title search | 75% | 2–4 | B02 | B08 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
+| B07 Title search | 75% | 2–4 | B02 | B08, S04 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
 | B08 Similar movies | 70% | 2–3 | B07 | — | **Built** · Related movie lookup | Check relevance, entitlement and Back on TV. |
 | B09 Dates and sorting | 75% | 2–3 | B02 | — | **Built** · UTC filters for missing and upcoming dates | Check inclusive day 30 and missing dates. Keep regional rules open. |
-| B10 Home layout | 44% | 34–60 subtotal | S09 | — | **Offline** · Existing Kodi widgets first. Optional original four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
+| B10 Home layout | 46% | 42–78 subtotal | S09 | — | **Offline** · Existing Kodi widgets first. Optional original four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
 | B11 Episode calendar | 70% | 2–4 | T05 | — | **Built** · Personal and selected-show views | Compare coverage, dates, entitlement and focus on TV. |
 
 ## Trakt and account data
@@ -735,12 +791,12 @@ owner choices in [decisions](decisions.md).
 
 | Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
 |---|---:|---:|---|---|---|---|
-| S01 Four-tab layout | 60% | 3–5 | — | S04 | **Offline** · Static 1080p XML and focus tests | Verify Kodi rendering, safe areas, remote navigation and Back. |
+| S01 Four-tab layout | 60% | 6–11 | — | S04 | **Offline** · Static 1080p XML and focus tests | Verify Kodi rendering, safe areas, remote navigation and Back. |
 | S02 Playlist catalogue | 55% | 3–5 | — | S03, S04, S05 | **Offline** · Synthetic visibility and preview cases | Verify Trakt IDs, permissions, pagination and limits. |
-| S03 Row controls | 70% | 2–4 | S02 | S04 | **Offline** · Pin, reorder, hide, restore and restart | Check persistence and isolation on actual device storage. |
-| S04 Video adapter | 60% | 4–7 | S01, S02, S03 | S05, S06, S07, S08 | **Offline** · Guarded folders, pin return and [saved movie pause](skin-plan.md#show-a-saved-movie-pause) | Verify loading, denial, revocation and Back on Kodi. |
+| S03 Row controls | 75% | 2–4 | S02 | S04 | **Offline** · [Choose visible pins](skin-plan.md#choose-visible-lists), reorder and restart | Check persistence and isolation on actual device storage. |
+| S04 Video adapter | 60% | 5–10 | B07, S01, S02, S03 | S05, S06, S07, S08 | **Offline** · Guarded folders, pin return and [saved movie pause](skin-plan.md#show-a-saved-movie-pause) | Verify loading, denial, revocation and Back on Kodi. |
 | S05 Discovery and refresh | 50% | 3–6 | S02, S04 | S09 | **Offline** · Saved refresh prunes withdrawals independently of pending edits | Verify public URLs, private refresh and revoked access with consent. |
-| S06 Performance and artwork | 40% | 4–6 | S04 | S09 | **Offline** · One header scan per stable window and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
-| S07 Details and return | 60% | 4–7 | S04, P06, D06 | S09 | **Offline** · [Confirmed Next](skin-plan.md#confirm-next), separate source choice and one return to the filtered row | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |
+| S06 Performance and artwork | 50% | 6–11 | S04 | S09 | **Offline** · Visible pin headers and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
+| S07 Details and return | 60% | 6–11 | S04, P06, D06 | S09 | **Offline** · [Confirmed Next](skin-plan.md#confirm-next), separate source choice and one return to the filtered row | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |
 | S08 Kodi integration | 0% | 7–12 | S04 | S09 | **Pending** · No installable skin manifest | Supply licensed fonts, windows, settings, accessibility, packaging and a safe switch back. |
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |

@@ -553,3 +553,22 @@ to the Galaxy S23 after separate approval. Keep the existing device and
 service gates. Future offline viewing belongs in Video, with an optional
 My List shortcut under R10. This direction supersedes immediate download
 implementation and leaves the earlier synthetic experiment outside main.
+
+## 2026-12-31 — Search to Video and cinematic Home
+
+The owner approved A2, B2 and C2 together. These extend R10 and R11.
+
+- **A2** — One Search tab. Match titles locally as the viewer types. Only
+  an explicit Search Trakt action sends a query. Retain query, filter,
+  results and focus within the current interaction. No persistent history.
+- **B2** — Selecting a result opens details. Require an aired episode
+  choice for a series. Let the viewer request personal sources through
+  Video, then choose a source and resume or start over. No automatic
+  playback. A metadata match alone provides no playback rights.
+- **C2** — Keep the four tabs in order. Use an original cinematic layout
+  with a featured title, poster rows and clear remote focus. Preserve
+  independent Video access and existing widgets. Compare performance
+  and navigation with the baseline before accepting the redesign.
+
+The [offline plan](skin-plan.md#unified-search-and-return) uses fabricated
+data. Account, provider, artwork, device and release checks still apply.
