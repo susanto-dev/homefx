@@ -654,10 +654,10 @@ class SearchRemote:
         return SearchView('details', control=self._page.control, panel=panel)
 
     def refresh_details(self, panel):
-        """Redraw this current show or movie without moving focus or selecting a source."""
+        """Redraw plain details. Use saved_details to refresh a bound pin."""
         if self.busy:
             return SearchView('busy')
-        if panel is None or panel is not self._panel:
+        if panel is None or panel is not self._panel or self._saved_pin is not None:
             return SearchView('invalid')
         return self._turn(self._display_details)
 

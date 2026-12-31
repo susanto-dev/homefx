@@ -138,7 +138,8 @@ only. Confirm font fit, focus transitions and frame time on a device.
 With `show_titles=True`, refresh the current Home or Search details
 after choosing an episode. A verified name appears alongside the number.
 Only the identity goes to the source reader. Keep the returned panel for
-the next action. Back clears the choice.
+the next action. Once a pin is bound, use saved details to refresh it.
+A plain redraw cannot replace that pin. Back clears the choice.
 
 The [recording journey](../tests/test_skin_episode_track_return.py) uses
 one explicit Trakt fixture request and one local source read. Confirm
