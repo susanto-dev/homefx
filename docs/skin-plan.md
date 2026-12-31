@@ -983,7 +983,8 @@ return text without waiting for artwork. The optional offline pass accepts
 only the current card view. It checks the focused title first, then nearer
 neighbours, within one row or page of up to 20 cards. A missing or failed
 lookup leaves its placeholder. Matching movie and series numbers are
-distinct. Repeated titles share a result only within this pass. Cancel or
+distinct. Reuse ends with the pass unless a [stable palette](remote-journeys.md#slide-a-strip-of-posters)
+covers overlapping slots on the same view. Cancel or
 lost access discards all swatches. No path, image, URL or query enters the
 [synthetic reader](../tools/skin_artwork.py).
 

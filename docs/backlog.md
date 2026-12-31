@@ -12,6 +12,8 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| P01, P03 | Check [source cancellation](remote-journeys.md#cancel-before-the-next-source-group) under slow reads, then verify focus after an explicit local retry. |
+| B07, S01, S06 | Measure [My List](remote-journeys.md#preview-a-title-on-my-list) text fit and [strip scrolling](remote-journeys.md#slide-a-strip-of-posters) on the target device. Verify [Find and Back](remote-journeys.md#find-a-title-inside-an-explicit-trakt-result) with the remote keyboard. |
 | S01, S03 | Compare [named row selection and swaps](remote-journeys.md) with direct page entry including keyboard time on a remote. |
 | P03, P06, S07 | Check [Next from a preview](remote-journeys.md#confirm-next-from-the-open-list) and a [subtitle pause before the first sample](remote-journeys.md#pause-before-the-first-timer-sample) on device. |
 | B03, B04 | Count presses to [choose an aired episode](progress.md#choose-an-aired-episode-by-number) and check folder order after Back. |

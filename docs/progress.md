@@ -212,6 +212,14 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Back before a source group](remote-journeys.md#cancel-before-the-next-source-group) now avoids the last reader on saved Video journeys.
+
+[My List](remote-journeys.md#preview-a-title-on-my-list) now follows
+the first filtered title. [Overlapping artwork](remote-journeys.md#slide-a-strip-of-posters)
+took nine reads instead of 25 per tab with stable colours.
+[Find inside Trakt results](remote-journeys.md#find-a-title-inside-an-explicit-trakt-result)
+reached page 100 without another query. S06 still needs device timing.
+
 [Named Home rows and Settings swaps](remote-journeys.md) cut dialog
 replies from 20 to two and 13 to five respectively when the position
 was unknown. [Saved Next from Search](remote-journeys.md#confirm-next-from-the-open-list)

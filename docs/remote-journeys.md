@@ -61,3 +61,69 @@ polls without reading a position. Two samples at seconds 40 and 135
 showed movement from zero to 95 seconds. Ending offered Next once.
 Reaching the same position at second 100 gave no such credit. Neither
 the dialog time nor an untimed pause proves continuous viewing.
+
+## Preview a title on My List
+
+The [static four-tab prototype](../skin/1080i/Home.xml) features the
+first visible title above the My List filters. All and Movies show
+Paper Aurora without inventing a stop time. Series shows the same
+episode, remaining time and story as Search. Public and Private replace
+that information with the selected playlist and its creator.
+
+[Walking the layout](../tests/test_skin_home.py) still finds 17 focus
+stops and no lookup or playback action. The extra four labels bring the
+XML from 32,624 to 34,115 bytes. Parsing the complete file with Python
+ElementTree took 0.740 ms median process CPU versus 0.684 ms before,
+over 101 alternating trials after two warmups. This measures parsing
+only. Confirm font fit, focus transitions and frame time on a device.
+
+## Slide a strip of posters
+
+On Home, My List and local Search, [slide five visible slots](../tests/test_skin_artwork_overlap.py)
+one position at a time with card five focused. With all five strips
+settled separately, each tab used 25 swatch reads for an ordinary
+reader. A stable synthetic palette used nine, five initially and one
+new slot per move. Profile checks fell from 120 to 88. Both modes made
+30 cancellation checks and showed identical captions and colours.
+
+Use `SwatchSnapshot(reader)` only while successful colours are fixed.
+Replace the wrapper when they change. Only the preceding strip on the
+same view can supply matching slots. Each still counts toward the
+Display limit. Misses retry on the next pass. Cancellation clears reuse.
+The cache holds palette numbers and weak references to the reader
+wrapper and view. It does not keep either alive after navigation.
+
+Across 201 alternating trials, median local time to queue and flush
+the five strips fell from 195.5 to 156.5 microseconds on Home, 223.3
+to 174.4 on My List and 198.9 to 150.8 on Search. These synthetic
+timings exclude setup, navigation, image decoding and rendering.
+
+## Find a title inside an explicit Trakt result
+
+After explicitly requesting the [synthetic Trakt response](../tests/test_skin_trakt_find.py),
+Find searches the active filter locally. In a 2,000-entry response it
+found movie 1,999 on page 100 with one page jump and four profile checks.
+Stepping right to the same title took 1,998 presses, 99 page jumps
+and 3,996 profile checks. Find counts as one action excluding text entry.
+The whole journey used one original query. Repeating the text cycles
+through matches. A miss keeps the position but prevents accidentally
+opening the old card. Cancelling a source leaves the player untouched.
+After an explicit recording and stop, Back leads from the same hit to
+the Trakt action and then the original local title.
+
+## Cancel before the next source group
+
+The [saved Video rehearsal](../tests/test_widget_discovery_progress.py)
+can show a group name before each reader. Back before cloud stopped
+after two reads, with no picker or recording. A new explicit local-only
+pass recorded once and returned once to the reordered row at index one.
+Withdrawing the saved view before manually requested alternatives stopped
+after three personal reads and one picker. No title reached the external
+fixture.
+
+In the [direct discovery fixture](../tests/test_source_discovery_progress.py),
+Back before the last group skipped 700 of 808 synthetic nanoseconds,
+both after confirmed absence and after requesting alternatives. Going
+ahead kept the total at 808 even when each progress prompt advanced the
+fake clock by 30,000. These values test which waits are counted. They
+do not predict service latency.
