@@ -48,7 +48,7 @@ class _LoadingPicker:
 @dataclass(frozen=True, slots=True, repr=False)
 class _SourceRange:
     """A range is not a source. Defer its dialog until grants are rechecked."""
-    choose: Callable[[], int]
+    choose: Callable[[], "int | _SourceRange"]
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -341,7 +341,11 @@ class SkinSource:
                     if type(answer.origin) is str and answer.origin in unknown and callable(answer.picker):
                         retry = answer
                     return -1
-                if type(answer) is _SourceRange:
+                # Initial range and at most one correction. Revalidate
+                # the entire original pass before either page is visible.
+                for _ in range(2):
+                    if type(answer) is not _SourceRange:
+                        break
                     if not confirmed() or group is not None and not group.current():
                         return -1
                     answer = answer.choose()

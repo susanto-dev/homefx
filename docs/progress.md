@@ -212,6 +212,10 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Display and source corrections](remote-journeys.md#limit-home-and-correct-a-source-range)
+cut selection from six replies to three for 12 checked pins and from
+six reads to three for a corrected range. Device timing remains open.
+
 [Exact episode entry](remote-journeys.md#choose-a-known-episode-number)
 reached S50E24 with one confirmation and two series reads. [Saved Search
 startup](remote-journeys.md#resume-from-the-open-search-preview) used three

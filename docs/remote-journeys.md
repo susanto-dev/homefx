@@ -5,6 +5,25 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Limit Home and correct a source range
+
+In Settings → Display, filter pins and keep the first N checked matches
+in Home order. This replaces the staged selection, including checks outside
+the filter. Hidden matches stay hidden. Empty checked lists count toward N.
+Apply and Save separately. Future additions have no permanent limit.
+
+The [100-pin check](../tests/test_skin_display_first.py) kept 12 of 25
+mixed lists with five previously hidden. Selection took three replies
+instead of six, seven profile checks instead of ten, two header reads
+and zero title previews either way. Saving preserved all 100 pins in order.
+
+In the [40-source check](../tests/test_skin_source_range_change.py),
+switching from the first local range to the supplied range and choosing
+link 20 took three replies and three reads (100 simulated ms). Back and
+reopening took four replies and six reads (200 simulated ms). Only one
+switch is available per pass. Grants are checked again before showing
+the replacement page. Even a single remaining choice needs confirmation.
+
 ## Find a visible Home row
 
 From Home, choose Jump and filter by a list name or creator when the
