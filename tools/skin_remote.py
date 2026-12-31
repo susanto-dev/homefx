@@ -3,14 +3,16 @@ from dataclasses import dataclass
 
 from tools.skin_details import CardDetails
 from tools.skin_episodes import choose_episode
+from tools.skin_folder import visit_folder
 from tools.skin_home import HomeRows
 from tools.skin_local_progress import saved_episode_progress, saved_movie_progress
 from tools.skin_next import choose_next
 from tools.skin_panel import DetailsPanel, details_panel
 from tools.skin_playlists import PlaylistError
 from tools.skin_restart import SavedHome
+from tools.skin_row_picker import pick_window
 from tools.skin_source import SkinSource
-from tools.skin_view import HomeWindow, VisibleRow, home_window
+from tools.skin_view import HomeWindow, VisibleRow, home_window, playlist_view
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -120,10 +122,39 @@ class HomeRemote:
 
     def _lost(self):
         self._close_panel()
+        self._window = None
         self._trail.clear()
         self._below.clear()
         self._control = 101
         return RemoteView('selection_lost')
+
+    def visit_folder(self, *, snapshot, read_list, show):
+        """Show the focused card's saved Video folder until Back, then replace the screen."""
+        if self._busy or self._pending is not None:
+            return RemoteView('busy')
+        if self._rows is None:
+            return RemoteView('closed')
+        if self._window is None or not all(map(callable, (snapshot, read_list, show))):
+            return RemoteView('invalid')
+        if self._rows._dialog_lock.locked():
+            return RemoteView('busy')
+        self._busy = True
+        try:
+            details = self._trail[-1].details
+            selection = playlist_view(self._rows, details._control, previous=details._row_id)
+            if selection.state != 'ready' or selection.revision is not details._revision:
+                return self._lost()
+            back = visit_folder(self._rows, selection, page=details._page, snapshot=snapshot,
+                                read_list=read_list, show=show)
+            if back.state == 'busy':
+                return RemoteView('busy')
+            if back.state != 'ready' or back.revision is not details._revision:
+                return self._lost()
+            # The folder just checked Video access and every pin. With the
+            # same immutable revision the private window still has this card.
+            return self._display(self._window)
+        finally:
+            self._busy = False
 
     def saved_details(self, panel, home, restart, *, home_scope, snapshot, read_list, grant,
                       edition, duration, as_of, read_trakt=None):
@@ -227,6 +258,28 @@ class HomeRemote:
             return self._lost()
         finally:
             self._busy = False
+
+    def pick_row(self, prompt):
+        """From a Home filter choose a visible row without visiting earlier cards."""
+        if self._busy or self._pending is not None:
+            return RemoteView('busy')
+        if self._rows is None:
+            return RemoteView('closed')
+        if self._trail or self._control == 101 or not callable(prompt):
+            return RemoteView('invalid')
+        if not self._rows._dialog_lock.acquire(blocking=False):
+            return RemoteView('busy')
+        self._busy = True
+        try:
+            window = pick_window(self._rows, self._control, prompt)
+            if window is None:
+                return RemoteView('filter', self._control)
+            return self._focus(window)
+        except PlaylistError:
+            return self._lost()
+        finally:
+            self._busy = False
+            self._rows._dialog_lock.release()
 
     def _menu(self, key):
         if key == 'down':

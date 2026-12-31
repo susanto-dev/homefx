@@ -66,13 +66,24 @@ def visit_folder(rows, selection, *, snapshot, read_list, show, page=1):
     kind = {202: 'movie', 203: 'show'}.get(control, 'all')
     try:
         catalogue = rows._snapshot()
+        remaining = catalogue._remaining()
+        current = playlist_view(rows, control, previous=key)
+        if current.state != 'ready' or current.revision is not selection.revision or current != selection:
+            raise ValueError
+        del current
 
         def check_selection():
-            current = playlist_view(rows, control, previous=key)
-            if current.state != 'ready' or current.revision is not selection.revision or current != selection:
+            nonlocal remaining
+            # Pin edits and refreshes replace the revision. This catalogue
+            # can only lose rows, so repeat both profile probes but rescan
+            # pins (including hidden ones) only after a withdrawal.
+            count = rows._read(lambda source: source._checked_remaining())
+            if count != remaining:
+                rows.home(kind)
+                remaining = count
+            if rows.revision is not selection.revision:
                 raise ValueError
 
-        check_selection()
         show('loading', ())
         check_selection()
         ref = _resolve(snapshot, catalogue._scope[0], key)
