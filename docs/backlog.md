@@ -1,8 +1,8 @@
 # Complete project backlog
 
-[63.77% · 41 items · 154–277 h](progress.md)
+[63.78% · 41 items · 154–277 h](progress.md)
 
-[Skin 54.44% · 36–71 h](progress.md#optional-skin) · [Critical path 34–62 h](progress.md#critical-path)
+[Skin 55% · 36–71 h](progress.md#optional-skin) · [Critical path 34–62 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 
@@ -12,9 +12,9 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
-| S01, S03, B07 | Check [Settings columns](progress-workloads.md#read-settings-and-choose-a-home-title) at TV distance. Count remote presses for [Display](progress-workloads.md#review-rows-and-artwork-together) and direct title choice on Home and [Search](progress-workloads.md#open-a-visible-search-result). |
-| B02, P06 | Check [page return](progress-workloads.md#reuse-a-restored-video-page) after list moves and corrections during [indexed Next](progress-workloads.md#reuse-an-episode-index-for-saved-next) and between [Next prompts](progress-workloads.md#choose-a-source-for-next). |
-| S06, B07 | Compare [artwork limits](progress-workloads.md#choose-how-much-artwork-to-load) and [deep paging](progress-workloads.md#browse-a-local-query) on lower-memory devices. |
+| S01, S03, B07 | Check [Settings columns](progress-workloads.md#read-settings-and-choose-a-home-title) at TV distance. Count remote presses for [Display](progress-workloads.md#review-rows-and-artwork-together) and [title choice](progress-workloads.md#choose-a-title-across-tabs) on Home, My List and [Search](progress-workloads.md#open-a-visible-search-result). |
+| B02, P06 | Check [season selection](progress-workloads.md#recheck-a-restored-season), [native Next](progress-workloads.md#recheck-the-native-next-offer), [page return](progress-workloads.md#reuse-a-restored-video-page) after list moves and corrections during [indexed Next](progress-workloads.md#reuse-an-episode-index-for-saved-next) and between [Next prompts](progress-workloads.md#choose-a-source-for-next). |
+| S06, B07 | Compare [typing](progress-workloads.md#narrow-a-local-title-search), [artwork limits](progress-workloads.md#choose-how-much-artwork-to-load) and [deep paging](progress-workloads.md#browse-a-local-query) on lower-memory devices. |
 | P01, B04 | Check [cancellation between readers](progress-workloads.md#show-the-current-source-check) and [filtered episode return](progress-workloads.md#keep-the-selected-episode-filter). |
 | S03 | [Review](progress-workloads.md#review-just-the-rows-on-home) and [reorder](progress-workloads.md#reorder-visible-home-rows) sparse layouts. Verify hidden slots after restart. |
 | S01, S06 | Compare [text and posters](progress-workloads.md#share-the-focused-poster) with delayed artwork, a held Right key and [100 pins](progress-workloads.md#open-one-row-among-100-pins). |
