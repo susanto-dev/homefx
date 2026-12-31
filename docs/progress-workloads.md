@@ -764,3 +764,45 @@ The original Next offer expires when reporting starts. Only the terminal
 review follows its own pending and cleared checkpoint replacements.
 Reopen the profile and check both completions independently. On Home,
 confirm S2E2 with fresh series evidence. This does not start a recording.
+
+## Open one row among 100 pins
+
+Home checks every pin for withdrawals, including hidden pins. It returns
+only the filtered rows on screen and one more header to support Next.
+Opening Movies at pin 91 with pin 92 hidden returns 91 and 93, with 94
+as the continuation. The [window tests](../tests/test_skin_window.py)
+also distinguish a lost selection from a tab with no matching rows.
+
+The [synthetic sampler](../tools/skin_performance.py) opens one row of 20
+cards from 100 lists with 10,000 titles. Compare `d646f23` with the bounded
+window. Each row below gives warm medians from 101 host timings and five
+separate allocation samples per version.
+
+| Pins visible out of 100 | Headers returned | Time in µs | Peak bytes |
+|---|---:|---:|---:|
+| 100 | 100 → 2 | 67.0 → 63.4 | 4,218 → 3,338 |
+| 3 | 3 → 2 | 57.8 → 59.4 | 3,378 → 3,338 |
+
+Both layouts read one title page with six warm profile checks. A cold
+restore still reads all 100 headers for Settings, then two for Home,
+with eight checks. The sparse run was slightly slower. The repeatable
+benefit is the limit on headers, irrespective of how many lists are
+visible. These samples exclude Kodi, artwork and network latency.
+
+## Open a match and retry one reader
+
+In [Search matching lists](../tests/test_skin_preview_details.py), Find
+lands on the third movie of page 50 among 983 movies. Select opens that
+list’s details, even if another list gives the same ID a different
+description. Back or a recording stop restores the filtered preview.
+Select and Back together required one preview read and nine profile
+checks, with no global title scan or source request. A missed Find cannot
+open the previous match.
+
+With [retry enabled](../tests/test_skin_source_retry.py), a viewer may
+ask Video to recheck one failed group. The first synthetic local,
+supplied and cloud reads took 4, 6 and 90 ms. The new supplied read
+took 7 ms. Total reader wait was 107 ms, excluding time in the dialogs.
+The other groups were read once each. The new menu drops all previous
+choices. Back cancels, and a fresh choice is required even for one
+result. No external search or automatic retry occurs.

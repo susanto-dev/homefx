@@ -6,6 +6,10 @@
 
 ## Owner rulings and next work
 
+- **S06, S07** — [Limit Home to the requested rows](progress-workloads.md#open-one-row-among-100-pins)
+  and [return to the exact Find match](progress-workloads.md#open-a-match-and-retry-one-reader).
+  Verify remote focus after cancelling a source retry on Kodi when authorized.
+
 - **P05, P06, S07** — Verify [two separate completions](progress-workloads.md#complete-the-chosen-successor)
   after restart. Check the episode on every Home redraw, then confirm
   that a third offer leaves the source picker closed.

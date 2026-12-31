@@ -529,13 +529,13 @@ still focuses the filters and does not dispatch actions.
 
 Down into a mixed window reads at most two pages of 20 cards each.
 Hidden pins still need membership checks to handle withdrawn access.
-The header projection walks the pins in order and retrieves only visible
-headers. Restoring nonempty pins still collects all headers. Do not assume
+Home checks all pins for withdrawals and returns at most the requested
+rows plus one continuation. See the [latest measurements](progress-workloads.md#open-one-row-among-100-pins). Restoring nonempty pins still collects all headers. Do not assume
 constant cost for arbitrary list counts.
 
 ### Cost of the first row
 
-Compare one requested row against `04c8dd3` using the same 100 lists and
+The earlier comparison measured one requested row against `04c8dd3` using the same 100 lists and
 10,000 titles as the [first-row measurement](#measure-the-first-home-row).
 On CPython 3.12.14, alternate 101 timings per version with perf_counter_ns.
 Collect five separate peak allocation samples after garbage collection.

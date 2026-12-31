@@ -204,6 +204,14 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+### Find a title inside a list
+
+[S06](progress-workloads.md#open-one-row-among-100-pins) returns two
+headers for one row even with all 100 pins visible.
+[S07 and P01](progress-workloads.md#open-a-match-and-retry-one-reader)
+cover details and return from a specific list and a single failed reader
+retry. Device timing, access and focus checks still govern the estimates.
+
 ### Verify two episodes separately
 
 [P05, P06 and S07](progress-workloads.md#complete-the-chosen-successor)
