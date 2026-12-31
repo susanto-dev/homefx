@@ -244,7 +244,8 @@ class SearchRemote:
         # Details, recorder return and a cancelled jump keep the exact
         # response origin and slot. Moving elsewhere ends the temporary Find.
         if (find is None and state == 'card' and self._find is not None
-                and self._page._origin is page._origin and self._index == index):
+                and self._page._origin is page._origin and self._index == index
+                and (page.source != 'local' or self._remaining == remaining)):
             find = self._find
         self._find = find
         self._page, self._state, self._index = page, state, index
@@ -311,7 +312,7 @@ class SearchRemote:
         return lists._show_preview(preview, preview._page)
 
     def find_title(self, query):
-        """Find in an open preview or filtered Trakt response, without another lookup.
+        """Find in the active local results, preview or Trakt response without a new query.
 
         Repeat the same text for the next hit. A miss preserves the slot
         but disables Select until a new hit or an explicit focus change.
@@ -322,7 +323,7 @@ class SearchRemote:
         if self._details is not None:
             return SearchView('invalid')
         if self._lists is None:
-            if self._state != 'card' or self._page.source != 'trakt' or not _valid_query(query):
+            if self._state != 'card' or self._empty_lists or not _valid_query(query):
                 return SearchView('invalid')
             return self._find_response(query.strip().casefold())
         view = self._lists.find_title(query)
@@ -332,10 +333,36 @@ class SearchRemote:
             raise PlaylistError('selection_lost')
         return view
 
+    def _find_items(self):
+        page = self._page
+        if page.source == 'trakt':
+            return self._verify_page()._visible
+        # Reuse the typing controller's alias-aware order. Only an explicit
+        # Find needs the whole result, bounded by 500 pages of 20 titles.
+        if page.page == 1 and len(page.cards) < 20:
+            self._verify_page()
+            return page._items
+        order = self._typing._order
+        if order is None or not order.complete:
+            page._origin.check(self._rows)
+            order = self._rows._read(lambda source: source._browse_order(
+                page.query, _FILTERS[page.control], 500))
+            page._origin.check(self._rows)
+            if self._rows._snapshot()._remaining() != self._remaining:
+                raise PlaylistError('selection_lost')
+            # A details return can already reflect a withdrawal while the
+            # typing controller still owns the older projection. Never tie
+            # a fresh order to that older count.
+            if self._typing._projection[0] == self._remaining:
+                self._typing._order = order
+            self._local_total = len(order.titles)
+        else:
+            self._verify_page()
+        return order.titles
+
     def _find_response(self, needle):
-        # Only the active response owns the validated titles. Retain two
-        # offsets for repeat / wrap, never another collection of matches.
-        items = self._verify_page()._visible
+        # Keep only two hit offsets for repeat / wrap.
+        items = self._find_items()
         previous = self._find
         if previous is not None and previous.needle == needle:
             if previous.last is None:  # The same immutable response is still a miss.
@@ -347,7 +374,14 @@ class SearchRemote:
         if hit is None:
             return self._show(self._page, index=self._index, find=_ResponseFind(needle))
         offset, slot = divmod(hit, 20)
-        page = self._page if offset + 1 == self._page.page else self._typing.jump(offset + 1)
+        page = self._page
+        if offset + 1 != page.page:
+            if page.source == 'local':
+                page = self._typing._probe_local_page(offset + 1)
+                if page is None or self._rows._snapshot()._remaining() != self._remaining:
+                    raise PlaylistError('selection_lost')
+            else:
+                page = self._typing.jump(offset + 1)
         return self._show(page, index=slot, find=_ResponseFind(needle, hit if first is None else first, hit))
 
     def pick_title(self, prompt):

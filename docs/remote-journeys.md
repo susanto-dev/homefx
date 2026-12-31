@@ -176,3 +176,48 @@ by name took a single confirmation and two reads, excluding typing.
 Cancel used one read. The Search journey used one original Trakt fixture
 lookup. Stop restored the selected result, then Back and Up returned to
 the search action and original local card.
+
+## Move matching Home rows together
+
+In Settings, open Display and Reorder. Choose visible rows, filter by
+name or creator and bring matches to the front. Page through the proposed
+order, then Apply or continue editing. Save separately to persist. Each
+group keeps its previous order. Hidden slots stay fixed in visible mode.
+
+The [100-pin comparison](../tests/test_skin_order_group.py) moved 49
+visible matches while keeping the second pin hidden in place. Moving
+pins individually with direct page jumps used 193 replies and 197 profile
+checks. Grouping took four replies and eight checks. Both paths read
+headers twice and opened zero previews. Counts exclude Save. Reopening
+after Save preserved the order.
+
+## Find a title in a saved Video season
+
+The [saved folder](../tests/test_widget_episode_find.py) supports the same
+name shortcut as Home and Search. Only aired episodes in the open folder
+can match. Confirm by season, number and title. A changed match during
+selection cancels. A miss leaves the folder open.
+
+Episode 500 took three number menus or one title confirmation with zero
+additional data reads for either choice. Refreshing after a recorded stop
+still cost seven reads. Finding an earlier pause by name in that returned
+folder left focus on episode 500 and preserved the parent selection.
+
+## Find inside local Search results
+
+Use Find on a local title card to jump within the active query and media
+filter. Repeat the text to cycle. A miss preserves the card but blocks
+Select. Opening details and returning from a recording preserve a hit.
+Searching Trakt still requires a separate action.
+
+The [1,983-movie comparison](../tests/test_skin_local_find.py) reached
+movie 1,981 in one Find with four profile checks versus 1,980 Right
+presses with 3,960 checks. Find built one reusable title order and
+skipped 99 page searches. Jump by page remains cheaper if the page
+number is known.
+
+For ten lists of 1,000 distinct movies named Night 1 through Night 10000,
+open a fresh local Night query each time. Across 31 trials, finding
+Night 10000 took 4.34 ms median process CPU. Finding Night 2 immediately
+afterward took 0.08 ms. Only an explicit Find needed the full order here.
+These figures exclude opening Search, input and device rendering.

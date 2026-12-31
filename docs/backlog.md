@@ -12,6 +12,9 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| S06, S07 | Measure [local Find](remote-journeys.md#find-inside-local-search-results) on a large catalogue including keyboard time, memory and return focus. |
+| S03 | Reopen a [grouped layout](remote-journeys.md#move-matching-home-rows-together) after restart and verify hidden slots and focus. |
+| B03 | Check [saved season Find](remote-journeys.md#find-a-title-in-a-saved-video-season) before and after a stop with the remote keyboard. |
 | B03, S07 | Compare [episode name and number entry](remote-journeys.md#choose-an-episode-by-title) with remote keyboard time and check return focus. |
 | S03 | Check [narrowing and hidden pin review](remote-journeys.md#narrow-home-without-restoring-hidden-lists) after restart with the same list order. |
 | P01, B02 | Time [early choice and Finish checking](remote-journeys.md#choose-a-saved-source-early) from a saved row, including focus after reorder. |

@@ -79,7 +79,7 @@ class PreviewFindTests(TestCase):
             search.flush()
             search.jump(3)
             card = search.press('right')
-            self.assertEqual(search.find_title('Night 1982'), SearchView('invalid'))
+            self.assertEqual(search.find_title('Night 84'), replace(card, matched=True))
             header = search.matching_lists()
             self.assertEqual(search.find_title('Night 1982'), SearchView('invalid'))
             first = search.press('select')

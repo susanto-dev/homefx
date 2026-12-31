@@ -20,6 +20,8 @@ class OrderPage:
     selected: int | None
     visible_only: bool = False
     review: tuple = ()
+    leading_matches: int = 0
+    can_group: bool = False
 
     def __reduce__(self):
         raise TypeError('private_page')
@@ -36,6 +38,7 @@ def _preview(rows, pins, marker, prompt):
     visible_only = False
     order = draft
     selected = swapped = None
+    leading_matches = 0
     positions = range(len(order))
     page = 1
 
@@ -55,8 +58,10 @@ def _preview(rows, pins, marker, prompt):
         review = tuple(item(order.index(key)) for key in (selected, swapped) if key is not None)
         if not source.current() or rows.revision is not marker or not source._retains_all(rows._pins):
             return None
+        can_group = selected is None and 0 < len(positions) < len(order)
         try:
-            reply = prompt(OrderPage(items, page, len(positions), len(order), selected, visible_only, review))
+            reply = prompt(OrderPage(items, page, len(positions), len(order), selected, visible_only, review,
+                                     leading_matches, can_group))
         except Exception:
             return None
         pair = type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
@@ -66,6 +71,12 @@ def _preview(rows, pins, marker, prompt):
             page += 1
         elif type(reply) is str and reply == 'previous' and page > 1:
             page -= 1
+        elif leading_matches:
+            if type(reply) is str and reply == 'apply':
+                return layout()
+            if type(reply) is not str or reply != 'another':
+                return None
+            leading_matches = 0
         elif pair and reply[0] == 'filter':
             text = reply[1]
             if type(text) is not str or len(text) > 128 or not text.isprintable():
@@ -102,6 +113,14 @@ def _preview(rows, pins, marker, prompt):
             order.insert(position - 1, selected)
             positions = range(len(order))
             page = (position - 1) // 10 + 1
+        elif can_group and type(reply) is str and reply == 'matches_first':
+            # Stable partition of the current draft, including earlier moves.
+            # layout() puts visible pins back into the same visible slots.
+            matched = {order[i] for i in positions}
+            order.sort(key=lambda key: key not in matched)
+            leading_matches = len(matched)
+            positions = range(len(order))
+            page = 1
         elif _identifier(reply) and any(row[0] == reply for row in items):
             selected = reply
             positions = range(len(order))
@@ -141,6 +160,9 @@ def edit_order(editor, prompt):
 
     Use ('filter', text) and ('page', n) to locate either pin by label.
     Filtering keeps a selected pin in review. A move clears the filter.
+    Before selecting, 'matches_first' brings a filtered subset to the
+    front in draft order. Review the full scope with leading_matches
+    rows grouped first. Use 'apply' to stage or 'another' to continue.
     Preview 'first', 'last' or ('position', n) counting from one across
     all pins by default. Before selection, 'visible_only' limits moves
     to visible slots and 'all_pins' restores absolute positions. With

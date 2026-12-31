@@ -212,6 +212,12 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Local Find](remote-journeys.md#find-inside-local-search-results) reached movie 1,981 in one command. The first Find across 10,000 movies used 4.34 ms median host CPU.
+
+[Group reorder](remote-journeys.md#move-matching-home-rows-together)
+moved 49 rows in four replies. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
+found episode 500 with one confirmation. Device checks still govern S03 and S07.
+
 [Keeping checked matches](remote-journeys.md#narrow-home-without-restoring-hidden-lists)
 cut Display edits from 14 replies to three. [Early Video choice](remote-journeys.md#choose-a-saved-source-early)
 opened the local picker after one reader. Hardware latency remains open.
