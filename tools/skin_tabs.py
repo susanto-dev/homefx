@@ -1,13 +1,14 @@
 """Offline tab bar over one synthetic saved editor. No Kodi registration."""
 from dataclasses import dataclass
+from weakref import ref
 
 from tools.skin_artwork import Artwork
 from tools.skin_list_remote import ListRemote
 from tools.skin_order import edit_order
 from tools.skin_playlists import PlaylistError
-from tools.skin_remote import HomeRemote
+from tools.skin_remote import HomeRemote, RemoteView
 from tools.skin_restart import SavedHome
-from tools.skin_search_remote import SearchRemote
+from tools.skin_search_remote import SearchRemote, SearchView
 from tools.skin_unpin import edit_unpin
 from tools.skin_visibility import edit_visible
 
@@ -36,6 +37,7 @@ class SkinTabs:
             self._video = TabVideo(self, cancelled, tracks=tracks, track_fixtures=track_fixtures)
         self._control = 101
         self._active = None
+        self._strip = None
         self._busy = False
 
     def __reduce__(self):
@@ -55,6 +57,7 @@ class SkinTabs:
             raise PlaylistError('invalid_key')
         if self._busy:
             return TabView('busy', self._control)
+        self._strip = None
         self._busy = True
         try:
             if key == 'jump':
@@ -131,6 +134,38 @@ class SkinTabs:
             return self._active.pick_page(prompt)
         return self._active.jump_menu(prompt)
 
+    def queue_artwork(self, view, *, first, count):
+        """Keep only the latest viewport for this UI turn. No work on input.
+
+        Return a one-use ticket for the caller's next idle turn. Keep no
+        readers, queries or card data alive here. Navigation cancels the
+        ticket and the active remote verifies focus again at delivery.
+        """
+        if self._busy:
+            return None
+        self._strip = None
+        if (type(first) is not int or type(count) is not int or not 0 <= first < 20 or not 1 <= count <= 20
+                or not (type(self._active) is HomeRemote and type(view) is RemoteView and view is self._active._view
+                        or type(self._active) is SearchRemote and type(view) is SearchView
+                        and view is self._active._card_view)):
+            return None
+        ticket = object()
+        self._strip = ticket, ref(view), first, count
+        return ticket
+
+    def flush_artwork(self, ticket, *, read, cancelled):
+        """A delayed notification cannot consume the next strip or retry a failed read."""
+        if self._busy:
+            return Artwork('busy')
+        if self._strip is None or self._strip[0] is not ticket:
+            return Artwork('stale')
+        _, owner, first, count = self._strip
+        self._strip = None
+        view = owner()
+        if view is None:
+            return Artwork('stale')
+        return self.artwork(view, first=first, count=count, read=read, cancelled=cancelled)
+
     def artwork(self, view, *, first, count, read, cancelled):
         """Decorate the visible strip once navigation settles.
 
@@ -139,6 +174,7 @@ class SkinTabs:
         """
         if self._busy:
             return Artwork('busy')
+        self._strip = None
         if type(self._active) not in (HomeRemote, SearchRemote):
             return Artwork('stale')
         self._busy = True

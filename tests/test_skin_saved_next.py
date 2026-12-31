@@ -13,6 +13,7 @@ from tools.history_restart import HistoryRestart, HistoryView
 from tools.native_playback import EventResult
 from tools.reporting_restart import ReportingRestart
 from tools.resume_choice import Activity
+from tools.skin_playlists import Title
 from tools.skin_tabs import SkinTabs
 from tools.widget_completion import WidgetCompletion
 
@@ -94,9 +95,7 @@ class SavedNextTests(TestCase):
         self.assertIsNone(self.video.take_focus(handle))
         self.assertEqual(self.case.restart._path.read_bytes(), self.original)
 
-    def test_search_reuses_the_verified_visible_pin_without_a_second_prompt(self):
-        self.open(search=True)
-        del self.options['list_id']
+    def choose_pinned_next(self):
         prompt = Mock(return_value=0)
         result = self.remote.saved_details(self.remote.panel, self.case.home, self.case.restart,
                                            pin_prompt=prompt, read_trakt=self.activity, **self.options)
@@ -105,11 +104,130 @@ class SavedNextTests(TestCase):
         self.assertTrue(self.choose())
         self.assertEqual(self.remote.panel.episode, 'S2E1')
         prompt.assert_called_once()
+        return prompt
+
+    def test_search_reuses_the_verified_visible_pin_without_a_second_prompt(self):
+        self.open(search=True)
+        del self.options['list_id']
+        self.choose_pinned_next()
         status, handle = self.request()
         self.assertEqual(status, 'accepted')
         self.assertEqual(handle.callback('onAVStarted')(), EventResult.ACCEPTED)
         self.assertEqual(handle.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
         self.assertEqual(self.video.take_focus(handle), self.card)
+
+    def stop_successor(self):
+        status, handle = self.request()
+        self.assertEqual(status, 'accepted')
+        self.assertEqual(handle.callback('onAVStarted')(), EventResult.ACCEPTED)
+        self.assertEqual(handle.sample(83, 7200)(), EventResult.ACCEPTED)
+        self.assertEqual(handle.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        args = dict(self.options, grant=local(self.successor, SECOND), at=LATER + timedelta(minutes=1),
+                    restart=self.case.restart)
+        del args['duration'], args['as_of']
+        return handle, args
+
+    def test_one_pin_per_search_journey_to_successor_stop_restart_resume_and_exact_alias_return(self):
+        self.open(search=True)
+        del self.options['list_id']
+        pin = self.choose_pinned_next()
+        self.assertEqual(self.tabs.press('right').panel.episode, 'S2E1')
+        self.assertEqual(self.case.read.call_count, 2)
+        handle, args = self.stop_successor()
+        self.assertFalse(self.video.save_stop(handle, list_id=2, **args))
+        self.assertEqual(self.case.read.call_count, 2)
+        self.assertTrue(self.video.save_stop(handle, **args))
+        self.assertEqual(self.case.read.call_count, 3)
+        self.reader.assert_called_once_with(self.successor)
+        self.prompt.assert_called_once()
+        pin.assert_called_once()
+        self.assertEqual(self.video.take_focus(handle), self.card)
+        self.assertIsNone(self.video.take_focus(handle))
+
+        self.case.home = self.case.open_home()
+        self.case.restart = self.case.video.reopen_checkpoint()
+        self.options['as_of'] = args['at']
+        self.full.return_value = replace(self.full.return_value, as_of=args['at'])
+        self.tabs = SkinTabs(self.case.home, cancelled=lambda: False)
+        self.video = self.tabs.video
+        for key in ('right', 'right', 'down'):
+            self.tabs.press(key)
+        self.remote = self.tabs.active
+        self.remote.edit(403, 'Series')
+        original = self.remote.flush()
+        action = self.tabs.press('down')
+        aliases = (Title('show', 30, 'Other series'), Title('show', 20, 'Series alias'))
+        self.tabs.press('select', fixture=aliases)
+        alias = self.tabs.press('right')
+        self.assertEqual((alias.source, alias.card), ('trakt', 1))
+        panel = self.tabs.press('select').panel
+        self.assertTrue(self.remote.choose_episode(panel, self.full, lambda _: 1))
+        pin = self.choose_pinned_next()
+        opts = dict(self.options, grant=args['grant'])
+        self.case.read.reset_mock()
+        self.reader.reset_mock()
+        details = self.remote.saved_details(self.remote.panel, self.case.home, self.case.restart, **opts)
+        self.assertEqual(details.panel.progress, 'S2E1 · Resume at 1:23 · Local')
+        self.case.read.assert_called_once_with(self.case.video.ref)
+        status, handle = self.request()
+        self.assertEqual(status, 'accepted')
+        self.assertEqual(handle.callback('onAVStarted')(), EventResult.ACCEPTED)
+        picker = Mock(return_value=0)
+        self.assertEqual(self.video.saved_startup(handle, restart=self.case.restart, started_ns=0,
+                                                  picker=picker, **opts), ('resume', 83))
+        self.reader.assert_called_once_with(self.successor)
+        self.assertEqual(self.case.read.call_count, 3)
+        pin.assert_called_once()
+        picker.assert_called_once()
+        self.assertEqual(handle.sample(83, 7200)(), EventResult.ACCEPTED)
+        self.assertTrue(self.video.landing(handle, 1))
+        self.assertEqual(handle.callback('onPlayBackStopped')(), EventResult.ACCEPTED)
+        self.assertEqual(self.video.take_focus(handle), alias)
+        self.assertEqual(self.tabs.press('back'), action)
+        self.assertEqual(self.tabs.press('up'), original)
+
+    def test_substitution_or_cancellation_does_not_read_video_or_replace_the_successor(self):
+        self.open(search=True)
+        del self.options['list_id']
+        self.choose_pinned_next()
+        opts = dict(self.options, grant=local(self.successor, SECOND))
+        self.case.read.reset_mock()
+        panel = self.remote.panel
+
+        def details(**changes):
+            return self.remote.saved_details(panel, self.case.home, self.case.restart, **dict(opts, **changes))
+
+        self.assertEqual(details(list_id=2).state, 'invalid')
+        cancel = Mock(return_value=-1)
+        self.assertIs(details(pin_prompt=cancel).panel, panel)
+        self.assertIs(self.remote.panel, panel)
+        cancel.assert_called_once()
+        self.case.read.assert_not_called()
+        self.assertEqual(self.tabs.press('back'), self.card)
+
+    def test_manual_reselection_of_the_same_successor_cannot_borrow_the_next_pin(self):
+        self.open(search=True)
+        del self.options['list_id']
+        self.choose_pinned_next()
+        self.assertTrue(self.remote.choose_episode(self.remote.panel, self.full, lambda _: 2))
+        handle, args = self.stop_successor()
+        self.case.read.reset_mock()
+        self.assertFalse(self.video.save_stop(handle, **args))
+        self.case.read.assert_not_called()
+        self.assertEqual(self.case.restart._path.read_bytes(), self.original)
+        self.assertEqual(self.video.take_focus(handle), self.card)
+
+    def test_resaving_the_layout_after_successor_confirmation_blocks_the_refresh_before_video(self):
+        self.open(search=True)
+        del self.options['list_id']
+        self.choose_pinned_next()
+        self.case.home.save()
+        self.case.read.reset_mock()
+        result = self.remote.saved_details(self.remote.panel, self.case.home, self.case.restart,
+                                           **dict(self.options, grant=local(self.successor, SECOND)))
+        self.assertEqual(result.state, 'selection_lost')
+        self.case.read.assert_not_called()
+        self.reader.assert_not_called()
 
     def test_explicit_intent_and_pin_are_required_before_private_reads(self):
         self.open(search=True)

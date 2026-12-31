@@ -6,6 +6,13 @@
 
 ## Owner rulings and next work
 
+- **B07, S06, S07** — Measure [preview search and visible artwork](progress-workloads.md#find-a-title-and-choose-a-track)
+  including typing and rendering. Compare subtitle menus for early and
+  late matches, confirming both track identity and return focus.
+
+- **S03, S06, S07** — Repeat the [mixed-list and Search cases](progress-workloads.md#fewer-prompts-on-long-lists)
+  on hardware. Count remote presses separately from dialog replies and
+  check focus after a held Right key and a confirmed successor stop.
 - **P01, S04, S07** — Compare [compact and default menus](progress-workloads.md#remote-list-and-source-choices)
   on a remote. Include early choices and cancellation alongside the last choice.
   Verify actual focus before selecting a title or source.

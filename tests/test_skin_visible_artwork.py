@@ -84,3 +84,79 @@ class VisibleArtworkTests(TestCase):
         self.assertEqual(self.render(view), Artwork('stale'))
         self.assertEqual(nested, ['busy', 'busy'])
         self.assertEqual(self.press('right').state, 'selection_lost')
+
+    def deliver(self, ticket):
+        return self.tabs.flush_artwork(ticket, read=self.read, cancelled=self.cancelled)
+
+    def test_latest_home_viewport_wins_delayed_notifications_on_the_same_card(self):
+        self.press('down')
+        for _ in range(4):
+            view = self.press('right')
+        self.probe.reset_mock()
+        tickets = [self.tabs.queue_artwork(view, first=i, count=5) for i in range(5)]
+        self.assertTrue(all(ticket is not None for ticket in tickets))
+        for ticket in reversed(tickets[:-1]):
+            self.assertEqual(self.deliver(ticket), Artwork('stale'))
+        self.read.assert_not_called()
+        self.probe.assert_not_called()
+        self.assertEqual(self.deliver(tickets[-1]), Artwork('ready', (None,) * 4 + tuple(range(5, 10)) + (None,) * 11))
+        self.assertEqual(self.deliver(tickets[-1]), Artwork('stale'))
+        self.assertEqual(self.read.call_count, 5)
+        self.assertEqual(self.press('select').panel.title, 'Night 5')
+
+    def test_search_scroll_reads_only_final_page_and_releases_edited_query(self):
+        from weakref import ref
+        import gc
+
+        view = self.search()
+        with patch.object(self.catalogue, 'search_titles', wraps=self.catalogue.search_titles) as scan:
+            tickets = []
+            for _ in range(22):
+                view = self.press('right')
+                tickets.append(self.tabs.queue_artwork(view, first=max(0, view.card - 3), count=4))
+            for ticket in tickets[:-1]:
+                self.assertEqual(self.deliver(ticket), Artwork('stale'))
+            self.assertEqual(self.deliver(tickets[-1]), Artwork('ready', (21, 22, 23)))
+            self.assertEqual(self.read.call_count, 3)
+            scan.assert_called_once()
+        self.read.reset_mock()
+        ticket = self.tabs.queue_artwork(view, first=0, count=4)
+        previous = ref(view)
+        self.tabs.active.edit(401, 'other')
+        del view
+        gc.collect()
+        self.assertIsNone(previous())
+        self.assertEqual(self.deliver(ticket), Artwork('stale'))
+        self.read.assert_not_called()
+
+    def test_exit_immediate_render_and_cancellation_retire_pending_strip(self):
+        view = self.press('down')
+        ticket = self.tabs.queue_artwork(view, first=0, count=4)
+        self.assertEqual(self.render(view).state, 'ready')
+        self.assertEqual(self.deliver(ticket), Artwork('stale'))
+        self.read.reset_mock()
+        ticket = self.tabs.queue_artwork(view, first=0, count=4)
+        self.cancelled.return_value = True
+        self.assertEqual(self.deliver(ticket), Artwork('cancelled'))
+        self.assertEqual(self.deliver(ticket), Artwork('stale'))
+        ticket = self.tabs.queue_artwork(view, first=0, count=4)
+        self.press('back')
+        self.press('down')
+        self.assertEqual(self.deliver(ticket), Artwork('stale'))
+        self.read.assert_not_called()
+
+    def test_queued_strip_checks_access_at_delivery_and_excludes_nested_events(self):
+        view = self.search()
+        ticket = self.tabs.queue_artwork(view, first=0, count=4)
+        nested = []
+
+        def withdraw(kind, key):
+            nested.append((self.tabs.queue_artwork(view, first=0, count=1), self.deliver(ticket).state))
+            self.catalogue.revoke(1)
+            return key
+
+        self.read.side_effect = withdraw
+        self.assertEqual(self.deliver(ticket), Artwork('stale'))
+        self.assertEqual(nested, [(None, 'busy')])
+        self.read.assert_called_once()
+        self.assertEqual(self.press('right').state, 'selection_lost')

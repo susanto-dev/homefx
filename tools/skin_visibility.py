@@ -15,9 +15,18 @@ class PinPage:
     selected: int
     can_edit_matches: bool = False
     can_trim: bool = False
+    composition: str = 'all'
 
     def __reduce__(self):
         raise TypeError('private_page')
+
+
+def _composition(movies, shows):
+    if movies and shows:
+        return 'mixed'
+    if movies:
+        return 'movies_only'
+    return 'series_only' if shows else 'empty'
 
 
 def edit_visible(editor, prompt):
@@ -25,22 +34,25 @@ def edit_visible(editor, prompt):
 
     Start with existing checks. Reply with a visible list ID to toggle,
     ('filter', text) for a new local match, previous/next, clear/all for
-    the whole layout, or apply to stage. With a nonblank filter and hits,
-    only_matches replaces the selection with all matching pins across pages,
-    and hide_matches unchecks those pins. Outside a filter, ('keep_through',
+    the whole layout, or apply to stage. Combine text with ('composition',
+    'mixed'/'movies_only'/'series_only'/'all'). Empty pins remain under all.
+    With a filter and hits, only_matches replaces the checked set, show_matches
+    adds the matches and hide_matches subtracts them across all pages.
+    Outside both filters, ('keep_through',
     checked_id) hides later rows in Home order. Back, None or errors cancel.
     Only editor.save() persists the staged layout.
     """
     if type(editor) is not SavedHome or not callable(prompt):
         return 'invalid'
 
-    def choose(options):
+    def choose(options, counts):
         rows = editor.rows
         revision = rows.revision
         catalogue = rows._snapshot()
         chosen = {key for key, _, visible in options if visible}
         matches = options
         needle = ''
+        composition = 'all'
         page = 1
         while True:
             if (not catalogue.current() or rows.revision is not revision
@@ -48,18 +60,25 @@ def edit_visible(editor, prompt):
                 return None
             start = (page - 1) * 10
             items = tuple((key, label, key in chosen) for key, label, _ in matches[start:start + 10])
-            can_edit_matches = bool(needle and matches)
-            can_trim = not needle and any(checked for _, _, checked in items)
-            reply = prompt(PinPage(items, page, len(matches), len(chosen), can_edit_matches, can_trim))
-            if type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str and reply[0] == 'filter':
+            filtered = bool(needle) or composition != 'all'
+            can_edit_matches = filtered and bool(matches)
+            can_trim = not filtered and any(checked for _, _, checked in items)
+            reply = prompt(PinPage(items, page, len(matches), len(chosen), can_edit_matches, can_trim, composition))
+            pair = type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
+            if pair and reply[0] in ('filter', 'composition'):
                 text = reply[1]
                 if type(text) is not str or len(text) > 128 or not text.isprintable():
                     return None
-                needle = _plain(text.strip()).casefold()
-                matches = tuple(row for row in options if needle in row[1].casefold())
+                if reply[0] == 'filter':
+                    needle = _plain(text.strip()).casefold()
+                elif text in ('mixed', 'movies_only', 'series_only', 'all'):
+                    composition = text
+                else:
+                    return None
+                matches = tuple(row for row in options if needle in row[1].casefold()
+                                and (composition == 'all' or _composition(*counts[row[0]]) == composition))
                 page = 1
-            elif (can_trim and type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
-                  and reply[0] == 'keep_through' and _identifier(reply[1])):
+            elif can_trim and pair and reply[0] == 'keep_through' and _identifier(reply[1]):
                 # Resolve only a displayed, checked row. Never bring back
                 # earlier hidden pins or store a rule for future additions.
                 end = next((i for i, (key, _, checked) in enumerate(items, start + 1)
@@ -79,6 +98,8 @@ def edit_visible(editor, prompt):
                 chosen = {key for key, _, _ in options}
             elif can_edit_matches and reply == 'only_matches':
                 chosen = {key for key, _, _ in matches}
+            elif can_edit_matches and reply == 'show_matches':
+                chosen.update(key for key, _, _ in matches)
             elif can_edit_matches and reply == 'hide_matches':
                 chosen.difference_update(key for key, _, _ in matches)
             elif reply == 'next' and start + 10 < len(matches):
@@ -88,4 +109,4 @@ def edit_visible(editor, prompt):
             else:
                 return None
 
-    return editor.choose_visible(choose)
+    return editor.choose_visible(choose, include_counts=True)

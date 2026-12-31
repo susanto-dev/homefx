@@ -17,7 +17,7 @@ from tools.skin_source import SkinSource
 from tools.skin_view import HomeWindow, VisibleRow, home_window, playlist_view
 
 
-@dataclass(frozen=True, slots=True, repr=False)
+@dataclass(frozen=True, slots=True, repr=False, weakref_slot=True)
 class RemoteView:
     """Replace the whole display after each key. Row and card are zero based."""
     state: str

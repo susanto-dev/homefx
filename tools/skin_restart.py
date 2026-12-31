@@ -8,7 +8,7 @@ from tools.skin_store import SkinStore
 from tools.skin_view import _plain
 
 
-def _choose_visible(rows, choose):
+def _choose_visible(rows, choose, *, include_counts):
     pins = rows.settings()
     if not pins:
         return 'empty'
@@ -18,7 +18,11 @@ def _choose_visible(rows, choose):
         for row, visible in pins
     )
     try:
-        selected = choose(options)
+        if include_counts:
+            # Only detached counts from the same guarded pin snapshot.
+            selected = choose(options, {row.id: (row.movies, row.shows) for row, _ in pins})
+        else:
+            selected = choose(options)
     except Exception:
         selected = None
     # Freeze the reply before a profile probe can change a shared list.
@@ -103,20 +107,21 @@ class SavedHome:
         with self._editing():
             self._write(encode_layout(self._rows, self._namespace), self._rows._pins)
 
-    def choose_visible(self, choose):
+    def choose_visible(self, choose, *, include_counts=False):
         """Stage 'Show only selected lists' in Settings. Call save separately.
 
         Offer (list ID, label, currently visible) in pin order. Start a fresh
         selection and return a list or tuple of IDs. None cancels, an empty
         selection hides all and choosing every ID restores all.
+        With include_counts, also pass movie and series counts keyed by ID.
         """
-        if not callable(choose):
+        if not callable(choose) or type(include_counts) is not bool:
             return 'invalid'
         if not self._rows._dialog_lock.acquire(blocking=False):
             return 'busy'
         try:
             with self._editing():
-                return _choose_visible(self._rows, choose)
+                return _choose_visible(self._rows, choose, include_counts=include_counts)
         except PlaylistError as error:
             return 'busy' if error.args == ('busy',) else 'stale'
         finally:

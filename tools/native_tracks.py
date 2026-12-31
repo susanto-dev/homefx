@@ -31,10 +31,13 @@ def _streams(player, active):
     return streams
 
 
+def _language(value):
+    # Kodi can return a fallback name, including a filename.
+    return value.lower() if re.fullmatch('[a-zA-Z]{2,3}', value) else None
+
+
 def _label(number, value, preferred):
-    # Kodi can return a fallback name, including a filename. Keep every
-    # stream in its original slot but only display simple language codes.
-    code = value.lower() if re.fullmatch('[a-zA-Z]{2,3}', value) else None
+    code = _language(value)
     suffix = ' (preferred)' if code and code == preferred else ''
     return f"{number}. {code or 'Unknown'}{suffix}"
 

@@ -7,7 +7,8 @@ from tools.skin_list_remote import ListRemote, _pick_page
 from tools.skin_local_progress import saved_search_panel
 from tools.skin_saved_pin import choose_pin
 from tools.skin_next import choose_next
-from tools.skin_playlists import PlaylistError
+from tools.skin_playlists import PlaylistError, _identifier
+from tools.skin_saved_next import _SavedNext
 from tools.skin_restart import SavedHome
 from tools.skin_search import _FILTERS
 from tools.skin_view import _plain
@@ -16,7 +17,7 @@ from tools.skin_source import SkinSource
 from tools.skin_typing import TypingSearch
 
 
-@dataclass(frozen=True, slots=True, repr=False)
+@dataclass(frozen=True, slots=True, repr=False, weakref_slot=True)
 class SearchView:
     """Replace the display after each key. Card indices are zero based."""
     state: str
@@ -78,6 +79,7 @@ class SearchRemote:
         self._state = 'input'
         self._page = self._local_card = self._card_view = None
         self._index = self._remaining = 0
+        self._local_total = None
         self._details = self._panel = self._episode = self._saved_pin = None
 
     def close(self):
@@ -207,8 +209,14 @@ class SearchRemote:
     def _show(self, page, state='card', index=0):
         if state == 'card' and not page.cards:
             state = 'search_trakt' if page.source == 'local' else 'filter'
+        remaining = self._rows._snapshot()._remaining()
+        if (remaining != self._remaining or page.source != 'local' or self._page is None
+                or page.control != self._page.control or page.query != self._page.query):
+            self._local_total = None
+        if page.source == 'local' and len(page.cards) < 20:
+            self._local_total = (page.page - 1) * 20 + len(page.cards)
         self._page, self._state, self._index = page, state, index
-        self._remaining = self._rows._snapshot()._remaining()
+        self._remaining = remaining
         self._details = self._panel = self._episode = self._saved_pin = None
         view = SearchView(state, page.query, page.control, page.source, page.page,
                           page.cards, index if state == 'card' else None)
@@ -239,6 +247,20 @@ class SearchRemote:
     def matching_lists(self):
         """Explicit local list/creator search from the current local title query."""
         return self._turn(self._open_lists)
+
+    def find_title(self, query):
+        """Search only the open list preview, leaving the original title query intact."""
+        return self._turn(self._find_title, query)
+
+    def _find_title(self, query):
+        if self._lists is None:
+            return SearchView('invalid')
+        view = self._lists.find_title(query)
+        if view.state == 'invalid':
+            return SearchView('invalid')
+        if view.state != 'preview':
+            raise PlaylistError('selection_lost')
+        return view
 
     def _open_lists(self):
         page = self._page
@@ -372,14 +394,13 @@ class SearchRemote:
             return page._origin.check(self._rows)
 
         if local:
-            # Only an explicit jump needs a total. A short page already
-            # establishes it. Discard the count after this dialog.
-            if len(page.cards) < 20:
-                total = (page.page - 1) * 20 + len(page.cards)
-            else:
+            # Keep one integer for this local query. No memberships or extra pages.
+            if self._local_total is None:
                 page._origin.check(self._rows)
-                total = self._rows._read(lambda source: source._title_count(page.query, _FILTERS[page.control]))
+                self._local_total = self._rows._read(
+                    lambda source: source._title_count(page.query, _FILTERS[page.control]))
             verify()
+            total = self._local_total
         else:
             total = len(verify()._visible)
         if total <= 20:
@@ -410,22 +431,30 @@ class SearchRemote:
         if page.source == 'trakt':
             result = self._typing.jump(min(100, target))
         else:
-            # A full local page need not have a successor. Reopen the old
-            # page if the probe misses, since local_page retired its origin.
-            result = self._typing.local_page(min(500, target))
-            if not result.cards:
-                result = self._typing.local_page(page.page)
+            if target > 500 or self._local_total is not None and (target - 1) * 20 >= self._local_total:
+                return self._navigate('refresh', None)
+            result = self._typing._probe_local_page(target)
             if self._rows._snapshot()._remaining() != self._remaining:
                 raise PlaylistError('selection_lost')
+            if result is None:
+                if target == page.page + 1:
+                    self._local_total = (page.page - 1) * 20 + len(page.cards)
+                result = page
         if keep_slot or result.page == page.page:
             return self._show(result, index=min(self._index, len(result.cards) - 1))
         return self._show(result, index=0 if result.page > page.page else len(result.cards) - 1)
+
+    def _successor_pin(self):
+        # Only saved Next rechecks the completed episode's pin through
+        # dispatch. A manual choice, even of the same episode, starts over.
+        read = self._episode._read if self._episode is not None else None
+        return read._chosen if type(read) is _SavedNext else None
 
     def _display_details(self):
         panel = search_panel(self._rows, self._details, episode=self._episode)
         if panel.state == 'unavailable':
             raise PlaylistError('selection_lost')
-        self._saved_pin = None
+        self._saved_pin = self._successor_pin()
         self._panel = panel
         self._shows_episode = self._episode is not None
         return SearchView('details', control=self._page.control, panel=panel)
@@ -443,8 +472,11 @@ class SearchRemote:
             return SearchView('invalid')
 
         def refresh():
-            chosen = None
+            bound = self._successor_pin()
+            chosen = bound
             key = list_id
+            if bound is not None and not bound.current(home):
+                raise PlaylistError('selection_lost')
             if pin_prompt is not None:
                 if self._details._kind == 'show' and self._episode is None:
                     return SearchView('invalid')
@@ -452,6 +484,10 @@ class SearchRemote:
                 if chosen is None:
                     return SearchView('details', control=self._page.control, panel=panel)
                 key = chosen.list_id
+            if bound is not None:
+                if key is not None and (not _identifier(key) or key != bound.list_id):
+                    return SearchView('invalid')
+                key = bound.list_id
             verified = saved_search_panel(home, self._details, restart, episode=self._episode,
                                           list_id=key, home_scope=home_scope, snapshot=snapshot,
                                           read_list=read_list, grant=grant, edition=edition,

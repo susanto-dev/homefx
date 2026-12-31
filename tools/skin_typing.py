@@ -92,6 +92,22 @@ class TypingSearch:
         self._pending = (current.control, current.query, page)
         return self.flush()
 
+    def _probe_local_page(self, page):
+        """Keep the current local origin on a miss. The remote checks withdrawals."""
+        current = self._current
+        current.check(self._rows)
+        self._busy = True
+        try:
+            result = local_search(self._rows, current.control, current.query, page=page)
+            if current is not self._current:
+                raise PlaylistError('stale')
+            if not result.cards:
+                return None
+            self.cancel()
+            return self._publish_local(result)
+        finally:
+            self._busy = False
+
     def _publish_local(self, result):
         # Keep the original local query for Back. The displayed page has
         # a shorter lifetime and expires as soon as focus leaves local search.

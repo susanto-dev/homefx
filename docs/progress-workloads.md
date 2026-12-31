@@ -522,3 +522,80 @@ used one read per group. The first simulated match arrived at 4 ms and
 the menu at 100 ms, including the failed Cloud check. Choosing Supplied
 alone used one 6 ms fixture read. No dialog time entered these totals.
 These counts do not establish a Kodi key binding or network latency.
+
+## Fewer prompts on long lists
+
+In Settings → Display, combine a name or creator filter with Mixed,
+Movies only or Series only. All includes empty lists. Show matches adds
+to the checked rows, Only matches replaces them and Hide matches removes
+them. Review the count and Apply, then Save separately. The saved layout
+contains the choices in pin order. Future list changes never run the filter.
+
+The [100-pin rehearsal](../tests/test_skin_display_composition.py) uses
+25 lists of each type with deliberately similar labels. Selecting only
+mixed lists took three dialog replies and seven profile probes, down from
+36 replies and 40 probes for clearing, paging, checking and applying.
+Both paths read two sets of headers and zero title previews. These are
+dialog replies, not physical button counts.
+
+In [local Search](../tests/test_skin_search_boundary.py), hold Right on
+the final card of a full page. An empty next page leaves the card selected.
+One integer remembers the result count for this local query and filter.
+Each press still checks profile access and list withdrawal. A miss several
+pages ahead cannot establish the end. Editing or leaving Search drops the
+count. No title history is saved.
+
+For each of 101 fresh searches for “night”, use 9,980 distinct matching
+movies split into lists of 2,000 with a shorter last list. Time five Right
+events starting on page 499, slot 20. The median fell from 23.32 to 1.19 ms
+on the development host, with one title scan instead of ten. Separately,
+cancel the first page prompt five times from page one. The median fell
+from 8.78 to 1.31 ms with one count instead of five. Neither case reads
+Trakt. Timings exclude setup, rendering and human input.
+
+For [saved Next](../tests/test_skin_saved_next.py), confirm S2E1 after
+S1E2 completes. The original Search pin survives the confirmation. The
+first journey uses one pin choice, three guarded list reads and one source
+read. Stop at 1:23, reopen via an explicit Trakt fixture alias and check
+the independent resume landing. Return to the alias, then Back to Search
+Trakt and Up to the local card. A manual episode choice needs its own
+pin even for S2E1. This uses a recording player and fabricated titles.
+
+## Find a title and choose a track
+
+From an open [My List or Search preview](../tests/test_skin_preview_find.py),
+find a title within the filtered list. Submit the same text to advance
+and wrap. A miss keeps the page and slot. Back restores the header and
+then the original Search card. This does not pin the list or start Video.
+
+Finding “Night 1983” in a mixed list of 1,983 items took one submission
+after typing. It scanned that list once, read one preview and checked
+the profile six times. The match was the third card on page 100. Reaching
+the same page with Right took 99 presses, 99 previews and 396 checks.
+Typing cost depends on the controller.
+
+On Home or Search, show the text immediately. Queue the current
+[visible strip](../tests/test_skin_visible_artwork.py) for the next idle
+turn. Only the latest ticket can request swatches. An edit releases the
+old Search view even when the caller has yet to deliver a ticket. Stop
+on cancellation or loss of access. There is no background loader.
+
+With card five focused among 20 movies, slide a five-card viewport
+from start index zero through four in one turn. Compare immediate
+requests against flushing the last ticket with a constant profile,
+no cancellation and synthetic swatches equal to the title number.
+Across 101 alternating trials per path, median host time fell from
+362 to 76 µs on Home and 207 to 41 µs on local Search. Both paths
+finished with cards five through nine. Swatch reads fell from 25 to
+five and profile probes from 120 to 24. This excludes rendering and
+does not measure actual images or a Kodi event loop.
+
+For [embedded subtitles](../tests/test_skin_track_menu.py), try 64
+synthetic tracks with the last two matching the preferred code. The
+optional compact menu focuses the range and the first match. Select the
+range, move Down once and confirm the second match. A flat menu from
+the first slot needs 64 presses without wrap. Both use six guarded
+stream reads. Earlier tracks may need an extra confirmation. With a
+measured resume at 40 minutes, the recorder stays paused during selection.
+A stop during the range dialog blocks the next prompt. No language
+preference selects a track automatically.
