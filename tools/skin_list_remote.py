@@ -43,16 +43,17 @@ def _label(row):
     return f'{_plain(row.name)} · {_plain(row.creator)} · {visibility}{owner}'
 
 
+def _prompt_index(prompt, verify, labels, focus):
+    try:
+        answer = prompt(labels, focus)
+    except Exception:
+        answer = None
+    verify()
+    return answer if type(answer) is int and 0 <= answer < len(labels) else None
+
+
 def _pick_page(total, current, prompt, verify, *, compact=False):
     """Choose a one-based page of twenty items after the caller checks access."""
-    def choose(labels, focus):
-        try:
-            answer = prompt(labels, focus)
-        except Exception:
-            answer = None
-        verify()
-        return answer if type(answer) is int and 0 <= answer < len(labels) else None
-
     def label(index):
         return f'Page {index + 1} · {index * 20 + 1}–{min(total, (index + 1) * 20)}'
 
@@ -67,7 +68,7 @@ def _pick_page(total, current, prompt, verify, *, compact=False):
         labels = tuple(label(i) if compact and i + 1 == end else f'Pages {i + 1}–{min(i + step, end)}'
                        for i in range(start, end, step))
         focus = (current - 1 - start) // step if start < current <= end else 0
-        group = choose(labels, focus)
+        group = _prompt_index(prompt, verify, labels, focus)
         if group is None:
             return None
         start += group * step
@@ -75,7 +76,7 @@ def _pick_page(total, current, prompt, verify, *, compact=False):
     if compact and end == start + 1:
         return end
     labels = tuple(label(i) for i in range(start, end))
-    index = choose(labels, current - start - 1 if start < current <= end else 0)
+    index = _prompt_index(prompt, verify, labels, current - start - 1 if start < current <= end else 0)
     return None if index is None else start + index + 1
 
 
@@ -304,26 +305,18 @@ class ListRemote:
                     or self._rows._read(lambda source: source._checked_remaining()) != self._remaining):
                 raise PlaylistError('selection_lost')
 
-        def choose(labels, focus):
-            try:
-                answer = prompt(labels, focus)
-            except Exception:
-                answer = None
-            verify()
-            return answer if type(answer) is int and 0 <= answer < len(labels) else None
-
         verify()
         count = len(self._entries)
         start = 0
         if count > 10:
             groups = tuple(f'Lists {i + 1}–{min(i + 10, count)}' for i in range(0, count, 10))
-            group = choose(groups, self._index // 10)
+            group = _prompt_index(prompt, verify, groups, self._index // 10)
             if group is None:
                 return self._display_headers()
             start = group * 10
         labels = tuple(_label(row) for row in self._entries[start:start + 10])
         focus = self._index - start
-        selected = choose(labels, focus if 0 <= focus < len(labels) else 0)
+        selected = _prompt_index(prompt, verify, labels, focus if 0 <= focus < len(labels) else 0)
         if selected is not None:
             self._index = start + selected
             self._labels = labels
