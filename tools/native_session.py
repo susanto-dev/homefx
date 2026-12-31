@@ -12,7 +12,7 @@ from tools.native_origin import ContinueOrigin
 from tools.list_origin import ListOrigin
 from tools.episode_origin import EpisodeOrigin
 from tools.native_playback import LocalSelection, PlaybackResult, _blocked_owner, _candidate_files
-from tools.native_series import reconcile_snapshot
+from tools.native_series import _NextRevision, reconcile_snapshot
 from tools.native_tracks import _same_control
 from resources.lib.playback_events import MAX_ID, EventError
 
@@ -109,7 +109,15 @@ class RecordingSession:
         return self._offer_next(previous, prompt, lambda: (candidate, recheck, None))
 
     def offer_from_series(self, previous, successor, read_rows, prompt, *, local_policy=None, dispatch_policy=None):
-        """Check a supplied successor against fresh synthetic series rows at each decision."""
+        """Read mutable rows or the same replace-only NextSeries at each decision."""
+        revision = None
+
+        def current():
+            return revision is None or revision.current()
+
+        def guarded(check):
+            return current() and (check is None or check() is True) and current()
+
         def prepare():
             completed = dict(previous._identity)
             # Validate the proposed relationship only. The series must
@@ -117,14 +125,24 @@ class RecordingSession:
             proposal = dict(completed=completed, next=successor, generation=self._generation,
                             aired=True, watched=False)
             following = next_identity(completed, proposal, self._generation)
-            if following is None or not previous._eligible('ended') or not self._retained(previous):
+            if (following is None or type(following.get('kind')) is not str
+                    or not previous._eligible('ended') or not self._retained(previous)):
                 return None, None, None
 
-            def read_snapshot():
+            proposal['next'] = following
+
+            def read_snapshot(*, first=False):
+                nonlocal revision
                 rows = read_rows(completed['show_trakt_id'])
+                if first and type(rows) is _NextRevision:
+                    if not rows.matches(previous, completed, following, self._generation):
+                        return None
+                    revision = rows
+                if revision is not None:
+                    return (proposal, revision.episode_ids) if rows is revision and current() else None
                 return reconcile_snapshot(completed, following, self._generation, rows)
 
-            initial = read_snapshot()
+            initial = read_snapshot(first=True)
             if initial is None:
                 return None, None, None
             candidate, episode_ids = initial
@@ -138,7 +156,11 @@ class RecordingSession:
 
             return candidate, recheck, episode_ids[1]
 
-        return self._offer_next(previous, prompt, prepare, local_policy=local_policy, dispatch_policy=dispatch_policy)
+        # Approval, view and startup probes can withdraw a publication
+        # after the final read. Never run another reader at dispatch.
+        final = (lambda: guarded(dispatch_policy)) if dispatch_policy is not None else None
+        return self._offer_next(previous, lambda title: current() and prompt(title), prepare,
+                                local_policy=lambda: guarded(local_policy), dispatch_policy=final)
 
     def _offer_next(self, previous, prompt, prepare, *, local_policy=None, dispatch_policy=None):
         with self._lock:

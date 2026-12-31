@@ -6,7 +6,7 @@ from tools.skin_details import CardDetails
 from tools.skin_episodes import choose_episode
 from tools.skin_folder import visit_folder
 from tools.skin_home import HomeRows
-from tools.skin_list_remote import _pick_page
+from tools.skin_list_remote import _pick_page, _title_slot
 from tools.skin_local_progress import saved_episode_progress, saved_movie_progress
 from tools.skin_next import choose_next
 from tools.skin_panel import DetailsPanel, details_panel
@@ -323,6 +323,13 @@ class HomeRemote:
 
     def pick_page(self, prompt):
         """Jump inside the focused pin without requesting intervening pages."""
+        return self._pick_in_row(prompt, title=False)
+
+    def pick_title(self, prompt):
+        """Choose a visible title on this row. Open details only on an explicit reply."""
+        return self._pick_in_row(prompt, title=True)
+
+    def _pick_in_row(self, prompt, *, title):
         if self._busy or self._pending is not None:
             return RemoteView('busy')
         if self._rows is None:
@@ -343,6 +350,16 @@ class HomeRemote:
                         or not self._rows._snapshot()._retains_all(self._rows._pins)):
                     raise PlaylistError('selection_lost')
                 return header
+
+            if title:
+                slot = _title_slot(window.rows[focus.row].cards, focus.card, prompt,
+                                   lambda: self._check_window(window))
+                if slot is None:
+                    return self._display(window)
+                self._view = self._window = None
+                self._trail.pop()
+                self._remember(window, focus.row, slot)
+                return self._panel()
 
             header = verify()
             count = {202: header.movies, 203: header.shows}.get(self._control, header.movies + header.shows)
@@ -408,6 +425,10 @@ class HomeRemote:
         return RemoteView('filter', self._control)
 
     def _focus(self, window, row=0, card=0):
+        self._remember(window, row, card)
+        return self._display(window)
+
+    def _remember(self, window, row, card):
         if window.state != 'ready' or window.revision is not self._rows.revision:
             raise PlaylistError('selection_lost')
         item = window.rows[row]
@@ -415,7 +436,6 @@ class HomeRemote:
         details = CardDetails(window.revision, window.control, window.rows[0].list_id,
                               len(window.rows), item.list_id, kind, title_id, window.page)
         self._trail.append(_Focus(details, row, card))
-        return self._display(window)
 
     def _display(self, window):
         self._window = window
@@ -466,6 +486,16 @@ class HomeRemote:
         return RemoteView('details', self._control, panel=self._details,
                           series=self._trail[-1].details._kind == 'show', episode=label)
 
+    def _check_window(self, window):
+        # The catalogue can only lose lists. A refresh or edit changes the
+        # revision. Recheck every pin after both profile probes, which can
+        # themselves trigger withdrawals or edits.
+        if window.revision is not self._rows.revision:
+            raise PlaylistError('selection_lost')
+        self._rows._read(lambda source: source._checked_remaining())
+        if not self._rows._snapshot()._retains_all(self._rows._pins):
+            raise PlaylistError('selection_lost')
+
     def _move(self, key, window):
         focus = self._trail[-1]
         row, card = focus.row, focus.card
@@ -482,14 +512,7 @@ class HomeRemote:
                     or target._page != window.page):
                 return self._restore()
 
-        # The catalogue can only lose lists. A refresh or edit changes the
-        # revision. Recheck every pin after both profile probes, which can
-        # themselves trigger withdrawals or edits.
-        if window.revision is not self._rows.revision:
-            raise PlaylistError('selection_lost')
-        self._rows._read(lambda source: source._checked_remaining())
-        if not self._rows._snapshot()._retains_all(self._rows._pins):
-            raise PlaylistError('selection_lost')
+        self._check_window(window)
         if revisit:
             return self._display(window)
 

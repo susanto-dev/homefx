@@ -1,8 +1,10 @@
 """Explicit regular-episode choices for a synthetic Home or Search show card."""
+from bisect import bisect_left
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from weakref import ref
 
+from tools.native_next import next_identity
 from tools.native_series import _identity
 from tools.skin_details import CardDetails
 from tools.skin_home import HomeRows
@@ -28,13 +30,37 @@ class _EpisodeRevision:
     show: int
     as_of: datetime
     options: tuple
+    first_unwatched: tuple | None
+
+    def next_pair(self, snapshot):
+        """Veto a supplied relationship without replaying the full series scan."""
+        owner = self.owner() if type(self.owner) is ref else None
+        if (type(owner) is not EpisodeIndex or owner() is not self or self.first_unwatched is None
+                or (snapshot.account, snapshot.generation, snapshot.as_of)
+                != (self.account, self.generation, self.as_of)):
+            return None
+        completed, successor = snapshot.identity, snapshot.successor
+        pair = dict(completed=completed, next=successor, generation=self.generation, aired=True, watched=False)
+        if (type(successor) is not dict or type(successor.get('kind')) is not str
+                or next_identity(completed, pair, self.generation) is None
+                or completed['show_trakt_id'] != self.show
+                or self.first_unwatched[:2] != (successor['season'], successor['episode'])):
+            return None
+        key = completed['season'], completed['episode']
+        index = bisect_left(self.options, key)
+        if index == len(self.options):
+            return None
+        previous = self.options[index]
+        if previous[:2] != key or not previous[3]:
+            return None
+        return previous, self.first_unwatched
 
     def __reduce__(self):
         raise TypeError('private_series')
 
 
 class EpisodeIndex:
-    """One local, replace-only series source for explicit episode selection.
+    """One local, replace-only series source for explicit selection and saved Next.
 
     Publish a complete synthetic snapshot on refresh. Never use this with
     in-place updates. The index owns detached options, not the input list.
@@ -73,7 +99,10 @@ class EpisodeIndex:
         if not options:
             return False
         self._latest = view.as_of
-        self._revision = _EpisodeRevision(ref(self), account, generation, show, view.as_of, options)
+        # Options are validated, aired regular episodes in story order.
+        # Seasons beyond the selectable range can only follow a valid pair.
+        first = next((item for item in options if not item[3]), None)
+        self._revision = _EpisodeRevision(ref(self), account, generation, show, view.as_of, options, first)
         return True
 
 

@@ -2,7 +2,7 @@
 
 31 December 2026 · [Sprint baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
-**63.77% estimated engineering progress across 41 items.** The next device
+**63.78% estimated engineering progress across 41 items.** The next device
 milestone is one saved widget row that survives restart. Native playback
 starts with one authorized local movie and one aired episode. Neither
 milestone needs the optional HomeFX skin or a provider account.
@@ -14,7 +14,7 @@ milestone needs the optional HomeFX skin or a provider account.
 | [Real-Debrid](#real-debrid) | 6 | 47% | 22–37 |
 | [Sources and playback](#sources-and-playback) | 6 | 54% | 25–42 |
 | [Distribution, quality and governance](#distribution-quality-and-governance) | 10 | 72% | 21–40 |
-| [Optional skin](#optional-skin) | 9 under B10 | 54% | 36–71 |
+| [Optional skin](#optional-skin) | 9 under B10 | 55% | 36–71 |
 | **All work counting B10 once** | **41** | **64%** | **154–277** |
 
 Allow **118–206 hours** outside the skin and **36–71 hours** for the
@@ -100,7 +100,7 @@ govern S07. The local-only rehearsal can skip D06.
 
 [Earlier validation](progress-workloads.md#validation-through-the-first-roadmap-review)
 and [sprint evidence](#sprint-evidence) separate prior measurements from
-the current estimates. [Automatic Pages verification for #367](https://github.com/susanto-dev/homefx/actions/runs/53018630294)
+the current estimates. [Automatic Pages verification for #371](https://github.com/susanto-dev/homefx/actions/runs/53031965148)
 matched 466 public files and 63,407,656 bytes. The dependency graph
 included all 37 local pins and another filelock version. Private alerts
 remained inaccessible.
@@ -125,7 +125,7 @@ owner choices in [decisions](decisions.md).
 | B07 Title search | 75% | 2–4 | B02 | B08, S04 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
 | B08 Similar movies | 70% | 2–3 | B07 | — | **Built** · Related movie lookup | Check relevance, entitlement and Back on TV. |
 | B09 Dates and sorting | 75% | 2–3 | B02 | — | **Built** · UTC filters for missing and upcoming dates | Check inclusive day 30 and missing dates. Keep regional rules open. |
-| B10 Home layout | 54% | 36–71 subtotal | S09 | — | **Offline** · Existing Kodi widgets first. Optional original four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
+| B10 Home layout | 55% | 36–71 subtotal | S09 | — | **Offline** · Existing Kodi widgets first. Optional original four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
 | B11 Episode calendar | 70% | 2–4 | T05 | — | **Built** · Personal and selected-show views | Compare coverage, dates, entitlement and focus on TV. |
 
 ## Trakt and account data
@@ -192,7 +192,7 @@ owner choices in [decisions](decisions.md).
 
 | Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
 |---|---:|---:|---|---|---|---|
-| S01 Four-tab layout | 65% | 5–10 | — | S04 | **Offline** · Static 1080p XML and [remote model](skin-plan.md#move-between-four-tabs) | Verify Kodi rendering, safe areas, remote navigation and Back. |
+| S01 Four-tab layout | 70% | 5–10 | — | S04 | **Offline** · Static 1080p XML and [remote model](skin-plan.md#move-between-four-tabs) | Verify Kodi rendering, safe areas, remote navigation and Back. |
 | S02 Playlist catalogue | 55% | 3–5 | — | S03, S04, S05 | **Offline** · Synthetic visibility and preview cases | Verify Trakt IDs, permissions, pagination and limits. |
 | S03 Row controls | 80% | 2–4 | S02 | S04 | **Offline** · [Filter visible pins](skin-plan.md#limit-home-and-search-work), reorder and restart | Check persistence and isolation on actual device storage. |
 | S04 Video adapter | 80% | 3–7 | B07, S01, S02, S03 | S05, S06, S07, S08 | **Offline** · [Remote folder return](skin-plan.md#open-one-distant-home-row) and [saved stop and restart](skin-plan.md#save-a-measured-stop) | Verify loading, denial, revocation and Back on Kodi. |
@@ -204,25 +204,29 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Display and Search](progress-workloads.md#review-rows-and-artwork-together)
-now need fewer separate actions. [Video page return](progress-workloads.md#reuse-a-restored-video-page)
-avoids a second library read. Device checks still set the schedule.
+S01 moves from 65% to 70% for the Settings layout and
+[one title command](progress-workloads.md#choose-a-title-across-tabs)
+on all three browsing tabs. Skin rises from 54.44% to 55%, the overall
+estimate from 63.77% to 63.78%. Device input and rendering remain open.
+Hours and dependencies hold.
 
-### Control display work and return to an episode
-
-[S06](progress-workloads.md#choose-how-much-artwork-to-load) can keep
-five captions with zero or one swatch read. [B07](progress-workloads.md#browse-a-local-query)
-reduces repeat scans. [P01](progress-workloads.md#show-the-current-source-check)
-lets the viewer cancel before the next reader. [Episode return](progress-workloads.md#keep-the-selected-episode-filter)
-retains the original filter. Hardware timing and account checks still
-govern the estimates.
-
-### Less work on long lists
-
-[Visible order](progress-workloads.md#reorder-visible-home-rows) preserves hidden slots.
-[Paging](progress-workloads.md#page-through-a-mixed-list) and [movie details](progress-workloads.md#return-to-a-saved-movie-detail)
-save local work. [Subtitle ranges](progress-workloads.md#choose-a-native-subtitle-range)
-use two extra reads.
+- [Home](progress-workloads.md#read-settings-and-choose-a-home-title)
+  uses 15 profile checks instead of 47 for title 20.
+  [Display](progress-workloads.md#review-rows-and-artwork-together)
+  combines rows and [artwork limits](progress-workloads.md#choose-how-much-artwork-to-load).
+- [Saved folders](progress-workloads.md#switch-titles-after-a-saved-stop)
+  and [page return](progress-workloads.md#reuse-a-restored-video-page)
+  avoid a second library read. [Episode return](progress-workloads.md#keep-the-selected-episode-filter)
+  retains the filter.
+- [Saved Next](progress-workloads.md#reuse-an-episode-index-for-saved-next)
+  keeps seven freshness reads. [Source checks](progress-workloads.md#show-the-current-source-check)
+  allow cancellation between readers.
+- [Ordering](progress-workloads.md#reorder-visible-home-rows) preserves hidden slots.
+  [Typing](progress-workloads.md#narrow-a-local-title-search), [Search](progress-workloads.md#browse-a-local-query),
+  [paging](progress-workloads.md#page-through-a-mixed-list) and
+  [movie details](progress-workloads.md#return-to-a-saved-movie-detail)
+  reduce scans. [Subtitle ranges](progress-workloads.md#choose-a-native-subtitle-range)
+  add two reads.
 
 ### Review staged rows and return to one title
 
@@ -234,40 +238,17 @@ the overall estimate from 63.74% to 63.77%. [Continue and native timing](progres
 reduce the work on return and reject interrupted observations. They do
 not settle Kodi attribution. Device gates, dependencies and hours hold.
 
-### Share the focused poster
+### Local browsing and recording measurements
 
-[S01 and S06](progress-workloads.md#share-the-focused-poster) reuse the
-focused swatch for the feature or omit artwork altogether. This adds
-offline display evidence. Rendering and hardware costs remain open.
-
-### Choose a title or start over
-
-[S07](progress-workloads.md#choose-a-visible-title-without-typing)
-reaches the last visible title in two replies without typing.
-[P05](progress-workloads.md#restart-a-recording-from-zero) checks a
-fresh rewatch after a saved landing. Real remote input and callback
-timing remain open, so estimates and dependencies hold.
-
-### Find a title inside a list
-
-[S06](progress-workloads.md#open-one-row-among-100-pins) returns two
-headers for one row even with all 100 pins visible.
-[S07 and P01](progress-workloads.md#open-a-match-and-retry-one-reader)
-cover details and return from a specific list and a single failed reader
-retry. Device timing, access and focus checks still govern the estimates.
-
-### Verify two episodes separately
-
-[P05, P06 and S07](progress-workloads.md#complete-the-chosen-successor)
-cover a second completion and an explicit third offer. Home retains the
-episode label across redraws. The same hardware and account checks remain.
-The estimates and dependency order hold.
-
-### Keep local Search responsive
-
-[B07 and S06](progress-workloads.md#return-from-local-title-details) avoid
-three repeat scans for details and Back. Page 500 took under 0.12 ms at
-the median in two host runs. On-device display work still needs timing.
+| Rehearsal | Result |
+|---|---|
+| [Posters](progress-workloads.md#share-the-focused-poster) | Reuse the focused swatch or omit artwork. |
+| [Visible titles](progress-workloads.md#choose-a-visible-title-without-typing) | Two replies reach the last title without typing. |
+| [Rewatch](progress-workloads.md#restart-a-recording-from-zero) | Restart from zero after a saved landing. |
+| [100 pins](progress-workloads.md#open-one-row-among-100-pins) | Two header reads for one row. |
+| [Find and retry](progress-workloads.md#open-a-match-and-retry-one-reader) | Retry one reader and return to the list. |
+| [Successor](progress-workloads.md#complete-the-chosen-successor) | Separate second completion and third offer. Home keeps the episode label. |
+| [Search](progress-workloads.md#return-from-local-title-details) | Three fewer scans. Page 500 median below 0.12 ms in two host runs. |
 
 ### Completion from Search to Home
 

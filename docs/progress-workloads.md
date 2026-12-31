@@ -1036,3 +1036,85 @@ last file took two replies and four series reads instead of one reply
 and three reads with the full menu. The extra read checks for corrections
 before showing the second prompt. Choosing a range alone never dispatched
 a file, even when only one file remained in that range.
+
+## Read Settings and choose a Home title
+
+The [static Settings sample](../skin/1080i/Home.xml) compares three
+visible rows out of 100 pins with text-only artwork for this session.
+Privacy replaces both columns without adding a focus stop. The
+[layout checks](../tests/test_skin_home.py) cover bounds and navigation.
+Kodi font metrics and readability at TV distance remain untested.
+
+On the [second Home row](../tests/test_skin_home_title_picker.py), moving
+from title one to title 20 took two dialog replies and 15 profile checks.
+Nineteen Right presses and Select took 47 checks. Both paths revalidated
+two previews. Back restored the row and title. Cancelling on a filtered
+last page read no previews. Include movement within dialogs when comparing
+physical button counts on a device.
+
+## Switch titles after a saved stop
+
+Two recordings held separate pauses of 75 and 143 seconds. Restoring
+[Continue or a filtered season](../tests/test_widget_returned_folder.py)
+after a reorder took six or seven synthetic reads respectively. Focus
+returned to the stopped title. Explicitly choosing another row and
+requesting its own recording restored the 143-second pause and checked
+the landing without another library read. A changed order after display,
+withdrawal or a lost filter match prevented selection.
+
+## Reuse an episode index for saved Next
+
+For a [5,000-episode series](../tests/test_skin_saved_next_index.py),
+the mutable reader and the replace-only index each took seven freshness
+reads from Home confirmation through a separate local recording choice.
+Full series validations fell from 18 to one, including initial publication.
+The indexed path still checks the current revision, original episode and
+first unwatched successor. An earlier unwatched episode vetoes the offer.
+Withdrawal or a correction during the picker blocks dispatch. Only use
+the index when changes replace the complete snapshot.
+
+## Choose a title across tabs
+
+The [remote rehearsal](../tests/test_skin_tab_title.py) uses the same
+title command on Home, My List and Search. In each case, choosing title
+20 took two replies. Home and Search opened details and Back restored
+the selected card. My List moved focus within the preview without another
+preview read or a pin change. Search needed no new scan. Cancelling in
+My List preserved Find and its next match. Changing accounts while
+choosing a public reference removed the preview. No physical button has
+been assigned. Choosing a title never starts playback.
+
+## Recheck a restored season
+
+For [500 aired, unwatched episodes](../tests/test_widget_returned_season_cost.py),
+redrawing and choosing the last row reduced identity checks from 10,000
+to 7,000 and series map builds from four to one. Neither path reread
+the library. Across 21 alternating trials per version the host median
+fell from 44.78 to 39.42 ms. Five separate samples per version put
+median peak allocation for redraw alone at 46,184 and 7,083 bytes.
+Selection still validates its own origin and rechecks the current order.
+
+## Recheck the native Next offer
+
+After a [tagged recording ended](../tests/test_native_series_index.py),
+choosing the twentieth source for the proposed successor took four
+series reads. A replace-only reader validated the 5,000 rows once at
+publication instead of four times. The reader binds the pair to the ended
+attempt. Refreshing even identical rows retires that offer. Corrections
+between prompts or withdrawal at dispatch prevented the next recording.
+Mutable input still requires a full check with every read.
+Across seven host runs, median time including publication dropped
+from 40.43 ms to 8.55 ms.
+
+## Narrow a local title search
+
+[Typing Northern Glass](../tests/test_skin_query_refinement.py) with
+a flush after every letter on 100 lists and 10,000 fabricated movies
+took three catalogue scans instead of 14, with all 28 profile probes.
+Across two batches of 41 host runs per version, median time fell from
+11.87–12.22 ms to 2.18–2.21 ms. The catalogue was already loaded.
+Lighthouse missed in three scans instead of ten. Signal took two
+instead of six. A narrower first page can reuse matching titles when
+none drops out. A lost match can require another scan for a later alias.
+A withdrawal during a profile probe adds two probes for a fresh search.
+Editing starts no Trakt request and stores no search history.

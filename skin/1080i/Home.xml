@@ -436,27 +436,75 @@
                 <onleft>501</onleft><onright>501</onright>
             </control>
             <control type="label">
-                <left>104</left><top>632</top><width>1712</width><height>62</height>
-                <font>HomeFXMenu</font><textcolor>FFFBF8F0</textcolor><aligny>center</aligny>
-                <label>Display</label>
+                <left>104</left><top>625</top><width>824</width><height>62</height>
+                <font>HomeFXText</font><textcolor>FF86F4CF</textcolor><aligny>center</aligny>
+                <label>HOME ROWS    /    SAVED</label>
                 <visible>Control.HasFocus(104) | Control.HasFocus(501)</visible>
             </control>
             <control type="label">
-                <left>104</left><top>745</top><width>1712</width><height>62</height>
+                <left>104</left><top>691</top><width>824</width><height>62</height>
                 <font>HomeFXMenu</font><textcolor>FFFBF8F0</textcolor><aligny>center</aligny>
-                <label>1920 × 1080     /     Mint focus     /     Text only</label>
+                <label>3 of 100 pinned lists</label>
                 <visible>Control.HasFocus(104) | Control.HasFocus(501)</visible>
             </control>
             <control type="label">
-                <left>104</left><top>632</top><width>1712</width><height>62</height>
+                <left>104</left><top>774</top><width>824</width><height>62</height>
+                <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
+                <label>Hide a row without removing its pin.</label>
+                <visible>Control.HasFocus(104) | Control.HasFocus(501)</visible>
+            </control>
+            <control type="label">
+                <left>992</left><top>625</top><width>824</width><height>62</height>
+                <font>HomeFXText</font><textcolor>FF86F4CF</textcolor><aligny>center</aligny>
+                <label>ARTWORK   /   THIS SESSION</label>
+                <visible>Control.HasFocus(104) | Control.HasFocus(501)</visible>
+            </control>
+            <control type="label">
+                <left>992</left><top>691</top><width>824</width><height>62</height>
                 <font>HomeFXMenu</font><textcolor>FFFBF8F0</textcolor><aligny>center</aligny>
-                <label>Privacy</label>
+                <label>Text only</label>
+                <visible>Control.HasFocus(104) | Control.HasFocus(501)</visible>
+            </control>
+            <control type="label">
+                <left>992</left><top>774</top><width>824</width><height>62</height>
+                <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
+                <label>1920 × 1080   /   No poster reads</label>
+                <visible>Control.HasFocus(104) | Control.HasFocus(501)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>625</top><width>824</width><height>62</height>
+                <font>HomeFXText</font><textcolor>FF86F4CF</textcolor><aligny>center</aligny>
+                <label>PROFILE    /    OFFLINE</label>
                 <visible>Control.HasFocus(502)</visible>
             </control>
             <control type="label">
-                <left>104</left><top>745</top><width>1712</width><height>62</height>
+                <left>104</left><top>691</top><width>824</width><height>62</height>
                 <font>HomeFXMenu</font><textcolor>FFFBF8F0</textcolor><aligny>center</aligny>
-                <label>No connected account     /     No saved queries     /     Local Home pins</label>
+                <label>No connected account</label>
+                <visible>Control.HasFocus(502)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>774</top><width>824</width><height>62</height>
+                <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
+                <label>Home pins stay on this device.</label>
+                <visible>Control.HasFocus(502)</visible>
+            </control>
+            <control type="label">
+                <left>992</left><top>625</top><width>824</width><height>62</height>
+                <font>HomeFXText</font><textcolor>FF86F4CF</textcolor><aligny>center</aligny>
+                <label>SEARCH    /    LOCAL FIRST</label>
+                <visible>Control.HasFocus(502)</visible>
+            </control>
+            <control type="label">
+                <left>992</left><top>691</top><width>824</width><height>62</height>
+                <font>HomeFXMenu</font><textcolor>FFFBF8F0</textcolor><aligny>center</aligny>
+                <label>No saved queries</label>
+                <visible>Control.HasFocus(502)</visible>
+            </control>
+            <control type="label">
+                <left>992</left><top>774</top><width>824</width><height>62</height>
+                <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
+                <label>Search Trakt requires a separate choice.</label>
                 <visible>Control.HasFocus(502)</visible>
             </control>
         </control>

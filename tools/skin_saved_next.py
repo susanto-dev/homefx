@@ -6,7 +6,7 @@ from tools.local_restart import LocalRestart
 from tools.personal_sources import _group
 from tools.reporting_restart import HISTORY_FILE, ReportingRestart, _ReportRevision, _stamp
 from tools.resume_choice import _utc, recommend
-from tools.skin_episodes import SeriesSnapshot
+from tools.skin_episodes import SeriesSnapshot, _EpisodeRevision
 from tools.skin_local_progress import _saved_evidence
 from tools.skin_playlists import _scope
 
@@ -73,11 +73,12 @@ class _SavedNext:
                        for item in (progress.local, progress.trakt, progress.trakt_completion))):
             return None
         view = self._series()
-        if (type(view) is not SeriesSnapshot or not _scope(view.account, view.generation)
+        if (type(view) not in (SeriesSnapshot, _EpisodeRevision) or not _scope(view.account, view.generation)
                 or (view.account, view.generation) != self._home._scope
                 or not _utc(view.as_of) or view.as_of != progress.as_of):
             return None
-        return replace(progress, successor=self._successor.copy(), series=view.series)
+        series = view if type(view) is _EpisodeRevision else view.series
+        return replace(progress, successor=self._successor.copy(), series=series)
 
     def current(self, details, completed):
         # Matching coordinates do not identify a replaced episode. Compare

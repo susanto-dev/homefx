@@ -5,7 +5,7 @@ from datetime import datetime
 from tools.direct_selection import _title
 from tools.native_series import reconcile_snapshot
 from tools.resume_choice import Activity, recommend
-from tools.skin_episodes import _valid_airing
+from tools.skin_episodes import _EpisodeRevision, _valid_airing
 from tools.skin_playlists import PlaylistCatalogue, Title
 
 
@@ -26,7 +26,7 @@ class ProgressSnapshot:
     local: Activity | None = None
     trakt: Activity | None = None
     successor: dict | None = None
-    series: list | None = None
+    series: list | _EpisodeRevision | None = None
     trakt_completion: Activity | None = None  # Separate evidence for saved Video display.
 
 
@@ -73,6 +73,10 @@ def _project(title, snapshot):
     if choice.state != 'completed':
         return _UNAVAILABLE
     if title.kind == 'show' and snapshot.successor is not None:
+        if type(snapshot.series) is _EpisodeRevision:
+            if snapshot.series.next_pair(snapshot) is None:
+                return _UNAVAILABLE
+            return ProgressView('next', 'Next · ' + _episode(snapshot.successor))
         result = reconcile_snapshot(identity, snapshot.successor, snapshot.generation, snapshot.series)
         if result is None or not all(_valid_airing(row, snapshot.as_of) for row in snapshot.series):
             return _UNAVAILABLE

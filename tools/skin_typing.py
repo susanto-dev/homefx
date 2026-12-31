@@ -53,6 +53,24 @@ class _TypedSession(SearchSession):
         return tab.back()
 
 
+def _refine(previous, control, query):
+    """A narrower literal cannot add matches, even after a miss.
+
+    Preserve only title references if every name on page one still
+    matches. A dropped name might have a later alias, or another card
+    might move into the page. Either requires a fresh search.
+    """
+    if previous is None:
+        return None
+    count, page = previous
+    needle = query.strip().casefold()
+    if page.page != 1 or page.control != control or page.query.strip().casefold() not in needle:
+        return None
+    if all(needle in item.title.casefold() for item in page._items):
+        return count, page._items
+    return None
+
+
 class TypingSearch:
     """Queue edits, then flush once per UI turn. Each edit clears the screen.
 
@@ -81,6 +99,7 @@ class TypingSearch:
 
     def edit(self, control, query):
         """Replace the single queued input. Blank text and keyboard exit clear it."""
+        previous = self._projection
         self.cancel()
         if query is None:
             return
@@ -88,7 +107,7 @@ class TypingSearch:
                 or type(control) is not int or control not in _FILTERS):
             raise PlaylistError('invalid_search')
         if query.strip():
-            self._pending = (control, query, 1)
+            self._pending = (control, query, 1, _refine(previous, control, query))
 
     def local_page(self, page):
         """Move through local results while keeping the current text and filter."""
@@ -114,7 +133,7 @@ class TypingSearch:
                 self.cancel()
                 return self._publish_local(result, count)
         self.cancel()
-        self._pending = (current.control, current.query, page)
+        self._pending = (current.control, current.query, page, None)
         return self.flush()
 
     def _probe_local_page(self, page):
@@ -158,7 +177,7 @@ class TypingSearch:
         return replace(result, _origin=self._current)
 
     def flush(self):
-        """Do at most one local read. Input received during it waits for the next turn."""
+        """Issue at most one local search. Input during probes waits for the next turn."""
         pending = self._pending
         if pending is None or self._busy:
             return None
@@ -168,7 +187,18 @@ class TypingSearch:
         self._busy = True
         try:
             count = self._rows._snapshot()._remaining()
-            result = local_search(self._rows, pending[0], pending[1], page=pending[2])
+            control, query, page, prefix = pending
+            result = None
+            if prefix is not None and prefix[0] == count:
+                # The snapshot only shrinks. A withdrawal in either probe
+                # requires a fresh projection under its own access checks.
+                remaining = self._rows._read(lambda source: source._checked_remaining())
+                if pending is not self._pending:
+                    return None
+                if remaining == count:
+                    result = _local_result(self._rows, control, query, page, prefix[1])
+            if result is None:
+                result = local_search(self._rows, control, query, page=page)
             if pending is not self._pending:
                 return None
             self._pending = None

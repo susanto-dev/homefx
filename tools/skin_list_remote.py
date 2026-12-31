@@ -1,5 +1,5 @@
 """Single-threaded My List navigation over a fabricated Home catalogue."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from weakref import ref
 
 from tools.skin_artwork import artwork
@@ -58,7 +58,7 @@ def _prompt_index(prompt, verify, labels, focus):
 
 
 def _title_slot(cards, focus, prompt, verify):
-    """Choose one of up to twenty visible Search cards without losing focus on Back."""
+    """Choose one of up to twenty visible cards without losing focus on Back."""
     def label(index):
         kind, _, title = cards[index]
         return f"{index + 1} · {'Movie' if kind == 'movie' else 'Series'} · {title}"
@@ -211,17 +211,24 @@ class ListRemote:
         """
         return self._run('find_title', query=query)
 
+    def pick_title(self, prompt):
+        """Move within a My List preview without pinning or opening details."""
+        return self._run('pick_title', prompt=prompt)
+
     def _pick_title(self, prompt):
-        """Focus an explicit slot on this Search preview. Preserve Find on cancel."""
+        """Focus an explicit slot on this preview. Preserve Find on cancel."""
         preview = self._preview
         row = self._entries[self._index]
 
         def verify():
-            if (self._rows.revision is not self._revision or preview is not self._preview
-                    or self._rows._read(lambda source: source.get(row.id)) != row):
+            visible = self._rows._read(lambda source: source.get(row.id))
+            # Public references keep a detached, plain-text header.
+            if self._reference is not None and visible is not None:
+                visible = replace(visible, name=_plain(visible.name))
+            if self._rows.revision is not self._revision or preview is not self._preview or visible != row:
                 raise PlaylistError('selection_lost')
 
-        slot = _title_slot(preview.cards, self._focus or 0, prompt, verify)
+        slot = _title_slot(self._display.cards, self._focus or 0, prompt, verify)
         if slot is None:
             return False
         self._focus = slot
@@ -288,6 +295,17 @@ class ListRemote:
                 return ListView('pinned', self._control)
             if self._revision is not None and self._revision is not self._rows.revision:
                 raise PlaylistError('stale')
+            if key == 'pick_title':
+                if (self._preview_only or self._display is None or not self._display.cards
+                        or not callable(prompt)):
+                    return ListView('invalid')
+                if not self._rows._dialog_lock.acquire(blocking=False):
+                    return ListView('busy')
+                try:
+                    self._pick_title(prompt)
+                    return self._preview_view()
+                finally:
+                    self._rows._dialog_lock.release()
             if key == 'find_title':
                 if self._display is None or not _valid_query(query):
                     return ListView('invalid')

@@ -1,12 +1,13 @@
 """Rehearse a saved Video row through tagged local recording and one fresh return."""
 from dataclasses import dataclass
+from threading import Lock
 from time import monotonic_ns
 from weakref import ref
 
 from tools.episode_origin import EpisodeOrigin
 from tools.list_origin import ListOrigin
 from tools.local_restart import LocalRestart, _target
-from tools.native_origin import ContinueOrigin
+from tools.native_origin import ContinueOrigin, _rows as _continue_rows, _unchanged as _same_continue
 from tools.native_playback import _blocked_owner
 from tools.restart_progress import restart_view
 from tools.resume_choice import _edition, _utc
@@ -46,40 +47,96 @@ def _arguments(origin, details):
     return (origin._source,)
 
 
-class ReturnedPage:
-    """One refreshed saved page and the movie that regained focus on it.
+class ReturnedFolder:
+    """Retain one ordered read-only folder, never a locator or source grant.
 
-    This is an in-memory display, never a persisted locator or a source
-    grant. Request a new recording separately after an explicit selection.
+    Focus follows the stopped title. A different visible row requires a
+    separate choice, and each recording still needs its own source.
     """
 
     def __init__(self, origin, view, index, retained):
         self._origin, self._view, self._index = origin, view, index
         self._guard, self._retained = view['guard'], retained
+        self._lock = Lock()
+        self._route = origin._source
+        if type(origin) is ContinueOrigin:
+            self._rows = rows = _continue_rows(view)
+            self._same = lambda: _same_continue(view, rows)
+        else:
+            snapshot = origin._snapshot(origin._source, view)
+            self._rows = snapshot[2]
+            self._same = lambda: origin._unchanged(origin._source, view, snapshot)
 
     def __reduce__(self):
         raise TypeError('private_saved_page')
 
     def display(self):
         """Return the guarded page and zero-based focus together, or nothing."""
-        origin = self._origin
-        if (self._view.get('guard') is self._guard
-                and origin.locate(origin._source, self._view, final_check=self._retained) == self._index):
-            return self._view, self._index
-        return None
-
-    def select(self, index, *, requested):
-        """Bind just the restored movie to this page without another list read."""
-        if requested is not True or type(index) is not int or index != self._index or self.display() is None:
+        if not self._lock.acquire(blocking=False):
             return None
         try:
-            selected = ListOrigin(self._origin._source, self._view, index)
+            return (self._view, self._index) if self._current() else None
+        finally:
+            self._lock.release()
+
+    def _season_current(self):
+        # The first return already located the episode by ID and coordinates.
+        # Equal ordered rows preserve those bounds and uniqueness. Keep the
+        # same checkpoints as locate without rebuilding the series indexes.
+        origin = self._origin
+
+        def same():
+            return (origin._source is self._route and origin._item == self._rows[self._index]
+                    and self._view.get('guard') is self._guard and self._same())
+
+        def verify():
+            # valid holds the original reservation and calls its interactive
+            # guard first. Recheck both views across the first owner probe.
+            return (self._guard() is None and same() and self._retained() is True
+                    and origin._active() and self._guard() is None and same()
+                    and self._retained() is True)
+
+        # The last library-only guard in valid can still change the rows.
+        return same() and origin.valid(final_check=verify) and same()
+
+    def _current(self):
+        origin = self._origin
+        try:
+            if type(origin) is EpisodeOrigin:
+                return self._season_current()
+            return (self._view.get('guard') is self._guard and self._same()
+                    and origin.locate(origin._source, self._view, final_check=self._retained) == self._index
+                    and self._same())
+        except Exception:
+            return False
+
+    def select(self, index, *, requested):
+        """Bind the chosen row on the original route, including its filter."""
+        if (requested is not True or type(index) is not int or not 0 <= index < len(self._rows)
+                or not self._lock.acquire(blocking=False)):
+            return None
+        try:
+            if not self._current():
+                return None
+            selected = type(self._origin)(self._origin._source, self._view, index)
+            if type(selected) is ListOrigin and selected._page != self._origin._page:
+                return None
+            if selected._item == self._rows[index] and selected._guard is self._guard and self._current():
+                return selected
+            return None
         except ValueError:
             return None
-        if (selected._item == self._origin._item and selected._page == self._origin._page
-                and self.display() is not None):
-            return selected
-        return None
+        finally:
+            self._lock.release()
+
+
+class ReturnedPage(ReturnedFolder):
+    """A saved list page only reopens the movie that regained focus."""
+
+    def select(self, index, *, requested):
+        if type(index) is not int or index != self._index:
+            return None
+        return super().select(index, requested=requested)
 
 
 class WidgetLocal:
@@ -341,6 +398,17 @@ class WidgetLocal:
         # callback can still arrive, but another menu cannot take this slot.
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins)
 
+    def take_folder(self, read, *, requested, origins=()):
+        """Restore Continue or a saved season instead of consuming only its index.
+
+        Supply the same widget_continue or widget_episodes reader as for
+        take_focus. A removed title leaves no target and never changes routes.
+        """
+        if requested is not True or not callable(read):
+            return None
+        tagged = self._menu.local_adapter
+        return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, folder=ReturnedFolder)
+
     def take_list_page(self, read, *, requested, origins=()):
         """Use widget_list_page to restore the exact page instead of take_focus.
 
@@ -350,7 +418,7 @@ class WidgetLocal:
         if requested is not True or not callable(read):
             return None
         tagged = self._menu.local_adapter
-        return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, page=True)
+        return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, folder=ReturnedPage)
 
     def take_continue_details(self, read, *, requested, origins=()):
         """Instead of take_focus, reopen just the original read-only Continue detail.
@@ -388,7 +456,7 @@ class WidgetLocal:
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, details=route)
 
     @staticmethod
-    def _refresh(adapter, read, origins, *, details=None, page=False):
+    def _refresh(adapter, read, origins, *, details=None, folder=None):
         dispatch = adapter._resolve(origins)
         if dispatch is None or not dispatch.callbacks.terminal_accepted or not adapter._attached(dispatch):
             return None
@@ -396,7 +464,9 @@ class WidgetLocal:
         origin = session._origin
         if origin is None or session._pending is not None:
             return None
-        if page and (type(origin) is not ListOrigin or origin._page is None):
+        if folder is ReturnedFolder and type(origin) not in (ContinueOrigin, EpisodeOrigin):
+            return None
+        if folder is ReturnedPage and (type(origin) is not ListOrigin or origin._page is None):
             return None
         if details is not None and (type(origin) is not details
                                     or details is ListOrigin and origin._page is not None):
@@ -417,8 +487,8 @@ class WidgetLocal:
             # Spend the return without exposing private fixture errors.
             result = None
         index = adapter.return_index(source, result, origins=origins)
-        if page and index is not None:
-            return ReturnedPage(origin, result, index, retained)
+        if folder is not None and index is not None:
+            return folder(origin, result, index, retained)
         if details:
             # The adapter checks both views and the exact item reference,
             # title and episode coordinates under the same return reservation.
