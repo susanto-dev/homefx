@@ -23,6 +23,187 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+[Critical path](#critical-path) · [Owner decisions](#execution-waves-and-owner-decisions) · [Skin details](#optional-skin) · [Sprint evidence](#sprint-evidence)
+
+## How to read the estimates
+
+- Each percentage estimates progress toward the named acceptance checks.
+  Use 0 for untouched work, 10–30 for investigation or disconnected scaffolding,
+  35–60 for partial or offline behavior, 65–85 for integrated paths with gaps
+  and 90–95 for repeatable checks awaiting final confirmation. Reserve 100 for
+  accepted scope. These are planning judgments, independent of test pass rates.
+- Average the percentages within each area and round once. B10 uses the unrounded mean
+  of S01–S09. The project mean gives B10 one vote. Sum hours independently
+  using the nine skin estimates in place of B10. The low end assumes a clean
+  run and the high end allows a correction and retest.
+- **Offline** means simulated behavior. **Built** means implementation or
+  automation exists. **Trial** means some device evidence exists for the stated
+  scope. **Hold** needs a decision or outside evidence. **Pending** has no
+  accepted implementation. Every row has remaining work.
+- **After** gives direct predecessors for the proposed verification order.
+  **Feeds** lists their direct successors. A dash means no internal dependency
+  in that direction. These are planning relationships, including conservative
+  sequencing for shared device checks. They do not block independent fixture
+  work or grant permission for live activity.
+
+## Critical path
+
+For each endpoint, add its hours to the longest incoming path. Calculate
+each end of the range separately. Parallel branches finish before their join.
+This model assumes independent capacity and immediate approvals. The hours
+below are elapsed working time under those assumptions, excluding waits.
+
+| Milestone | Longest chain of remaining checks | Hours |
+|---|---|---:|
+| Widget restart and timing | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → T07 → Q04 | 19–32 |
+| Local movie and episode | Q01 → R02 → R01 → B01 → P03 → P04 | 16–27 |
+| Conditional provider trial | Q01 → R02 → R01 → B01 → P03 → P04 → D06 | 21–36 |
+| Reporting through Next | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 | 27–46 |
+| Conditional public access review | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → T07 → Q04 → T08 | 22–38 |
+| Search controls and guarded results | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → B07 → S04 | 17–32 |
+| Search through playback and return | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 | 30–54 |
+| Full scope including skin | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 → S09 | 34–62 |
+
+**Search to playback.** B07 now explicitly feeds S04. Search can be
+rehearsed separately while the full interaction waits for the S04 adapter,
+P06 playback and conditional D06 trial to join at S07. S08 runs alongside
+S07. Both must finish before S09. These milestone times overlap. Do not
+add them to the project hours. T04 ties T02 on the path into T06.
+
+**Full-scope constraint.** The account and history branch reaches P05 later
+than the local player branch in this model. S07 then waits for P06 and the
+provider branch for full coverage. S09 also needs working Kodi windows,
+device evidence, rights and rollback. If access remains private or provider
+approval is deferred, report those paths as held. The existing widget path
+can proceed independently. [Playback batches 2–6](playback-plan.md#implementation-batches)
+govern S07. The local-only rehearsal can skip D06.
+
+## Execution waves and owner decisions
+
+1. **Parallel preparation.** Recheck the build and package inventory, inspect
+   the dependency graph, review rights, rehearse provider storage and transport,
+   and work on S01 and S02 independently. Continue local source checks.
+2. **First device evidence.** With owner approval, verify the installed build,
+   restore one saved row, then measure cold and warm loads. Separately review
+   the native adapter and test explicitly authorized local media. Keep managed
+   copies and external source adoption deferred.
+3. **Conditional journeys.** Keep Preview synthetic and Development read-only.
+   Require separate consent for real accounts, playback, provider resolution
+   and writes. Verify lost-response recovery before enabling any retry.
+   S05, S06 and S08 can advance alongside playback after S04.
+4. **Acceptance.** Check the selected paths on device. Record skipped paths
+   explicitly. Keep Trakt private under R6 and MIT in force under R7 until
+   [access](activation-checklist.md) and [rights](licence-review.md) checks
+   have their respective approvals. Umbrella is optional.
+
+## Evidence and maintenance
+
+[Earlier validation](progress-workloads.md#validation-through-the-first-roadmap-review)
+and [sprint evidence](#sprint-evidence) separate prior measurements from
+the estimates above. [Automatic Pages verification for #367](https://github.com/susanto-dev/homefx/actions/runs/53018630294)
+matched 466 public files and 63,407,656 bytes. The dependency graph
+included all 37 local pins and another filelock version. Private alerts
+remained inaccessible.
+
+On each scope change, update the dated evidence, stage, effort and edges
+together. Recalculate the means, both hour totals and longest chains after
+checking for missing IDs and cycles. Retain the original IDs and record
+owner choices in [decisions](decisions.md).
+
+## Browsing and personal library
+
+[Detailed evidence and acceptance criteria](backlog.md#browsing-and-personal-library)
+
+| Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
+|---|---:|---:|---|---|---|---|
+| B01 Installation | 85% | 2–3 | R01 | T01, P03, R03 | **Built** · Kodi 21 manifests and separate ZIPs | Install Preview from repository 0.2.0 on a clean profile. Check Development stays separate. |
+| B02 Widgets and folders | 80% | 2–4 | T03 | B07, B09, T07, Q04 | **Trial** · Saved list and 100+ movies exercised | Reopen one saved widget row after restart. Verify finder focus, folder handoff and overlapping lists. |
+| B03 Shows and episodes | 75% | 3–5 | T05 | B04 | **Built** · Season browsing and cross-season filters | Compare counts, unknown progress and refresh against a known series. |
+| B04 Continue Watching | 70% | 3–5 | B03, T04 | P06 | **Built** · Combined movie and episode rows | Verify partial progress, order and season focus separately from Next. |
+| B05 Save and remove | 60% | 3–6 | T06 | — | **Offline** · Fresh ownership and [empty folder recovery](#recover-a-removal-from-an-empty-folder) | Verify owner, membership and removal consent. Recover a lost reply without replay. |
+| B06 Viewing corrections | 60% | 4–7 | T06 | P05 | **Offline** · [Readback after view loss](#recover-viewing-corrections-after-a-title-disappears) with one reporter | Undo one viewing by ID. Prove earlier plays survive and damaged records block reads. |
+| B07 Title search | 75% | 2–4 | B02 | B08, S04 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
+| B08 Similar movies | 70% | 2–3 | B07 | — | **Built** · Related movie lookup | Check relevance, entitlement and Back on TV. |
+| B09 Dates and sorting | 75% | 2–3 | B02 | — | **Built** · UTC filters for missing and upcoming dates | Check inclusive day 30 and missing dates. Keep regional rules open. |
+| B10 Home layout | 53% | 36–71 subtotal | S09 | — | **Offline** · Existing Kodi widgets first. Optional original four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
+| B11 Episode calendar | 70% | 2–4 | T05 | — | **Built** · Personal and selected-show views | Compare coverage, dates, entitlement and focus on TV. |
+
+## Trakt and account data
+
+[Detailed evidence and acceptance criteria](backlog.md#trakt-and-account-data)
+
+| Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
+|---|---:|---:|---|---|---|---|
+| T01 Trakt login | 80% | 3–5 | B01 | T02, T03, T04 | **Trial** · Program login, rotation and restart | Verify Video persistence, denied access, expiry and interrupted refresh. |
+| T02 Account controls | 75% | 2–4 | T01 | T06, T08 | **Trial** · Program cancellation and disconnect | Check Video switch and revocation with consent. Protect existing selections. |
+| T03 Saved lists | 80% | 2–3 | T01 | B02, T05 | **Trial** · Real list saved in Video | Restore the correct account and selection across a restart. |
+| T04 Movie progress | 70% | 2–4 | T01 | B04, T06 | **Built** · Watched and paused read guards | Check entitlement and missing pages. Never classify a failed read as unwatched. |
+| T05 Read-only views | 70% | 3–5 | T03 | B03, B11 | **Built** · Show, combined and account views | Compare calendar coverage and watched progress independently. |
+| T06 Account changes | 55% | 6–10 | T02, T04 | B05, B06 | **Offline** · [Owned folder readback](#recover-an-unpinned-destination) and guarded manual retry | Review isolated write adapter and obtain consent. Verify uncertain responses by readback before manual retry. |
+| T07 Cache and limits | 70% | 4–6 | B02 | Q04 | **Built** · Five-list workload and recovery after a late page limit | Measure cold and warm reads, memory and rate-limit recovery on hardware. |
+| T08 Wider access | 20% | 3–6 | G02, Q04, T02 | — | **Hold** · Private Development access only | Document privacy and terms, obtain production approval and separate owner release decision. |
+
+## Real-Debrid
+
+[Detailed evidence and acceptance criteria](backlog.md#real-debrid)
+
+| Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
+|---|---:|---:|---|---|---|---|
+| D01 Provider authorization | 45% | 3–5 | D04 | D02, D05 | **Offline** · Grant polling and refresh fixtures | Confirm registration and test denial, pending and expiry after approval. |
+| D02 Account and links | 45% | 3–5 | D01 | D05 | **Offline** · Synthetic download and resolution checks | Confirm entitlement and exact authorized link separately from title identity. |
+| D03 Private storage | 55% | 3–5 | — | D05 | **Offline** · Process recovery and durable claims | Check Android permissions, crash recovery and account isolation. |
+| D04 Provider transport | 55% | 3–5 | — | D01, D05 | **Offline** · Local bounded TLS and form tests | Validate fixed hosts, DNS, redirects and cancellation on device. |
+| D05 Session coordination | 55% | 5–8 | D01, D02, D03, D04 | D06 | **Offline** · Cloud and host grant rechecks through handoff | Verify atomic account binding and reconfirm changed accounts. Block replay on uncertainty. |
+| D06 Provider trial | 25% | 5–9 | D05, P04 | S07 | **Hold** · Disconnected account dialogs | Check quotas and revocation. Seek session approval, then separate approval for one authorized handoff. |
+
+## Sources and playback
+
+[Detailed evidence and acceptance criteria](backlog.md#sources-and-playback)
+
+| Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
+|---|---:|---:|---|---|---|---|
+| P01 Personal sources | 60% | 4–7 | — | P03 | **Offline** · Measured reader waits and cancellation before title disclosure | Verify authorized local input and measured waits. Errors block automatic search. External sources remain gated. |
+| P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
+| P03 Native callbacks | 65% | 6–9 | P01, B01 | P02, P04 | **Offline** · [Tagged manual seeks](#seek-and-restart-evidence) and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
+| P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · [Show and hide subtitles](subtitle-feasibility.md#offline-manual-controls), seek and stop on the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
+| P05 Resume and reporting | 65% | 4–7 | P04, B06 | P06 | **Offline** · [Saved pauses and completions](#seek-and-restart-evidence), measured coverage and Next | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
+| P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · Successor, series revision and original play method checked through dispatch | Check verified completion, seek-only stop, cancellation and failure before Next. |
+
+## Distribution, quality and governance
+
+[Detailed evidence and acceptance criteria](backlog.md#distribution-quality-and-governance)
+
+| Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
+|---|---:|---:|---|---|---|---|
+| R01 Preview distribution | 90% | 1–2 | R02 | B01 | **Built** · Reproducible ZIPs and automatic Pages | Compare installed Video files and version with the hosted build. |
+| R02 Package integrity | 90% | 1–2 | Q01 | R01 | **Built** · Immutable inventory, hashes and index | Check count and byte ceilings on the next candidate. Reserve rollback space. |
+| R03 Upgrade and rollback | 75% | 3–5 | B01 | S09 | **Built** · Offline upgrade and saved URL checks | Test origin, updates and rollback on a disposable profile. |
+| Q01 Build matrix | 95% | 1–2 | — | R02, Q03 | **Built** · Python 3.11 and 3.12 and repeatable builds | Repeat both checks on the next runtime candidate. |
+| Q02 Dependency review | 80% | 2–4 | — | — | **Built** · Locked graph and scheduled scans | Reconcile the graph-only filelock entry and obtain authorized alert evidence. |
+| Q03 Kodi checker | 55% | 3–6 | Q01 | — | **Built** · Ruff, manifests and hash locks | Review offline inputs and schema compatibility before claiming full checker coverage. |
+| Q04 Device evidence | 60% | 3–5 | B02, T07 | T08, S09 | **Trial** · Earlier TV storage and browsing checks | Capture sanitized restart, focus, Back, memory and timing evidence for the current build. |
+| G01 Original-code rights | 45% | 2–4 | G02 | — | **Hold** · MIT remains in force | Confirm contributor rights, compatible notices and source terms before any GPL decision. |
+| G02 Third-party compliance | 40% | 4–8 | — | T08, P02, G01, S09 | **Hold** · Package provenance and brand review | Clear artwork, service terms, attribution and official distribution rights with documented evidence. |
+| G03 Public hygiene | 85% | 1–2 | — | — | **Built** · Public guides and evidence omit private data | Check next artifacts and reports for identifiers, logs, secrets and misleading branding. |
+
+## Optional skin
+
+[Detailed evidence and acceptance criteria](skin-plan.md#parallel-batches)
+
+| Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
+|---|---:|---:|---|---|---|---|
+| S01 Four-tab layout | 65% | 5–10 | — | S04 | **Offline** · Static 1080p XML and [remote model](skin-plan.md#move-between-four-tabs) | Verify Kodi rendering, safe areas, remote navigation and Back. |
+| S02 Playlist catalogue | 55% | 3–5 | — | S03, S04, S05 | **Offline** · Synthetic visibility and preview cases | Verify Trakt IDs, permissions, pagination and limits. |
+| S03 Row controls | 75% | 2–4 | S02 | S04 | **Offline** · [Filter visible pins](skin-plan.md#limit-home-and-search-work), reorder and restart | Check persistence and isolation on actual device storage. |
+| S04 Video adapter | 80% | 3–7 | B07, S01, S02, S03 | S05, S06, S07, S08 | **Offline** · [Remote folder return](skin-plan.md#open-one-distant-home-row) and [saved stop and restart](skin-plan.md#save-a-measured-stop) | Verify loading, denial, revocation and Back on Kodi. |
+| S05 Discovery and refresh | 55% | 3–6 | S02, S04 | S09 | **Offline** · Saved refresh prunes withdrawals independently of pending edits | Verify public URLs, private refresh and revoked access with consent. |
+| S06 Performance and artwork | 65% | 6–11 | S04 | S09 | **Offline** · [Focused swatches](skin-plan.md#keep-artwork-inside-the-focused-row) and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
+| S07 Details and return | 85% | 3–8 | S04, P06, D06 | S09 | **Offline** · [Rich details and page return](skin-plan.md#reach-a-distant-result), confirmed Next and [scoped source choice](skin-plan.md#limit-home-and-search-work) | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |
+| S08 Kodi integration | 0% | 7–12 | S04 | S09 | **Pending** · No installable skin manifest | Supply licensed fonts, windows, settings, accessibility, packaging and a safe switch back. |
+| S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
+
+## Sprint evidence
+
 ### Find within a list
 
 [Preview, artwork and track counts](progress-workloads.md#find-a-title-and-choose-a-track)
@@ -826,246 +1007,10 @@ time to picker entry. Device rendering and user choice remain unmeasured.
 
 ### Five-hour sprint through #317
 
-The [#305 baseline](https://github.com/susanto-dev/homefx/pull/305) averaged
-60.98% across 41 items. The revised estimate is 62.47%, up 1.49 percentage
-points. The earlier updates recorded evidence without revising the scores.
-Nine top-level items advanced directly. B10 also advanced through S06.
-No item reached final acceptance. The remaining estimate fell from 154–272
-to 152–268 engineer-hours.
-
-| Work | Estimate change | Evidence and remaining work |
-|---|---|---|
-| Owned lists and history | B05 50→60%, B06 50→55%, T06 45→50% | [Recovery](https://github.com/susanto-dev/homefx/pull/310) and [fresh list access](https://github.com/susanto-dev/homefx/pull/316) cover lost replies and changed ownership. Live changes still require consent. |
-| Provider and source selection | D05 50→55%, P01 55→60% | [Provider grants](https://github.com/susanto-dev/homefx/pull/312) and [personal discovery](https://github.com/susanto-dev/homefx/pull/317) now survive additional offline checks. Real handoff remains untested. |
-| Native controls | P03 and P04 each 50→55% | [Callback identity](https://github.com/susanto-dev/homefx/pull/308) and [subtitle checks](https://github.com/susanto-dev/homefx/pull/313) protect the selected recording. Verify playback on hardware. |
-| Resume and Next | P05 45→55%, P06 50→60% | [Resume](https://github.com/susanto-dev/homefx/pull/314), [completion](https://github.com/susanto-dev/homefx/pull/315) and [Next](https://github.com/susanto-dev/homefx/pull/316) retain the original recording. Real reporting remains disabled. |
-| Home search | S06 30→40%, B10 40→41% | [Search](https://github.com/susanto-dev/homefx/pull/307) and [preview](skin-plan.md#preview-a-title-shared-by-many-lists) use less memory. Device timing and artwork rights remain open. |
-
-The revised forecast removes one hour at both ends for B05 and P05
-after the recovery rehearsals. P06 and S06 each lose one hour at the
-high end because selection and preview regressions now have repeatable
-checks. Other effort ranges and dependencies remain unchanged. T02 and
-T04 take equal time before T06, so either branch can determine the finish.
-
-[Final validation](https://github.com/susanto-dev/homefx/actions/runs/52701941075)
-passed on both Python versions. The added profile checks cost about 2 ms
-of local CPU time before the source picker in the saved-movie fixture.
-The skin preview speedup concerns a separate operation.
+[Baseline and changes](progress-workloads.md#five-hour-sprint-through-317)
+trace the increase from 60.98% to 62.47% before the redesign.
 
 ### Returning to a saved Video list
 
-B02 and Q04 still need on-device timing. The current reader indexes
-existing canonical IDs once and compares every ordered row again after
-callbacks. Five view checks and two owner checks remain.
-
-| Saved movie lookup against `0980812` | Median CPU before → after | Peak traced bytes before → after |
-|---|---:|---:|
-| 10,000 rows | 37.855 → 25.694 ms | 2,335,622 → 1,222,022 |
-| 20 rows on page two | 0.0633 → 0.0487 ms | 8,614 → 4,286 |
-
-For each version use the [full row fixture](../tests/test_list_origin.py)
-with a no-op guard. Select the last movie, reverse the list and require
-index zero with a positive owner check. For 20 rows use page two of two
-with 40 total items. In CPython 3.12.14 run eight cycles of old, new,
-new, old. Collect garbage before each batch. Time only the lookup with
-`process_time_ns`, once per batch for the long list and 100 times per
-batch for the short one. Trace one call separately for peak allocation.
-These host results exclude fetching and rendering. The device milestone,
-dependencies and remaining hours are unchanged.
-
-Earlier measurements used a different baseline. In ten alternating offline runs
-against `d9b0196`, median [focus lookup](../tests/test_list_origin.py) on
-10,000 fabricated items fell from 101.6 to 47.3 ms. Peak traced allocations
-fell from 2,932,074 to 2,095,494 bytes. The 20-item page took 0.071 ms
-versus 0.115 ms. These measurements cover local identity checks after a
-refresh, excluding network and rendering.
-
-On 5,000 synthetic aired, unwatched episodes, median [episode focus
-lookup](../tests/test_episode_origin.py) fell from 32.2 to 25.6 ms over ten
-alternating runs against `33ebf51`. Peak traced allocations fell from
-905,048 to 463,168 bytes. Both owner checks still run and every row
-must remain eligible for the filter.
-
-## How to read the estimates
-
-- Each percentage estimates progress toward the named acceptance checks.
-  Use 0 for untouched work, 10–30 for investigation or disconnected scaffolding,
-  35–60 for partial or offline behavior, 65–85 for integrated paths with gaps
-  and 90–95 for repeatable checks awaiting final confirmation. Reserve 100 for
-  accepted scope. These are planning judgments, independent of test pass rates.
-- Average the percentages within each area and round once. B10 uses the unrounded mean
-  of S01–S09. The project mean gives B10 one vote. Sum hours independently
-  using the nine skin estimates in place of B10. The low end assumes a clean
-  run and the high end allows a correction and retest.
-- **Offline** means simulated behavior. **Built** means implementation or
-  automation exists. **Trial** means some device evidence exists for the stated
-  scope. **Hold** needs a decision or outside evidence. **Pending** has no
-  accepted implementation. Every row has remaining work.
-- **After** gives direct predecessors for the proposed verification order.
-  **Feeds** lists their direct successors. A dash means no internal dependency
-  in that direction. These are planning relationships, including conservative
-  sequencing for shared device checks. They do not block independent fixture
-  work or grant permission for live activity.
-
-## Critical path
-
-For each endpoint, add its hours to the longest incoming path. Calculate
-each end of the range separately. Parallel branches finish before their join.
-This model assumes independent capacity and immediate approvals. The hours
-below are elapsed working time under those assumptions, excluding waits.
-
-| Milestone | Longest chain of remaining checks | Hours |
-|---|---|---:|
-| Widget restart and timing | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → T07 → Q04 | 19–32 |
-| Local movie and episode | Q01 → R02 → R01 → B01 → P03 → P04 | 16–27 |
-| Conditional provider trial | Q01 → R02 → R01 → B01 → P03 → P04 → D06 | 21–36 |
-| Reporting through Next | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 | 27–46 |
-| Conditional public access review | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → T07 → Q04 → T08 | 22–38 |
-| Search controls and guarded results | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → B07 → S04 | 17–32 |
-| Search through playback and return | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 | 30–54 |
-| Full scope including skin | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 → S09 | 34–62 |
-
-**Search to playback.** B07 now explicitly feeds S04. Search can be
-rehearsed separately while the full interaction waits for the S04 adapter,
-P06 playback and conditional D06 trial to join at S07. S08 runs alongside
-S07. Both must finish before S09. These milestone times overlap. Do not
-add them to the project hours. T04 ties T02 on the path into T06.
-
-**Full-scope constraint.** The account and history branch reaches P05 later
-than the local player branch in this model. S07 then waits for P06 and the
-provider branch for full coverage. S09 also needs working Kodi windows,
-device evidence, rights and rollback. If access remains private or provider
-approval is deferred, report those paths as held. The existing widget path
-can proceed independently. [Playback batches 2–6](playback-plan.md#implementation-batches)
-govern S07. The local-only rehearsal can skip D06.
-
-## Execution waves and owner decisions
-
-1. **Parallel preparation.** Recheck the build and package inventory, inspect
-   the dependency graph, review rights, rehearse provider storage and transport,
-   and work on S01 and S02 independently. Continue local source checks.
-2. **First device evidence.** With owner approval, verify the installed build,
-   restore one saved row, then measure cold and warm loads. Separately review
-   the native adapter and test explicitly authorized local media. Keep managed
-   copies and external source adoption deferred.
-3. **Conditional journeys.** Keep Preview synthetic and Development read-only.
-   Require separate consent for real accounts, playback, provider resolution
-   and writes. Verify lost-response recovery before enabling any retry.
-   S05, S06 and S08 can advance alongside playback after S04.
-4. **Acceptance.** Check the selected paths on device. Record skipped paths
-   explicitly. Keep Trakt private under R6 and MIT in force under R7 until
-   [access](activation-checklist.md) and [rights](licence-review.md) checks
-   have their respective approvals. Umbrella is optional.
-
-## Evidence and maintenance
-
-The section links below lead to the detailed tests, prior results and
-acceptance criteria. [#301](https://github.com/susanto-dev/homefx/pull/301)
-covers stale media progress, [#302](https://github.com/susanto-dev/homefx/pull/302)
-covers search cancellation and [#303](https://github.com/susanto-dev/homefx/pull/303)
-covers uncertain list changes. [#304](https://github.com/susanto-dev/homefx/pull/304)
-checks history records and Home subtitle identity. [#307](https://github.com/susanto-dev/homefx/pull/307)
-reduces search allocations. [#308](https://github.com/susanto-dev/homefx/pull/308)
-and [#309](https://github.com/susanto-dev/homefx/pull/309) protect recording identity,
-resume, Next and personal discovery.
-[Pages](https://github.com/susanto-dev/homefx/actions/runs/52701941092)
-verified 466 files. There were 112 of 128 retained package slots in use.
-The [security run](https://github.com/susanto-dev/homefx/actions/runs/52701941070)
-covered 32 tooling dependencies. Private alerts were inaccessible.
-
-On each scope change, update the dated evidence, stage, effort and edges
-together. Recalculate the means, both hour totals and longest chains after
-checking for missing IDs and cycles. Retain the original IDs and record
-owner choices in [decisions](decisions.md).
-
-## Browsing and personal library
-
-[Detailed evidence and acceptance criteria](backlog.md#browsing-and-personal-library)
-
-| Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
-|---|---:|---:|---|---|---|---|
-| B01 Installation | 85% | 2–3 | R01 | T01, P03, R03 | **Built** · Kodi 21 manifests and separate ZIPs | Install Preview from repository 0.2.0 on a clean profile. Check Development stays separate. |
-| B02 Widgets and folders | 80% | 2–4 | T03 | B07, B09, T07, Q04 | **Trial** · Saved list and 100+ movies exercised | Reopen one saved widget row after restart. Verify finder focus, folder handoff and overlapping lists. |
-| B03 Shows and episodes | 75% | 3–5 | T05 | B04 | **Built** · Season browsing and cross-season filters | Compare counts, unknown progress and refresh against a known series. |
-| B04 Continue Watching | 70% | 3–5 | B03, T04 | P06 | **Built** · Combined movie and episode rows | Verify partial progress, order and season focus separately from Next. |
-| B05 Save and remove | 60% | 3–6 | T06 | — | **Offline** · Fresh ownership and [empty folder recovery](#recover-a-removal-from-an-empty-folder) | Verify owner, membership and removal consent. Recover a lost reply without replay. |
-| B06 Viewing corrections | 60% | 4–7 | T06 | P05 | **Offline** · [Readback after view loss](#recover-viewing-corrections-after-a-title-disappears) with one reporter | Undo one viewing by ID. Prove earlier plays survive and damaged records block reads. |
-| B07 Title search | 75% | 2–4 | B02 | B08, S04 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
-| B08 Similar movies | 70% | 2–3 | B07 | — | **Built** · Related movie lookup | Check relevance, entitlement and Back on TV. |
-| B09 Dates and sorting | 75% | 2–3 | B02 | — | **Built** · UTC filters for missing and upcoming dates | Check inclusive day 30 and missing dates. Keep regional rules open. |
-| B10 Home layout | 53% | 36–71 subtotal | S09 | — | **Offline** · Existing Kodi widgets first. Optional original four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
-| B11 Episode calendar | 70% | 2–4 | T05 | — | **Built** · Personal and selected-show views | Compare coverage, dates, entitlement and focus on TV. |
-
-## Trakt and account data
-
-[Detailed evidence and acceptance criteria](backlog.md#trakt-and-account-data)
-
-| Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
-|---|---:|---:|---|---|---|---|
-| T01 Trakt login | 80% | 3–5 | B01 | T02, T03, T04 | **Trial** · Program login, rotation and restart | Verify Video persistence, denied access, expiry and interrupted refresh. |
-| T02 Account controls | 75% | 2–4 | T01 | T06, T08 | **Trial** · Program cancellation and disconnect | Check Video switch and revocation with consent. Protect existing selections. |
-| T03 Saved lists | 80% | 2–3 | T01 | B02, T05 | **Trial** · Real list saved in Video | Restore the correct account and selection across a restart. |
-| T04 Movie progress | 70% | 2–4 | T01 | B04, T06 | **Built** · Watched and paused read guards | Check entitlement and missing pages. Never classify a failed read as unwatched. |
-| T05 Read-only views | 70% | 3–5 | T03 | B03, B11 | **Built** · Show, combined and account views | Compare calendar coverage and watched progress independently. |
-| T06 Account changes | 55% | 6–10 | T02, T04 | B05, B06 | **Offline** · [Owned folder readback](#recover-an-unpinned-destination) and guarded manual retry | Review isolated write adapter and obtain consent. Verify uncertain responses by readback before manual retry. |
-| T07 Cache and limits | 70% | 4–6 | B02 | Q04 | **Built** · Five-list workload and recovery after a late page limit | Measure cold and warm reads, memory and rate-limit recovery on hardware. |
-| T08 Wider access | 20% | 3–6 | G02, Q04, T02 | — | **Hold** · Private Development access only | Document privacy and terms, obtain production approval and separate owner release decision. |
-
-## Real-Debrid
-
-[Detailed evidence and acceptance criteria](backlog.md#real-debrid)
-
-| Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
-|---|---:|---:|---|---|---|---|
-| D01 Provider authorization | 45% | 3–5 | D04 | D02, D05 | **Offline** · Grant polling and refresh fixtures | Confirm registration and test denial, pending and expiry after approval. |
-| D02 Account and links | 45% | 3–5 | D01 | D05 | **Offline** · Synthetic download and resolution checks | Confirm entitlement and exact authorized link separately from title identity. |
-| D03 Private storage | 55% | 3–5 | — | D05 | **Offline** · Process recovery and durable claims | Check Android permissions, crash recovery and account isolation. |
-| D04 Provider transport | 55% | 3–5 | — | D01, D05 | **Offline** · Local bounded TLS and form tests | Validate fixed hosts, DNS, redirects and cancellation on device. |
-| D05 Session coordination | 55% | 5–8 | D01, D02, D03, D04 | D06 | **Offline** · Cloud and host grant rechecks through handoff | Verify atomic account binding and reconfirm changed accounts. Block replay on uncertainty. |
-| D06 Provider trial | 25% | 5–9 | D05, P04 | S07 | **Hold** · Disconnected account dialogs | Check quotas and revocation. Seek session approval, then separate approval for one authorized handoff. |
-
-## Sources and playback
-
-[Detailed evidence and acceptance criteria](backlog.md#sources-and-playback)
-
-| Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
-|---|---:|---:|---|---|---|---|
-| P01 Personal sources | 60% | 4–7 | — | P03 | **Offline** · Measured reader waits and cancellation before title disclosure | Verify authorized local input and measured waits. Errors block automatic search. External sources remain gated. |
-| P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
-| P03 Native callbacks | 65% | 6–9 | P01, B01 | P02, P04 | **Offline** · [Tagged manual seeks](#seek-and-restart-evidence) and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
-| P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · [Show and hide subtitles](subtitle-feasibility.md#offline-manual-controls), seek and stop on the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
-| P05 Resume and reporting | 65% | 4–7 | P04, B06 | P06 | **Offline** · [Saved pauses and completions](#seek-and-restart-evidence), measured coverage and Next | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
-| P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · Successor, series revision and original play method checked through dispatch | Check verified completion, seek-only stop, cancellation and failure before Next. |
-
-## Distribution, quality and governance
-
-[Detailed evidence and acceptance criteria](backlog.md#distribution-quality-and-governance)
-
-| Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
-|---|---:|---:|---|---|---|---|
-| R01 Preview distribution | 90% | 1–2 | R02 | B01 | **Built** · Reproducible ZIPs and automatic Pages | Compare installed Video files and version with the hosted build. |
-| R02 Package integrity | 90% | 1–2 | Q01 | R01 | **Built** · Immutable inventory, hashes and index | Check count and byte ceilings on the next candidate. Reserve rollback space. |
-| R03 Upgrade and rollback | 75% | 3–5 | B01 | S09 | **Built** · Offline upgrade and saved URL checks | Test origin, updates and rollback on a disposable profile. |
-| Q01 Build matrix | 95% | 1–2 | — | R02, Q03 | **Built** · Python 3.11 and 3.12 and repeatable builds | Repeat both checks on the next runtime candidate. |
-| Q02 Dependency review | 80% | 2–4 | — | — | **Built** · Locked graph and scheduled scans | Reconcile the graph-only filelock entry and obtain authorized alert evidence. |
-| Q03 Kodi checker | 55% | 3–6 | Q01 | — | **Built** · Ruff, manifests and hash locks | Review offline inputs and schema compatibility before claiming full checker coverage. |
-| Q04 Device evidence | 60% | 3–5 | B02, T07 | T08, S09 | **Trial** · Earlier TV storage and browsing checks | Capture sanitized restart, focus, Back, memory and timing evidence for the current build. |
-| G01 Original-code rights | 45% | 2–4 | G02 | — | **Hold** · MIT remains in force | Confirm contributor rights, compatible notices and source terms before any GPL decision. |
-| G02 Third-party compliance | 40% | 4–8 | — | T08, P02, G01, S09 | **Hold** · Package provenance and brand review | Clear artwork, service terms, attribution and official distribution rights with documented evidence. |
-| G03 Public hygiene | 85% | 1–2 | — | — | **Built** · Public guides and evidence omit private data | Check next artifacts and reports for identifiers, logs, secrets and misleading branding. |
-
-## Optional skin
-
-[Detailed evidence and acceptance criteria](skin-plan.md#parallel-batches)
-
-| Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
-|---|---:|---:|---|---|---|---|
-| S01 Four-tab layout | 65% | 5–10 | — | S04 | **Offline** · Static 1080p XML and [remote model](skin-plan.md#move-between-four-tabs) | Verify Kodi rendering, safe areas, remote navigation and Back. |
-| S02 Playlist catalogue | 55% | 3–5 | — | S03, S04, S05 | **Offline** · Synthetic visibility and preview cases | Verify Trakt IDs, permissions, pagination and limits. |
-| S03 Row controls | 75% | 2–4 | S02 | S04 | **Offline** · [Filter visible pins](skin-plan.md#limit-home-and-search-work), reorder and restart | Check persistence and isolation on actual device storage. |
-| S04 Video adapter | 80% | 3–7 | B07, S01, S02, S03 | S05, S06, S07, S08 | **Offline** · [Remote folder return](skin-plan.md#open-one-distant-home-row) and [saved stop and restart](skin-plan.md#save-a-measured-stop) | Verify loading, denial, revocation and Back on Kodi. |
-| S05 Discovery and refresh | 55% | 3–6 | S02, S04 | S09 | **Offline** · Saved refresh prunes withdrawals independently of pending edits | Verify public URLs, private refresh and revoked access with consent. |
-| S06 Performance and artwork | 65% | 6–11 | S04 | S09 | **Offline** · [Focused swatches](skin-plan.md#keep-artwork-inside-the-focused-row) and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
-| S07 Details and return | 85% | 3–8 | S04, P06, D06 | S09 | **Offline** · [Rich details and page return](skin-plan.md#reach-a-distant-result), confirmed Next and [scoped source choice](skin-plan.md#limit-home-and-search-work) | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |
-| S08 Kodi integration | 0% | 7–12 | S04 | S09 | **Pending** · No installable skin manifest | Supply licensed fonts, windows, settings, accessibility, packaging and a safe switch back. |
-| S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
+[Saved movie and episode measurements](progress-workloads.md#returning-to-a-saved-video-list)
+cover 10,000 movies and 5,000 aired episodes. Device timing remains open.
