@@ -265,6 +265,19 @@ class SearchRemote:
             raise PlaylistError('selection_lost')
         return view
 
+    def pick_title(self, prompt):
+        """Open a visible preview title. Prompt receives labels and zero-based focus."""
+        return self._turn(self._pick_title, prompt)
+
+    def _pick_title(self, prompt):
+        lists = self._lists
+        if (lists is None or self._details is not None or not callable(prompt)
+                or lists._preview is None or not lists._preview.cards):
+            return SearchView('invalid')
+        if not lists._pick_title(prompt):
+            return lists._show_preview(lists._preview, lists._page)
+        return self._list_key('select')
+
     def _open_lists(self):
         page = self._page
         if (self._empty_lists or self._lists is not None or page is None or page.source != 'local'

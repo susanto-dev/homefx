@@ -186,9 +186,46 @@ class ListRemote:
         """
         return self._run('find_title', query=query)
 
+    def _pick_title(self, prompt):
+        """Focus an explicit slot on this Search preview. Preserve Find on cancel."""
+        preview = self._preview
+        row = self._entries[self._index]
+
+        def verify():
+            if (self._rows.revision is not self._revision or preview is not self._preview
+                    or self._rows._read(lambda source: source.get(row.id)) != row):
+                raise PlaylistError('selection_lost')
+
+        def label(index):
+            kind, _, title = preview.cards[index]
+            return f"{index + 1} · {'Movie' if kind == 'movie' else 'Series'} · {title}"
+
+        verify()
+        count = len(preview.cards)
+        focus = self._focus or 0
+        start = 0
+        if count > 10:
+            groups = ('Titles 1–10', f'Titles 11–{count}' if count > 11 else label(10))
+            group = _prompt_index(prompt, verify, groups, focus // 10)
+            if group is None:
+                return False
+            start = group * 10
+        # A final singleton was explicitly labelled in the range prompt.
+        if start and count == start + 1:
+            self._focus = start
+        else:
+            labels = tuple(label(i) for i in range(start, min(start + 10, count)))
+            slot = focus - start
+            answer = _prompt_index(prompt, verify, labels, slot if 0 <= slot < len(labels) else 0)
+            if answer is None:
+                return False
+            self._focus = start + answer
+        self._needle = self._matched = None
+        return True
+
     def _select_match(self, control):
-        """Enter Search details only from a successful Find, never a retained miss."""
-        if not self._preview_only or self._matched is not True:
+        """Enter Search details only from a successful Find or explicit title choice."""
+        if not self._preview_only or self._focus is None or self._matched is False:
             return None
         preview = self._preview
         row = self._entries[self._index]
@@ -197,7 +234,7 @@ class ListRemote:
                 or preview._page != self._page):
             raise PlaylistError('selection_lost')
         items = self._rows._read(lambda source: source.preview(row.id, preview._kind, page=self._page))
-        if items is None or self._needle not in items[self._focus].title.casefold():
+        if items is None or self._matched and self._needle not in items[self._focus].title.casefold():
             raise PlaylistError('selection_lost')
         self._current = _PreviewOrigin(self._revision, control, self._query, self._page,
                                        items=items, session=ref(self))
