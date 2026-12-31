@@ -969,3 +969,24 @@ Median selection time across 11 visits rose from 17.0 to 48.9 ms on
 this host. The flat path remains available. These figures exclude input
 time, rendering and network access. Never translate those local checks
 into one service request per prompt.
+
+### Keep artwork inside the focused row
+
+[Home](../tests/test_skin_remote_artwork.py) and [Search](../tools/skin_search_remote.py)
+return text without waiting for artwork. The optional offline pass accepts
+only the current card view. It checks the focused title first, then nearer
+neighbours, within one row or page of up to 20 cards. A missing or failed
+lookup leaves its placeholder. Matching movie and series numbers are
+distinct. Repeated titles share a result only within this pass. Cancel or
+lost access discards all swatches. No path, image, URL or query enters the
+[synthetic reader](../tools/skin_artwork.py).
+
+Using the 100-list, 10,000-title fixture from `tools.skin_performance`,
+open Home and separately flush a mixed Search for “Title”. Across 101
+warm passes with a constant swatch and no cancellation, median time was
+0.21 ms on Home and 0.12 ms on Search. Each pass used 20 swatch reads,
+84 local profile probes and zero additional preview reads. A separate
+traced pass peaked below 4 KiB in each case. Those probes must remain
+local. These costs exclude the already loaded page, artwork decoding,
+network, Kodi rendering and device memory. Synchronous cancellation can
+stop the next read only. No artwork rights or device result is implied.

@@ -1,6 +1,7 @@
 """Single-threaded remote rehearsal for pinned Home rows. No Kodi input or playback."""
 from dataclasses import dataclass
 
+from tools.skin_artwork import Artwork, artwork
 from tools.skin_details import CardDetails
 from tools.skin_episodes import choose_episode
 from tools.skin_folder import visit_folder
@@ -49,7 +50,7 @@ class HomeRemote:
         self._report_loss = False
         self._trail = []
         self._below = []
-        self._window = None
+        self._view = self._window = None
         self._close_panel()
         self._pending = None
         self._busy = False
@@ -62,7 +63,7 @@ class HomeRemote:
         if self._busy or self._pending is not None:
             return False
         self._close_panel()
-        self._window = self._rows = None
+        self._view = self._window = self._rows = None
         self._trail.clear()
         self._below.clear()
         return True
@@ -81,6 +82,7 @@ class HomeRemote:
                 self._report_loss = False
                 return RemoteView('selection_lost')
             # Only displaying cards can retain a window for the next key.
+            self._view = None
             window, self._window = self._window, None
             if not self._trail:
                 return self._menu(key)
@@ -122,11 +124,44 @@ class HomeRemote:
 
     def _lost(self):
         self._close_panel()
-        self._window = None
+        self._view = self._window = None
         self._trail.clear()
         self._below.clear()
         self._control = 101
         return RemoteView('selection_lost')
+
+    def artwork(self, view, *, read, cancelled):
+        """Request placeholders only for the latest display's focused row."""
+        if self._busy or self._pending is not None:
+            return Artwork('busy')
+        rows = self._rows
+        if rows is None:
+            return Artwork('closed')
+        window = self._window
+        if window is None or view is not self._view:
+            return Artwork('stale')
+        if not rows._dialog_lock.acquire(blocking=False):
+            return Artwork('busy')
+
+        def current():
+            if view is not self._view or window.revision is not rows.revision:
+                return False
+            try:
+                rows._read(lambda source: source._checked_remaining())
+                # Either profile probe can withdraw even a hidden pin.
+                return rows._snapshot()._retains_all(rows._pins)
+            except PlaylistError:
+                return False
+
+        self._busy = True
+        try:
+            # Display objects establish identity only. Never read targets from them.
+            focus = self._trail[-1]
+            cards = window.rows[focus.row].cards
+            return artwork(cards, focus.card, read, cancelled, current)
+        finally:
+            self._busy = False
+            rows._dialog_lock.release()
 
     def visit_folder(self, *, snapshot, read_list, show):
         """Show the focused card's saved Video folder until Back, then replace the screen."""
@@ -323,7 +358,8 @@ class HomeRemote:
         # must never supply coordinates or labels for a later key.
         rows = tuple(VisibleRow(row.list_id, row.heading, row.cards) for row in window.rows)
         view = HomeWindow(window.state, rows, window.next_id, window.revision, window.control, window.page)
-        return RemoteView('card', self._control, view, focus.row, focus.card)
+        self._view = RemoteView('card', self._control, view, focus.row, focus.card)
+        return self._view
 
     def _restore(self, restored=None):
         focus = self._trail[-1]

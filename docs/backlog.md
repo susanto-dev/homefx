@@ -1,8 +1,8 @@
 # Complete project backlog
 
-[63.29% · 41 items · 156–280 h](progress.md)
+[63.31% · 41 items · 156–280 h](progress.md)
 
-[Skin 50% · 38–72 h](progress.md#shorter-remote-journeys) · [Critical path 35–63 h](progress.md#critical-path)
+[Skin 50.56% · 38–72 h](progress.md#focused-artwork-rehearsal) · [Critical path 35–63 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 
