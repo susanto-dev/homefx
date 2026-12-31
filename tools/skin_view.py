@@ -124,3 +124,9 @@ def _home_window(rows, control, *, first, count, page, selected=None):
     end = len(visible)
     return HomeWindow('ready', tuple(visible), headers[end].id if end < len(headers) else None,
                       revision, control, page), info
+
+
+def _pin_page(reply, count):
+    """One-based Settings page within the current filter, ten rows per page."""
+    return (type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
+            and reply[0] == 'page' and type(reply[1]) is int and 1 <= reply[1] <= (count + 9) // 10)

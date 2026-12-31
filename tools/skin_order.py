@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from tools.skin_playlists import PlaylistError, _identifier
 from tools.skin_restart import SavedHome
-from tools.skin_view import _plain
+from tools.skin_view import _pin_page, _plain
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -66,6 +66,8 @@ def _preview(rows, pins, marker, prompt):
             order.remove(selected)
             order.insert(position - 1, selected)
             page = (position - 1) // 10 + 1
+        elif _pin_page(reply, len(positions)):
+            page = reply[1]
         elif _identifier(reply) and any(item[0] == reply for item in items):
             selected = reply
             positions = range(len(order))
@@ -114,6 +116,7 @@ def _stage(rows, prompt):
 def edit_order(editor, prompt):
     """Filter or page to a pin, then reply with its displayed ID.
 
+    Use ('page', n) within matching rows before selecting a pin.
     Preview 'first', 'last' or ('position', n) counting from one across
     all pins by default. Before selection, 'visible_only' limits moves
     to visible slots and 'all_pins' restores absolute positions. Reply

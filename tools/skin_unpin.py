@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from tools.skin_playlists import PlaylistError, _identifier
 from tools.skin_restart import SavedHome
-from tools.skin_view import _plain
+from tools.skin_view import _pin_page, _plain
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -49,6 +49,8 @@ def _choose(rows, pins, marker, prompt):
                 return None
             matches, page = return_to
             return_to = None
+        elif _pin_page(reply, len(matches)):
+            page = reply[1]
         elif _identifier(reply) and any(item[0] == reply for item in items):
             chosen.symmetric_difference_update((reply,))
         elif type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str and reply[0] == 'filter':
@@ -87,6 +89,7 @@ def _stage(rows, prompt):
 def edit_unpin(editor, prompt):
     """Toggle displayed IDs across ('filter', text), 'next' and 'previous'.
 
+    ('page', n) jumps within matches before review. Review stays sequential.
     'review' shows every checked pin in Home order. 'edit' resumes selection.
     'apply' on the last review page stages removal. Back or invalid input
     cancels. Only a separate editor.save() persists the change.

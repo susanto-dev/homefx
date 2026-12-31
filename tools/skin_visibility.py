@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from tools.skin_playlists import _identifier
 from tools.skin_restart import SavedHome
-from tools.skin_view import _plain
+from tools.skin_view import _pin_page, _plain
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -49,6 +49,7 @@ def edit_display(editor, prompt, artwork_limit):
     the full layout. Both clear the text and composition filters.
     Outside both filters, ('keep_through',
     checked_id) hides later rows in Home order. Back, None or errors cancel.
+    ('page', n) jumps within current matches, counting from one.
     With a session limit, ('artwork', count) previews a new read cap
     in the same dialog, preserving the active page, filter and checks.
     Only editor.save() persists the staged layout. Artwork is session-only.
@@ -115,6 +116,8 @@ def edit_display(editor, prompt, artwork_limit):
                 if end is None:
                     return None
                 chosen.difference_update(key for key, _, _ in matches[end:])
+            elif _pin_page(reply, len(matches)):
+                page = reply[1]
             elif _identifier(reply) and any(key == reply for key, _, _ in items):
                 chosen.symmetric_difference_update((reply,))
             elif type(reply) is not str:
