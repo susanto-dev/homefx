@@ -50,12 +50,16 @@ class SkinCompletion:
         self._bound = self._chosen = None
 
     def _current(self):
+        # All recordings require their own delivery revision. Only a saved
+        # successor must also prove continuity with a prior Next offer.
+        successor = self._episode is not None and type(self._episode._read) is _SavedNext
         return (self._handle is not None and self._eligible and self._video._current(self._handle)
                 and self._source._return is self._origin and self._source._episode is self._episode
                 and self._exclusive() is True and self._reporting.matches(*self._home._scope)
                 and self._history_stamp == _stamp(self._history)
                 and (self._chosen is None or self._chosen.current(self._home))
-                and self._evidence[4](self._revision) and self._bound())
+                and self._evidence[4](self._revision if successor else None) and self._bound()
+                and (self._revision is None or self._revision.current(self._reporting)))
 
     def _ready(self, title, generation, attempt, sample):
         return self._unmodified(title, generation, attempt, sample) is True and self._current()
@@ -168,24 +172,24 @@ class SkinCompletion:
                     or self._report_stamp != _stamp(self._reporting._path)):
                 return status, False
             self._evidence = fresh
-            if self._episode is not None and type(self._episode._read) is _SavedNext:
-                self._revision = _ReportRevision(self._reporting, self._episode._read, self._report_stamp)
+            origin = self._episode._read if self._episode is not None else None
+            self._revision = _ReportRevision(self._reporting, origin, self._report_stamp)
             status = self._review.report(selection, revision=self._revision)
             if status in ('watched', 'pending'):
                 # Do not let a stopped callback replace a completed or uncertain
                 # decision with a pause, even if local retirement subsequently fails.
                 source._saved_stop = True
-            if status != 'watched' or self._reporting.recovery() != 'idle':
+            if (status != 'watched' or self._reporting.recovery() != 'idle'
+                    or not self._revision.matches(self._reporting, 'cleared')):
                 return status, False
             target = _target(self._restart._owner, view.identity, path, view.edition, episode_id)
-            acknowledged = _stamp(self._reporting._path)
 
             def verified():
                 # Pure fixture checks only under the local checkpoint lock.
                 return (self._ready(view.identity.copy(), selection._generation, selection._attempt_id, sample)
-                        and acknowledged == _stamp(self._reporting._path)
                         and selection._verified_observation(sample.state)
-                        and handle.sequence == selection._selected._events._sequence)
+                        and handle.sequence == selection._selected._events._sequence
+                        and self._revision.matches(self._reporting, 'cleared'))
 
             return status, self._restart._store(target, at, None, view.duration, verified, retire=True)
         except Exception:

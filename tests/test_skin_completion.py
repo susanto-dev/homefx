@@ -275,3 +275,45 @@ class SkinCompletionTests(TestCase):
         self.case.read.assert_not_called()
         self.outcome.assert_not_called()
         self.unchanged()
+
+    def test_movie_and_manual_episode_cannot_adopt_another_delivery_at_any_stage(self):
+        for series in (False, True):
+            for stage in ('before', 'pending', 'after', 'commit'):
+                with self.subTest(series=series, stage=stage):
+                    self.open(series=series, search=series)
+                    self.assertTrue(self.measure(7000))
+                    self.event('onPlayBackEnded')
+                    other = ReportingRestart(self.case.video.path, lambda: self.case.scope)
+                    deliver = self.reporting._deliver
+                    store = self.case.restart._store
+                    competing = Mock(return_value=True)
+
+                    def interleave(*args, **kwargs):
+                        if stage == 'before':
+                            other._deliver(4, lambda: True, competing, lambda: True)
+                        result = deliver(*args, **kwargs)
+                        if stage == 'after':
+                            other._deliver(4, lambda: True, competing, lambda: True)
+                        return result
+
+                    def respond(*_):
+                        if stage == 'pending':
+                            other._transaction(lambda identity, row: other._save(row))
+                        return 'scrobble'
+
+                    def commit(*args, **kwargs):
+                        if stage == 'commit':
+                            other._deliver(4, lambda: True, competing, lambda: True)
+                        return store(*args, **kwargs)
+
+                    self.outcome.side_effect = respond
+                    expected = {'before': 'unverified', 'pending': 'pending'}.get(stage, 'watched')
+                    with (patch.object(self.reporting, '_deliver', side_effect=interleave),
+                          patch.object(self.case.restart, '_store', side_effect=commit) as write):
+                        self.assertEqual(self.finish(), (expected, False))
+                    self.assertEqual(write.call_count, int(stage == 'commit'))
+                    self.assertEqual(competing.call_count, int(stage != 'pending'))
+                    self.assertEqual(self.outcome.call_count, int(stage != 'before'))
+                    self.assertEqual(self.reporting.recovery(), 'pending' if stage == 'pending' else 'idle')
+                    self.assertEqual(self.finish(), ('stale', False))
+                    self.unchanged()

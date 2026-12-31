@@ -24,9 +24,12 @@ class _ReportRevision:
     def __reduce__(self):
         raise TypeError('private_report_revision')
 
-    def matches(self, reporter, phase):
-        return (self._reporter is reporter and self._phase == phase
+    def current(self, reporter):
+        return (self._reporter is reporter and self._phase != 'closed'
                 and self._current == _stamp(reporter._path))
+
+    def matches(self, reporter, phase):
+        return self._phase == phase and self.current(reporter)
 
     def retains(self, origin, path, original, current):
         return (self._origin is origin and self._reporter._path == path
