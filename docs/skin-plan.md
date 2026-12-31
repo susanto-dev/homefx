@@ -632,3 +632,37 @@ available. After acceptance the model waits for the matching terminal
 callback before it can restore the exact card once. Losing access clears
 the return. This rehearsal uses recording fixtures. Real callback delivery,
 device navigation and recovery from a missing stop remain unverified.
+
+### Compare saved positions
+
+After a separate local source choice and recorded AV start, the
+[starting position picker](../tools/skin_startup.py) shows the verified
+position, origin and UTC activity time when available. Matching positions
+share a row. Start from beginning and Cancel remain distinct. A media
+mismatch shows relative edition and duration information without exposing
+file or edition identifiers. Choosing that resume row needs confirmation.
+
+The [recording journeys](../tests/test_skin_startup.py) check the separate
+landing observation, subtitle dialog and return to Search or Home.
+Opening subtitles first closes the prompt opportunity. Opening them
+inside a resume choice fails. No dialog issues a seek or starts playback.
+
+### Deep Search memory
+
+Run `python3 -m tools.benchmark_unified_search` with the same mixed
+10,000-title fixture as the earlier Search comparison. Compare 869627b
+with separate movie and series maps that reuse integer IDs. Three runs
+per version on CPython 3.12.14 used 101 timings and five separately
+traced peak samples per case. Each query still used one catalogue read
+and two profile checks.
+
+| Case | Median CPU range before → after in ms | Median peak bytes before → after |
+|---|---:|---:|
+| First page | 0.869–0.917 → 0.886–0.973 | 8,542 → 8,795 |
+| Page 500 | 2.539–3.348 → 2.731–2.802 | 531,478 → 370,606 |
+| No match | 0.859–0.887 → 0.919–0.946 | 2,765 → 2,893 |
+
+Deep-page peak allocation fell 30% for this mix. The saving depends on
+how many series match. First-page and miss allocations rose slightly and
+misses were slower. The [alias check](../tests/test_skin_deep_search.py)
+covers a later name for an earlier title and withdrawal during the read.

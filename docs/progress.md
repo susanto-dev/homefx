@@ -23,6 +23,15 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Search memory and startup choices
+
+[Deep Search](skin-plan.md#deep-search-memory) reduced peak allocation
+on mixed page 500 by 30% with a small increase on misses. The
+[startup picker](skin-plan.md#compare-saved-positions) presents a separate
+resume choice before subtitle search and checks return to the selected
+title. S06 and S07 retain their estimates because the remaining work
+depends on hardware, rendering and real callback evidence.
+
 ### From typing to Video
 
 [Local typing and confirmed Next](skin-plan.md#type-locally-and-choose-an-episode)
