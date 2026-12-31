@@ -1,6 +1,7 @@
 """Share one offline Video recording session across the four-tab rehearsal."""
 
 from tools.native_playback import EventResult
+from tools.skin_completion import SkinCompletion
 from tools.skin_playlists import _identifier
 from tools.skin_saved_next import _SavedNext
 from tools.skin_saved_startup import choose_saved
@@ -72,6 +73,16 @@ class TabVideo:
         remote = self._tabs.active
         return (type(remote) in (HomeRemote, SearchRemote) and remote._pending is not None
                 and remote._pending[0] is self._source and remote._pending[1] is handle)
+
+    def bind_completion(self, *, restart, reporting, exclusive, unmodified, outcome):
+        """Bind the sole offline review before dispatch. No automatic reporting."""
+        if not self._source._lock.acquire(blocking=False):
+            raise ValueError('busy')
+        try:
+            return SkinCompletion(self, restart=restart, reporting=reporting, exclusive=exclusive,
+                                  unmodified=unmodified, outcome=outcome)
+        finally:
+            self._source._lock.release()
 
     def capture_seek(self, handle):
         """Capture a tagged onPlayBackSeek. Delivery never supplies a position."""
