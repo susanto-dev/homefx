@@ -305,7 +305,7 @@ def _ordered_reader(read):
 
 
 def choose_episode(rows, details, read, picker, *, season_picker=None, range_picker=None, compact=False,
-                   title_query=None):
+                   title_query=None, episode_key=None):
     """Present known aired episodes in story order. Back or stale data returns None.
 
     Unlike a Next offer, an explicit choice can revisit watched episodes.
@@ -315,26 +315,42 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
     season and episode menus to ten rows. Choosing a range never chooses
     the final episode, even when only one remains.
     An explicit title_query narrows known aired names before any menus.
+    Alternatively supply episode_key=(season, episode) for a single confirmation.
     A miss never falls back to an unfiltered choice.
     Read and picker are synchronous offline fixture callbacks only.
     """
     if (type(rows) is not HomeRows or type(details) not in (CardDetails, SearchDetails)
             or not callable(read) or not callable(picker)
             or title_query is not None and not _valid_query(title_query)
-            or type(compact) is not bool or compact and range_picker is None
+            or episode_key is not None and (title_query is not None or type(episode_key) is not tuple
+                                            or len(episode_key) != 2 or not all(map(_identifier, episode_key))
+                                            or episode_key[0] > 999 or episode_key[1] > 10000)
+            or type(compact) is not bool or compact and range_picker is None and episode_key is None
             or season_picker is not None and not callable(season_picker)
             or range_picker is not None and not callable(range_picker)
             or not rows._dialog_lock.acquire(blocking=False)):
         return None
     try:
         needle = title_query.strip().casefold() if title_query is not None else None
-        if season_picker is not None or range_picker is not None or needle is not None:
+        if episode_key is not None or season_picker is not None or range_picker is not None or needle is not None:
             read = _ordered_reader(read)
         story = partial(_story_options, rows, details, read, needle=needle)
-        options = story()
-        if options and season_picker is not None:
+        if episode_key is not None:
+            # The index already has a checked story order. A raw snapshot
+            # still needs full validation before selecting one coordinate.
+            view = _read_series(rows, details, read)
+            options = _episodes(view, details._title_id)
+            if type(view) is _EpisodeRevision:
+                index = bisect_left(options, episode_key)
+                options = options[index:index + 1]
+            options = tuple(item for item in options if item[:2] == episode_key)
+            if len(options) != 1:
+                return None
+        else:
+            options = story()
+        if options and season_picker is not None and episode_key is None:
             options = _season_options(story, season_picker, options, range_picker if compact else None)
-        if options and range_picker is not None:
+        if options and range_picker is not None and episode_key is None:
             season = options[0][0] if season_picker is not None else None
             scope = options
             options = _narrow(scope, range_picker, 10 if compact else 25, _range_label,

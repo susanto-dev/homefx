@@ -12,6 +12,8 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| B03, B04, S07 | Compare [episode number entry](remote-journeys.md#choose-a-known-episode-number) with range menus including keypad time. Verify separate saved stops after restart. |
+| P04, S04 | Confirm [Search preview resume](remote-journeys.md#resume-from-the-open-search-preview) and return to the correct list after playback. |
 | S04, S07 | Verify [media changes](remote-journeys.md#keep-a-title-when-switching-media) on a remote. Check excluded titles, restored focus and zero repeat lookups. |
 | S01, S06 | Check [footer fit](remote-journeys.md#show-useful-directions) on all four tabs and compare [Find and Jump](remote-journeys.md#find-in-the-active-section) with a remote keyboard. |
 | S02, S06 | Verify [My List filter changes](remote-journeys.md#change-media-inside-my-list) with the remote and check Back after the header position changes. |

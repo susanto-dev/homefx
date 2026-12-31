@@ -318,3 +318,36 @@ In a separate 2,000-title fixture with one mixed list, median process
 CPU over 31 switches was 0.32 ms on Home, 0.39 ms on My List, 0.54 ms
 in local Search and 0.28 ms in the explicit response. Each response
 trial used one initial fixture read and zero further queries.
+
+## Choose a known episode number
+
+In an open [Video season](../tests/test_widget_episode_number.py), enter
+the episode number. From [Home or Search](../tests/test_skin_episode_key.py),
+give both season and episode. Only an aired match in scope reaches the
+confirmation menu. A miss never opens another episode. A number cannot
+authorize a source or supply a resume position.
+
+For S50E24 the [compact menus](../tests/test_skin_compact_episodes.py)
+needed four replies and five series reads. Exact entry used one reply
+and two reads. The original Trakt fixture was read once. After a separate
+source choice and recorded stop, Back and Up restored the local card.
+
+For S1E500 the Video chooser used three folder checks instead of five.
+Across 21 alternating trials per route, median host CPU fell from 117.88
+to 70.02 ms. Counts exclude entering digits. After clearing the synthetic
+library cache, reopening cost seven reads. Choosing episodes 3 and 500
+from the returned folder resumed at 143 and 98 seconds respectively
+without additional library reads. The parent and episode focus stayed put.
+
+## Resume from the open Search preview
+
+Explicitly use the [saved preview](../tests/test_skin_preview_startup.py)
+when requesting local sources from a Search list. The chosen pin must
+be visible and saved. Its name and card position cannot authorize playback.
+Skipping the separate progress display reduced the movie and episode
+journeys from four Video list reads to three through the landing check.
+
+Both fixtures confirmed resume at 127 seconds. The movie then saved a
+measured stop at 310 seconds and returned once to page two, slot two.
+A conflicting list ID cannot replace the chosen pin. Changing the saved
+layout invalidates the earlier choice.

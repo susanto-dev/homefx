@@ -71,7 +71,7 @@ def _selected_episode(route, view, index):
     return EpisodeOrigin(route, selected, 0)
 
 
-def _choose_episode(folder, lock, picker, requested, title_query):
+def _choose_episode(folder, lock, picker, requested, title_query, episode_number):
     if requested is not True or not callable(picker) or not lock.acquire(blocking=False):
         return None
     try:
@@ -79,7 +79,7 @@ def _choose_episode(folder, lock, picker, requested, title_query):
         # after the final reply, still under this reservation. Reuse that
         # preflight only until the next guard, never across dialogs.
         return pick_by_number(folder._view, picker, folder._current, folder._select_current,
-                              title_query=title_query)
+                              title_query=title_query, episode_number=episode_number)
     except Exception:  # Private fixture or dialog errors are never labels.
         return None
     finally:
@@ -185,10 +185,10 @@ class ReturnedFolder:
             return selected
         return None
 
-    def choose_episode(self, picker, *, requested, title_query=None):
-        """Choose by number or narrow by name within the returned season without moving focus."""
+    def choose_episode(self, picker, *, requested, title_query=None, episode_number=None):
+        """Browse ranges or confirm a name or exact episode number in the returned season."""
         if type(self._origin) is EpisodeOrigin:
-            return _choose_episode(self, self._lock, picker, requested, title_query)
+            return _choose_episode(self, self._lock, picker, requested, title_query, episode_number)
         return None
 
     def open_season(self, index, season, read, *, requested, episode_filter='all'):
@@ -283,9 +283,9 @@ class _Season:
         finally:
             self._parent._lock.release()
 
-    def choose_episode(self, picker, *, requested, title_query=None):
-        """Choose by number or narrow by name in the open season without moving parent focus."""
-        return _choose_episode(self, self._parent._lock, picker, requested, title_query)
+    def choose_episode(self, picker, *, requested, title_query=None, episode_number=None):
+        """Browse ranges or confirm a name or exact episode number without moving parent focus."""
+        return _choose_episode(self, self._parent._lock, picker, requested, title_query, episode_number)
 
     def _select_current(self, index):
         """The caller holds the parent reservation and just checked this season."""

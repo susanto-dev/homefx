@@ -32,13 +32,16 @@ def _match(row, needle):
     return None
 
 
-def pick_by_number(view, picker, current, select, *, title_query=None):
+def pick_by_number(view, picker, current, select, *, title_query=None, episode_number=None):
     """Show aired numbers in story order, retaining their original folder positions.
 
-    An optional title_query filters only the open folder. Check every
+    Narrow by name or exact number only in this open season. Check every
     ordered identity, airing and match across dialogs. Titles are labels,
     never the authority for selecting a row.
     """
+    if episode_number is not None and (type(episode_number) is not int or not 1 <= episode_number <= 10000
+                                       or title_query is not None):
+        return None
     if title_query is not None and (type(title_query) is not str or len(title_query) > 128
                                     or not title_query.isprintable() or not title_query.strip()):
         return None
@@ -59,7 +62,8 @@ def pick_by_number(view, picker, current, select, *, title_query=None):
     available, names = snapshot
     options = sorted((row['season'], row['episode'], index)
                      for index, row in enumerate(view['items'])
-                     if available[index] and (names is None or names[index] is not None))
+                     if available[index] and (episode_number is None or row['episode'] == episode_number)
+                     and (names is None or names[index] is not None))
 
     def retained():
         return current() and projection() == snapshot

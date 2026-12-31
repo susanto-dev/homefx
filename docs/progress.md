@@ -212,6 +212,11 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Exact episode entry](remote-journeys.md#choose-a-known-episode-number)
+reached S50E24 with one confirmation and two series reads. [Saved Search
+startup](remote-journeys.md#resume-from-the-open-search-preview) used three
+list reads through landing. Device resume and navigation remain open.
+
 [Media switching](remote-journeys.md#keep-a-title-when-switching-media)
 kept movie 999 in one action across Home, My List and Search. No second
 Trakt lookup was needed. S04 and S07 still require Kodi focus checks.
