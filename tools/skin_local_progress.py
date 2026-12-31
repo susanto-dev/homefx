@@ -233,7 +233,12 @@ def _read_saved(home, selection, restart, episode, search_list, home_scope, snap
             # The recorder's shutdown probe can pump a withdrawal. Use only
             # retained data and pure profile, list and journal checks here.
             try:
-                return guarded() and restart._revision() == stop and (episode is None or series_check())
+                if not guarded() or restart._revision() != stop:
+                    return False
+                if read_trakt is not None and (activity() != (trakt, completion)
+                                               or not guarded() or restart._revision() != stop):
+                    return False
+                return episode is None or series_check()
             except Exception:
                 return False
 

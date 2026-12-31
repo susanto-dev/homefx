@@ -257,37 +257,46 @@ class SavedStartupTests(TestCase):
         self.assertFalse(self.video.landing(self.handle, 2))
         self.stop()
 
-    def test_late_shutdown_probe_can_withdraw_the_list_before_display_acceptance_or_landing(self):
-        for phase in ('display', 'acceptance', 'landing'):
-            with self.subTest(phase=phase):
-                withdrawals = []
-                armed = False
-                sampled = False
+    def test_late_shutdown_probe_can_change_evidence_before_display_acceptance_or_landing(self):
+        for change in ('list', 'activity'):
+            for phase in ('display', 'acceptance', 'landing'):
+                with self.subTest(phase=phase, change=change):
+                    self.check_withdrawal(change, phase)
 
-                def read_list(ref):
-                    nonlocal armed
-                    stage = 'landing' if sampled else 'acceptance' if self.picker.called else 'display'
-                    armed = stage == phase
-                    return self.case.read(ref)
+    def check_withdrawal(self, change, phase):
+        withdrawals = []
+        armed = False
+        sampled = False
 
-                def cancelled():
-                    if armed and not withdrawals:
-                        self.case.video.preferences.save(ACCOUNT, [])
-                        withdrawals.append(phase)
-                    return False
+        def read_list(ref):
+            nonlocal armed
+            stage = 'landing' if sampled else 'acceptance' if self.picker.called else 'display'
+            armed = stage == phase
+            return self.case.read(ref)
 
-                self.open(cancelled=cancelled)
-                self.start()
-                choice = self.decide(read_list=read_list)
-                if phase == 'landing':
-                    self.assertEqual(choice, ('resume', 127))
-                    sampled = True
-                    self.assertEqual(self.handle.sample(127, 7200)(), EventResult.ACCEPTED)
-                    self.assertFalse(self.video.landing(self.handle, 1))
+        def cancelled():
+            if armed and not withdrawals:
+                if change == 'list':
+                    self.case.video.preferences.save(ACCOUNT, [])
                 else:
-                    self.assertEqual(choice, STALE)
-                    self.assertEqual(self.picker.call_count, 1 if phase == 'acceptance' else 0)
-                self.assertEqual(withdrawals, [phase])
+                    probe.return_value = replace(pause, position=None, completed=True)
+                withdrawals.append(phase)
+            return False
+
+        self.open(cancelled=cancelled)
+        self.start()
+        pause = self.case.activity()
+        probe = Mock(return_value=pause)
+        choice = self.decide(read_list=read_list, read_trakt=probe, as_of=LATER)
+        if phase == 'landing':
+            self.assertEqual(choice, ('resume', 40))
+            sampled = True
+            self.assertEqual(self.handle.sample(40, 7200)(), EventResult.ACCEPTED)
+            self.assertFalse(self.video.landing(self.handle, 1))
+        else:
+            self.assertEqual(choice, STALE)
+            self.assertEqual(self.picker.call_count, 1 if phase == 'acceptance' else 0)
+        self.assertEqual(withdrawals, [phase])
 
     def test_different_trakt_edition_needs_separate_confirmation_without_private_labels(self):
         self.open()
