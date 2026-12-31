@@ -877,3 +877,27 @@ Either remote defers focus return while a dialog is open. A delivered
 stop permits one return to the original card after dismissal. Manual
 track choice and subtitle search share the startup reservation, so neither
 can interrupt the resume confirmation. Device behavior remains untested.
+
+### Open one distant Home row
+
+From the Home filter, [pick a row](../tests/test_skin_row_picker.py).
+Choose a group of ten if needed, then one visible pin. A movie filter
+omits series-only lists. Hidden rows stay hidden. Closing either prompt
+reads no titles. The chosen window initially contains only that row.
+Up from the first visited row returns to the filter.
+
+From a card, [visit its saved Video folder](../tests/test_skin_remote_folder.py)
+explicitly. Loading rechecks the current profile before the saved list
+read. Back restores the exact page, row and card. A changed revision
+or withdrawn pin clears the display. Choosing row 100 and opening the
+folder read that row twice, once to display it and once to verify it.
+The rehearsal read the saved list once and no neighbouring titles.
+
+For a prepared Movies selection with 100 visible pins and a single movie
+per pin, [the folder adapter](../tests/test_skin_folder_cost.py) built
+headers twice instead of five times against 6378c05. That reduced label
+formatting from 500 to 200 while retaining 14 Home profile probes, three
+Video snapshots and three guard calls. A withdrawal adds a fresh pin scan.
+On CPython 3.12.14 the median fell from 1.40 to 0.52 ms over 101 alternating
+visits per version after warmup with a preloaded Video result. This excludes
+initial selection, storage, network and rendering.
