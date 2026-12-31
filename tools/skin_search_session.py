@@ -1,4 +1,6 @@
 """Browse one explicit synthetic Trakt response within the offline Search tab."""
+from weakref import ref
+
 from tools.skin_playlists import PlaylistError
 from tools.skin_search import _FILTERS
 from tools.skin_unified_search import SearchResults
@@ -7,17 +9,19 @@ from tools.skin_unified_search import SearchResults
 class SearchSession:
     """One UI interaction. Discard returned pages and details on exit or error.
 
-    Keep references to matching immutable titles and the active filter only.
+    Hold this session while displaying its results. A new page retires old
+    cards and details. A new selection retires the previous return target.
     Back restores the local search, close drops everything without a profile read.
     """
 
-    __slots__ = ('_local', '_matches', '_visible', '_control', '_page', '_busy')
+    __slots__ = ('_local', '_matches', '_visible', '_control', '_page', '_busy',
+                 '_current', '_selected', '__weakref__')
 
     def __init__(self, local):
         if type(local) is not SearchResults or local.source != 'local':
             raise PlaylistError('invalid_search')
         self._local = local._origin
-        self._matches = None
+        self._matches = self._current = self._selected = None
         self._visible = ()
         self._control = None
         self._busy = False
@@ -27,16 +31,27 @@ class SearchSession:
         raise TypeError('noncopyable_search')
 
     def close(self):
-        self._local = self._matches = None
+        self._local = self._matches = self._current = self._selected = None
         self._visible = ()
+
+    def _back_from_page(self, rows):
+        return self.back(rows)
 
     def back(self, rows):
         """Cancel or leave Trakt. Recheck the original local page for withdrawals."""
         local = self._local
-        self.close()
-        if local is None:
+        if self._busy or local is None:
+            self.close()
             raise PlaylistError('stale')
-        return local.read(rows)
+        self._busy = True
+        try:
+            result = local.read(rows)
+            if self._local is None:
+                raise PlaylistError('stale')
+            return result
+        finally:
+            self.close()
+            self._busy = False
 
     def search_trakt(self, rows, fixture):
         """Only this action can read a fixture. None cancels the request."""
@@ -63,6 +78,8 @@ class SearchSession:
                 matches = self._matches
             if self._local is None:
                 raise PlaylistError('stale')
+            if control == self._control and page == self._page:
+                return self._current.display()
             self._matches = matches
             if control != self._control:
                 kind = _FILTERS[control]
@@ -70,7 +87,10 @@ class SearchSession:
                                  tuple(item for item in matches if item.kind == kind))
             self._control, self._page = control, page
             items = self._visible[(page - 1) * 20:page * 20]
-            return local.trakt_result(control, page, items)
+            result = local.trakt_result(control, page, items, session=ref(self))
+            self._current = result._origin
+            self._selected = None
+            return result
         except PlaylistError:
             self.close()
             raise

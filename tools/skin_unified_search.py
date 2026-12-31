@@ -3,7 +3,8 @@
 Discard the whole view on error or exit. No query history, network or Kodi
 calls. Only search_trakt examines a fixture, never typing, focus or Back.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from weakref import ReferenceType
 
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError, Title, _identifier
@@ -40,13 +41,22 @@ class _Origin:
     trakt_page: int = 0
     items: tuple = ()
     local_control: int | None = None
+    session: ReferenceType | None = field(default=None, compare=False)
 
     def __reduce__(self):
         raise TypeError('noncopyable_search')
 
-    def check(self, rows):
+    def check(self, rows, details=None):
+        """A page or panel must not retain the whole response or outlive its owner."""
         if type(rows) is not HomeRows or rows.revision is not self.revision:
             raise PlaylistError('stale')
+        if self.session is None:
+            return None
+        owner = self.session()
+        if (owner is None or owner._busy or owner._current is not self
+                or details is not None and owner._selected is not details):
+            raise PlaylistError('stale')
+        return owner
 
     def lookup(self, rows, fixture, *, page=1, browse=False):
         self.check(rows)
@@ -68,15 +78,21 @@ class _Origin:
 
         return rows._read(lambda source: source._read(project))
 
-    def trakt_result(self, control, page, items):
-        return _Origin(self.revision, control, self.query, self.local_page, page, items, self.control).display()
+    def trakt_result(self, control, page, items, *, session=None):
+        return _Origin(self.revision, control, self.query, self.local_page, page, items,
+                       self.control, session).display()
 
-    def read(self, rows):
-        self.check(rows)
+    def read(self, rows, details=None):
+        owner = self.check(rows, details)
         if not self.trakt_page:
             return local_search(rows, self.control, self.query, page=self.local_page)
         # Public metadata is fixed for this rehearsal, the active profile isn't.
+        # A profile probe can pump another selection, page change or exit.
+        selected = owner._selected if owner is not None else None
         rows._read(lambda source: source._checked_remaining())
+        self.check(rows)
+        if owner is not None and owner._selected is not selected:
+            raise PlaylistError('stale')
         return self.display()
 
     def display(self):
@@ -119,7 +135,9 @@ class SearchResults:
         """Leave Trakt for the fresh local page or end a local search."""
         if not self._origin.trakt_page:
             return None
-        self._origin.check(rows)
+        owner = self._origin.check(rows)
+        if owner is not None:
+            return owner._back_from_page(rows)
         return local_search(rows, self._origin.local_control, self.query, page=self._origin.local_page)
 
     def select(self, rows, kind, title_id):
@@ -134,7 +152,11 @@ class SearchResults:
         if current.cards != self.cards:
             raise PlaylistError('selection_lost')
         label = current.cards[current._index(kind, title_id)][2]
-        return SearchDetails(self._origin, kind, title_id, label, rows._snapshot()._remaining())
+        details = SearchDetails(self._origin, kind, title_id, label, rows._snapshot()._remaining())
+        owner = self._origin.check(rows)
+        if owner is not None:
+            owner._selected = details
+        return details
 
     def _index(self, kind, title_id):
         for index, card in enumerate(self.cards):
@@ -160,7 +182,9 @@ class SearchDetails:
 
     def _retained(self, rows):
         """Local veto after a final callback. A list withdrawal can reorder local matches."""
-        if type(rows) is not HomeRows or rows.revision is not self._revision:
+        try:
+            self._origin.check(rows, self)
+        except PlaylistError:
             return False
         catalogue = rows._snapshot()
         return (catalogue._retains_all({})
@@ -170,7 +194,7 @@ class SearchDetails:
         """Back to this query, filter, source, page and exact title or fail closed."""
         if type(self._kind) is not str or not _identifier(self._title_id):
             raise PlaylistError('selection_lost')
-        result = self._origin.read(rows)
+        result = self._origin.read(rows, self)
         index = result._index(self._kind, self._title_id)
         if type(self._label) is not str or result.cards[index][2] != self._label:
             raise PlaylistError('selection_lost')

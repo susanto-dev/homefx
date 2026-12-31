@@ -55,6 +55,88 @@ class RemoteTests(TestCase):
             self.assertEqual(self.position(self.press('down')), (203, 1, 1, 0, 'show', 1))
             self.assertEqual([call.args for call in read.call_args_list], [(1, 'show'), (2, 'show')])
 
+    def test_arrows_reuse_only_the_visible_pages_and_recheck_the_profile(self):
+        self.load([Playlist(i, f'Row {i}', 'viewer', True, self.items) for i in range(1, 101)])
+        self.press('down')
+        with (patch.object(self.catalogue, 'preview', wraps=self.catalogue.preview) as read,
+              patch.object(self.catalogue, '_probe', wraps=self.catalogue._probe) as probe):
+            last = self.press(*(['right'] * 19))
+            self.assertEqual(self.position(last), (201, 1, 1, 19, 'show', 10))
+            self.assertEqual(self.press('down', 'right', 'left', 'up'), last)
+            read.assert_not_called()
+            self.assertEqual(probe.call_count, 2 * 23)
+            self.assertEqual(self.position(self.press('right')), (201, 1, 2, 0, 'movie', 11))
+            read.assert_called_once_with(1, 'all', page=2)
+            read.reset_mock()
+            self.assertEqual(self.position(self.press('left')), self.position(last))
+            read.assert_called_once_with(1, 'all', page=1)
+
+    def test_crossing_a_window_reloads_only_the_destination_and_up_restores_the_card(self):
+        previous = self.press('down', 'down', 'right')
+        with patch.object(self.catalogue, 'preview', wraps=self.catalogue.preview) as read:
+            self.assertEqual(self.position(self.press('down')), (201, 3, 1, 0, 'movie', 1))
+            self.assertEqual([call.args[0] for call in read.call_args_list], [3, 4])
+            read.reset_mock()
+            self.assertEqual(self.press('up'), previous)
+            self.assertEqual([call.args[0] for call in read.call_args_list], [1, 2])
+
+    def test_display_changes_cannot_supply_a_label_or_target_for_the_next_arrow(self):
+        first = self.press('down')
+        object.__setattr__(first.window.rows[0], 'heading', 'Changed')
+        object.__setattr__(first.window.rows[0], 'cards', (('show', 50, 'Changed'),))
+        object.__setattr__(first.window, 'page', 9)
+        second = self.press('right')
+        self.assertEqual(self.position(second), (201, 1, 1, 1, 'show', 1))
+        self.assertEqual(second.window.rows[0].heading, 'Row 1 · viewer · Private')
+        self.assertEqual(self.press('select').panel.title, '(B)show 1')
+
+    def test_final_profile_check_can_withdraw_a_visible_or_hidden_pin(self):
+        for target in (1, 2, 4):
+            with self.subTest(target=target):
+                self.load([Playlist(i, f'Row {i}', 'viewer', True, self.items) for i in range(1, 5)])
+                self.rows.hide(4)
+                self.press('down')
+
+                nested = []
+
+                def probe(key=target, result=nested):
+                    if current.call_count == 2:
+                        result.append(self.press('right'))
+                        self.catalogue.revoke(key)
+                    return self.scope
+
+                with patch.object(self.catalogue, '_probe', side_effect=probe) as current:
+                    self.assertEqual(self.press('right'), RemoteView('selection_lost'))
+                self.assertEqual(nested, [RemoteView('busy')])
+                self.assertEqual(self.press('select'), RemoteView('filter', 201))
+
+    def test_profile_loss_during_an_arrow_retires_the_window_even_if_the_profile_returns(self):
+        self.press('down')
+        with patch.object(self.catalogue, '_probe', side_effect=[self.scope, ('viewer', 2)]):
+            self.assertEqual(self.press('left'), RemoteView('selection_lost'))
+        self.assertEqual(self.press('down'), RemoteView('unavailable', 201))
+
+    def test_refresh_replacing_the_same_ids_discards_prior_labels(self):
+        self.press('down')
+        changed = Playlist(1, 'New label', 'viewer', True, (Title('movie', 1, 'New title'),))
+        self.rows.refresh(PlaylistCatalogue(*self.scope, [changed], lambda: self.scope))
+        self.assertEqual(self.press('right'), RemoteView('selection_lost'))
+        row = self.press('down').window.rows[0]
+        self.assertEqual(row.heading, 'New label · viewer · Private')
+        self.assertEqual(row.cards, (('movie', 1, 'New title'),))
+
+    def test_reorder_during_a_probe_cannot_restore_the_previous_row_by_position(self):
+        self.press('down', 'down')
+
+        def probe():
+            if current.call_count == 2:
+                self.rows.move(3, 0)
+            return self.scope
+
+        with patch.object(self.catalogue, '_probe', side_effect=probe) as current:
+            self.assertEqual(self.press('up'), RemoteView('selection_lost'))
+        self.assertEqual(self.position(self.press('down')), (201, 3, 1, 0, 'movie', 1))
+
     def test_two_visible_pins_among_a_hundred_never_preview_the_hidden_ones(self):
         self.load([Playlist(i, f'Row {i}', 'viewer', True, self.items) for i in range(1, 101)])
         for key in range(1, 101):

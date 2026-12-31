@@ -1,0 +1,162 @@
+"""Coalesce text edits for the offline Search tab on one UI thread."""
+from dataclasses import replace
+from weakref import ref
+
+from tools.skin_home import HomeRows
+from tools.skin_playlists import PlaylistError
+from tools.skin_search import _FILTERS
+from tools.skin_search_session import SearchSession
+from tools.skin_unified_search import _Origin, local_search
+
+
+class _TypedOrigin(_Origin):
+    """Keep a local details return tied to the edit that produced its cards."""
+
+    __slots__ = ()
+
+    def read(self, rows, details=None):
+        owner = self.check(rows, details)
+        previous = owner._selected
+        result = super().read(rows, details)
+        # Local membership checks can pump another edit or a cancellation.
+        self.check(rows, details)
+        if owner._selected is not previous:
+            raise PlaylistError('stale')
+        return replace(result, _origin=self)
+
+    def lookup(self, rows, fixture, *, page=1, browse=False):
+        # Only the controller can tie a response to the next keyboard edit.
+        raise PlaylistError('invalid_search')
+
+
+class _TypedSession(SearchSession):
+    """Route result-level Back through the current keyboard interaction."""
+
+    __slots__ = ('_tab',)
+
+    def __init__(self, local, tab):
+        super().__init__(local)
+        self._tab = ref(tab)
+
+    def _back_from_page(self, rows):
+        tab = self._tab()
+        if tab is None or tab._session is not self or rows is not tab._rows:
+            raise PlaylistError('stale')
+        return tab.back()
+
+
+class TypingSearch:
+    """Queue edits, then flush once per UI turn. Each edit clears the screen.
+
+    Render only returned pages. Use this controller for Search Trakt, browsing
+    its response and Back. Exit with cancel and discard all displayed snapshots
+    on error. No timer, background worker or saved text.
+    """
+
+    def __init__(self, rows):
+        if type(rows) is not HomeRows:
+            raise PlaylistError('invalid_search')
+        self._rows = rows
+        self._revision = rows.revision
+        self._pending = self._session = None
+        self._current = self._selected = None
+        self._busy = False
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_search')
+
+    def cancel(self):
+        if self._session is not None:
+            self._session.close()
+        self._pending = self._session = None
+        self._current = self._selected = None
+
+    def edit(self, control, query):
+        """Replace the single queued input. Blank text and keyboard exit clear it."""
+        self.cancel()
+        if query is None:
+            return
+        if (type(query) is not str or len(query) > 128 or not query.isprintable()
+                or type(control) is not int or control not in _FILTERS):
+            raise PlaylistError('invalid_search')
+        if query.strip():
+            self._pending = (control, query, 1)
+
+    def local_page(self, page):
+        """Move through local results while keeping the current text and filter."""
+        current = self._current
+        if current is None or type(page) is not int or not 1 <= page <= 500:
+            raise PlaylistError('invalid_search')
+        current.check(self._rows)
+        self.cancel()
+        self._pending = (current.control, current.query, page)
+        return self.flush()
+
+    def _publish_local(self, result):
+        # Keep the original local query for Back. The displayed page has
+        # a shorter lifetime and expires as soon as focus leaves local search.
+        self._session = _TypedSession(result, self)
+        self._current = _TypedOrigin(self._revision, result.control, result.query,
+                                     result.page, session=ref(self))
+        return replace(result, _origin=self._current)
+
+    def flush(self):
+        """Do at most one local read. Input received during it waits for the next turn."""
+        pending = self._pending
+        if pending is None or self._busy:
+            return None
+        if self._rows.revision is not self._revision:
+            self.cancel()
+            raise PlaylistError('stale')
+        self._busy = True
+        try:
+            result = local_search(self._rows, pending[0], pending[1], page=pending[2])
+            if pending is not self._pending:
+                return None
+            self._pending = None
+            return self._publish_local(result)
+        except PlaylistError:
+            self.cancel()
+            raise
+        finally:
+            self._busy = False
+
+    def search_trakt(self, fixture):
+        """Only a completed local page can start one explicit fixture lookup."""
+        if self._busy or self._current is None:
+            raise PlaylistError('invalid_search')
+        self._current = self._selected = None
+        return self._browse(SearchSession.search_trakt, fixture)
+
+    def next_page(self):
+        return self._browse(SearchSession.next_page)
+
+    def previous_page(self):
+        return self._browse(SearchSession.previous_page)
+
+    def change_filter(self, control):
+        """Filter the current fixture response. For local edits use edit."""
+        return self._browse(SearchSession.change_filter, control)
+
+    def back(self):
+        """Leave the synthetic response for fresh local matches, or exit Search."""
+        if self._busy or self._current is not None or self._session is None:
+            self.cancel()
+            return None
+        return self._browse(SearchSession.back)
+
+    def _browse(self, action, *args):
+        session = self._session
+        if self._busy or self._current is not None or session is None:
+            raise PlaylistError('invalid_search')
+        self._busy = True
+        try:
+            result = action(session, self._rows, *args)
+            return self._publish_local(result) if result.source == 'local' else result
+        except PlaylistError:
+            # A nested edit closes this session. Preserve the newer queued text.
+            if session is self._session:
+                self.cancel()
+            raise
+        finally:
+            self._busy = False

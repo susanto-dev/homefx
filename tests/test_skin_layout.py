@@ -2,8 +2,9 @@
 from dataclasses import replace
 import json
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
+from tools import skin_layout
 from tools.skin_home import HomeRows
 from tools.skin_layout import encode_layout, restore_layout
 from tools.skin_playlists import Playlist, PlaylistCatalogue, PlaylistError, Title
@@ -60,6 +61,31 @@ class LayoutTests(TestCase):
         rows.pin(23)
         fresh = self.snapshot([Playlist(123, 'A', 'friend', False, ())])
         self.assertEqual(restore_layout(fresh, NAMESPACE, encode_layout(rows, NAMESPACE)).settings(), ())
+
+    def test_existing_keys_with_escaped_namespace_and_large_id_round_trip(self):
+        namespace = 'sample/"α\\\n'
+        data = [['27c944ee486b6e123f8cb33fdfb7e4c065afdac571f262ef1d162c8532cc2668', True],
+                ['11d5b52c485b757db290229a43b6dde9020c217753fffd4d13e2ef085f975aef', False]]
+        public = Playlist(2 ** 63 - 1, 'Updated', 'A_b-0', False, ())
+        rows = restore_layout(self.snapshot([*self.entries, public]), namespace, data)
+        self.assertEqual([(row.id, shown) for row, shown in rows.settings()], [(public.id, True), (1, False)])
+        self.assertEqual(encode_layout(rows, namespace), data)
+
+    def test_sparse_restore_stops_hashing_when_even_hidden_pins_are_matched(self):
+        entries = [Playlist(i, 'Row', 'viewer', False, ()) for i in range(1, 101)]
+        catalogue = self.snapshot(entries)
+        rows = HomeRows(catalogue)
+        for key in (3, 1, 2):
+            rows.pin(key)
+        rows.hide(3)
+        pins = encode_layout(rows, NAMESPACE)
+        for data, hashes in (([], 0), (pins, 3), (pins + [['0' * 64, True]], 100)):
+            self.probe.reset_mock()
+            with patch.object(skin_layout, 'sha256', wraps=skin_layout.sha256) as digest:
+                restored = restore_layout(catalogue, NAMESPACE, data)
+            self.assertEqual(self.probe.call_count, 2)
+            self.assertEqual(digest.call_count, hashes)
+            self.assertEqual(encode_layout(restored, NAMESPACE), pins if data else [])
 
     def test_validate_entire_payload_before_profile_probes(self):
         self.probe.reset_mock()

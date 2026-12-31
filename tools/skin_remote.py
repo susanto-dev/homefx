@@ -2,10 +2,12 @@
 from dataclasses import dataclass
 
 from tools.skin_details import CardDetails
+from tools.skin_episodes import choose_episode
 from tools.skin_home import HomeRows
 from tools.skin_panel import DetailsPanel, details_panel
 from tools.skin_playlists import PlaylistError
-from tools.skin_view import HomeWindow, home_window
+from tools.skin_source import SkinSource
+from tools.skin_view import HomeWindow, VisibleRow, home_window
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -19,8 +21,15 @@ class RemoteView:
     panel: DetailsPanel | None = None
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class _Focus:
+    details: CardDetails
+    row: int
+    card: int
+
+
 class HomeRemote:
-    """Start on Home. Retain ID coordinates for Up and Back, never display text.
+    """Keep one visible window. Store only coordinates for earlier rows.
 
     Down enters mixed rows directly. Select on Home or Up above the first
     row reaches filters. Back from cards returns to Home. Left and Right on the
@@ -33,7 +42,10 @@ class HomeRemote:
         self._rows = rows
         self._control = 101
         self._trail = []
-        self._details = False
+        self._window = None
+        self._details = None
+        self._episode = None
+        self._pending = None
         self._busy = False
 
     def __reduce__(self):
@@ -41,7 +53,7 @@ class HomeRemote:
 
     def press(self, key):
         """Only Select on a focused card opens its details."""
-        if self._busy:
+        if self._busy or self._pending is not None:
             return RemoteView('busy')
         if self._rows is None:
             return RemoteView('closed')
@@ -49,6 +61,8 @@ class HomeRemote:
             raise PlaylistError('invalid_key')
         self._busy = True
         try:
+            # Only displaying cards can retain a window for the next key.
+            window, self._window = self._window, None
             if not self._trail:
                 return self._menu(key)
             # A known withdrawal can shift another pin into this window.
@@ -56,7 +70,7 @@ class HomeRemote:
             if not self._rows._snapshot()._retains_all(self._rows._pins):
                 raise PlaylistError('selection_lost')
             if self._details and key == 'back':
-                self._details = False
+                self._close_panel()
                 return self._restore()
             if self._details or key == 'select':
                 return self._panel()
@@ -64,15 +78,79 @@ class HomeRemote:
                 self._trail.clear()
                 self._control = 101
                 return RemoteView('tab')
-            if key == 'up':
+            if key == 'up' and len(self._trail) == 1:
                 self._trail.pop()
-                return self._restore() if self._trail else RemoteView('filter', self._control)
-            return self._move(key)
+                return RemoteView('filter', self._control)
+            return self._move(key, window)
         except PlaylistError:
-            self._trail.clear()
-            self._details = False
-            self._control = 101
-            return RemoteView('selection_lost')
+            return self._lost()
+        finally:
+            self._busy = False
+
+    def _close_panel(self):
+        self._details = None
+        self._episode = None
+
+    def _lost(self):
+        self._close_panel()
+        self._trail.clear()
+        self._control = 101
+        return RemoteView('selection_lost')
+
+    def choose_episode(self, panel, read, picker):
+        """Choose an aired episode for this panel only. Back clears an earlier choice."""
+        if self._busy or panel is None or panel is not self._details:
+            return False
+        self._busy = True
+        try:
+            self._episode = choose_episode(self._rows, self._trail[-1].details, read, picker)
+            return self._episode is not None
+        finally:
+            self._busy = False
+
+    def request_sources(self, panel, source, *, requested, picker, local=None, supplied=None,
+                        cloud=None, scope=None):
+        """Only the current panel can enter Video. Never take an ID from display data."""
+        if requested is not True:
+            return 'ignored'
+        if self._busy or self._pending is not None:
+            return 'busy'
+        if (panel is None or panel is not self._details
+                or type(source) is not SkinSource or source._rows is not self._rows):
+            return 'invalid'
+        details = self._trail[-1].details
+        identity = self._episode
+        if details._kind == 'movie':
+            identity = dict(kind='movie', trakt_id=details._title_id)
+        elif identity is None:
+            return 'invalid'
+        self._busy = True
+        try:
+            status = source.discover(details, identity, requested=requested, local=local,
+                                     supplied=supplied, cloud=cloud, picker=picker, scope=scope)
+            if status == 'accepted':
+                self._pending = source, source._return[0]
+                self._close_panel()
+            return status
+        finally:
+            self._busy = False
+
+    def take_focus(self, callbacks):
+        """Consume a delivered stop once. Unrelated or early callbacks leave focus alone."""
+        if self._busy or self._pending is None:
+            return None
+        source, handle = self._pending
+        if callbacks is not handle or not handle.terminal_accepted or self._rows._dialog_lock.locked():
+            return None
+        self._busy = True
+        try:
+            self._pending = None
+            restored = source.take_focus(handle)
+            if restored is None:
+                return self._lost()
+            return self._restore(restored)
+        except PlaylistError:
+            return self._lost()
         finally:
             self._busy = False
 
@@ -105,26 +183,55 @@ class HomeRemote:
             raise PlaylistError('selection_lost')
         item = window.rows[row]
         kind, title_id, _ = item.cards[card]
-        # Derive coordinates only from a fresh window created here. No
-        # caller-supplied window, title, position or ID can enter the trail.
-        self._trail.append(CardDetails(window.revision, window.control, window.rows[0].list_id,
-                                       len(window.rows), item.list_id, kind, title_id, window.page))
-        return RemoteView('card', self._control, window, row, card)
+        details = CardDetails(window.revision, window.control, window.rows[0].list_id,
+                              len(window.rows), item.list_id, kind, title_id, window.page)
+        self._trail.append(_Focus(details, row, card))
+        return self._display(window)
 
-    def _restore(self):
-        window, row, card = self._trail[-1].return_focus(self._rows)
-        return RemoteView('card', self._control, window, row, card)
+    def _display(self, window):
+        self._window = window
+        focus = self._trail[-1]
+        # Only share immutable tuples with the caller. Display objects
+        # must never supply coordinates or labels for a later key.
+        rows = tuple(VisibleRow(row.list_id, row.heading, row.cards) for row in window.rows)
+        view = HomeWindow(window.state, rows, window.next_id, window.revision, window.control, window.page)
+        return RemoteView('card', self._control, view, focus.row, focus.card)
+
+    def _restore(self, restored=None):
+        focus = self._trail[-1]
+        window, row, card = restored if restored is not None else focus.details.return_focus(self._rows)
+        if (row, card) != (focus.row, focus.card):
+            raise PlaylistError('selection_lost')
+        return self._display(window)
 
     def _panel(self):
         # The panel itself reopens this exact card under the profile guard.
-        panel = details_panel(self._rows, self._trail[-1])
+        panel = details_panel(self._rows, self._trail[-1].details)
         if panel.state == 'unavailable':
             raise PlaylistError('selection_lost')
-        self._details = True
+        self._details = panel
+        self._episode = None
         return RemoteView('details', self._control, panel=panel)
 
-    def _move(self, key):
-        window, row, card = self._trail[-1].return_focus(self._rows)
+    def _move(self, key, window):
+        focus = self._trail[-1]
+        row, card = focus.row, focus.card
+        if key == 'up':
+            self._trail.pop()
+            if row == 0:
+                return self._restore()
+
+        # The catalogue can only lose lists. A refresh or edit changes the
+        # revision. Recheck every pin after both profile probes, which can
+        # themselves trigger withdrawals or edits.
+        if window.revision is not self._rows.revision:
+            raise PlaylistError('selection_lost')
+        self._rows._read(lambda source: source._checked_remaining())
+        if not self._rows._snapshot()._retains_all(self._rows._pins):
+            raise PlaylistError('selection_lost')
+        if key == 'up':
+            return self._display(window)
+
         item = window.rows[row]
         if key == 'down':
             if row + 1 < len(window.rows):
@@ -134,7 +241,7 @@ class HomeRemote:
                 if following.revision is not window.revision:
                     raise PlaylistError('selection_lost')
                 return self._focus(following)
-            return RemoteView('card', self._control, window, row, card)
+            return self._display(window)
 
         step = 1 if key == 'right' else -1
         target = card + step
@@ -152,4 +259,4 @@ class HomeRemote:
                 raise PlaylistError('selection_lost')
             self._trail.pop()
             return self._focus(other, card=0 if step > 0 else len(other.rows[0].cards) - 1)
-        return RemoteView('card', self._control, window, row, card)
+        return self._display(window)

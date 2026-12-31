@@ -57,6 +57,24 @@ class RestartTests(TestCase):
         self.assertEqual(SavedHome(self.path, self.catalogue([replacement])).rows.settings(), ())
         self.assertEqual(SavedHome(self.path, self.catalogue()).rows.settings(), ())
 
+    def test_last_reopen_probe_can_withdraw_a_hidden_pin_permanently(self):
+        self.create()
+        source = self.catalogue()
+        with patch.object(source, '_probe', return_value=self.scope) as probe:
+            SavedHome(self.path, source)
+        last = probe.call_count
+        source = self.catalogue()
+
+        def withdraw():
+            if probe.call_count == last:
+                source.revoke(self.mine.id)
+            return self.scope
+
+        with patch.object(source, '_probe', side_effect=withdraw) as probe:
+            reopened = SavedHome(self.path, source)
+        for editor in (reopened, SavedHome(self.path, self.catalogue())):
+            self.assertEqual([(row.id, shown) for row, shown in editor.rows.settings()], [(953, True)])
+
     def test_refresh_updates_cards_and_retires_old_preview_without_writing(self):
         editor = self.create()
         old = editor.rows._snapshot()
