@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from weakref import ref
 
-from tools.skin_artwork import Artwork, _Viewport
+from tools.skin_artwork import Artwork, SwatchSnapshot, _Viewport
 from tools.skin_list_remote import ListRemote
 from tools.skin_order import edit_order
 from tools.skin_playlists import PlaylistError
@@ -39,6 +39,7 @@ class SkinTabs:
         self._artwork_limit = 20
         self._active = None
         self._strip = None
+        self._swatches = None
         self._busy = False
 
     def __reduce__(self):
@@ -59,6 +60,7 @@ class SkinTabs:
         if self._busy:
             return TabView('busy', self._control)
         self._strip = None
+        self._swatches = None
         self._busy = True
         try:
             if key == 'title':
@@ -190,6 +192,8 @@ class SkinTabs:
         the focused slot. Leave the rest of the page as placeholders.
         With featured=True the same guarded pass supplies poster labels
         and the featured title. Set read=None for a text-only display.
+        A SwatchSnapshot can reuse successful slots from the immediately
+        preceding strip, only on this same view with the same reader.
         """
         if self._busy:
             return Artwork('busy')
@@ -198,9 +202,18 @@ class SkinTabs:
             return Artwork('stale')
         self._busy = True
         try:
-            viewport = _Viewport(first, count, self._artwork_limit)
-            return self._active.artwork(view, read=read, cancelled=cancelled, viewport=viewport,
-                                        featured=featured)
+            last, self._swatches = self._swatches, None
+            previous = ()
+            if last is not None and last[0]() is view and last[1]() is read:
+                previous = last[2]
+            viewport = _Viewport(first, count, self._artwork_limit, previous)
+            result = self._active.artwork(view, read=read, cancelled=cancelled, viewport=viewport,
+                                          featured=featured)
+            if type(read) is SwatchSnapshot and result.state == 'ready':
+                # Keep only small palette indices. Never own the view,
+                # fixture reader, or labels beyond this delivery.
+                self._swatches = ref(view), ref(read), result.slots
+            return result
         finally:
             self._busy = False
 
