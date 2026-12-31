@@ -738,9 +738,9 @@ class SearchRemote:
         finally:
             self._busy = False
 
-    def choose_next(self, panel, read, confirm):
+    def choose_next(self, panel, read, confirm, *, show_titles=False):
         """Confirm a fresh successor for the current panel without opening sources."""
-        return self._choose(panel, choose_next, read, confirm)
+        return self._choose(panel, choose_next, read, confirm, show_titles=show_titles)
 
     def _choose(self, panel, choose, read, prompt, **options):
         if self.busy or panel is None or panel is not self._panel:

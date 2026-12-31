@@ -463,3 +463,33 @@ Both fixtures confirmed resume at 127 seconds. The movie then saved a
 measured stop at 310 seconds and returned once to page two, slot two.
 A conflicting list ID cannot replace the chosen pin. Changing the saved
 layout invalidates the earlier choice.
+
+## Confirm a named successor
+
+With a saved series open in a Search list, request Next with
+`show_titles=True`. The [saved preview check](../tests/test_skin_named_successor.py)
+shows “Second Light” alongside S2E1 before confirmation and on the
+updated panel. A source still needs a separate action. A title correction
+during that action prevents recording. Back at confirmation leaves the
+original list focused without opening a source.
+
+Both numbered and named confirmations used one list read, one checkpoint
+read, three local series reads and one reply through the panel update.
+Mutable rows and a published episode index gave the same counts.
+Stopping the recording returned to the preview, then Back reached the
+same list header and Search result. These checks do not cover Kodi text
+fit or input latency.
+
+## Find across a long saved season
+
+In the [500-episode Video check](../tests/test_widget_episode_title_work.py),
+each title ends in 220 copies of “É”. Searching for “éÉ” and taking the
+last option on three menus reached episode 500. Matching unchanged titles
+once per dialog cut matching calls from 2,500 to 500. The journey retained
+all five folder checks with no extra data reads. Back on the second menu
+stopped after two checks. A newly named match invalidated the open menu.
+
+Against `a4fa750`, median CPU for the picker alone fell from 4.715 to
+1.287 ms over 40 alternating pairs after two warmup pairs. All 80 timed
+selections returned slot 499. This isolates local menu work and excludes
+folder checks, identity binding, input and rendering.
