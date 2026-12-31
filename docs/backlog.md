@@ -12,7 +12,7 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
-| B04, S01 | Check [saved progress](progress-workloads.md#recheck-saved-progress-on-home-and-search) on large lists and [return messages](progress-workloads.md#explain-a-failed-video-return) after an interrupted refresh. |
+| B04, S01 | Compare the [Home estimate](progress-workloads.md#estimate-the-first-home-window-in-display) with the rendered screen. Check [saved progress](progress-workloads.md#recheck-saved-progress-on-home-and-search) on large lists and [return messages](progress-workloads.md#explain-a-failed-video-return) after an interrupted refresh. |
 | S01, S03, B07 | Check [Settings columns](progress-workloads.md#read-settings-and-choose-a-home-title) at TV distance. Count remote presses for [Display](progress-workloads.md#review-rows-and-artwork-together) and [title choice](progress-workloads.md#choose-a-title-across-tabs) on Home, My List and [Search](progress-workloads.md#open-a-visible-search-result). |
 | B02, P06 | Check [season selection](progress-workloads.md#recheck-a-restored-season), [native Next](progress-workloads.md#recheck-the-native-next-offer), [page return](progress-workloads.md#reuse-a-restored-video-page) after list moves and corrections during [indexed Next](progress-workloads.md#reuse-an-episode-index-for-saved-next) and between [Next prompts](progress-workloads.md#choose-a-source-for-next). |
 | S06, B07 | Compare [typing](progress-workloads.md#narrow-a-local-title-search), [artwork limits](progress-workloads.md#choose-how-much-artwork-to-load) and [deep paging](progress-workloads.md#browse-a-local-query) on lower-memory devices. |

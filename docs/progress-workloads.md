@@ -1102,3 +1102,15 @@ refresh calls for waiting, an expired claim or disconnect needs account
 setup, and a replacement needs a fresh view. Those four cases made
 zero fixture requests. A rate limit at the account check stopped after
 one request. Opening the explanation never retries the original action.
+
+## Estimate the first Home window in Display
+
+[Settings](../tests/test_skin_display_load.py) now reports how many
+title cards appear on opening Home and how many nonempty rows wait
+until navigation. The count includes repeated cards across rows.
+Filtering the editor alone leaves the estimate unchanged. With 99
+checked pins including empty lists, Home opened with three cards in
+two rows and 72 more rows on demand. Keeping only series-only lists
+changed that to two cards and 23 later rows. Save and reopen confirmed
+the two cards. The dialog used two header reads and zero previews,
+with no extra prompt. This measures local work, not startup time.
