@@ -131,6 +131,14 @@ profile, revoked list, changed file or replaced checkpoint withholds
 the position. These checks cover one synchronous presentation. Refresh
 before displaying again. No position comes from the card itself.
 
+To compare activity under R9C, supply an optional pure local
+`read_trakt` probe. It reads fabricated evidence twice, once to choose
+a label and again before returning it. It never contacts a service.
+The same title needs a matching local pause or completion first.
+A stable empty result preserves local evidence. A failed probe or a
+different result withdraws the label. Tied times with different
+positions ask the viewer to choose. See the [saved Home examples](progress.md#compare-progress-on-saved-home-cards).
+
 This adapter only returns a display value. Kodi rendering, startup
 latency and changes during asynchronous display still need device checks.
 It does not prompt, seek or create a new playback route.

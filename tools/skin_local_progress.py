@@ -1,8 +1,8 @@
-"""Display a synthetic Video pause on a saved movie or explicitly selected episode."""
+"""Compare saved Video progress with optional synthetic Trakt activity for display."""
 from tools.local_restart import LocalRestart
 from tools.native_playback import _check_fixture
 from tools.personal_sources import _grant
-from tools.resume_choice import _edition, _utc
+from tools.resume_choice import Activity, _edition, _utc, recommend
 from tools.skin_details import CardDetails
 from tools.skin_episodes import EpisodeChoice
 from tools.skin_folder import _cards, _resolve
@@ -20,34 +20,37 @@ def _pin_revision(home):
 
 
 def saved_movie_progress(home, selection, restart, *, home_scope, snapshot, read_list, grant,
-                         edition, duration, as_of):
-    """Display only the matching saved movie's measured local stop."""
+                         edition, duration, as_of, read_trakt=None):
+    """Display a matching saved movie's progress, optionally comparing a local fixture probe."""
     return _saved_progress(home, selection, restart, None, home_scope, snapshot, read_list, grant,
-                           edition, duration, as_of)
+                           edition, duration, as_of, read_trakt)
 
 
 def saved_episode_progress(home, selection, restart, *, episode, home_scope, snapshot, read_list, grant,
-                           edition, duration, as_of):
+                           edition, duration, as_of, read_trakt=None):
     """Require a current episode choice from this show card, never infer one from the grant."""
     if type(episode) is not EpisodeChoice:
         return _UNAVAILABLE
     return _saved_progress(home, selection, restart, episode, home_scope, snapshot, read_list, grant,
-                           edition, duration, as_of)
+                           edition, duration, as_of, read_trakt)
 
 
 def _saved_progress(home, selection, restart, episode, home_scope, snapshot, read_list, grant,
-                    edition, duration, as_of):
+                    edition, duration, as_of, read_trakt):
     """Supply trusted fixture widget_snapshot, widget_list and one explicit local grant.
 
     Supply a pure home_scope flag read independent of the interactive Home
     probe. Video account and saved-selection probes are pure local reads. The
     current Home catalogue and guarded list establish access for this display.
     No progress is supplied by the card or inferred from a missing checkpoint.
+    As in Video, read_trakt is a pure local probe of independent fabricated
+    activity for this title. None means absent. Never fetch or refresh here.
     """
     if (type(home) is not SavedHome or type(selection) is not CardDetails
             or not _identifier(selection._title_id)
             or type(restart) is not LocalRestart or not _edition(edition) or not _utc(as_of)
             or not callable(snapshot) or not callable(read_list) or not callable(home_scope)
+            or read_trakt is not None and not callable(read_trakt)
             or home._store._path.parent != restart._path.parent):
         return _UNAVAILABLE
     rows = home.rows
@@ -104,13 +107,15 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
         kind = {202: 'movie', 203: 'show'}.get(window.control, 'all')
         expected = tuple(card[:2] for card in visible.cards)
 
+        def retained():
+            return (restart._owns(account, generation) and _resolve(snapshot, account, key) == ref
+                    and current() and tuple(card[:2] for card in _cards(result, kind, window.page)) == expected)
+
         def accessible():
             # A Home probe can disconnect Video without editing the pin.
             # Recheck the original local library guard after that probe.
             return (guard() is None and catalogue.current() and result['guard'] is guard
-                    and guard() is None and result['guard'] is guard
-                    and restart._owns(account, generation) and _resolve(snapshot, account, key) == ref
-                    and current() and tuple(card[:2] for card in _cards(result, kind, window.page)) == expected)
+                    and guard() is None and result['guard'] is guard and retained())
 
         def authorized():
             if episode is None:
@@ -120,16 +125,39 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
             return (episode.identity(rows, selection, final_check=accessible) == identity
                     and episode._episode is chosen)
 
+        def activity():
+            # Validate both probes independently. A malformed value can
+            # compare equal to valid evidence (for example 1 and True).
+            item = read_trakt()
+            if item is None:
+                return None
+            if (type(item) is not Activity or item.at is not None and not _utc(item.at)
+                    or recommend(identity, account, generation, edition, duration,
+                                 as_of=as_of, trakt=item).state == 'unavailable'):
+                raise ValueError('invalid_activity')
+            return item
+
         stop = restart._revision()
         if stop is None or not authorized():
             return _UNAVAILABLE
         options = {} if episode is None else dict(episode_id=episode_id)
+        if read_trakt is not None:
+            options['include_completion'] = True
         local = restart.read(account, generation, identity.copy(), fixture, edition, **options)
         if local is None or not current():
             return _UNAVAILABLE
-        progress = ProgressSnapshot(account, generation, identity, edition, duration, as_of, local=local)
+        trakt = None
+        if read_trakt is not None:
+            if not authorized() or restart._revision() != stop:
+                return _UNAVAILABLE
+            trakt = activity()
+        progress = ProgressSnapshot(account, generation, identity, edition, duration, as_of, local=local, trakt=trakt)
         view = progress_for(catalogue, title, progress)
-        return view if authorized() and restart._revision() == stop else _UNAVAILABLE
+        if not authorized() or restart._revision() != stop:
+            return _UNAVAILABLE
+        if read_trakt is not None and (activity() != trakt or not retained() or restart._revision() != stop):
+            return _UNAVAILABLE
+        return view
     except Exception:
         return _UNAVAILABLE
     finally:

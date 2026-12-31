@@ -6,15 +6,18 @@ from unittest import TestCase
 from unittest.mock import Mock
 
 import test_local_restart as video
+from tools.resume_choice import Activity
 from tools.skin_details import open_details
 from tools.skin_local_progress import saved_movie_progress
 from tools.skin_playlists import Playlist, PlaylistCatalogue, PlaylistError, Title
 from tools.skin_progress import ProgressView
 from tools.skin_restart import SavedHome
 from tools.skin_view import home_window
+from tools.widget_completion import WidgetCompletion
 
 
 DENIED = ProgressView('unavailable')
+LATER = video.NOW + timedelta(minutes=1)
 
 
 class SavedMovieProgressTests(TestCase):
@@ -79,6 +82,90 @@ class SavedMovieProgressTests(TestCase):
         later = video.NOW + timedelta(minutes=2)
         self.assertTrue(self.video.save(later))
         self.assertEqual(self.view(as_of=later), ProgressView('resume', 'Resume at 1:08 · Local'))
+
+    def activity(self):
+        return Activity(*self.scope, self.video.movie.identity, video.CUT, 7200, LATER, 40, True)
+
+    def test_compare_rewind_without_changing_the_saved_stop_or_fetching_another_list(self):
+        probe = Mock(return_value=self.activity())
+        self.restart.read = Mock(wraps=self.restart.read)
+        before = self.restart._path.read_bytes()
+        self.assertEqual(self.view(as_of=LATER, read_trakt=probe), ProgressView('resume', 'Resume at 0:40 · Trakt'))
+        self.assertEqual(probe.call_count, 2)
+        self.read.assert_called_once_with(self.video.ref)
+        self.restart.read.assert_called_once()
+        self.assertEqual(self.restart._path.read_bytes(), before)
+        self.assertEqual(self.view(), ProgressView('resume', 'Resume at 2:07 · Local'))
+
+    def test_saved_movie_reconciles_observations_before_showing_a_position(self):
+        remote = self.activity()
+        local = ProgressView('resume', 'Resume at 2:07 · Local')
+        conflict = ProgressView('conflict', 'Choose a resume position')
+        review = ProgressView('review_media', 'Check edition and duration')
+        for item, expected in (
+                (None, local),
+                (replace(remote, at=video.NOW - timedelta(seconds=1), position=800), local),
+                (replace(remote, position=127), ProgressView('resume', 'Resume at 2:07 · Local and Trakt')),
+                (replace(remote, at=video.NOW), conflict),
+                (replace(remote, at=None), conflict),
+                (replace(remote, edition='other'), review),
+                (replace(remote, duration=7100), review),
+                (replace(remote, position=None, completed=True), ProgressView('completed', 'Completed'))):
+            with self.subTest(expected=expected):
+                self.assertEqual(self.view(as_of=LATER, read_trakt=lambda: item), expected)
+
+    def test_completed_movie_can_show_a_new_rewatch_without_reviving_retired_position(self):
+        case = self.video
+        case.start(position=None)
+        review = WidgetCompletion(case.menu, exclusive=lambda: True, played_through=lambda *_: True,
+                                  unmodified=lambda *_: True, outcome=lambda *_: 'scrobble')
+        self.assertEqual(review.report(case.handle), ('recorded', False))
+        self.assertEqual(case.handle.sample(7000, 7200)(), video.EventResult.ACCEPTED)
+        self.assertEqual(case.handle.callback('onPlayBackEnded')(), video.EventResult.ACCEPTED)
+        self.assertEqual(review.report(case.handle, local_stop=case.restart, edition=video.CUT, at=LATER),
+                         ('watched', False))
+        self.assertTrue(review.local_retired)
+        self.restart = case.reopen_checkpoint()
+        self.assertEqual(self.view(as_of=LATER), DENIED)
+        probe = Mock(return_value=replace(self.activity(), at=video.NOW))
+        self.assertEqual(self.view(as_of=LATER, read_trakt=probe), ProgressView('completed', 'Completed'))
+        later = LATER + timedelta(minutes=1)
+        probe.return_value = replace(self.activity(), at=later)
+        self.assertEqual(self.view(as_of=later, read_trakt=probe), ProgressView('resume', 'Resume at 0:40 · Trakt'))
+        self.assertIsNone(case.load())
+
+    def test_missing_exact_local_evidence_never_probes_activity(self):
+        probe = Mock(return_value=self.activity())
+        self.assertEqual(self.view(edition='different', read_trakt=probe), DENIED)
+        probe.assert_not_called()
+
+    def test_withdrawn_video_selection_blocks_final_activity_probe(self):
+        probe = Mock(return_value=self.activity())
+        result = self.video.view
+        changes = []
+
+        def guard():
+            result['guard']()
+            if probe.called and not changes:
+                self.video.preferences.save(video.ACCOUNT, [])
+                changes.append(True)
+
+        self.assertEqual(self.view(as_of=LATER, read_trakt=probe,
+                                   read_list=lambda _: dict(result, guard=guard)), DENIED)
+        self.assertEqual(changes, [True])
+        probe.assert_called_once_with()
+
+    def test_changed_or_invalid_activity_withdraws_the_label_even_when_local_would_win(self):
+        item = replace(self.activity(), at=video.NOW - timedelta(seconds=1))
+        for changed in (None, replace(item, position=41), replace(item, verified=1),
+                        replace(item, generation=4.0), replace(item, account='synthetic-b'),
+                        replace(item, at=video.NOW.replace(tzinfo=None)), TimeoutError()):
+            probe = Mock(side_effect=[item, changed])
+            self.assertEqual(self.view(read_trakt=probe), DENIED)
+            self.assertEqual(probe.call_count, 2)
+        failed = Mock(side_effect=TimeoutError())
+        self.assertEqual(self.view(read_trakt=failed), DENIED)
+        failed.assert_called_once_with()
 
     def test_wrong_grant_or_card_never_reaches_the_checkpoint(self):
         self.restart.read = Mock()
