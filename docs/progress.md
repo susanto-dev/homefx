@@ -212,6 +212,11 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Find](remote-journeys.md#find-in-the-active-section) reached page 100
+in one Home preview read. [Directional hints](remote-journeys.md#show-useful-directions)
+now follow all 17 focus positions. Keyboard and rendering costs still
+need device measurements.
+
 [My List](remote-journeys.md#change-media-inside-my-list) now changes media
 in one action. [Saved seasons](remote-journeys.md#choose-from-a-long-season)
 avoid a repeated check. [Subtitle changes](remote-journeys.md#preserve-next-during-a-subtitle-change)

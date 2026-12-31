@@ -99,6 +99,23 @@ class SkinHomeTests(unittest.TestCase):
                 self.assertEqual(option.findtext('ondown'), option.get('id'))
                 self.assertGreater(len(self.content(option)), 1)
 
+    def test_remote_hint_tracks_focus_and_omits_directions_that_do_nothing(self):
+        hints = [node for node in self.root.findall('controls/control[@type="label"]')
+                 if node.findtext('label').startswith('Offline sample')]
+        for button in self.buttons:
+            with self.subTest(focus=button.findtext('label'), control=button.get('id')):
+                active, = [node for node in hints if visible(node, button.get('id'))]
+                text = active.findtext('label')
+                for key in ('Left', 'Right', 'Up', 'Down'):
+                    moves = button.findtext('on' + key.lower()) != button.get('id')
+                    self.assertEqual(key in text.split(), moves)
+                if button in self.tabs:
+                    self.assertIn('switch tabs', text)
+                    self.assertIn('Display' if button is self.tabs[-1] else 'filters', text)
+                else:
+                    tab, = [tab for tab in self.tabs if tab.get('id') == button.findtext('onup')]
+                    self.assertIn('Up to ' + tab.findtext('label') + ' tab', text)
+
     def test_mixed_views_filter_in_place_and_playlist_previews_are_separate(self):
         for tab in self.tabs[:3]:
             options = {c.findtext('label'): c for c in self.panel(tab).findall('control[@type="button"]')}

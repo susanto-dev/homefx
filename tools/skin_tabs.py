@@ -54,8 +54,8 @@ class SkinTabs:
     def active(self):
         return self._active
 
-    def press(self, key, *, fixture=None, prompt=None):
-        if type(key) is not str or key not in ('left', 'right', 'down', 'up', 'select', 'back', 'jump', 'title'):
+    def press(self, key, *, fixture=None, prompt=None, query=None):
+        if type(key) is not str or key not in ('left', 'right', 'down', 'up', 'select', 'back', 'jump', 'title', 'find'):
             raise PlaylistError('invalid_key')
         if self._busy:
             return TabView('busy', self._control)
@@ -63,6 +63,12 @@ class SkinTabs:
         self._swatches = None
         self._busy = True
         try:
+            if key == 'find':
+                # Completed text only. Do not open a keyboard, switch tabs,
+                # submit a Trakt request or keep a query in the tab bar.
+                if self._active is None:
+                    return TabView('invalid', self._control)
+                return self._active.find_title(query)
             if key == 'title':
                 # Home and Search open details. My List only moves focus.
                 if self._active is None or not callable(prompt):

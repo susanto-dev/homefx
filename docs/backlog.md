@@ -12,6 +12,7 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| S01, S06 | Check [footer fit](remote-journeys.md#show-useful-directions) on all four tabs and compare [Find and Jump](remote-journeys.md#find-in-the-active-section) with a remote keyboard. |
 | S02, S06 | Verify [My List filter changes](remote-journeys.md#change-media-inside-my-list) with the remote and check Back after the header position changes. |
 | B03 | Time [long season selection](remote-journeys.md#choose-from-a-long-season) after device restart. |
 | P06 | Check [Next after subtitle changes](remote-journeys.md#preserve-next-during-a-subtitle-change) while a paused player sends timer events. |

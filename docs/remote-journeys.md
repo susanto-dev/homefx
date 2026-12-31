@@ -259,3 +259,35 @@ position read. Previously that poll discarded the first interval.
 Each journey now retains 95 seconds of evidence and offers Next once.
 The pause contributes nothing. A seek or interrupted reading still
 prevents joining unrelated intervals.
+
+## Find in the active section
+
+Use [Find](../tests/test_skin_tab_find.py) to move focus inside an open
+Home row, My List preview or Search result. Repeat the same text for
+another match. A new Find cancels queued artwork. Select remains separate.
+This command neither opens a different list nor submits a Trakt request.
+
+Starting at the first card of pin 100, each route reached Night 1983 on
+page 100, slot three. The table excludes reaching the pin and typing.
+Jump assumes the viewer knows the page. Local CPU medians include
+instrumented profile checks over three sequential and 31 shortcut trials.
+
+| Route | Preview reads | Profile checks | Median CPU |
+|---|---:|---:|---:|
+| Right 1,982 times | 99 | 4,558 | 91.91 ms |
+| Jump with two replies, then Right twice | 1 | 16 | 0.28 ms |
+| Find by name | 1 | 10 | 0.42 ms |
+
+## Show useful directions
+
+The [layout study](../tests/test_skin_home.py) now shows one footer
+for the current focus level. The tab bar suggests Down. Each child
+shows Up and names the return tab. All 17 stops keep their previous
+destinations. The old shared hint advertised a direction that stayed
+in place at each stop.
+
+Six mutually exclusive hints increased the XML from 34,115 to 36,309
+bytes. Median Python ElementTree process CPU across 101 parses stayed
+near 0.65 ms. Median traced peak memory across five parses grew from
+300,480 to 312,937 bytes. Check font fit and actual rendering on Kodi
+before drawing device performance conclusions.
