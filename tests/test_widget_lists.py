@@ -10,7 +10,7 @@ from widget_fixtures import WidgetDirectoryFixture
 from tools.episode_origin import EpisodeOrigin
 from tools.list_origin import ListOrigin, ShowOrigin
 from tools.list_recovery import ListChange, ListRef, Membership, WATCHLIST
-from tools.widget_lists import WidgetLists, check_owned_list, check_saved_list
+from tools.widget_lists import WidgetLists, check_owned_list, check_saved_list, check_watchlist
 from tools.widget_source import WidgetSource
 from tools.widget_target import WidgetTarget
 from resources.lib.trakt_actions import ActionResult
@@ -74,6 +74,77 @@ class WidgetListTests(WidgetDirectoryFixture, TestCase):
                               account='synthetic-a')
         return check_owned_list(self.folder, source, list_id, session=self.reopen()._session)
 
+    def check_watchlist(self):
+        source = WidgetSource(self.generation, lambda: self.abort, lambda: self.generation,
+                              account='synthetic-a')
+        return check_watchlist(self.folder, source, session=self.reopen()._session,
+                               read_membership=self.read)
+
+    def lose_watchlist_removal(self):
+        self.generation = self.store.snapshot().generation
+        self.actions = self.open_movie(paged=True)
+        self.pick.return_value = 0
+        self.read.return_value = Membership(self.generation, WATCHLIST, 10, True, True, 'movie')
+        self.record.side_effect = TimeoutError()
+        self.assertEqual(self.prompt('remove'), 'pending')
+        self.preferences.save('synthetic-a', [])
+        self.items.clear()
+        self.calls.clear()
+        self.read.reset_mock()
+
+    def test_watchlist_removal_after_unpinning_needs_complete_movie_evidence(self):
+        self.lose_watchlist_removal()
+        absent = replace(self.read.return_value, present=False)
+        self.assertEqual(self.check_owned(9), 'pending')
+        self.read.assert_not_called()
+        self.assertEqual(self.calls, [])
+        self.read.side_effect = [TimeoutError(), replace(absent, complete=False),
+                                 replace(absent, destination=OWN), self.read.return_value, absent]
+        for expected in ('pending', 'pending', 'pending', 'unchanged', 'observed', 'idle'):
+            self.assertEqual(self.check_watchlist(), expected)
+        change = ListChange(self.generation, WATCHLIST, 10, 'remove', 'movie')
+        self.assertEqual(self.read.call_args_list, [call('synthetic-a', change)] * 5)
+        self.assertEqual(self.calls, ['/users/settings'] * 5)
+        self.confirm.assert_called_once()
+        self.record.assert_called_once()
+
+    def test_watchlist_add_after_restart_requires_the_whole_show(self):
+        self.generation = self.store.snapshot().generation
+        origin = ShowOrigin(self.ref, self.reopen().widget_list(self.ref), 1)
+        source = WidgetSource(self.generation, lambda: self.abort, lambda: self.generation,
+                              account='synthetic-a')
+        self.actions = self.bind(WidgetTarget(source, origin))
+        self.pick.return_value = 0
+        self.read.return_value = Membership(self.generation, WATCHLIST, 20, False, True, 'show')
+        self.record.side_effect = TimeoutError()
+        self.assertEqual(self.prompt(), 'pending')
+        self.items.clear()
+        present = replace(self.read.return_value, present=True)
+        self.read.side_effect = [replace(present, kind='movie'), replace(present, trakt_id=21), present]
+        self.assertEqual(self.check_watchlist(), 'pending')
+        self.assertEqual(self.check_watchlist(), 'pending')
+        self.assertEqual(self.check_watchlist(), 'observed')
+        self.record.assert_called_once()
+
+    def test_watchlist_requires_the_same_account_through_readback(self):
+        self.lose_watchlist_removal()
+        self.intercept = lambda _: Response(200, body={'user': {'ids': {'uuid': 'synthetic-b'}}})
+        self.assertEqual(self.check_watchlist(), 'pending')
+        self.read.assert_not_called()
+        self.intercept = lambda _: None
+
+        def switch(*_):
+            self.generation += 1
+            return replace(self.read.return_value, present=False)
+
+        self.read.side_effect = switch
+        self.assertEqual(self.check_watchlist(), 'stale')
+        self.generation = self.store.snapshot().generation
+        self.read.side_effect = None
+        self.read.return_value = replace(self.read.return_value, present=False)
+        self.assertEqual(self.check_watchlist(), 'observed')
+        self.record.assert_called_once()
+
     def test_lost_removal_from_an_unsaved_destination_with_no_remaining_tiles(self):
         self.generation = self.store.snapshot().generation
         self.actions = self.open_movie(paged=True)
@@ -89,6 +160,9 @@ class WidgetListTests(WidgetDirectoryFixture, TestCase):
                                            dict(ids=dict(trakt=9), name='Renamed destination')])
 
         self.intercept = renamed
+        self.read.reset_mock()
+        self.assertEqual(self.check_watchlist(), 'pending')
+        self.read.assert_not_called()
         self.assertEqual(self.check_folder(), 'pending')
         self.assertEqual(self.check_owned(1), 'pending')
         self.assertEqual(self.calls, [])

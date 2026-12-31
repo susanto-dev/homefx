@@ -23,6 +23,18 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Check Watchlist without a tile
+
+A viewer can explicitly [check a pending Watchlist change](../tests/test_widget_lists.py)
+after losing the original selection. The journal identifies the movie
+or whole show. One simulated settings read verifies the account before
+one trusted fixture supplies membership. No change is replayed. A
+failed or incomplete answer, different title or changed session cannot
+clear the entry. An idle check or a different destination needs no reads.
+
+The fixture client has no Watchlist operation. This covers the local
+decision only. T06 stays at 55% pending service evidence and consent.
+
 ### Recover an unpinned destination
 
 A viewer can now choose the exact owned list independently of saved
@@ -34,7 +46,7 @@ with the same ID or a liked list alone cannot confirm the change.
 
 T06 moves from 50% to 55% because lost replies for owned lists can
 now be checked even after both the source tile and widget disappear.
-Watchlist still needs title-based recovery. The account area moves
+The account area moves
 from 64% to 65% and the 41-item mean from 62.90% to **63.02%**.
 Live consent, history checks and remote verification remain open.
 The 152–268 hours, dependency order and 35–62 hour critical path hold.

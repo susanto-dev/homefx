@@ -1,7 +1,7 @@
 """Manual list changes from synthetic saved Video widgets or directories."""
 from hmac import compare_digest
 
-from tools.list_recovery import ListRef, Membership
+from tools.list_recovery import ListRef, Membership, WATCHLIST
 from tools.list_restart import RestartRecovery
 from tools.native_origin import _reference
 from tools.selection_lists import _SelectionLists
@@ -34,15 +34,27 @@ def check_owned_list(profile, source, list_id, *, session):
     """Check a destination chosen independently of saved widgets or title tiles.
 
     Pass the ID from the chosen list. It must match the pending destination.
-    Recheck ownership without pinning the list. Watchlist has no corresponding
-    fixture client operation.
+    Recheck ownership without pinning the list.
     """
     if not _ident(list_id):
         return 'invalid'
     return _check_list(profile, source, session, list_id=list_id)
 
 
-def _check_list(profile, source, session, *, list_id=None, ref=None, preferences=None):
+def check_watchlist(profile, source, *, session, read_membership):
+    """Explicitly check Watchlist after the original selection disappears.
+
+    The fixture client has no Watchlist operation. As in WidgetLists, a trusted
+    synthetic reader takes (account, change) and supplies fresh Membership.
+    Only the journal identifies the pending movie or whole show.
+    """
+    if not callable(read_membership):
+        return 'invalid'
+    return _check_list(profile, source, session, watchlist_reader=read_membership)
+
+
+def _check_list(profile, source, session, *, list_id=None, ref=None, preferences=None,
+                watchlist_reader=None):
     """Explicit readback from the destination folder even if the tile has gone.
 
     Bind the recorder to the synthetic Video session's generation. Use
@@ -74,6 +86,12 @@ def _check_list(profile, source, session, *, list_id=None, ref=None, preferences
 
         def membership(change):
             nonlocal selection
+            if watchlist_reader is not None:
+                if change.destination != WATCHLIST:
+                    return None
+                if account_uuid(read('settings')) != account or current() is None:
+                    return None
+                return watchlist_reader(account, change)
             if type(change.destination) is not ListRef:
                 return None
             key = change.destination.key
