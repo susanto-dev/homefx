@@ -19,6 +19,15 @@ _READ_FILE = FixtureRecorder.getPlayingFile
 
 
 @dataclass(frozen=True, slots=True, repr=False)
+class _PreparedLocal:
+    """Already supplied in memory. No title is disclosed to a reader."""
+    rows: object
+
+    def __call__(self, _title):
+        return self.rows
+
+
+@dataclass(frozen=True, slots=True, repr=False)
 class _GroupPrompt:
     """Defer the group dialog until the originating remote and rows are locked."""
     prompt: Callable[[tuple[str, ...]], int | None]
@@ -180,7 +189,7 @@ class SkinSource:
                 raise PlaylistError('unavailable')
             return picker(labels, unknown, can_search)
 
-        return self.discover(selection, identity, requested=requested, local=lambda _: local,
+        return self.discover(selection, identity, requested=requested, local=_PreparedLocal(local),
                              supplied=None, cloud=None, picker=local_picker if callable(picker) else None,
                              scope='local')
 
@@ -266,7 +275,7 @@ class SkinSource:
                         return None
                     return reader(item)
 
-                if group is None and type(identity) is not EpisodeChoice:
+                if group is None and (type(identity) is not EpisodeChoice or type(reader) is _PreparedLocal):
                     return grants.wrap(origin, reader)
                 return grants.wrap(origin, read)
 
