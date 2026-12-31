@@ -154,6 +154,23 @@ class SkinHomeTests(unittest.TestCase):
             self.assertIn(value, ' '.join(self.content(active)))
             self.assertNotIn(value, ' '.join(self.content(inactive)))
 
+    def test_settings_distinguishes_saved_rows_from_temporary_artwork_without_extra_steps(self):
+        settings = self.tabs[-1]
+        display, privacy = self.panel(settings).findall('control[@type="button"]')
+        self.assertEqual(settings.findtext('ondown'), display.get('id'))
+        self.assertEqual(display.findtext('onright'), privacy.get('id'))
+        for button, left, right in (
+                (settings, ('SAVED', '3 of 100 pinned lists'), ('THIS SESSION', 'Text only')),
+                (display, ('SAVED', '3 of 100 pinned lists'), ('THIS SESSION', 'Text only')),
+                (privacy, ('No connected account', 'Home pins'), ('No saved queries', 'separate choice'))):
+            details = [node for node in self.labels(button) if int(node.findtext('top')) > 600]
+            self.assertEqual(len(details), 6)
+            for x, phrases in ((104, left), (992, right)):
+                labels = [n.findtext('label') for n in details if int(n.findtext('left')) == x]
+                self.assertEqual(len(labels), 3)
+                for phrase in phrases:
+                    self.assertIn(phrase, ' '.join(labels))
+
     def test_visible_controls_fit_the_canvas_without_overlapping(self):
         for focus in self.buttons:
             panel = self.panel(focus)
