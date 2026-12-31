@@ -11,10 +11,24 @@ from tools.native_next import next_identity
 from tools.native_origin import ContinueOrigin
 from tools.list_origin import ListOrigin
 from tools.episode_origin import EpisodeOrigin
-from tools.native_playback import LocalSelection, PlaybackResult, _blocked_owner
+from tools.native_playback import LocalSelection, PlaybackResult, _blocked_owner, _candidate_files
 from tools.native_series import reconcile_snapshot
 from tools.native_tracks import _same_control
 from resources.lib.playback_events import MAX_ID, EventError
+
+
+def _compact_source(labels, ask):
+    """A range is navigation only. Translate the final visible index once."""
+    start = 0
+    if len(labels) > 10:
+        last = f'Sources 11–{len(labels)}' if len(labels) > 11 else 'Source 11'
+        group = ask(('Sources 1–10', last))
+        if type(group) is not int or group not in (0, 1):
+            return -1
+        start = group * 10
+    page = labels[start:start + 10]
+    choice = ask(page, after_range=len(labels) > 10)
+    return start + choice if type(choice) is int and 0 <= choice < len(page) else -1
 
 
 class RecordingSession:
@@ -172,11 +186,11 @@ class RecordingSession:
             with self._lock:
                 self._choosing = False
 
-    def choose_next(self, previous, candidates, picker, *, origin=None):
+    def choose_next(self, previous, candidates, picker, *, origin=None, compact=False):
         """Use an approved successor once, through the same recorder as a normal choice."""
         if previous is None:
             return PlaybackResult.INVALID_INPUT
-        return self._choose(None, candidates, picker, previous, origin)
+        return self._choose(None, candidates, picker, previous, origin, compact=compact)
 
     def return_index(self, previous, source_ref, result):
         """Consume a terminal selection's return target. Never read a feed or move focus."""
@@ -204,10 +218,16 @@ class RecordingSession:
         except EventError:
             return False
 
-    def choose(self, confirmed, candidates, picker, *, origin=None):
-        return self._choose(confirmed, candidates, picker, None, origin)
+    def choose(self, confirmed, candidates, picker, *, origin=None, compact=False):
+        """Use compact=True for a range before more than ten local choices.
 
-    def _choose(self, confirmed, candidates, picker, previous, origin=None):
+        Each prompt receives display labels only. Back cancels this attempt.
+        """
+        return self._choose(confirmed, candidates, picker, None, origin, compact=compact)
+
+    def _choose(self, confirmed, candidates, picker, previous, origin=None, *, compact=False):
+        if type(compact) is not bool:
+            return PlaybackResult.INVALID_INPUT
         with self._lock:
             # Only an accepted terminal player event sets _finished. Expiry,
             # cancellation or a changed account cannot release an issued play.
@@ -257,15 +277,45 @@ class RecordingSession:
             elif type(origin) is ContinueOrigin and selection._identity['kind'] == 'episode':
                 episode_id = origin._item[1]
 
-            def pick(labels):
-                # The originating view guard can pump shutdown or an account
-                # change before the viewer gets control of the source picker.
-                if origin is not None and (not origin.valid() or
-                        _blocked_owner(self._cancelled, self._owner, self._generation) is not None):
+            binding = getattr_static(self._player, 'play', None) if compact else None
+
+            def retained():
+                # Even the hidden alternatives must still be authorized
+                # and in the same order before mapping a visible choice.
+                try:
+                    return (self._player is selection._player
+                            and getattr_static(self._player, 'play', None) is binding
+                            and _candidate_files(candidates, selection._identity) == selection._files)
+                except ValueError:
+                    return False
+
+            def show(options):
+                if compact and not retained():
                     return -1
-                choice = picker(labels) if offer is None else offer.pick(picker, labels)
+                choice = picker(options)
+                return choice if not compact or retained() else -1
+
+            def access():
+                # The originating view guard can pump shutdown or an account change.
+                return ((origin is None or origin.valid())
+                        and _blocked_owner(self._cancelled, self._owner, self._generation) is None)
+
+            def ask(options, *, after_range=False):
+                if after_range and offer is not None:
+                    # Check the view before sharing the series ID, then again
+                    # before showing source formats.
+                    if not access() or not retained() or not offer.permitted() or not offer.valid():
+                        return -1
+                if (origin is not None or after_range) and not access():
+                    return -1
+                return show(options) if offer is None else offer.pick(show, options)
+
+            def pick(labels):
+                choice = _compact_source(labels, ask) if compact else ask(labels)
                 if type(choice) is int and 0 <= choice < len(labels):
                     if origin is not None and not origin.valid():
+                        return -1
+                    if compact and not retained():
                         return -1
                     # Publish only after the one-use picker has been entered,
                     # before a synchronous AV start can arrive inside play().
@@ -284,8 +334,11 @@ class RecordingSession:
             if offer is not None and offer.dispatch_policy is not None:
                 refresh, policy = offer.permitted, offer.dispatch_policy
 
+            def compact_policy():
+                return (policy is None or policy() is True) and retained()
+
             result = selection.choose(pick, recheck_series=offer.valid if offer is not None else None,
-                                      local_policy=policy, refresh=refresh,
+                                      local_policy=compact_policy if compact else policy, refresh=refresh,
                                       final_check=origin.valid if origin is not None else None)
             with self._lock:
                 if result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN):
