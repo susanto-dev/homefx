@@ -12,6 +12,8 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| S01, S03 | Compare [named row selection and swaps](remote-journeys.md) with direct page entry including keyboard time on a remote. |
+| P03, P06, S07 | Check [Next from a preview](remote-journeys.md#confirm-next-from-the-open-list) and a [subtitle pause before the first sample](remote-journeys.md#pause-before-the-first-timer-sample) on device. |
 | B03, B04 | Count presses to [choose an aired episode](progress.md#choose-an-aired-episode-by-number) and check folder order after Back. |
 | B07, S07 | Verify [progress in the open list](progress.md#check-progress-in-the-open-list) on a shared title without repeating the list picker. |
 | B07, S07 | Check [Search to a saved Video folder and Back](progress.md#visit-a-saved-video-folder-from-search) with the remote. Verify page, filter and focus after a second-page visit. |

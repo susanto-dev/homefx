@@ -108,7 +108,7 @@ govern S07. The local-only rehearsal can skip D06.
 
 [Earlier validation](progress-workloads.md#validation-through-the-first-roadmap-review)
 and [sprint evidence](#sprint-evidence) separate prior measurements from
-the current estimates. [Automatic Pages verification for #373](https://github.com/susanto-dev/homefx/actions/runs/53038423005)
+the current estimates. [Automatic Pages verification for #374](https://github.com/susanto-dev/homefx/actions/runs/53041368708)
 matched 466 public files and 63,407,656 bytes. The dependency graph
 included all 37 local pins and another filelock version. Private alerts
 remained inaccessible.
@@ -211,6 +211,14 @@ owner choices in [decisions](decisions.md).
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
 
 ## Sprint evidence
+
+[Named Home rows and Settings swaps](remote-journeys.md) cut dialog
+replies from 20 to two and 13 to five respectively when the position
+was unknown. [Saved Next from Search](remote-journeys.md#confirm-next-from-the-open-list)
+and [early subtitle pauses](remote-journeys.md#pause-before-the-first-timer-sample)
+now have recording evidence. P06 stays at 60% pending hardware checks
+of callback identity, episode freshness and focus. The 41-item mean
+remains 63.79% and the P06 → S07 → S09 path remains 34–62 hours.
 
 The [Search feature](progress-workloads.md#preview-the-first-local-search-match)
 keeps all 17 focus stops. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)
