@@ -400,103 +400,15 @@ For mixed movie and show lists without history reads, see the
 
 ## Visible cards and saved Next
 
-In My List → Public, enter a [fabricated list reference](../tests/test_skin_remote_reference.py).
-Check creator and visibility before Pin. Back returns to Public. Only
-Settings → Save keeps a pin across restart. Reaching page 100 of a
-1,983-title fixture took two dialog replies and two preview reads including
-the opening page. No header scan or external request was needed.
-
-On Home or Search, finish moving before asking for
-[visible swatches](../tests/test_skin_visible_artwork.py). Supply the first
-on-screen slot and capacity. Keep offscreen placeholders empty. On the
-100-list fixture in `tools.skin_performance`, time 101 passes on the
-first Home card and the first mixed local “Title” result with a constant
-swatch. Reducing capacity from 20 to four cut reads from 20 to four and
-local profile probes from 84 to 20. Median host time fell from 0.303 to
-0.064 ms on Home and from 0.211 to 0.052 ms in Search. Neither needed
-a new preview. These are synthetic palette slots without image decoding.
-
-For [saved Next](../tests/test_skin_saved_next.py), reopen a completed
-S1E2 and confirm S2E1 only after reconciling the complete aired series.
-Use idle reporting and history journals. The optional activity reader
-must be a pure local fixture probe. Confirmation alone reads no sources.
-The Home test uses one list read and one local checkpoint read through
-dispatch. Choose a separate authorized file and record a 67-second stop.
-Reopen that episode and verify landing independently. The earlier
-completion survives. A new rewind, correction or withdrawal cancels
-the stale offer. No service report or player activation is involved.
+[Compare visible rows and saved Next](validation-history.md#visible-cards-and-saved-next).
 
 ## Tagged rewinds and personal sources
 
-The [recording timer](../tests/test_skin_timer.py) pairs two synthetic
-readers at source selection. A seek notification interrupts startup but
-provides no position. Deliver it, then poll position and duration on the
-same handle. A newer seek supersedes the pair. A raw offset cannot prove
-a resume landing or replace the saved pause after a seek.
-
-On a later Home page, land at 127 seconds, pause and rewind to 25 seconds
-with two timer pairs in total. In Search, queue a scrub before delivering
-the episode start and save 240 seconds after one pair. A stopped attempt
-cannot supply a timer reading to a replay. There is no scheduled timer
-or Kodi player in this exercise.
-
-For [personal sources](../tests/test_personal_source_cost.py), compare the
-previous and current group checks in alternating order on the same host.
-Warm up with 11 pairs and measure 101 pairs with 20 authorized movie
-fixtures in each requested group. Time to enter the picker fell from
-714 to 598 µs for local Video, 2,542 to 2,349 µs for combined Video
-and 2,405 to 2,217 µs for combined Home (medians). Use the movie fixture
-in `tools.discovery_performance` and the combined Home setup in
-`test_skin_discovery`. These figures cover host work only. A bad final
-grant still invalidates its group without automatically searching elsewhere.
+[Check rewind and source timing](validation-history.md#tagged-rewinds-and-personal-sources).
 
 ## Earlier playback and rights checks
 
-[Backlog context](backlog.md#reconciliation-after-pr-240) · Historical evidence, including the package counts at the time of review.
-
-- **R5** — [Source menu scenarios](../tests/test_personal_sources.py) cover
-  personal checks. Matches and unknown Cloud results block automatic
-  external search. [Timed local-only selection](../tests/test_source_discovery.py)
-  skips other readers. [Cloud selection](../tests/test_cloud_selection.py)
-  checks the download before and after confirmation. [Cloud callbacks](../tests/test_cloud_handoff.py)
-  survive menu row reuse after dispatch while owner and rights checks continue.
-  [Supplied synthetic media](../tests/test_direct_media.py) goes directly
-  to a recorder. Host links require separate confirmation.
-  [Provider rehearsals](playback-plan.md#provider-handoff-rehearsals)
-  check existing cloud media in a recorder and block replay of an
-  uncertain host request after restart. Live cloud playback remains off.
-  Reconciliation still needs reliable provider evidence. Measure end-to-end latency separately on TV.
-- **R2** — [List recovery](../tests/test_list_recovery.py) covers explicit
-  movie and show changes. The [destination picker](../tests/test_list_prompt.py)
-  excludes followed lists and shows owned IDs to distinguish duplicate names.
-  Fresh membership must match both the media
-  type and Trakt ID before manual retry. The
-  [restart rehearsal](../tests/test_list_restart.py) checks pending changes
-  in a private fixture without resending them. Verify durable storage and
-  account isolation on the device before enabling writes.
-- **R1 and R3** — [Reporting](../tests/test_session_reporting.py) guards
-  file identity and [corrections](../tests/test_history_correction.py)
-  preserve earlier plays. [History recovery](../tests/test_history_restart.py)
-  checks a private checkpoint against fresh history after restart. Never
-  replay an uncertain mark. The optional [reporting checkpoint](../tools/reporting_restart.py)
-  blocks further reports across a restart after an uncertain acknowledgement.
-  It keeps no media details. [Conflicting changes](../tests/test_completion_restart.py)
-  stay blocked across restarts. Manual review remains necessary.
-- **R8B and R9C** — [Recorded stops](../tests/test_completion_review.py) at
-  identical progress follow the simulated Trakt reply. [Resume choices](../tests/test_resume_choice.py)
-  cover rewinds, clock conflicts and later completion. The [prompt](../tests/test_resume_prompt.py)
-  discards changed positions. [Restart checks](../tests/test_completion_restart.py)
-  keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
-  excludes tagged seek gaps and pauses. Verify Trakt’s exact
-  boundary and the cross-device prompt before live use.
-- **R7** — All 111 published packages use MIT. The [source comparison](licence-review.md#retained-source-comparison)
-  matched 4,454 members and identifies the earlier source for Preview 0.8.0. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
-  covers add-on names and publisher identification. HomeFX rights remain open. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
-  covers all 32 locked names, including separate terms for bundled data. Verify historical notices
-  independently of future licence text before considering relicensing.
-  The [distribution review](licence-review.md#future-release-notices-and-source-access)
-  found project-level links. Check exact release source access and mark
-  permissions before any transition.
+[Review playback and rights evidence](validation-history.md#earlier-playback-and-rights-checks).
 
 ## Remote list and source choices
 
