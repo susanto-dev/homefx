@@ -100,7 +100,7 @@ class SearchRemote:
     def flush(self):
         return self._turn(self._flush)
 
-    def artwork(self, view, *, read, cancelled, viewport=None):
+    def artwork(self, view, *, read, cancelled, viewport=None, featured=False):
         """Decorate only the latest focused title page, without repeating the search."""
         if self.busy:
             return Artwork('busy')
@@ -122,7 +122,8 @@ class SearchRemote:
 
         self._busy = True
         try:
-            return artwork(page.cards, self._index, read, cancelled, current, viewport=viewport)
+            return artwork(page.cards, self._index, read, cancelled, current,
+                           viewport=viewport, featured=featured)
         finally:
             self._busy = False
             self._rows._dialog_lock.release()

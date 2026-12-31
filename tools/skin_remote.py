@@ -142,7 +142,7 @@ class HomeRemote:
         self._control = 101
         return RemoteView('selection_lost')
 
-    def artwork(self, view, *, read, cancelled, viewport=None):
+    def artwork(self, view, *, read, cancelled, viewport=None, featured=False):
         """Request placeholders only for the latest display's focused row."""
         if self._busy or self._pending is not None:
             return Artwork('busy')
@@ -170,7 +170,8 @@ class HomeRemote:
             # Display objects establish identity only. Never read targets from them.
             focus = self._trail[-1]
             cards = window.rows[focus.row].cards
-            return artwork(cards, focus.card, read, cancelled, current, viewport=viewport)
+            return artwork(cards, focus.card, read, cancelled, current,
+                           viewport=viewport, featured=featured)
         finally:
             self._busy = False
             rows._dialog_lock.release()

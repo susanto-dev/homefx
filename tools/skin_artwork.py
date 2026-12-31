@@ -5,16 +5,31 @@ from tools.skin_playlists import _identifier
 
 
 @dataclass(frozen=True, slots=True, repr=False)
+class PosterRow:
+    """Display labels and palette indices only. Focus is relative to this strip."""
+    posters: tuple
+    focus: int
+
+    @property
+    def featured(self):
+        return self.posters[self.focus]
+
+    def __reduce__(self):
+        raise TypeError('private_row')
+
+
+@dataclass(frozen=True, slots=True, repr=False)
 class Artwork:
     """Align with the current visible cards only. None keeps the placeholder."""
     state: str
     slots: tuple = ()
+    row: PosterRow | None = None
 
     def __reduce__(self):
         raise TypeError('private_artwork')
 
 
-def artwork(cards, index, read, cancelled, current, *, viewport=None):
+def artwork(cards, index, read, cancelled, current, *, viewport=None, featured=False):
     """Read the focused card first, then neighbours. Never retain another page.
 
     A fixture yields a small palette index, never a path, URL or image.
@@ -23,7 +38,8 @@ def artwork(cards, index, read, cancelled, current, *, viewport=None):
     stale = Artwork('stale')
     if (type(cards) is not tuple or not 1 <= len(cards) <= 20
             or type(index) is not int or not 0 <= index < len(cards)
-            or not all(callable(fn) for fn in (read, cancelled, current))):
+            or type(featured) is not bool or not callable(cancelled) or not callable(current)
+            or not callable(read) and not (featured and read is None)):
         return stale
     first, end = 0, len(cards)
     if viewport is not None:
@@ -36,14 +52,16 @@ def artwork(cards, index, read, cancelled, current, *, viewport=None):
         end = min(end, first + count)
     for card in cards:
         if (type(card) is not tuple or len(card) != 3 or type(card[0]) is not str
-                or card[0] not in ('movie', 'show') or not _identifier(card[1])):
+                or card[0] not in ('movie', 'show') or not _identifier(card[1])
+                or featured and type(card[2]) is not str):
             return stale
     slots = [None] * len(cards)
     results = {}
     try:
         if current() is not True:
             return stale
-        for position in sorted(range(first, end), key=lambda n: abs(n - index)):
+        positions = range(first, end) if read is not None else ()
+        for position in sorted(positions, key=lambda n: abs(n - index)):
             key = cards[position][:2]
             if key not in results:
                 stop = cancelled()
@@ -62,6 +80,13 @@ def artwork(cards, index, read, cancelled, current, *, viewport=None):
         stop = cancelled()
         if current() is not True:
             return stale
-        return Artwork('ready', tuple(slots)) if stop is False else Artwork('cancelled')
+        if stop is not False:
+            return Artwork('cancelled')
+        row = None
+        if featured:
+            posters = tuple((cards[i][2], 'Movie' if cards[i][0] == 'movie' else 'Series', slots[i])
+                            for i in range(first, end))
+            row = PosterRow(posters, index - first)
+        return Artwork('ready', tuple(slots), row)
     except Exception:
         return stale

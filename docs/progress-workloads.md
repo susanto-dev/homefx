@@ -835,3 +835,23 @@ fresh continuous coverage in this session. Rewinding to one second,
 skipping ahead or omitting the prefix still leaves the recording
 unverified. A confirmed synthetic reply is required to retire the pause.
 No elapsed time carries across restarts.
+
+## Share the focused poster
+
+The [featured strip](../tests/test_skin_featured.py) in the Home and
+Search rehearsal uses the current remote focus. Set `featured=True` on
+`SkinTabs.flush_artwork` to receive the featured title and visible
+posters in one guarded pass. Pass `read=None` to show only captions.
+A failed swatch keeps its label. Cancellation or access loss discards
+the entire strip. A feature never opens details or requests a source.
+
+Queue the visible five slots on entry and after ten Right presses. Flush
+in order. Only the last ticket reads swatches, starting with title 11.
+The five reads also serve the feature. They take 24 profile probes and
+no extra title pages. Text only takes four probes and no swatch reads.
+
+With all 100 fixture lists pinned, median time for 501 settled deliveries
+of slots 9–13 was 76.5 µs for swatches alone on `7a3634d`, 82.4 µs
+including the featured labels and 21.9 µs for text alone. The roughly
+6 µs host cost for labels excludes image decoding and Kodi rendering.
+Measure both on a device before accepting the design.

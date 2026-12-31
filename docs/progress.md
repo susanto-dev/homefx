@@ -204,6 +204,12 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+### Share the focused poster
+
+[S01 and S06](progress-workloads.md#share-the-focused-poster) reuse the
+focused swatch for the feature or omit artwork altogether. This adds
+offline display evidence. Rendering and hardware costs remain open.
+
 ### Choose a title or start over
 
 [S07](progress-workloads.md#choose-a-visible-title-without-typing)

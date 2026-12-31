@@ -6,6 +6,9 @@
 
 ## Owner rulings and next work
 
+- **S01, S06** — Compare [featured posters and text alone](progress-workloads.md#share-the-focused-poster)
+  on hardware when authorized. Verify remote focus with delayed artwork.
+
 - **S07, P05** — Verify [title choice and return](progress-workloads.md#choose-a-visible-title-without-typing)
   with a remote and [rewind coverage](progress-workloads.md#restart-a-recording-from-zero)
   with native timer observations once device checks are authorized.
