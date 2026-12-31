@@ -10,6 +10,8 @@ def save_stop(source, callbacks, home, restart, chosen, key, edition, at, **read
             or source._rows is not home.rows or not source._lock.acquire(blocking=False)):
         return False
     try:
+        # Bookmark ownership probes may pump another recorder before the list read.
+        revision = restart._revision()
         if source._saved_stop or not callbacks.terminal_accepted:
             return False
         bound = source._recording_guard(callbacks, stopped=True)
@@ -24,7 +26,6 @@ def save_stop(source, callbacks, home, restart, chosen, key, edition, at, **read
         duration = bookmark['duration']
         if source._resume_media is not None and (not source._landed or source._resume_media != (edition, duration)):
             return False
-        revision = restart._revision()
 
         def attached():
             return ((chosen is None or chosen.current(home))

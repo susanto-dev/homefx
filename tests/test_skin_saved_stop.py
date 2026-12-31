@@ -203,3 +203,22 @@ class SavedStopTests(TestCase):
         self.assertFalse(self.save(read_list=read_list))
         self.case.read.assert_called_once_with(self.case.video.ref)
         self.unchanged()
+
+    def test_first_shutdown_probe_cannot_overwrite_a_widget_update(self):
+        cancelled = Mock(return_value=False)
+        flow = self.open(cancelled=cancelled)
+        flow.start()
+        self.finish()
+        saved = self.case.video
+        saved.start(position=500)
+        saved.stop()
+
+        def competing_stop():
+            cancelled.side_effect = None
+            self.assertTrue(saved.save(NOW + timedelta(seconds=30)))
+            return False
+
+        cancelled.side_effect = competing_stop
+        self.assertFalse(self.save())
+        self.assertEqual(saved.load().position, 500)
+        self.assertEqual(flow.video.take_focus(flow.handle), flow.card)

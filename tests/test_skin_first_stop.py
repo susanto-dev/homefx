@@ -79,3 +79,17 @@ class FirstStopTests(TestCase):
         with patch.object(restart, '_store', side_effect=delayed):
             self.assertFalse(self.save())
         self.assertEqual(self.case.load().position, 180)
+
+    def test_first_profile_probe_cannot_replace_a_concurrent_widget_stop(self):
+        self.case.start(position=500)
+        self.case.stop()
+
+        def profile():
+            self.fixture.probe.side_effect = None
+            self.assertTrue(self.case.save(video.NOW - timedelta(seconds=30)))
+            return self.case.owner
+
+        self.fixture.probe.side_effect = profile
+        self.assertFalse(self.save())
+        self.assertEqual(self.case.load().position, 500)
+        self.assertEqual(self.tabs.video.take_focus(self.handle), self.card)
