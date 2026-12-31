@@ -24,7 +24,12 @@ def save_stop(source, callbacks, home, restart, chosen, key, edition, at, **read
         if bookmark is None or not restart._owns(account, generation):
             return False
         duration = bookmark['duration']
-        if source._resume_media is not None and (not source._landed or source._resume_media != (edition, duration)):
+        # An independently measured scrub supersedes a pending startup
+        # choice without proving its landing. Preserve the original media.
+        if callbacks._seek_captured and source._measured != (callbacks, bookmark['position'], duration):
+            return False
+        if source._resume_media is not None and (source._resume_media != (edition, duration)
+                                                or not source._landed and not callbacks._seek_captured):
             return False
 
         def attached():

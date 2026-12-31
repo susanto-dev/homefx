@@ -5,6 +5,8 @@ from inspect import getattr_static
 from time import monotonic_ns
 
 from tools.direct_selection import _title
+from tools.native_playback import EventResult
+from tools.native_sampling import PositionSampler
 from tools.source_grants import FixtureRecorder, SourceGrants
 from tools.skin_details import CardDetails
 from tools.skin_episodes import EpisodeChoice
@@ -59,6 +61,7 @@ class SkinSource:
         self._return = None
         self._episode = None
         self._saved_guard = None
+        self._timer = self._measured = None
         self._resume_media = None
         self._landed = self._saved_stop = False
         self._track_catalogue = None
@@ -172,6 +175,56 @@ class SkinSource:
                     and _READ_FILE(recorder) == fixture)
 
         return current
+
+    def _bind_timer(self, handle, position, duration):
+        """Bind two fabricated readers once, before returning the local handle."""
+        recorder = self._recorder
+        current = self._recording_guard(handle)
+
+        def guarded(reader):
+            def read():
+                sequence, marker = handle.sequence, handle._selection._pending_seek
+                if (not current() or handle.sequence != sequence
+                        or handle._selection._pending_seek is not marker):
+                    raise ValueError('stale_timer')
+                return reader()
+            return read
+
+        recorder.getTime, recorder.getTotalTime = guarded(position), guarded(duration)
+        self._timer = handle, PositionSampler(handle), recorder, recorder.getTime, recorder.getTotalTime, current
+
+    def _sample(self, handle):
+        """A timer reads seconds independently of the manual seek notification."""
+        if not self._lock.acquire(blocking=False):
+            return EventResult.BUSY
+        try:
+            if self._timer is None or self._timer[0] is not handle:
+                return EventResult.STALE
+            _, sampler, recorder, position, duration, current = self._timer
+            selection = handle._selection
+            marker = selection._pending_seek
+            sequence = handle.sequence
+
+            def bound():
+                return (current() and getattr_static(recorder, 'getTime', None) is position
+                        and getattr_static(recorder, 'getTotalTime', None) is duration
+                        and selection._pending_seek is marker)
+
+            if marker is not None and not marker.delivered or not bound() or sequence != handle.sequence:
+                return EventResult.STALE
+            result = sampler.sample()
+            if result != EventResult.ACCEPTED:
+                return result
+            sample = selection.snapshot()
+            if (sample.state not in ('playing', 'paused') or not bound()
+                    or not handle._accept_timer(marker, sequence=sequence + 1)):
+                return EventResult.STALE
+            self._measured = handle, sample.position, sample.duration
+            return EventResult.ACCEPTED
+        except Exception:
+            return EventResult.INVALID
+        finally:
+            self._lock.release()
 
     def _generation(self):
         if self._rows._read(lambda source: source.belongs_to(*self._scope)):
@@ -342,6 +395,10 @@ class SkinSource:
                     or not callbacks.terminal_accepted):
                 return None
             _, selected = self._return
+            if self._timer is not None:
+                recorder = self._timer[2]
+                recorder.getTime = recorder.getTotalTime = None
+                self._timer = self._measured = None
             self._return = None
             self._episode = None
             self._saved_guard = None

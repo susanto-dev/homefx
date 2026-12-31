@@ -1,5 +1,6 @@
 """Share one offline Video recording session across the four-tab rehearsal."""
 
+from tools.native_playback import EventResult
 from tools.skin_playlists import _identifier
 from tools.skin_saved_next import _SavedNext
 from tools.skin_saved_startup import choose_saved
@@ -24,11 +25,12 @@ class TabVideo:
         raise TypeError('noncopyable_video')
 
     def request(self, panel, *, requested, prompt, local=None, supplied=None, cloud=None, scope=None,
-                group_prompt=None):
+                group_prompt=None, position=None, duration=None):
         """Read all groups by default. Supply a scope or ask for one before reading.
 
         group_prompt receives labels and returns a zero-based index or
         None/-1 for Back. Only the subsequent source choice can record.
+        Supply both synthetic timer readers for this local dispatch or neither.
         """
         if requested is not True:
             return 'ignored', None
@@ -36,6 +38,8 @@ class TabVideo:
         if self._tabs._busy:
             return 'busy', None
         if type(remote) not in (HomeRemote, SearchRemote) or not callable(prompt):
+            return 'invalid', None
+        if (position is not None or duration is not None) and not (callable(position) and callable(duration)):
             return 'invalid', None
         if group_prompt is not None:
             if scope is not None or not callable(group_prompt):
@@ -49,6 +53,8 @@ class TabVideo:
             if status != 'accepted':
                 return status, None
             _, handle = remote._pending
+            if handle is self._source.local_callbacks and position is not None:
+                self._source._bind_timer(handle, position, duration)
             return status, handle
         finally:
             self._tabs._busy = False
@@ -57,6 +63,18 @@ class TabVideo:
         remote = self._tabs.active
         return (type(remote) in (HomeRemote, SearchRemote) and remote._pending is not None
                 and remote._pending[0] is self._source and remote._pending[1] is handle)
+
+    def capture_seek(self, handle):
+        """Capture a tagged onPlayBackSeek. Delivery never supplies a position."""
+        if not self._current(handle) or handle is not self._source.local_callbacks:
+            return lambda: EventResult.STALE
+        return handle._capture_seek()
+
+    def sample(self, handle):
+        """Read the local recording's timer pair. No timer or player is scheduled."""
+        if not self._current(handle):
+            return EventResult.STALE
+        return self._source._sample(handle)
 
     def startup(self, handle, *, started_ns, as_of, read, picker, confirm=None):
         if not self._current(handle):

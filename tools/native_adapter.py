@@ -33,11 +33,6 @@ class _Coverage:
     eligible: bool = False
 
 
-@dataclass(slots=True)
-class _Seek:
-    delivered: bool = False
-
-
 class _Dispatch(NamedTuple):
     callbacks: CapturedCallbacks
     sampler: PositionSampler
@@ -179,39 +174,6 @@ class RecordingAdapter:
         dispatch = self._resolve(origins)
         return dispatch.callbacks.status() if dispatch is not None else None
 
-    @staticmethod
-    def _capture_seek(dispatch):
-        # A seek has no measured position. Reserve the next timer pair at
-        # capture, even if delivery is delayed or the viewer scrubs again.
-        marker = _Seek()
-        selection = dispatch.selection
-
-        def eligible():
-            # The capture handle shares the selection lock. A queued AV
-            # start establishes ordering only. The sampler still requires
-            # a delivered start before reading the recorder.
-            state = selection._selected._events._state
-            return (not selection._terminal_captured and not selection._finished
-                    and (state in ('playing', 'paused') or state == 'waiting' and dispatch.callbacks._startup.pending > 0)
-                    and selection._check_recording())
-
-        with selection._lock:
-            # A snapshot's owner probe can capture a seek while holding
-            # the observer lock. Record the interruption without polling it.
-            if not eligible():
-                return lambda: EventResult.STALE
-            selection._resume_closed = True
-            selection._pending_seek = marker
-
-        def deliver():
-            with selection._lock:
-                if marker.delivered or selection._pending_seek is not marker or not eligible():
-                    return EventResult.STALE
-                marker.delivered = True
-                return EventResult.ACCEPTED
-
-        return deliver
-
     def capture(self, name, *, origins=(), at_ns=None):
         """Supply monotonic capture times for AV start, pause and resume.
 
@@ -224,7 +186,7 @@ class RecordingAdapter:
         if dispatch is None or type(name) is not str:
             return lambda: EventResult.INVALID
         if name == 'onPlayBackSeek':
-            return self._capture_seek(dispatch)
+            return dispatch.callbacks._capture_seek()
         event = {'onAVStarted': 'start', 'onPlayBackPaused': 'pause', 'onPlayBackResumed': 'resume'}.get(name)
         if event and at_ns is not None and not _integer(at_ns):
             # A malformed pause cannot disappear between valid timer pairs.
@@ -278,11 +240,9 @@ class RecordingAdapter:
             coverage.eligible = False
         result = dispatch.sampler.sample()
         if result == EventResult.ACCEPTED:
-            with selection._lock:
-                if selection._pending_seek is not marker:
-                    coverage.eligible = False
-                    return EventResult.STALE
-                selection._pending_seek = None
+            if not dispatch.callbacks._accept_timer(marker):
+                coverage.eligible = False
+                return EventResult.STALE
             seek = seek or marker is not None
             self._observe(dispatch, 'seek' if seek else 'sample', at_ns)
         else:
