@@ -394,12 +394,28 @@ class HomeRemote:
 
     def find_title(self, query):
         """Focus a literal match in the current filtered pin. Repeat to advance and wrap."""
+        return self._find_title(query)
+
+    def find_next(self):
+        """Advance a successful Find in this row without reopening the keyboard."""
+        return self._find_title(None, repeat=True)
+
+    def _find_title(self, query, *, repeat=False):
         if self._busy or self._pending is not None:
             return RemoteView('busy')
         if self._rows is None:
             return RemoteView('closed')
         window = self._window
-        if window is None or not _valid_query(query):
+        if window is None:
+            return RemoteView('invalid')
+        previous = self._find
+        if repeat:
+            if previous is None or not previous.last:
+                return RemoteView('invalid')
+            needle = previous.needle
+        elif _valid_query(query):
+            needle = query.strip().casefold()
+        else:
             return RemoteView('invalid')
         if self._rows._dialog_lock.locked():
             return RemoteView('busy')
@@ -407,8 +423,6 @@ class HomeRemote:
         try:
             focus = self._trail[-1]
             key = window.rows[focus.row].list_id
-            needle = query.strip().casefold()
-            previous = self._find
             if previous is None or previous.needle != needle:
                 previous = _RowFind(needle, (), ())
             header = self._row_header(window, key)

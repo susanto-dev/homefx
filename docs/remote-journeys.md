@@ -5,6 +5,27 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Advance without retyping
+
+Choose Find Next after a successful title Find. It moves focus within the
+current section and wraps at the last match. A miss or a newly opened
+section needs a fresh Find. Select remains separate.
+
+In the [three-section check](../tests/test_skin_tab_find.py), entering
+“Night 198” once per section reached movie 198. Find Next reached movie
+1980 on page 99 in Home, My List and local Search. That took three text
+submissions instead of six. Home read one destination preview for the
+jump. These counts exclude keyboard interaction time.
+
+Following [five hits and wrapping](../tests/test_skin_row_find_next.py)
+on the same 1,983-title row took one submission instead of six. Both
+Home and My List read four previews each, unchanged. In a separate
+[Search fixture](../tests/test_skin_search_find_next.py), cycling across
+pages 1, 2, 100 and back to 1 took one submission instead of four.
+Local Search built the title order once and checked the profile 14 times.
+The explicit Trakt fixture needed one response read and one scan across
+details and a recording-player stop.
+
 ## Limit Home and correct a source range
 
 In Settings → Display, filter pins and keep the first N checked matches

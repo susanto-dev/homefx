@@ -65,3 +65,33 @@ class TabFindTests(TestCase):
         self.assertEqual(self.press('jump', prompt=cancel), TabView('tab', 101))
         self.assertEqual(nested, [TabView('busy', 101)])
         self.case.preview.assert_not_called()
+
+    def test_advance_without_retyping_and_forget_the_match_between_sections(self):
+        def advance():
+            return self.press('find_next', prompt=self.fail, fixture=self.fail)
+
+        self.assertEqual(advance(), TabView('invalid', 101))
+        self.press('jump', prompt=Mock(side_effect=[9, 9]))
+        self.assertEqual(self.press('find', query='Night 198').card, 17)
+        self.case.preview.reset_mock()
+        result = advance()
+        self.assertEqual((result.window.page, result.card), (99, 19))
+        self.assertEqual(self.case.preview.call_count, 1)
+        self.assertEqual(self.press('select').panel.title, 'Night 1980')
+        self.assertEqual(advance().state, 'invalid')
+        self.press('back')
+        for key in ('back', 'right', 'down'):
+            self.press(key)
+        self.tabs.active.find('Night')
+        self.press('select')
+        self.assertEqual(advance().state, 'invalid')
+        self.press('find', query='Night 198')
+        self.assertEqual(advance().focus, 19)
+        for key in ('back', 'back', 'up', 'right', 'down'):
+            self.press(key)
+        self.tabs.active.edit(402, 'Night')
+        self.tabs.active.flush()
+        self.assertEqual(advance().state, 'invalid')
+        self.press('find', query='Night 198')
+        self.assertEqual(advance().card, 19)
+        self.assertEqual(self.press('select').panel.title, 'Night 1980')

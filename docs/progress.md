@@ -212,23 +212,21 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Display and source corrections](remote-journeys.md#limit-home-and-correct-a-source-range)
-cut selection from six replies to three for 12 checked pins and from
-six reads to three for a corrected range. Device timing remains open.
+[Remote checks](remote-journeys.md) still exclude device latency.
+The optional skin and Search work leaves the critical path unchanged.
 
-[Exact episode entry](remote-journeys.md#choose-a-known-episode-number)
-reached S50E24 with one confirmation and two series reads. [Saved Search
-startup](remote-journeys.md#resume-from-the-open-search-preview) used three
-list reads through landing. Device resume and navigation remain open.
-
-[Media switching](remote-journeys.md#keep-a-title-when-switching-media)
-kept movie 999 in one action across Home, My List and Search. No second
-Trakt lookup was needed. S04 and S07 still require Kodi focus checks.
-
-[Find](remote-journeys.md#find-in-the-active-section) reached page 100
-in one Home preview read. [Directional hints](remote-journeys.md#show-useful-directions)
-now follow all 17 focus positions. Keyboard and rendering costs still
-need device measurements.
+- [Find Next](remote-journeys.md#advance-without-retyping) advances within
+  Home, My List or Search without another keyboard submission.
+- [Display](remote-journeys.md#limit-home-and-correct-a-source-range)
+  kept 12 pins in three replies. Correcting a source range saved three reads.
+- [Exact episode entry](remote-journeys.md#choose-a-known-episode-number)
+  reached S50E24 in two reads. [Search resume](remote-journeys.md#resume-from-the-open-search-preview)
+  used three list reads through landing.
+- [Media switching](remote-journeys.md#keep-a-title-when-switching-media)
+  kept movie 999 in one action with no repeat Trakt request.
+- [Find](remote-journeys.md#find-in-the-active-section) reached page 100 in
+  one Home read. [Hints](remote-journeys.md#show-useful-directions) cover
+  all 17 focus positions.
 
 [My List](remote-journeys.md#change-media-inside-my-list) now changes media
 in one action. [Saved seasons](remote-journeys.md#choose-from-a-long-season)

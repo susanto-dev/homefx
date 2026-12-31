@@ -317,16 +317,28 @@ class SearchRemote:
         Repeat the same text for the next hit. A miss preserves the slot
         but disables Select until a new hit or an explicit focus change.
         """
-        return self._turn(self._find_title, query)
+        return self._turn(self._find_title, query, False)
 
-    def _find_title(self, query):
+    def find_next(self):
+        """Advance a successful Find in the current view without another text submission."""
+        return self._turn(self._find_title, None, True)
+
+    def _find_title(self, query, advance):
         if self._details is not None:
             return SearchView('invalid')
         if self._lists is None:
-            if self._state != 'card' or self._empty_lists or not _valid_query(query):
+            if self._state != 'card' or self._empty_lists:
+                return SearchView('invalid')
+            if advance:
+                if self._find is None or self._find.last is None:
+                    return SearchView('invalid')
+                # Reuse the folded text inside its original session. Folding
+                # may have expanded a valid keyboard submission past 128.
+                return self._find_response(self._find.needle)
+            if not _valid_query(query):
                 return SearchView('invalid')
             return self._find_response(query.strip().casefold())
-        view = self._lists.find_title(query)
+        view = self._lists.find_next() if advance else self._lists.find_title(query)
         if view.state == 'invalid':
             return SearchView('invalid')
         if view.state != 'preview':
