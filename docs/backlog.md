@@ -2,7 +2,7 @@
 
 [63.29% · 41 items · 156–280 h](progress.md)
 
-[Skin 50% · 38–72 h](progress.md#cancel-search-and-limit-reads) · [Critical path 35–63 h](progress.md#critical-path)
+[Skin 50% · 38–72 h](progress.md#shorter-remote-journeys) · [Critical path 35–63 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 

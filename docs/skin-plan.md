@@ -945,3 +945,27 @@ Changing a stream during selection withdraws the choice. Missing entries
 clear the previous menu. Returning to an earlier recording requires a
 fresh handle and a new explicit track choice. Supplied links and Cloud
 results never receive local tracks.
+
+### Jump within a preview or season
+
+With a list preview open in My List or local Search, use the optional
+[page picker](../tests/test_skin_list_page_picker.py). Each prompt
+has at most ten choices. From page one of 1,983 synthetic titles, two
+prompts reached page 100 with one preview read and ten profile checks.
+Stepping took 99 Right presses, 99 preview reads and 396 checks. Cancel
+keeps the preview after rechecking access. [Back in Search](../tests/test_skin_search_list_pages.py)
+returns through the list header to the same local card. No pin changes.
+
+On Home or Search show details, the optional [episode ranges](../tests/test_skin_episode_ranges.py)
+narrow the aired episodes in story order, within a season if selected.
+Use actual episode numbers at each end so gaps do not change the target.
+Skip ranges at 25 or fewer choices. Even a single episode requires a
+separate choice. Source selection and Next remain independent.
+
+For 5,000 synthetic episodes in reverse order, reaching the last one
+offered 2, 10 and 10 ranges, then 25 episode labels. Rechecking the
+series after each range raised local snapshot reads from two to five.
+Median selection time across 11 visits rose from 17.0 to 48.9 ms on
+this host. The flat path remains available. These figures exclude input
+time, rendering and network access. Never translate those local checks
+into one service request per prompt.
