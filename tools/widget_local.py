@@ -165,7 +165,7 @@ class WidgetLocal:
             return False
 
     def resume(self, *, edition, duration, as_of, prompt, origins=(), read_trakt=None):
-        """Offer a matching local pause on a fresh recorder. Never seek or write.
+        """Compare a local pause or completion on a fresh recorder. Never seek or write.
 
         Optional read_trakt is a pure local probe of fabricated Activity.
         Return None for explicit absence. Never fetch or refresh from this
@@ -250,7 +250,8 @@ class WidgetLocal:
 
         def checkpoint():
             return restart.read(account, selection._generation, identity.copy(),
-                                fixture, edition, episode_id=episode_id)
+                                fixture, edition, episode_id=episode_id,
+                                include_completion=read_trakt is not None)
 
         def saved():
             nonlocal observation

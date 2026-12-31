@@ -12,6 +12,7 @@ from tools.list_origin import ListOrigin
 from tools.local_restart import LocalRestart
 from tools.native_playback import EventResult
 from tools.reporting_restart import ReportingRestart
+from tools.resume_choice import Activity
 from tools.source_handoff import LocalFixture
 from tools.widget_local import WidgetLocal
 from tools.widget_local_review import WidgetLocalReview
@@ -141,6 +142,69 @@ class TaggedRetirementTests(WidgetDirectoryFixture, TestCase):
         reopened = Recording(self, ListOrigin(self.ref, self.reopen().widget_list(self.ref), 1))
         self.assertNotEqual(reopened.decide()[0], 'resume')
         reopened.prompt.assert_not_called()
+
+    def test_verified_rewatch_after_completion_can_land_then_save_its_own_stop(self):
+        self.finish()
+        self.assertEqual(self.report(), ('watched', True))
+        saved = self.local._path.read_bytes()
+        replay = Recording(self, self.origin)
+        later = NOW + timedelta(minutes=5)
+        progress = Activity(ACCOUNT, 4, self.origin.identity, 'cut', 900, later, 40, True)
+        probe = Mock(return_value=progress)
+        replay.restart.read = Mock(wraps=replay.restart.read)
+        self.assertEqual(replay.decide(as_of=later, read_trakt=probe), ('resume', 40))
+        replay.prompt.assert_called_once()
+        choice, actions, times = replay.prompt.call_args.args
+        self.assertEqual((choice.state, choice.options, actions, times),
+                         ('suggest', (('trakt', 40),), ('beginning', 'cancel'), (('trakt', later),)))
+        replay.position.assert_not_called()
+        replay.position.return_value = 40
+        self.assertTrue(replay.land())
+        self.assertFalse(replay.land())
+        self.assertEqual((replay.restart.read.call_count, probe.call_count), (6, 6))
+        self.assertEqual(self.local._path.read_bytes(), saved)
+        self.assert_pause(None)
+        self.assertEqual(replay.subtitle(), 'selected')
+        replay.track.assert_called_once_with(1, replay.tags[0])
+        replay.position.return_value = 55
+        self.assertEqual(replay.widget.sample(origins=replay.tags), EventResult.ACCEPTED)
+        self.assertEqual(replay.stop()(), EventResult.ACCEPTED)
+        self.assertTrue(replay.save(later + timedelta(seconds=15)))
+        self.assertFalse(self.old.save(STOP))
+        self.assert_pause(55)
+        self.reply.assert_called_once()
+        self.assertEqual(self.calls, [])
+
+    def test_completion_suppresses_older_progress_and_ties_require_a_choice(self):
+        self.finish()
+        self.assertEqual(self.report(), ('watched', True))
+        for stamp in (STOP, NOW, None):
+            with self.subTest(stamp=stamp):
+                replay = Recording(self, self.origin)
+                progress = Activity(ACCOUNT, 4, self.origin.identity, 'cut', 900, stamp, 40, True)
+                replay.prompt.return_value = 'cancel'
+                result = replay.decide(read_trakt=lambda: progress)
+                if stamp == STOP:
+                    self.assertEqual(result, ('completed', None))
+                    replay.prompt.assert_not_called()
+                else:
+                    self.assertEqual(result, ('cancelled', None))
+                    choice = replay.prompt.call_args.args[0]
+                    self.assertEqual((choice.state, choice.options), ('ask', (('trakt', 40),)))
+                self.assertFalse(replay.land())
+                self.assert_pause(None)
+
+    def test_rewatch_cannot_take_over_a_newer_stop_before_landing(self):
+        self.finish()
+        self.assertEqual(self.report(), ('watched', True))
+        replay = Recording(self, self.origin)
+        later = NOW + timedelta(minutes=5)
+        progress = Activity(ACCOUNT, 4, self.origin.identity, 'cut', 900, later, 40, True)
+        self.assertEqual(replay.decide(as_of=later, read_trakt=lambda: progress), ('resume', 40))
+        self.pause(25, later + timedelta(seconds=1))
+        self.assertFalse(replay.land())
+        replay.position.assert_not_called()
+        self.assert_pause(25)
 
     def test_confirmed_partial_stop_cannot_recreate_its_own_pause(self):
         self.finish()

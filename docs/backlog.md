@@ -49,7 +49,7 @@ landing reads. Recheck Cloud rights locally for [provider controls](playback-pla
 and D05 grants after the final Video probe. R9C rehearses [Trakt resume](playback-plan.md#resume-on-supplied-media-and-cloud)
 on both routes. Recheck saved rows and recorder identity before reads, prompts and landing.
 P04 and P05 cover [local stops](playback-plan.md#reopen-a-local-recording-after-restart)
-and [tagged restart](progress.md#restart-a-tagged-video-recording).
+and [rewatch](progress.md#resume-a-rewatch-after-completion).
 Verify landing, subtitles, focus and cancellation on Android.
 [Last-view checks](../tests/test_widget_target.py) block stale history, list,
 subtitle, stop and resume actions after profile changes. Verify offline resume on the Galaxy S23

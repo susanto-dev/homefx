@@ -8,7 +8,8 @@ from unittest.mock import Mock, patch
 import test_widget_completion as fixture
 from tools.local_restart import LocalRestart
 from tools.native_playback import EventResult
-from tools.widget_resume import WidgetProgress, resume_local
+from tools.resume_choice import Activity
+from tools.widget_resume import WidgetProgress, observe_landing, resume_local
 from tools.widget_source import WidgetSource
 
 
@@ -68,6 +69,27 @@ class WidgetRetirementTests(TestCase):
         self.assertEqual(self.report(), ('duplicate', False))
         self.case.outcome.assert_called_once()
         self.assert_reopened(retired=True)
+
+    def test_episode_rewatch_after_completion_needs_a_new_prompt_and_sample(self):
+        self.assertEqual(self.report(), ('watched', False))
+        case = self.case
+        case.source = WidgetSource(4, lambda: False, lambda: 4, account=ACCOUNT)
+        case.dispatch()
+        later = WATCHED + timedelta(minutes=2)
+        view = WidgetProgress(ACCOUNT, 4, case.origin.identity, fixture.FILE, 'cut', 100, later)
+        progress = Activity(ACCOUNT, 4, case.origin.identity, 'cut', 100, later, 12, True)
+        prompt = Mock(return_value=0)
+        result = resume_local(case.source, case.handle, started_ns=0, as_of=later,
+                              read=lambda: view, prompt=prompt, restart=self.checkpoint(),
+                              read_trakt=lambda: progress)
+        self.assertEqual(result, ('resume', 12))
+        prompt.assert_called_once()
+        self.assertEqual(prompt.call_args.args[0].options, (('trakt', 12),))
+        self.assertEqual(case.handle.sample(12, 100)(), EventResult.ACCEPTED)
+        self.assertTrue(observe_landing(case.source, case.handle, 1))
+        self.assertFalse(observe_landing(case.source, case.handle, 2))
+        case.outcome.assert_called_once()
+        case.prompt.assert_not_called()
 
     def test_replaced_recorder_cannot_report_or_retire_a_pause(self):
         fixture.swap_recorder(self.case.source)

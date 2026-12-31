@@ -656,6 +656,8 @@ after consent or before landing. Require the same stop, time and view.
 synthetic Trakt activity for that account and title. Allow local-only
 offers on explicit absence. Reject malformed or changed evidence.
 Prefer the latest rewind or completion. Ask on conflicting clocks.
+On a rewatch, compare the saved completion time with a verified
+Trakt pause. Never use the retired offset or reveal it as a bookmark.
 Recheck before display, after consent and at landing. Bind local,
 supplied and Cloud samples to the original session, callback and
 recorder. A position never authorizes access or a seek.
