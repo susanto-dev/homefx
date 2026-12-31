@@ -26,6 +26,17 @@ class RemoteView:
     row: int | None = None
     card: int | None = None
     panel: DetailsPanel | None = None
+    series: bool = False
+    episode: str = ''
+
+    @property
+    def actions(self):
+        if self.panel is None:
+            return ()
+        actions = ('Choose episode',) if self.series else ()
+        if not self.series or self.episode:
+            actions += ('Choose personal source',)
+        return actions
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -113,14 +124,14 @@ class HomeRemote:
 
     @property
     def panel(self):
-        """Redraw from here after choosing or declining an episode on saved details."""
+        """Use the current token for refresh_details after choosing or declining an episode."""
         return self._details
 
     def _close_panel(self):
         self._details = None
         self._title = None
         self._description = None
-        self._saved = False
+        self._shows_episode = False
         self._episode = None
 
     def _lost(self):
@@ -214,8 +225,21 @@ class HomeRemote:
             if view.state == 'unavailable':
                 return self._lost()
             self._details = DetailsPanel(view.state, self._title, view.label, self._description)
-            self._saved = True
-            return RemoteView('details', self._control, panel=self._details)
+            return self._detail_view()
+        finally:
+            self._busy = False
+
+    def refresh_details(self, panel):
+        """Replace this panel after a choice without dispatching a remote key or a source."""
+        if self._busy or self._pending is not None:
+            return RemoteView('busy')
+        if panel is None or panel is not self._details:
+            return RemoteView('invalid')
+        self._busy = True
+        try:
+            return self._panel()
+        except PlaylistError:
+            return self._lost()
         finally:
             self._busy = False
 
@@ -235,12 +259,12 @@ class HomeRemote:
         try:
             details = self._trail[-1].details
             episode = choose(self._rows, details, read, prompt, **options)
-            if self._saved and details._kind == 'show':
+            self._episode = episode
+            if self._shows_episode:
                 # Even a decline retires the previous episode and its label.
                 self._panel()
             elif episode is None:
                 details.return_focus(self._rows)
-            self._episode = episode
             return self._episode is not None
         except PlaylistError:
             self._lost()
@@ -410,18 +434,36 @@ class HomeRemote:
         return self._display(window)
 
     def _panel(self):
-        # The panel itself reopens this exact card under the profile guard.
-        panel = details_panel(self._rows, self._trail[-1].details)
-        if panel.state == 'unavailable':
+        details = self._trail[-1].details
+        panel = None
+
+        def project():
+            nonlocal panel
+            panel = details_panel(self._rows, details)
+            return panel.state != 'unavailable'
+
+        if self._episode is not None:
+            # A profile probe during the redraw can also withdraw the series.
+            if self._episode.identity(self._rows, details, final_check=project) is None:
+                raise PlaylistError('selection_lost')
+        elif not project():
             raise PlaylistError('selection_lost')
         self._details = panel
         # Saved refresh revalidates this immutable catalogue revision. Never
         # copy labels back from the caller's display object.
         self._title = panel.title
         self._description = panel.description
-        self._saved = False
-        self._episode = None
-        return RemoteView('details', self._control, panel=panel)
+        return self._detail_view()
+
+    def _detail_view(self):
+        # Both ordinary and saved details just verified this exact choice.
+        self._shows_episode = self._episode is not None
+        label = ''
+        if self._shows_episode:
+            season, number = self._episode._episode[:2]
+            label = f'S{season}E{number}'
+        return RemoteView('details', self._control, panel=self._details,
+                          series=self._trail[-1].details._kind == 'show', episode=label)
 
     def _move(self, key, window):
         focus = self._trail[-1]
