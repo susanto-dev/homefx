@@ -6,6 +6,9 @@
 
 ## Owner rulings and next work
 
+- **S03, S06, S07** — Repeat the [mixed-list and Search cases](progress-workloads.md#fewer-prompts-on-long-lists)
+  on hardware. Count remote presses separately from dialog replies and
+  check focus after a held Right key and a confirmed successor stop.
 - **P01, S04, S07** — Compare [compact and default menus](progress-workloads.md#remote-list-and-source-choices)
   on a remote. Include early choices and cancellation alongside the last choice.
   Verify actual focus before selecting a title or source.

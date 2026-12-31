@@ -522,3 +522,41 @@ used one read per group. The first simulated match arrived at 4 ms and
 the menu at 100 ms, including the failed Cloud check. Choosing Supplied
 alone used one 6 ms fixture read. No dialog time entered these totals.
 These counts do not establish a Kodi key binding or network latency.
+
+## Fewer prompts on long lists
+
+In Settings → Display, combine a name or creator filter with Mixed,
+Movies only or Series only. All includes empty lists. Show matches adds
+to the checked rows, Only matches replaces them and Hide matches removes
+them. Review the count and Apply, then Save separately. The saved layout
+contains the choices in pin order. Future list changes never run the filter.
+
+The [100-pin rehearsal](../tests/test_skin_display_composition.py) uses
+25 lists of each type with deliberately similar labels. Selecting only
+mixed lists took three dialog replies and seven profile probes, down from
+36 replies and 40 probes for clearing, paging, checking and applying.
+Both paths read two sets of headers and zero title previews. These are
+dialog replies, not physical button counts.
+
+In [local Search](../tests/test_skin_search_boundary.py), hold Right on
+the final card of a full page. An empty next page leaves the card selected.
+One integer remembers the result count for this local query and filter.
+Each press still checks profile access and list withdrawal. A miss several
+pages ahead cannot establish the end. Editing or leaving Search drops the
+count. No title history is saved.
+
+For each of 101 fresh searches for “night”, use 9,980 distinct matching
+movies split into lists of 2,000 with a shorter last list. Time five Right
+events starting on page 499, slot 20. The median fell from 23.32 to 1.19 ms
+on the development host, with one title scan instead of ten. Separately,
+cancel the first page prompt five times from page one. The median fell
+from 8.78 to 1.31 ms with one count instead of five. Neither case reads
+Trakt. Timings exclude setup, rendering and human input.
+
+For [saved Next](../tests/test_skin_saved_next.py), confirm S2E1 after
+S1E2 completes. The original Search pin survives the confirmation. The
+first journey uses one pin choice, three guarded list reads and one source
+read. Stop at 1:23, reopen via an explicit Trakt fixture alias and check
+the independent resume landing. Return to the alias, then Back to Search
+Trakt and Up to the local card. A manual episode choice needs its own
+pin even for S2E1. This uses a recording player and fabricated titles.

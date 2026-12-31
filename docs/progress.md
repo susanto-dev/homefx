@@ -23,6 +23,14 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Keep the selected list
+
+[Display, Search and saved Next](progress-workloads.md#fewer-prompts-on-long-lists)
+reduce mixed-list replies from 36 to three, avoid repeated scans at the
+last card and carry the chosen pin into a confirmed successor. S03, S06
+and S07 still need device storage, timing and return checks. Hours and
+dependencies hold.
+
 ### Choosing from a long menu
 
 [Remote list and source choices](progress-workloads.md#remote-list-and-source-choices)
