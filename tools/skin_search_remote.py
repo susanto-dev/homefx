@@ -74,8 +74,11 @@ class SearchRemote:
         return self._panel
 
     def _clear(self):
-        self._leave_lists()
         self._typing.cancel()
+        self._clear_display()
+
+    def _clear_display(self):
+        self._leave_lists()
         self._state = 'input'
         self._page = self._local_card = self._card_view = None
         self._index = self._remaining = 0
@@ -93,7 +96,7 @@ class SearchRemote:
         """Discard earlier cards and queue only the latest local edit."""
         if self.busy or self._state == 'closed':
             return False
-        self._clear()
+        self._clear_display()
         self._typing.edit(control, query)
         return True
 
