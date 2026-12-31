@@ -746,3 +746,34 @@ The current Search panel can explicitly request a verified saved position
 from the same editor. The new panel replaces the old one. Returning to
 the card retires both. Supply query_label for display and keep the raw
 query for keyboard edits only. Neither value is saved.
+
+### Find and position a list
+
+From a completed local title search, use matching_lists to look for the
+same text in list names and creators. This separate local action respects
+the movie or series filter. It opens no title previews until Select.
+A creator can match even if no title matches. Back checks the earlier
+card again. An empty match cannot send a Trakt request on Select.
+Use My List for explicit pinning. Changing text closes the list preview.
+
+In Settings, [reorder](../tests/test_skin_order.py) can filter to pin 99,
+select it, preview First and apply. Hidden rows keep their visibility
+and count toward absolute destinations. Cancel discards the preview.
+A separate Save persists the staged order. A profile switch or a missing
+pin during the edit prevents applying an outdated position.
+
+The [header rehearsal](../tests/test_skin_list_remote.py) now reuses one
+local set of headers while the section stays open. The two paths to the
+100th list described above each scan headers once when access is stable.
+The 14-key route still makes 28 profile checks, the 103-key route 206.
+Each reads one preview. A withdrawal requires a fresh lookup by list ID.
+Leaving the section clears the headers and query.
+
+Three alternating CPython 3.12.14 trials against 7fccea5 used 101 CPU
+timings and five separate peak samples per route, including closing the
+section. With 100 mixed lists of 100 titles, the single-step median
+fell from 3.734–5.411 to 0.677–1.034 ms. Jumps fell from 0.453–0.697
+to 0.239–0.393 ms. Both incremental peaks fell from 8,230 to 7,714
+bytes. Fixture construction, storage and rendering were excluded.
+Moving pin 99 to first took four dialog replies, at most two header
+scans and no previews. The four replies exclude text entry and Save.

@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from tools.skin_episodes import choose_episode
+from tools.skin_list_remote import ListRemote
 from tools.skin_local_progress import saved_search_panel
 from tools.skin_playlists import PlaylistError
 from tools.skin_restart import SavedHome
@@ -44,7 +45,7 @@ class SearchRemote:
         self._typing = TypingSearch(rows)
         self._rows = rows
         self._busy = False
-        self._pending = None
+        self._pending = self._lists = None
         self._clear()
 
     def __reduce__(self):
@@ -59,6 +60,7 @@ class SearchRemote:
         return self._busy or self.pending
 
     def _clear(self):
+        self._leave_lists()
         self._typing.cancel()
         self._state = 'input'
         self._page = self._local_card = None
@@ -132,7 +134,56 @@ class SearchRemote:
         page, index = restored
         return self._show(page, index=index)
 
+    def _leave_lists(self):
+        if self._lists is not None:
+            self._lists.close()
+            self._lists = None
+        self._empty_lists = False
+
+    def matching_lists(self):
+        """Explicit local list/creator search from the current local title query."""
+        return self._turn(self._open_lists)
+
+    def _open_lists(self):
+        page = self._page
+        if (self._empty_lists or self._lists is not None or page is None or page.source != 'local'
+                or self._details is not None):
+            return SearchView('invalid')
+        page._origin.check(self._rows)
+        self._lists = ListRemote.for_search(self._rows, page.query, page.control)
+        return self._list_key('down')
+
+    def _list_key(self, key):
+        if key == 'refresh':
+            return SearchView('invalid')
+        view = self._lists.press(key)
+        if view.state in ('list', 'preview'):
+            return view
+        self._leave_lists()
+        if view.state == 'empty':
+            self._empty_lists = True
+            return SearchView('empty_lists')
+        if view.state != 'filter':
+            raise PlaylistError('selection_lost')
+        return self._restore_titles()
+
+    def _restore_titles(self):
+        self._empty_lists = False
+        # Back or Up returns to the same local title. Re-read because a
+        # withdrawal can shift the index or remove the original match.
+        page = self._typing.local_page(self._page.page)
+        if self._page.cards:
+            card = self._page.cards[self._index]
+            if card not in page.cards:
+                raise PlaylistError('selection_lost')
+            return self._show(page, self._state, page.cards.index(card))
+        return self._show(page, self._state)
+
     def _navigate(self, key, fixture):
+        if self._empty_lists:
+            return self._restore_titles() if key in ('back', 'up') else SearchView('empty_lists')
+        if self._lists is not None:
+            return self._list_key(key)
         page, state, index = self._page, self._state, self._index
         if page is None:
             if key == 'back':

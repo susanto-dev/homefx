@@ -23,6 +23,14 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Large list navigation
+
+[Find and position a list](skin-plan.md#find-and-position-a-list) covers
+local creator matches, moving a distant pin and returning from preview.
+Repeated jumps to the last of 100 lists now need one header scan instead
+of 12. The S02, S03 and S06 estimates hold pending permission checks,
+device storage and hardware measurements. No dependency changed.
+
 ### Four-tab remote navigation
 
 [One remote model](skin-plan.md#move-between-four-tabs) connects Home,

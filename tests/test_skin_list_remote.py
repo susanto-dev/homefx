@@ -101,6 +101,68 @@ class ListRemoteTests(TestCase):
         self.catalogue.revoke(2)
         self.assertEqual(self.keys('back'), ListView('selection_lost', 301))
 
+    def test_withdrawal_on_last_arrow_probe_rebuilds_the_visible_page(self):
+        self.keys('down', 'down')
+        self.probe.reset_mock()
+
+        def withdraw():
+            if self.probe.call_count == 2:
+                self.catalogue.revoke(2)
+            return ('viewer', 1)
+
+        self.probe.side_effect = withdraw
+        moved = self.keys('down')
+        self.assertEqual(moved.focus, 1)
+        self.assertEqual(moved.labels, ('Stories · guest · Public', '(B)＄INFO(secret) · viewer · Private · Yours'))
+        self.assertEqual(self.keys('select').preview.cards, (('show', 1, 'Cove'),))
+
+    def test_header_movement_cannot_display_a_neighbour_after_loss(self):
+        self.keys('down', 'down', 'down')
+        self.catalogue.revoke(2)
+        self.assertEqual(self.keys('right'), ListView('selection_lost', 301))
+        self.assertEqual(len(self.keys('down').labels), 2)
+        self.probe.side_effect = [('viewer', 1), ('viewer', 2)]
+        self.assertEqual(self.keys('down'), ListView('selection_lost', 301))
+
+    def test_same_size_refresh_during_cached_navigation_discards_the_page(self):
+        self.keys('down', 'down')
+        fresh = PlaylistCatalogue('viewer', 1, tuple(reversed(self.lists)), self.probe)
+
+        def refresh():
+            self.probe.side_effect = None
+            self.rows.refresh(fresh)
+            return ('viewer', 1)
+
+        self.probe.side_effect = refresh
+        self.assertEqual(self.keys('down'), ListView('selection_lost', 301))
+        self.assertTrue(self.keys('down').labels[0].endswith('Private · Yours'))
+
+    def test_search_filters_by_creator_and_media_before_preview_without_pinning(self):
+        for control, expected in ((103, 2), (401, 2), (402, 1), (403, 1)):
+            with self.subTest(control=control):
+                self.remote = ListRemote.for_search(self.rows, ' VIEWer ', control)
+                headers = self.keys('down')
+                self.assertEqual(len(headers.labels), expected)
+                preview = self.keys('select').preview
+                kind = 'show' if control == 403 else 'movie'
+                self.assertEqual(preview.cards[0][0], kind)
+                self.assertEqual(self.remote.pin(preview), ListView('invalid'))
+                self.assertEqual(self.keys('back'), headers)
+                self.assertEqual(self.keys('back').state, 'filter')
+                self.assertEqual(self.keys('down'), ListView('closed'))
+        self.assertEqual(self.rows.settings(), ())
+
+    def test_search_rejects_invalid_inputs_and_stale_entry(self):
+        for query, control in (('', 401), ('  ', 401), ('x' * 129, 401), ('a\nb', 401),
+                               (None, 402), ('Stories', 301), ('Stories', 401.0)):
+            with self.assertRaises(PlaylistError):
+                ListRemote.for_search(self.rows, query, control)
+        self.probe.assert_not_called()
+        self.remote = ListRemote.for_search(self.rows, 'Stories', 401)
+        self.rows.refresh(PlaylistCatalogue('viewer', 1, self.lists, self.probe))
+        self.assertEqual(self.keys('down'), ListView('selection_lost', 301))
+        self.assertEqual(self.keys('down'), ListView('closed'))
+
     def test_withdrawal_during_final_preview_probe_discards_every_label(self):
         self.keys('down', 'down')
         self.probe.reset_mock()
@@ -164,8 +226,11 @@ class ListRemoteTests(TestCase):
         self.assertEqual(self.remote.pin(next_page).state, 'closed')
 
     def test_last_of_one_hundred_lists_by_single_steps_and_page_steps(self):
-        items = tuple(Title('movie', i, f'Movie {i}') for i in range(1, 101))
-        lists = tuple(Playlist(i, f'List {i}', 'viewer', True, items) for i in range(1, 101))
+        def items(number):
+            return tuple(Title('show' if i % 2 else 'movie', i, f'Title {i}')
+                         for i in range((number - 1) * 100 + 1, number * 100 + 1))
+
+        lists = tuple(Playlist(i, f'List {i}', 'viewer', True, items(i)) for i in range(1, 101))
         for key, steps in (('down', 99), ('right', 10)):
             self.open_lists(lists)
             self.probe.reset_mock()
@@ -175,10 +240,18 @@ class ListRemoteTests(TestCase):
                 self.assertEqual((selected.page, selected.focus, len(selected.labels)), (10, 9, 10))
                 self.assertTrue(selected.labels[9].startswith('List 100 ·'))
                 pages.assert_not_called()
-                self.assertEqual(headers.call_count, 1 + steps)
+                headers.assert_called_once()
                 self.assertEqual(self.probe.call_count, 2 * (1 + steps))
-                self.assertEqual(len(self.keys('select').preview.cards), 20)
+                cards = self.keys('select').preview.cards
+                self.assertEqual(len(cards), 20)
+                self.assertEqual(cards[0], ('show', 9901, 'Title 9901'))
                 pages.assert_called_once_with(100, 'all', page=1)
                 self.assertEqual(self.keys('back'), selected)
-                self.assertEqual((headers.call_count, pages.call_count), (2 + steps, 1))
+                self.assertEqual((headers.call_count, pages.call_count), (1, 1))
                 self.assertEqual(self.probe.call_count, 2 * (2 + steps) + 4)
+                earlier = self.keys('left')
+                self.assertEqual((earlier.page, earlier.focus), (9, 9))
+                self.assertTrue(earlier.labels[9].startswith('List 90 ·'))
+                self.assertEqual(self.keys('down', 'up'), earlier)
+                self.assertEqual(self.keys('right'), selected)
+                headers.assert_called_once()

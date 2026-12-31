@@ -126,3 +126,16 @@ class TabTests(TestCase):
             self.assertEqual(self.press('back', 'up').card, 1)
             self.assertEqual(self.press('back', 'back'), TabView('tab', 103))
             self.assertEqual(scan.call_count, 1)
+
+    def test_display_can_stage_a_far_move_then_save_explicitly(self):
+        for item in self.items:
+            self.editor.rows.pin(item.id)
+        self.editor.save()
+        actions = iter((('filter', 'List 99'), 99, 'first', 'apply'))
+        self.assertEqual(self.tabs.reorder(lambda _: next(actions)), 'invalid')
+        self.press('left', 'down')
+        self.assertEqual(self.tabs.reorder(lambda _: next(actions)), 'changed')
+        self.assertEqual(self.reopen().rows.home()[0].id, 1)
+        self.assertTrue(self.tabs.save())
+        self.assertEqual(self.reopen().rows.home()[0].id, 99)
+        self.assertEqual(self.press('up', 'right', 'down').window.rows[0].list_id, 99)

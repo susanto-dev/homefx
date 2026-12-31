@@ -51,13 +51,32 @@ class ListRemote:
         self._rows = rows
         self._control = 102
         self._busy = False
+        self._query = ''
         self._clear()
+
+    @classmethod
+    def for_search(cls, rows, query, control):
+        """Open a preview-only search. Leaving the results ends this interaction."""
+        filters = {103: 301, 401: 301, 402: 302, 403: 303}
+        if (type(control) is not int or control not in filters or type(query) is not str
+                or len(query) > 128 or not query.isprintable() or not query.strip()):
+            raise PlaylistError('invalid_search')
+        remote = cls(rows)
+        remote._revision = rows.revision
+        remote._query = query
+        remote._control = filters[control]
+        return remote
 
     def __reduce__(self):
         raise TypeError('noncopyable_remote')
 
     def _clear(self):
-        self._revision = self._selected = None
+        if self._query:
+            self._rows = None
+            self._query = ''
+        self._revision = None
+        self._entries = self._labels = ()
+        self._remaining = self._index = 0
         self._preview = self._display = None
         self._page = 0
 
@@ -89,16 +108,16 @@ class ListRemote:
         self._busy = True
         try:
             if key == 'pin':
-                if preview is None or preview is not self._display:
+                if self._query or preview is None or preview is not self._display:
                     return ListView('invalid')
                 self._preview.pin(self._rows)
                 self._revision = self._rows.revision
                 self._preview = self._display = None
                 return ListView('pinned', self._control)
-            if self._selected is None:
-                return self._menu(key)
-            if self._revision is not self._rows.revision:
+            if self._revision is not None and self._revision is not self._rows.revision:
                 raise PlaylistError('stale')
+            if not self._entries:
+                return self._menu(key)
             if self._page:
                 if key != 'back':
                     return self._open(key)
@@ -118,6 +137,9 @@ class ListRemote:
             self._busy = False
 
     def _menu(self, key):
+        if self._query and key not in ('down', 'select'):
+            self._clear()
+            return ListView('filter', self._control)
         if self._control == 102:
             if key in ('left', 'right'):
                 self._clear()
@@ -136,33 +158,48 @@ class ListRemote:
             self._control = 301 + (self._control - 301 + step) % 5
         return ListView('filter', self._control)
 
-    def _headers(self, key=None):
+    def _load_headers(self):
+        # Count before filtering. A withdrawal during the read may cause an
+        # extra refresh on the next key, but can never bless a stale tuple.
+        self._remaining = self._rows._snapshot()._remaining()
         visibility = {304: 'public', 305: 'private'}.get(self._control, 'all')
-        entries = self._rows.playlists(visibility=visibility)
+        entries = self._rows.playlists(self._query, visibility=visibility)
         if self._control == 302:
             entries = tuple(row for row in entries if row.movies)
         elif self._control == 303:
             entries = tuple(row for row in entries if row.shows)
-        index = 0
-        if self._selected is not None:
-            index = next((i for i, row in enumerate(entries) if row.id == self._selected.id), None)
-            if index is None:
+        if self._entries:
+            selected = self._entries[self._index].id
+            self._index = next((i for i, row in enumerate(entries) if row.id == selected), None)
+            if self._index is None:
                 raise PlaylistError('selection_lost')
-            if index == 0 and key == 'up':
-                self._clear()
-                return ListView('filter', self._control)
-            step = {'up': -1, 'down': 1, 'left': -10, 'right': 10}.get(key, 0)
-            index = max(0, min(index + step, len(entries) - 1))
-        if not entries:
-            return ListView('empty', self._control)
         self._revision = self._rows.revision
-        self._selected = entries[index]
-        start = index // 10 * 10
-        labels = tuple(_label(row) for row in entries[start:start + 10])
-        return ListView('list', self._control, labels, index - start, page=index // 10 + 1)
+        self._entries = entries
+        self._labels = ()
+
+    def _headers(self, key=None):
+        # Within one Home revision this immutable catalogue can only shrink.
+        # Keep both profile probes even when the visible page hasn't changed.
+        if (not self._entries
+                or self._rows._read(lambda source: source._checked_remaining()) != self._remaining):
+            self._load_headers()
+        if not self._entries:
+            self._clear()
+            return ListView('empty', self._control)
+        if self._index == 0 and key == 'up':
+            self._clear()
+            return ListView('filter', self._control)
+        step = {'up': -1, 'down': 1, 'left': -10, 'right': 10}.get(key, 0)
+        index = max(0, min(self._index + step, len(self._entries) - 1))
+        page, focus = divmod(index, 10)
+        if not self._labels or page != self._index // 10:
+            start = page * 10
+            self._labels = tuple(_label(row) for row in self._entries[start:start + 10])
+        self._index = index
+        return ListView('list', self._control, self._labels, focus, page=page + 1)
 
     def _open(self, key):
-        row = self._selected
+        row = self._entries[self._index]
         kind = {302: 'movie', 303: 'show'}.get(self._control, 'all')
         count = {'movie': row.movies, 'show': row.shows, 'all': row.movies + row.shows}[kind]
         step = {'left': -1, 'right': 1}.get(key, 0)

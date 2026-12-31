@@ -2,7 +2,7 @@
 
 [63.25% · 41 items · 157–283 h](progress.md)
 
-[Skin 48.33% · 39–75 h](progress.md#four-tab-remote-navigation) · [Critical path 36–65 h](progress.md#critical-path)
+[Skin 48.33% · 39–75 h](progress.md#large-list-navigation) · [Critical path 36–65 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 
