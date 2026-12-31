@@ -204,6 +204,14 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+### Choose a title or start over
+
+[S07](progress-workloads.md#choose-a-visible-title-without-typing)
+reaches the last visible title in two replies without typing.
+[P05](progress-workloads.md#restart-a-recording-from-zero) checks a
+fresh rewatch after a saved landing. Real remote input and callback
+timing remain open, so estimates and dependencies hold.
+
 ### Find a title inside a list
 
 [S06](progress-workloads.md#open-one-row-among-100-pins) returns two
