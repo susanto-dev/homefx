@@ -12,9 +12,9 @@ from tools.skin_subtitles import SubtitleView, search_subtitles, select_subtitle
 class TabVideo:
     """One recorder per tab bar. Never infer a callback from a file or title."""
 
-    def __init__(self, tabs, cancelled, *, tracks=None):
+    def __init__(self, tabs, cancelled, *, tracks=None, track_fixtures=None):
         self._tabs = tabs
-        self._source = SkinSource(tabs._editor.rows, cancelled, tracks=tracks)
+        self._source = SkinSource(tabs._editor.rows, cancelled, tracks=tracks, track_fixtures=track_fixtures)
 
     def __reduce__(self):
         raise TypeError('noncopyable_video')

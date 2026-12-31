@@ -10,6 +10,7 @@ from tools.skin_details import CardDetails
 from tools.skin_episodes import EpisodeChoice
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
+from tools.skin_tracks import TrackCatalogue
 from tools.skin_unified_search import SearchDetails
 from tools.source_discovery import SourceDiscovery
 from tools.widget_subtitles import TrackRecorder
@@ -44,11 +45,11 @@ def _retained(rows, selection):
 class SkinSource:
     """Share the same handoff across selections. Retain the callback at dispatch.
 
-    An optional stream fixture belongs to the first accepted local title and
-    file, including replays of that pair. Other recordings have no tracks.
+    Use tracks for the first accepted local title and file, including replays.
+    Alternatively, pass a tuple of LocalTracks as track_fixtures for exact pairs.
     """
 
-    def __init__(self, rows, cancelled, *, clock=monotonic_ns, tracks=None):
+    def __init__(self, rows, cancelled, *, clock=monotonic_ns, tracks=None, track_fixtures=None):
         if type(rows) is not HomeRows or not callable(cancelled):
             raise PlaylistError('invalid_source')
         self._rows = rows
@@ -56,6 +57,12 @@ class SkinSource:
         self._scope = rows._snapshot()._scope
         self._lock = rows._dialog_lock
         self._return = None
+        self._track_catalogue = None
+        if track_fixtures is not None:
+            if tracks is not None:
+                raise PlaylistError('conflicting_track_fixtures')
+            self._track_catalogue = TrackCatalogue(track_fixtures)
+            tracks = ()
         self._recorder = FixtureRecorder() if tracks is None else TrackRecorder(tracks)
         self._track_target = None
         self._media = FixtureRecorder()
@@ -287,9 +294,14 @@ class SkinSource:
                 supplied=guarded('supplied', supplied), cloud=guarded('cloud', cloud), picker=pick)
             if status == 'accepted':
                 handle = self.media_callbacks if self.media_callbacks is not previous else self.local_callbacks
-                if (handle is self.local_callbacks and type(recorder) is TrackRecorder
-                        and self._track_target is None):
-                    self._track_target = title.copy(), handle._selection._selected._fixture
+                if handle is self.local_callbacks and type(recorder) is TrackRecorder:
+                    target = title.copy(), handle._selection._selected._fixture
+                    if self._track_catalogue is not None:
+                        # Replace even on a miss, keeping the same recorder and request history.
+                        recorder.tracks = self._track_catalogue.streams(*target)
+                        self._track_target = target if recorder.tracks else None
+                    elif self._track_target is None:
+                        self._track_target = target
                 self._return = handle, selection
             return status
         except Exception:
