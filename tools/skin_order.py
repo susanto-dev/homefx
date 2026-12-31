@@ -1,4 +1,4 @@
-"""Preview one long-distance move in the offline Settings editor."""
+"""Preview long-distance moves in the offline Settings editor."""
 from dataclasses import dataclass
 
 from tools.skin_playlists import PlaylistError, _identifier
@@ -8,12 +8,13 @@ from tools.skin_view import _plain
 
 @dataclass(frozen=True, slots=True, repr=False)
 class OrderPage:
-    """Up to ten (ID, label, visible, absolute position) entries and the selected ID."""
+    """Up to ten (ID, label, visible, position in this scope) entries and the selected ID."""
     items: tuple
     page: int
     matches: int
     total: int
     selected: int | None
+    visible_only: bool = False
 
     def __reduce__(self):
         raise TypeError('private_page')
@@ -26,10 +27,19 @@ def _preview(rows, pins, marker, prompt):
         for row, _ in pins
     }
     visibility = {row.id: visible for row, visible in pins}
-    order = list(labels)
+    draft = list(labels)
+    visible_only = False
+    order = draft
     selected = None
     positions = range(len(order))
     page = 1
+
+    def layout():
+        if not visible_only:
+            return order
+        moved = iter(order)
+        return [next(moved) if visibility[key] else key for key in draft]
+
     while True:
         start = (page - 1) * 10
         items = tuple((order[i], labels[order[i]], visibility[order[i]], i + 1)
@@ -37,13 +47,16 @@ def _preview(rows, pins, marker, prompt):
         if not source.current() or rows.revision is not marker or not source._retains_all(rows._pins):
             return None
         try:
-            reply = prompt(OrderPage(items, page, len(positions), len(order), selected))
+            reply = prompt(OrderPage(items, page, len(positions), len(order), selected, visible_only))
         except Exception:
             return None
         pair = type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
         if selected is not None:
             if type(reply) is str and reply == 'apply':
-                return order
+                return layout()
+            if type(reply) is str and reply == 'another':
+                selected = None
+                continue
             if type(reply) is str and reply in ('first', 'last'):
                 position = 1 if reply == 'first' else len(order)
             elif pair and reply[0] == 'position' and type(reply[1]) is int and 1 <= reply[1] <= len(order):
@@ -57,6 +70,12 @@ def _preview(rows, pins, marker, prompt):
             selected = reply
             positions = range(len(order))
             page = order.index(selected) // 10 + 1
+        elif type(reply) is str and reply in ('visible_only', 'all_pins'):
+            draft = layout()
+            visible_only = reply == 'visible_only'
+            order = [key for key in draft if visibility[key]] if visible_only else draft
+            positions = range(len(order))
+            page = 1
         elif pair and reply[0] == 'filter':
             text = reply[1]
             if type(text) is not str or len(text) > 128 or not text.isprintable():
@@ -96,7 +115,9 @@ def edit_order(editor, prompt):
     """Filter or page to a pin, then reply with its displayed ID.
 
     Preview 'first', 'last' or ('position', n) counting from one across
-    all pins, including hidden ones. 'apply' stages the preview. Back
+    all pins by default. Before selection, 'visible_only' limits moves
+    to visible slots and 'all_pins' restores absolute positions. Reply
+    'another' to select another row. 'apply' stages the whole preview. Back
     or invalid input cancels. Only a separate editor.save() persists it.
     """
     if type(editor) is not SavedHome or not callable(prompt):
