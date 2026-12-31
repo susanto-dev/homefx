@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 
 from tools.skin_artwork import Artwork, artwork
 from tools.skin_episodes import choose_episode
+from tools.skin_folder import _visit_preview
 from tools.skin_list_remote import ListRemote, _pick_page, _title_slot
 from tools.skin_local_progress import saved_search_panel
 from tools.skin_saved_pin import choose_pin
@@ -263,6 +264,32 @@ class SearchRemote:
     def matching_lists(self):
         """Explicit local list/creator search from the current local title query."""
         return self._turn(self._open_lists)
+
+    def visit_folder(self, *, snapshot, read_list, show):
+        """Explicitly visit a Home pin from the open local list preview.
+
+        The list must also be saved in Video. Back keeps the preview page,
+        Find state and original title query. No pin or source is created.
+        """
+        return self._turn(self._visit_folder, snapshot, read_list, show)
+
+    def _visit_folder(self, snapshot, read_list, show):
+        lists = self._lists
+        if (lists is None or self._details is not None or lists._preview is None
+                or not all(map(callable, (snapshot, read_list, show)))):
+            return SearchView('invalid')
+        preview = lists._preview
+        if (preview._revision is not self._rows.revision or preview._list_id != lists._entries[lists._index].id
+                or preview._kind != _FILTERS[self._page.control] or preview._page != lists._page):
+            raise PlaylistError('selection_lost')
+        if not self._rows._pins.get(preview._list_id):
+            return SearchView('invalid')
+        result = _visit_preview(self._rows, preview, snapshot, read_list, show)
+        if result.state == 'busy':
+            return SearchView('busy')
+        if result.state != 'ready':
+            raise PlaylistError('selection_lost')
+        return lists._show_preview(preview, preview._page)
 
     def find_title(self, query):
         """Search only the open list preview, leaving the original title query intact."""
