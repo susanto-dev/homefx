@@ -299,23 +299,47 @@ class WidgetLocal:
         # callback can still arrive, but another menu cannot take this slot.
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins)
 
+    def take_continue_details(self, read, *, requested, origins=()):
+        """Instead of take_focus, reopen just the original read-only Continue detail.
+
+        Supply widget_continue_details(source_ref, item_ref) bound to the
+        original synthetic folder. Return its single guarded view, or None.
+        The display must still invoke the guard before using the view. Never
+        retry a failed detail through the full feed or infer a seek offset.
+        """
+        if requested is not True or not callable(read):
+            return None
+        tagged = self._menu.local_adapter
+        return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, True)
+
     @staticmethod
-    def _refresh(adapter, read, origins):
+    def _refresh(adapter, read, origins, details=False):
         dispatch = adapter._resolve(origins)
         if dispatch is None or not dispatch.callbacks.terminal_accepted or not adapter._attached(dispatch):
             return None
         session = adapter.session
         origin = session._origin
-        if origin is None or session._pending is not None:
+        if origin is None or session._pending is not None or details and type(origin) is not ContinueOrigin:
             return None
 
         def retained():
             return session._returnable(dispatch.selection) and adapter._attached(dispatch)
 
         source = origin._source
+        result = None
         try:
-            result = read(*_arguments(origin)) if retained() and _current(origin, retained) else None
+            if retained() and _current(origin, retained):
+                args = (source, origin._item[0]) if details else _arguments(origin)
+                result = read(*args)
+                if details and (type(result) is not dict or type(result.get('items')) is not list
+                                or len(result['items']) != 1):
+                    result = None
         except Exception:
             # Spend the return without exposing private fixture errors.
             result = None
-        return adapter.return_index(source, result, origins=origins)
+        index = adapter.return_index(source, result, origins=origins)
+        if details:
+            # The adapter checks both views and the exact item reference,
+            # title and episode coordinates under the same return reservation.
+            return result if index == 0 else None
+        return index
