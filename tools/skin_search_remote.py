@@ -1,6 +1,7 @@
 """Single-threaded offline remote for one transient Search interaction."""
 from dataclasses import dataclass, replace
 
+from tools.skin_artwork import Artwork, artwork
 from tools.skin_episodes import choose_episode
 from tools.skin_list_remote import ListRemote, _pick_page
 from tools.skin_local_progress import saved_search_panel
@@ -73,7 +74,7 @@ class SearchRemote:
         self._leave_lists()
         self._typing.cancel()
         self._state = 'input'
-        self._page = self._local_card = None
+        self._page = self._local_card = self._card_view = None
         self._index = self._remaining = 0
         self._details = self._panel = self._episode = None
 
@@ -94,6 +95,33 @@ class SearchRemote:
 
     def flush(self):
         return self._turn(self._flush)
+
+    def artwork(self, view, *, read, cancelled):
+        """Decorate only the latest focused title page, without repeating the search."""
+        if self.busy:
+            return Artwork('busy')
+        if self._state == 'closed':
+            return Artwork('closed')
+        if view is None or view is not self._card_view:
+            return Artwork('stale')
+        page = self._page
+        if not self._rows._dialog_lock.acquire(blocking=False):
+            return Artwork('busy')
+
+        def current():
+            try:
+                page._origin.check(self._rows)
+                remaining = self._rows._read(lambda source: source._checked_remaining())
+            except PlaylistError:
+                return False
+            return view is self._card_view and remaining == self._remaining
+
+        self._busy = True
+        try:
+            return artwork(page.cards, self._index, read, cancelled, current)
+        finally:
+            self._busy = False
+            self._rows._dialog_lock.release()
 
     def _flush(self):
         if self._page is not None:
@@ -180,8 +208,10 @@ class SearchRemote:
         self._page, self._state, self._index = page, state, index
         self._remaining = self._rows._snapshot()._remaining()
         self._details = self._panel = self._episode = None
-        return SearchView(state, page.query, page.control, page.source, page.page,
+        view = SearchView(state, page.query, page.control, page.source, page.page,
                           page.cards, index if state == 'card' else None)
+        self._card_view = view if state == 'card' else None
+        return view
 
     def _local_return(self, page):
         index = 0
@@ -215,6 +245,7 @@ class SearchRemote:
             return SearchView('invalid')
         page._origin.check(self._rows)
         self._lists = ListRemote.for_search(self._rows, page.query, page.control)
+        self._card_view = None
         return self._list_key('down')
 
     def _list_key(self, key):
@@ -265,6 +296,7 @@ class SearchRemote:
             return SearchView('input')
         if state == 'card' and key == 'select':
             self._details = page.select(self._rows, *page.cards[index][:2])
+            self._card_view = None
             return self._display_details()
         if state == 'search_trakt' and key == 'select':
             self._local_card = page.cards[index] if page.cards else None
