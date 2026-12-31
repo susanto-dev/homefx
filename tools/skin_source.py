@@ -234,27 +234,48 @@ class SkinSource:
                     return -1
                 return answer
 
-            if type(scope) is _GroupPrompt:
+            group = scope if type(scope) is _GroupPrompt else None
+            if group is not None:
                 # A group choice narrows the read only. Recheck even a
                 # selected episode before sharing its identity with a reader.
-                if not confirmed() or not scope.current():
+                if not confirmed() or not group.current():
                     return 'cancelled'
                 groups = (('local', 'Local media'), ('supplied', 'Supplied links'), ('cloud', 'RD Cloud'))
-                answer = scope.prompt(tuple(label for _, label in groups))
+                answer = group.prompt(tuple(label for _, label in groups))
                 if answer is None or type(answer) is int and answer == -1:
                     return 'cancelled'
                 if type(answer) is not int or not 0 <= answer < len(groups):
                     return 'invalid'
-                if not confirmed() or not scope.current():
+                if not confirmed() or not group.current():
                     return 'cancelled'
                 scope = groups[answer][0]
 
-            self._check = current
+            # Discovery polls cancellation and time after the dialog. Those
+            # callbacks can withdraw an episode while its show is still visible.
+            withdrawn = False
+
+            def guarded(origin, reader):
+                def read(item):
+                    nonlocal withdrawn
+                    try:
+                        valid = confirmed() and (group is None or group.current())
+                    except Exception:
+                        valid = False
+                    if not valid:
+                        withdrawn = True
+                        return None
+                    return reader(item)
+
+                if group is None and type(identity) is not EpisodeChoice:
+                    return grants.wrap(origin, reader)
+                return grants.wrap(origin, read)
+
+            self._check = lambda: not withdrawn and current()
             recorder.confirm = media.confirm = confirmed
             previous = self.media_callbacks
             status, _ = menu.choose(
-                title, scope=scope, local=grants.wrap('local', local),
-                supplied=grants.wrap('supplied', supplied), cloud=grants.wrap('cloud', cloud), picker=pick)
+                title, scope=scope, local=guarded('local', local),
+                supplied=guarded('supplied', supplied), cloud=guarded('cloud', cloud), picker=pick)
             if status == 'accepted':
                 handle = self.media_callbacks if self.media_callbacks is not previous else self.local_callbacks
                 if (handle is self.local_callbacks and type(recorder) is TrackRecorder

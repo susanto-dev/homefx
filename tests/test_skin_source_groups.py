@@ -203,3 +203,34 @@ class SourceGroupTests(TestCase):
         self.assertEqual(view.series, [])
         self.prompt.assert_not_called()
         self.assertEqual(self.reads, [])
+
+    def test_episode_withdrawn_between_group_and_reader_never_reaches_reader(self):
+        self.open(403)
+        view = SeriesSnapshot(*self.owner, datetime(2026, 12, 1, tzinfo=timezone.utc),
+                              [row(EPISODE, False, 44)])
+        self.assertTrue(self.tabs.active.choose_episode(self.panel, lambda: view, lambda _: 0))
+        self.panel = self.tabs.active.panel
+        calls = []
+
+        def probe():
+            if self.group.called:
+                calls.append(1)
+                if len(calls) == 4:
+                    view.series.clear()
+            return False
+
+        self.video._source._cancelled = probe
+        self.assertEqual(self.request(), ('cancelled', None))
+        self.assertFalse(view.series)
+        self.assertEqual(self.reads, [])
+        self.prompt.assert_not_called()
+        self.assertFalse(self.video._source.recorded)
+
+    def test_current_episode_still_reaches_only_selected_reader(self):
+        self.open(403)
+        view = SeriesSnapshot(*self.owner, datetime(2026, 12, 1, tzinfo=timezone.utc),
+                              [row(EPISODE, False, 44)])
+        self.assertTrue(self.tabs.active.choose_episode(self.panel, lambda: view, lambda _: 0))
+        self.panel = self.tabs.active.panel
+        self.check_return(self.request())
+        self.assertEqual(self.reads, [('local', EPISODE)])

@@ -926,10 +926,10 @@ separately. Only a recording player receives a selection.
 
 Run `python3 -m tools.benchmark_skin_journey` for a synthetic comparison.
 Across 31 visits with 100 lists, 10,000 local titles and 2,000 fixture
-titles, median local time was 0.74 ms. Cancellation during loading took
-0.030 ms with zero requests. Cancellation after one request took 0.025 ms
-with zero response scans. Explicit retry took 0.74 ms with one request
-and one scan. Selecting Local media and recording took 1.55 ms with one
+titles, median local time was 0.81 ms. Cancellation during loading took
+0.028 ms with zero requests. Cancellation after one request took 0.025 ms
+with zero response scans. Explicit retry took 0.64 ms with one request
+and one scan. Selecting Local media and recording took 1.79 ms with one
 local read and no other provider reads. Stop restored the ninth result
 on page two. Back and Up restored the second local card. These timings
 exclude user input, network waits, device rendering and real playback.
