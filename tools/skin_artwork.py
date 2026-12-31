@@ -1,7 +1,28 @@
 """Bounded offline artwork rehearsal. Slots contain synthetic swatches only."""
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from tools.skin_playlists import _identifier
+
+
+@dataclass(frozen=True, slots=True, repr=False, eq=False, weakref_slot=True)
+class SwatchSnapshot:
+    """Opt into overlap reuse for one stable synthetic palette in SkinTabs.
+
+    Keep this wrapper only while successful colors are fixed. Replace it
+    when the fixture changes. Use an ordinary reader for changing colors.
+    """
+    read: Callable
+
+    def __post_init__(self):
+        if not callable(self.read):
+            raise TypeError('invalid_reader')
+
+    def __call__(self, kind, key):
+        return self.read(kind, key)
+
+    def __reduce__(self):
+        raise TypeError('private_swatches')
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -9,6 +30,7 @@ class _Viewport:
     first: int
     count: int
     limit: int
+    previous: tuple = ()
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -49,7 +71,11 @@ def artwork(cards, index, read, cancelled, current, *, viewport=None, featured=F
             or not callable(read) and not (featured and read is None)):
         return stale
     first, end, limit = 0, len(cards), len(cards)
+    previous = ()
     if type(viewport) is _Viewport:
+        if (type(read) is SwatchSnapshot and type(viewport.previous) is tuple
+                and len(viewport.previous) == len(cards)):
+            previous = viewport.previous
         limit = viewport.limit
         if type(limit) is not int or not 0 <= limit <= 20:
             return stale
@@ -84,12 +110,16 @@ def artwork(cards, index, read, cancelled, current, *, viewport=None, featured=F
                     return stale
                 if stop is not False:
                     return Artwork('cancelled')
-                try:
-                    value = read(*key)
-                except Exception:
-                    value = None
-                if current() is not True:
-                    return stale
+                # A reused slot still takes its normal place in the Display
+                # allowance and the cancellation sequence. Retry misses.
+                value = previous[position] if previous else None
+                if value is None:
+                    try:
+                        value = read(*key)
+                    except Exception:
+                        value = None
+                    if current() is not True:
+                        return stale
                 results[key] = value if type(value) is int and 1 <= value <= 255 else None
             slots[position] = results[key]
         stop = cancelled()

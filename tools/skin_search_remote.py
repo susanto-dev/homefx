@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from tools.skin_artwork import Artwork, artwork
 from tools.skin_episodes import choose_episode
 from tools.skin_folder import _visit_preview
-from tools.skin_list_remote import ListRemote, _pick_page, _title_slot
+from tools.skin_list_remote import ListRemote, _pick_page, _title_slot, _valid_query
 from tools.skin_local_progress import saved_search_panel
 from tools.skin_saved_pin import _preview_pin, choose_pin
 from tools.skin_next import choose_next
@@ -29,11 +29,22 @@ class SearchView:
     cards: tuple = ()
     card: int | None = None
     panel: SearchPanel | None = None
+    matched: bool | None = None
 
     @property
     def query_label(self):
         """Display label only. Keep query unmodified for the keyboard."""
         return _plain(self.query)
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_search')
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _ResponseFind:
+    needle: str
+    first: int | None = None
+    last: int | None = None
 
     def __reduce__(self):
         raise TypeError('noncopyable_search')
@@ -83,6 +94,7 @@ class SearchRemote:
         self._state = 'input'
         self._page = self._local_card = self._card_view = None
         self._index = self._remaining = 0
+        self._find = None
         self._local_total = None
         self._details = self._panel = self._episode = self._saved_pin = None
 
@@ -220,7 +232,7 @@ class SearchRemote:
         finally:
             self._busy = False
 
-    def _show(self, page, state='card', index=0):
+    def _show(self, page, state='card', index=0, *, find=None):
         if state == 'card' and not page.cards:
             state = 'search_trakt' if page.source == 'local' else 'filter'
         remaining = self._rows._snapshot()._remaining()
@@ -229,12 +241,19 @@ class SearchRemote:
             self._local_total = None
         if page.source == 'local' and len(page.cards) < 20:
             self._local_total = (page.page - 1) * 20 + len(page.cards)
+        # Details, recorder return and a cancelled jump keep the exact
+        # response origin and slot. Moving elsewhere ends the temporary Find.
+        if (find is None and state == 'card' and self._find is not None
+                and self._page._origin is page._origin and self._index == index):
+            find = self._find
+        self._find = find
         self._page, self._state, self._index = page, state, index
         self._remaining = remaining
         self._details = self._panel = self._episode = self._saved_pin = None
         view = SearchView(state, page.query, page.control, page.source, page.page,
-                          page.cards, index if state == 'card' else None)
-        self._card_view = view if state == 'card' else None
+                          page.cards, index if state == 'card' else None,
+                          matched=None if find is None else find.last is not None)
+        self._card_view = view if state == 'card' and view.matched is not False else None
         return view
 
     def _local_return(self, page):
@@ -292,18 +311,44 @@ class SearchRemote:
         return lists._show_preview(preview, preview._page)
 
     def find_title(self, query):
-        """Search only the open list preview, leaving the original title query intact."""
+        """Find in an open preview or filtered Trakt response, without another lookup.
+
+        Repeat the same text for the next hit. A miss preserves the slot
+        but disables Select until a new hit or an explicit focus change.
+        """
         return self._turn(self._find_title, query)
 
     def _find_title(self, query):
-        if self._lists is None or self._details is not None:
+        if self._details is not None:
             return SearchView('invalid')
+        if self._lists is None:
+            if self._state != 'card' or self._page.source != 'trakt' or not _valid_query(query):
+                return SearchView('invalid')
+            return self._find_response(query.strip().casefold())
         view = self._lists.find_title(query)
         if view.state == 'invalid':
             return SearchView('invalid')
         if view.state != 'preview':
             raise PlaylistError('selection_lost')
         return view
+
+    def _find_response(self, needle):
+        # Only the active response owns the validated titles. Retain two
+        # offsets for repeat / wrap, never another collection of matches.
+        items = self._verify_page()._visible
+        previous = self._find
+        if previous is not None and previous.needle == needle:
+            if previous.last is None:  # The same immutable response is still a miss.
+                return self._show(self._page, index=self._index)
+            start, first = previous.last + 1, previous.first
+        else:
+            start, first = 0, None
+        hit = next((i for i in range(start, len(items)) if needle in items[i].title.casefold()), first)
+        if hit is None:
+            return self._show(self._page, index=self._index, find=_ResponseFind(needle))
+        offset, slot = divmod(hit, 20)
+        page = self._page if offset + 1 == self._page.page else self._typing.jump(offset + 1)
+        return self._show(page, index=slot, find=_ResponseFind(needle, hit if first is None else first, hit))
 
     def pick_title(self, prompt):
         """Open a visible result or preview title. Prompt receives labels and zero-based focus."""
@@ -319,6 +364,7 @@ class SearchRemote:
             slot = _title_slot(self._page.cards, self._index, prompt, self._verify_page)
             if slot is None:
                 return self._show(self._page, index=self._index)
+            self._find = None
             self._index = slot
             return self._navigate('select', None)
         if lists._preview is None or not lists._preview.cards:
@@ -388,6 +434,9 @@ class SearchRemote:
             self._clear()
             return SearchView('input')
         if state == 'card' and key == 'select':
+            if self._find is not None and self._find.last is None:
+                self._verify_page()
+                return self._show(page, index=index)
             self._details = page.select(self._rows, *page.cards[index][:2])
             self._card_view = None
             return self._display_details()
@@ -588,6 +637,22 @@ class SearchRemote:
         return self._choose(panel, choose_episode, read, picker,
                             season_picker=season_picker, range_picker=range_picker, compact=compact)
 
+    def _next_preview(self, home):
+        """Resolve only the visible pin. Saved Next still verifies Video completion."""
+        if self.busy or self._lists is None or self._rows._dialog_lock.locked():
+            return None
+        self._busy = True
+        try:
+            chosen = _preview_pin(home, self._details, self._lists)
+            if chosen is None or self._saved_pin is not None and self._saved_pin != chosen:
+                return None
+            return chosen, chosen.list_id
+        except PlaylistError:
+            self._clear()
+            return None
+        finally:
+            self._busy = False
+
     def choose_next(self, panel, read, confirm):
         """Confirm a fresh successor for the current panel without opening sources."""
         return self._choose(panel, choose_next, read, confirm)
@@ -598,7 +663,9 @@ class SearchRemote:
         self._busy = True
         try:
             self._episode = choose(self._rows, self._details, read, prompt, **options)
-            if self._shows_episode:
+            # Direct preview Next can start from a plain show panel. Name the
+            # confirmed episode and retain its pin before offering sources.
+            if self._shows_episode or self._successor_pin() is not None:
                 self._display_details()
             elif self._episode is None:
                 self._details.return_focus(self._rows)

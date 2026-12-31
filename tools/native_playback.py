@@ -229,6 +229,7 @@ class LocalSelection:
         self._sequence = 0
         self._selected = None
         self._dispatched = False
+        self._pending_start = None
         self._offer_lock = Lock()
         self._offered = set()
         self._resume_closed = False
@@ -295,11 +296,18 @@ class LocalSelection:
                     and _same_control(play, self._selected._play))
 
         result = self._selected.dispatch(self._identity, final_check=final_check, local_policy=bound, refresh=refresh)
-        self._dispatched = result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN)
-        # A callback can start checking the selected file inside play().
-        # Do not wait for it or repeat the probe. File loss is permanent.
-        if result == PlaybackResult.ACCEPTED and (self._file_lock.locked() or self._file_lost):
-            return PlaybackResult.START_UNCERTAIN
+        with self._lock:
+            self._dispatched = result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN)
+            start, self._pending_start = self._pending_start, None
+        if result == PlaybackResult.ACCEPTED:
+            # A callback can still be checking the file inside play().
+            # Never wait on a probe or try to revive a lost binding.
+            if self._file_lock.locked() or self._file_lost:
+                return PlaybackResult.START_UNCERTAIN
+            # Only the tagged recorder supplies this timed observation.
+            # Ownership and file checks may run callbacks, outside the lock.
+            if start is not None and self._sequence == 1 and not start():
+                return PlaybackResult.START_UNCERTAIN
         return result
 
     def _check_recording(self):

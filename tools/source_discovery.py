@@ -41,6 +41,9 @@ class SourceDiscovery(SourceHandoff):
     names once a local or direct choice is available. Return 0 to skip
     them, 1 to keep checking, or any other reply to cancel. Only the
     early picker may return _FINISH to resume the same reader pass.
+    before_group receives each personal origin and, only when a search
+    is requested or automatic discovery applies, 'external'. Return True
+    to continue. Cancelling ends this pass without reopening the picker.
     view_current is a local view check and must not switch accounts or
     pump player events. Check shutdown separately before sharing a title.
     """
@@ -201,13 +204,35 @@ class SourceDiscovery(SourceHandoff):
             manual = False
             finish = False
 
+            progress_error = None
+
+            def progress(origin):
+                # A progress dialog can withdraw a grant or cancel the pass.
+                # Keep it outside both timestamps, including manual searches.
+                if before_group is None:
+                    return None
+                blocked = self._blocked()
+                if blocked is not None:
+                    return blocked.value
+                try:
+                    if self._observe(before_group, origin) is not True:
+                        return 'cancelled'
+                except Exception:
+                    return 'unavailable'
+                blocked = self._blocked()
+                return blocked.value if blocked is not None else None
+
             def external(request):
+                nonlocal progress_error
+                progress_error = progress('external')
+                if progress_error is not None:
+                    return None
                 return self._read('external', search, request, identity, manual=manual,
                                   view_current=view_current)
 
             def guarded_picker(labels, unknown, can_search):
                 nonlocal manual, finish
-                if self._interruption is not None or _title(identity) != title:
+                if progress_error is not None or self._interruption is not None or _title(identity) != title:
                     return -1
                 # View preparation can change ownership. The ownership probe
                 # can in turn withdraw the saved view. Finish with a view-only
@@ -248,6 +273,8 @@ class SourceDiscovery(SourceHandoff):
                     local_origin=local_origin, local_grants=self._local_grants, local_view=view_current)
                 if self._interruption is not None:
                     return self._interruption.value, None
+                if progress_error is not None:
+                    return progress_error, None
                 if early and finish and result == ('cancelled', None):
                     return None
                 return result
@@ -255,20 +282,9 @@ class SourceDiscovery(SourceHandoff):
             for origin, reader in readers.items():
                 if scope is not None and origin != scope:
                     continue
-                if before_group is not None:
-                    # Keep progress outside both reader timestamps. An update
-                    # can pump shutdown or withdraw an earlier observation.
-                    blocked = self._blocked()
-                    if blocked is not None:
-                        return blocked.value, None
-                    try:
-                        if self._observe(before_group, origin) is not True:
-                            return 'cancelled', None
-                    except Exception:
-                        return 'unavailable', None
-                    blocked = self._blocked()
-                    if blocked is not None:
-                        return blocked.value, None
+                error = progress(origin)
+                if error is not None:
+                    return error, None
                 snapshots[origin] = self._read(origin, reader, title, identity,
                                                view_current=view_current if self._tagged is not None else None)
                 blocked = self._blocked()

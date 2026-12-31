@@ -66,6 +66,13 @@ def _preview(rows, pins, marker, prompt):
             page += 1
         elif type(reply) is str and reply == 'previous' and page > 1:
             page -= 1
+        elif pair and reply[0] == 'filter':
+            text = reply[1]
+            if type(text) is not str or len(text) > 128 or not text.isprintable():
+                return None
+            needle = _plain(text.strip()).casefold()
+            positions = [i for i, key in enumerate(order) if needle in labels[key].casefold()]
+            page = 1
         elif selected is not None:
             if type(reply) is str and reply == 'apply':
                 return layout()
@@ -79,6 +86,10 @@ def _preview(rows, pins, marker, prompt):
                 left, right = order.index(selected), order.index(target)
                 order[left], order[right] = target, selected
                 swapped = target
+                # Return to the destination in the full scope for review.
+                # Filtered indices refer to the order before the exchange.
+                positions = range(len(order))
+                page = right // 10 + 1
                 continue
             if type(reply) is str and reply in ('first', 'last'):
                 position = 1 if reply == 'first' else len(order)
@@ -89,6 +100,7 @@ def _preview(rows, pins, marker, prompt):
             swapped = None
             order.remove(selected)
             order.insert(position - 1, selected)
+            positions = range(len(order))
             page = (position - 1) // 10 + 1
         elif _identifier(reply) and any(row[0] == reply for row in items):
             selected = reply
@@ -99,13 +111,6 @@ def _preview(rows, pins, marker, prompt):
             visible_only = reply == 'visible_only'
             order = [key for key in draft if visibility[key]] if visible_only else draft
             positions = range(len(order))
-            page = 1
-        elif pair and reply[0] == 'filter':
-            text = reply[1]
-            if type(text) is not str or len(text) > 128 or not text.isprintable():
-                return None
-            needle = _plain(text.strip()).casefold()
-            positions = [i for i, key in enumerate(order) if needle in labels[key].casefold()]
             page = 1
         else:
             return None
@@ -134,11 +139,12 @@ def _stage(rows, prompt):
 def edit_order(editor, prompt):
     """Filter or page to a pin, then reply with its displayed ID.
 
-    Use ('page', n) within matching rows before selecting a pin.
+    Use ('filter', text) and ('page', n) to locate either pin by label.
+    Filtering keeps a selected pin in review. A move clears the filter.
     Preview 'first', 'last' or ('position', n) counting from one across
     all pins by default. Before selection, 'visible_only' limits moves
     to visible slots and 'all_pins' restores absolute positions. With
-    a row selected, page to a second row and reply ('swap', displayed_id)
+    a row selected, locate a second row and reply ('swap', displayed_id)
     to exchange just those two positions. Check both in review. Reply
     'another' to select another row. 'apply' stages the whole preview. Back
     or invalid input cancels. Only a separate editor.save() persists it.

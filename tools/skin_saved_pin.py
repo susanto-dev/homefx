@@ -5,9 +5,8 @@ from tools.skin_layout import _digest
 from tools.skin_local_progress import _pin_revision
 from tools.skin_playlists import PlaylistError, Title
 from tools.skin_restart import SavedHome
-from tools.skin_row_picker import _choose
+from tools.skin_row_picker import _pick_header
 from tools.skin_unified_search import SearchDetails
-from tools.skin_view import _plain
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -71,10 +70,6 @@ def choose_pin(home, selection, prompt):
         rows._dialog_lock.release()
 
 
-def _ranges(total):
-    return tuple(f'Lists {i + 1}–{min(i + 10, total)}' for i in range(0, total, 10))
-
-
 def _choose_pin(home, selection, prompt):
     rows = home.rows
     source = rows._snapshot()
@@ -100,33 +95,5 @@ def _choose_pin(home, selection, prompt):
             raise PlaylistError('stale')
 
     verify()
-    if not matches:
-        return None
-    start = 0
-    if len(matches) > 10:
-        try:
-            reply = prompt(_ranges(len(matches)))
-        except Exception:
-            reply = None
-        verify()
-        if type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str and reply[0] == 'filter':
-            text = reply[1]
-            if type(text) is not str or len(text) > 128 or not text.isprintable() or not text.strip():
-                return None
-            needle = _plain(text.strip()).casefold()
-            matches = tuple(row for row in matches if needle in _plain(row.name).casefold()
-                            or needle in _plain(row.creator).casefold())
-            if not matches:
-                return None
-            if len(matches) > 10:
-                reply = _choose(_ranges(len(matches)), prompt)
-                verify()
-        if len(matches) > 10:
-            if type(reply) is not int or not 0 <= reply * 10 < len(matches):
-                return None
-            start = reply * 10
-    labels = tuple(f'{i}. {_plain(row.name)} · {_plain(row.creator)} · {"Private" if row.private else "Public"}'
-                   for i, row in enumerate(matches[start:start + 10], start + 1))
-    choice = _choose(labels, prompt)
-    verify()
-    return None if choice is None else _SavedPin(home, matches[start + choice].id, revision, stamp)
+    selected = _pick_header(matches, prompt, verify, saved=True)
+    return None if selected is None else _SavedPin(home, selected.id, revision, stamp)
