@@ -32,7 +32,7 @@ def _offer(rows, details, read, *, confirmed=None):
     if confirmed is not None and type(read) is _SavedNext:
         # No panel is displayed during source and recorder checks. Recheck
         # the card and account around the private read, then reconcile the
-        # complete series once, after the final interactive recorder probe.
+        # complete series before and after the interactive recorder probe.
         request = _request(snapshot)
         if request is None or Title(*details.card(rows)) != title or _request(snapshot) != request:
             return None
@@ -43,12 +43,10 @@ def _offer(rows, details, read, *, confirmed=None):
 
         if not rows._read(same_account) or _request(snapshot) != request or not _retained(rows, details):
             return None
-        # A replacement followed by a restoration during the shutdown
-        # probe must not borrow the approval. This early pair can only veto.
-        if type(snapshot.series) is not _EpisodeRevision and (type(snapshot.series) is not list
-                                                               or len(snapshot.series) > 5000):
-            return None
-        if _pair(snapshot) != confirmed or not read.current(details, confirmed[0]):
+        # A late callback could restore a previously invalid series.
+        # Validate all rows before it can run, including earlier gaps.
+        if (_project(title, snapshot).state != 'next' or _pair(snapshot) != confirmed
+                or not read.current(details, confirmed[0])):
             return None
         if (not _retained(rows, details) or _request(snapshot) != request
                 or _project(title, snapshot).state != 'next'):

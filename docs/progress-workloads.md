@@ -1180,7 +1180,8 @@ original movie. Losing that movie from the page cancels the return.
 [Home and Search](../tests/test_skin_next_recheck.py) show the viewer
 one confirmation panel. Later checks before the recording still
 read the series and verify the same episode pair. With 5,000 mutable
-episodes the path kept seven fresh reads and reduced full series
-comparisons from 18 to 12. A new earlier gap during the final check
+episodes the path kept seven fresh reads and 18 full series
+comparisons while reducing panel builds from seven to one. A later
+callback cannot restore a previously invalid series to gain approval. A new earlier gap during the final check
 blocked the source reader and the recording. The indexed version
 still depends on the reader replacing the index after each change.

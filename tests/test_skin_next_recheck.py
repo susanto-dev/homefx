@@ -1,4 +1,5 @@
 """A confirmed Next episode needs live evidence, without another details panel."""
+from dataclasses import replace
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -26,7 +27,7 @@ class NextRecheckTests(TestCase):
                 render.assert_called_once()
                 case.confirm.assert_called_once()
                 case.case.read.assert_called_once_with(case.case.video.ref)
-                self.assertEqual((case.full.call_count, series.call_count), (7, 12))
+                self.assertEqual((case.full.call_count, series.call_count), (7, 18))
 
     def test_earlier_gap_opened_by_last_shutdown_probe_blocks_source_access(self):
         case = self.open(search=True)
@@ -72,3 +73,33 @@ class NextRecheckTests(TestCase):
         case.confirm.assert_called_once()
         self.assertEqual(case.full.call_count, 2)
         case.reader.assert_not_called()
+
+    def test_invalid_series_cannot_be_restored_by_the_shutdown_probe(self):
+        for change in ('foreign', 'duplicate', 'earlier_gap'):
+            with self.subTest(change=change):
+                case = self.open()
+                original = case.full.return_value.series
+                series = [item.copy() for item in original]
+                case.full.return_value = replace(case.full.return_value, series=series)
+
+                def confirm(_):
+                    if change == 'foreign':
+                        series[-1]['show_id'] = 999
+                    elif change == 'duplicate':
+                        series.append(series[-1].copy())
+                    else:
+                        series[0].update(watched=False, aired_unwatched=True)
+                    return True
+
+                def restore():
+                    if case.full.call_count == 2:
+                        series[:] = original
+                    return False
+
+                case.confirm.side_effect = confirm
+                case.video._source._cancelled = restore
+                self.assertFalse(case.choose())
+                self.assertEqual(case.full.call_count, 2)
+                self.assertNotEqual(case.request()[0], 'accepted')
+                case.reader.assert_not_called()
+                self.assertEqual(case.video._source.recorded, ())
