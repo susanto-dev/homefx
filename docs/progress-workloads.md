@@ -1125,7 +1125,7 @@ A withdrawal still requires a fresh projection. No query goes online.
 | Back and Up | Before | After | Restored focus |
 |---|---:|---:|---|
 | [Search through Video](../tests/test_benchmark_skin_journey.py) | 0.156 ms | 0.084 ms | Local result two after fixture result nine on page two |
-| [Deep local page](../tests/test_skin_typing.py) | 3.194 ms | 0.032 ms | Second card on page 500 |
+| [Deep local page](../tests/test_skin_search_remote.py) | 3.194 ms | 0.032 ms | Second card on page 500 |
 
 Each figure is the median of three alternating runs of 31 synthetic
 visits per revision against `3a5636a`. The first workload uses
