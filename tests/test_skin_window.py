@@ -33,16 +33,62 @@ class WindowTests(TestCase):
             self.assertIsNone(last.next_id)
             self.assertEqual(read.call_count, 3)
 
-    def test_one_header_scan_per_stable_screen_with_fresh_pages(self):
-        with patch.object(self.catalogue, 'find', wraps=self.catalogue.find) as find, \
+    def test_one_pin_lookup_per_stable_screen_with_fresh_pages(self):
+        with patch.object(self.catalogue, '_home_headers', wraps=self.catalogue._home_headers) as headers, \
+                patch.object(self.catalogue, 'find', wraps=self.catalogue.find) as find, \
                 patch.object(self.catalogue, 'preview', wraps=self.catalogue.preview) as preview:
             first = home_window(self.rows, 201, count=4)
             self.assertEqual(([row.list_id for row in first.rows], first.next_id), ([1, 2, 3, 4], 5))
-            self.assertEqual((find.call_count, preview.call_count), (1, 4))
+            self.assertEqual((headers.call_count, preview.call_count), (1, 4))
             second = home_window(self.rows, 202, first=first.next_id, count=1)
             self.assertEqual(second.rows[0].list_id, 5)
             self.assertTrue(all(card[0] == 'movie' for card in second.rows[0].cards))
-            self.assertEqual((find.call_count, preview.call_count), (2, 5))
+            self.assertEqual((headers.call_count, preview.call_count), (2, 5))
+            find.assert_not_called()
+
+    def test_sparse_home_reads_only_visible_pins_and_prunes_hidden_withdrawal(self):
+        rows = HomeRows(self.catalogue)
+        for key in (90, 12, 47):
+            rows.pin(key)
+        rows.hide(12)
+        revision = rows.revision
+        checks = []
+
+        def probe():
+            checks.append(True)
+            if len(checks) == 2:
+                self.catalogue.revoke(12)
+            return self.scope
+
+        self.catalogue._probe = probe
+        with patch.object(self.catalogue, 'find') as find:
+            window = home_window(rows, 201, count=1)
+            find.assert_not_called()
+        self.assertEqual((window.rows[0].list_id, window.next_id), (90, 47))
+        self.assertIsNot(rows.revision, revision)
+        self.assertIs(window.revision, rows.revision)
+        self.assertEqual([row.id for row, _ in rows.settings()], [90, 47])
+
+    def test_empty_home_still_retires_on_account_loss(self):
+        rows = HomeRows(self.catalogue)
+        self.scope = ('viewer', 2)
+        self.assertEqual(home_window(rows, 201).state, 'unavailable')
+        self.scope = ('viewer', 1)
+        self.assertEqual(home_window(rows, 201).state, 'unavailable')
+
+    def test_withdrawal_while_reading_page_discards_window_even_for_hidden_pin(self):
+        self.rows.hide(100)
+        original = self.rows.open_row
+
+        def read(*args, **kwargs):
+            items = original(*args, **kwargs)
+            self.catalogue.revoke(100)
+            return items
+
+        with patch.object(self.rows, 'open_row', side_effect=read):
+            window = home_window(self.rows, 201, count=1)
+        self.assertEqual((window.state, window.rows, window.next_id), ('unavailable', (), None))
+        self.assertEqual(len(self.rows.settings()), 99)
 
     def test_final_profile_probe_withdraws_continuation_or_expires_view(self):
         for expire in (False, True):

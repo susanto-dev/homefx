@@ -143,8 +143,12 @@ class HomeRows:
         """List headers only. Read cards when their row is opened."""
         if type(kind) is not str or kind not in ('all', 'movie', 'show'):
             raise PlaylistError('invalid_filter')
-        return tuple(row for row, visible in self.settings() if visible and (
-            (kind != 'movie' and row.shows) or (kind != 'show' and row.movies)))
+        headers, missing = self._read(lambda source: source._home_headers(self._pins, kind))
+        if missing:
+            for key in missing:
+                del self._pins[key]
+            self._revision = object()
+        return headers
 
     def open_row(self, list_id, kind='all', *, page=1):
         # Check visibility locally. The guarded page read already looks up

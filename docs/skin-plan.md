@@ -349,7 +349,7 @@ A separate pass traces peak incremental Python allocations so tracing does
 not affect the timing sample. These figures exclude fixture creation,
 disk access, network requests, Kodi startup, artwork and TV rendering.
 
-A stable Home window reads the catalogue headers once. Each visible page
+A stable Home window resolves pinned headers once. Each visible page
 still checks access. If a row disappears during preparation, compare the
 headers again and discard a changed window. A new profile needs a fresh
 catalogue.
@@ -503,3 +503,51 @@ with garbage collection before each and compare the median peak. The
 73-control version took about 0.38 ms and 224 KB. The prototype costs
 more to parse even without textures. Keep that cost out of installed
 Video and compare rendering and navigation on Kodi before acceptance.
+
+## Choose visible lists
+
+Use Settings to choose what appears on Home. A viewer with 100 pins
+can start a fresh selection, pick two and save once. No need to hide
+98 lists individually. The [offline editor](../tests/test_skin_visibility.py)
+keeps the original order and the other pins. Select all to show them
+again, select none to clear Home, or cancel to discard the selection.
+A choice is staged until the viewer saves it. It changes no Trakt list.
+Only Settings needs the full list of pins, creators and visibility labels.
+
+### Remote shortcuts
+
+The [remote rehearsal](../tests/test_skin_remote.py) starts on the Home
+tab. This is a Python interaction model. The separate static XML study
+still focuses the filters and does not dispatch actions.
+
+| From Home | Keys | Result |
+|---|---|---|
+| First mixed card | Down | Focus the first card directly |
+| Details | Down, Select | Show details without searching for sources |
+| Filter first | Select, Right or Left, Down | Enter Movies or Series without loading the mixed page first |
+| Return from details | Back | Recheck the exact row, page and title |
+
+Down into a mixed window reads at most two pages of 20 cards each.
+Hidden pins still need membership checks to handle withdrawn access.
+The header projection walks the pins in order and retrieves only visible
+headers. A cold restore still checks the full catalogue. Do not assume
+constant cost for arbitrary list counts.
+
+### Cost of the first row
+
+Compare one requested row against `04c8dd3` using the same 100 lists and
+10,000 titles as the [first-row measurement](#measure-the-first-home-row).
+On CPython 3.12.14, alternate 101 timings per version with perf_counter_ns.
+Collect five separate peak allocation samples after garbage collection.
+Measure reads separately. Figures show median before → after.
+
+| Pinned / visible | Warm headers returned | Warm µs | Warm peak bytes | Cold µs |
+|---|---:|---:|---:|---:|
+| 3 / 3 | 100 → 3 | 42.6 → 30.0 | 8,024 → 4,498 | 763 → 739 |
+| 100 / 3 | 100 → 3 | 49.2 → 32.9 | 8,024 → 4,618 | 902 → 877 |
+| 100 / 100 | 100 → 100 | 51.8 → 37.4 | 8,024 → 5,458 | 888 → 835 |
+
+Both paths read one page with six warm or eight cold profile probes.
+Cold peak allocation rose by eight bytes in each case. The timings
+exclude real storage, network, artwork and Kodi rendering. Check these
+costs with a remote before accepting the design on a device.

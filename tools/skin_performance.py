@@ -40,13 +40,17 @@ def _catalogue(lists, counts):
     catalogue = PlaylistCatalogue(*_SCOPE, lists, current)
     source = proxy(catalogue)
 
-    def monitor(method, name):
+    def monitor(method, name, header_count=None):
         def counted(*args, **kwargs):
             counts[name] += 1
-            return method(source, *args, **kwargs)
+            result = method(source, *args, **kwargs)
+            if header_count is not None:
+                counts['headers_returned'] += header_count(result)
+            return result
         return counted
 
-    catalogue.find = monitor(PlaylistCatalogue.find, 'header_reads')
+    catalogue.find = monitor(PlaylistCatalogue.find, 'header_reads', len)
+    catalogue._home_headers = monitor(PlaylistCatalogue._home_headers, 'header_reads', lambda result: len(result[0]))
     catalogue.preview = monitor(PlaylistCatalogue.preview, 'page_reads')
     return catalogue
 
@@ -76,11 +80,16 @@ def _sample(lists, layout, *, memory):
     return results
 
 
-def measure():
-    """Compare untraced timing with incremental traced Python allocations on a separate pass."""
+def measure(*, pins=100, visible=None):
+    """Time a first row and trace allocations separately. Keep a continuation in every layout."""
     if tracemalloc.is_tracing():
         raise RuntimeError('existing_memory_trace')
+    if visible is None:
+        visible = pins
+    if type(pins) is not int or type(visible) is not int or not 2 <= visible <= pins <= 100:
+        raise ValueError('invalid_sample_layout')
     lists, layout = _fixtures()
+    layout = [[key, index < visible] for index, (key, _) in enumerate(layout[:pins])]
     timing = _sample(lists, layout, memory=False)
     allocation = _sample(lists, layout, memory=True)
     for phase, sample in timing.items():
@@ -88,7 +97,8 @@ def measure():
         if allocation[phase] != {k: v for k, v in sample.items() if k != 'first_row_ns'}:
             raise ValueError('inconsistent_reads')
         sample['peak_bytes'] = peak
-    return dict(synthetic=True, playlists=len(lists), titles=sum(len(row.items) for row in lists), **timing)
+    return dict(synthetic=True, playlists=len(lists), titles=sum(len(row.items) for row in lists),
+                pins=pins, visible=visible, **timing)
 
 
 def measure_search():
@@ -126,4 +136,5 @@ def measure_search():
 
 
 if __name__ == '__main__':
-    print(json.dumps(dict(measure(), search=measure_search()), indent=2))
+    print(json.dumps(dict(measure(), few_pins=measure(pins=3), few_visible=measure(visible=3),
+                          search=measure_search()), indent=2))

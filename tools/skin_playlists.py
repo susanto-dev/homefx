@@ -158,6 +158,21 @@ class PlaylistCatalogue:
             # Rows can only disappear. Re-project locally, never fetch again.
             return project() if count != len(self._rows) else result
 
+    def _home_headers(self, pins, kind):
+        """Resolve ordered pins under one guard. Hidden pins still need a withdrawal check."""
+        def project():
+            headers, missing = [], []
+            for key, visible in pins.items():
+                if key not in self._rows:
+                    missing.append(key)
+                elif visible:
+                    row = self._rows[key][0]
+                    if (kind != 'movie' and row.shows) or (kind != 'show' and row.movies):
+                        headers.append(row)
+            return tuple(headers), missing
+
+        return self._read(project)
+
     def find(self, query=''):
         """Literal name or creator search in the fixture's original order."""
         if type(query) is not str or len(query) > 128 or not query.isprintable() or (query and not query.strip()):

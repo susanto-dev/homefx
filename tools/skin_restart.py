@@ -3,8 +3,45 @@ from contextlib import contextmanager
 from threading import Lock
 
 from tools.skin_layout import _digest, encode_layout, restore_layout
-from tools.skin_playlists import PlaylistCatalogue, PlaylistError
+from tools.skin_playlists import PlaylistCatalogue, PlaylistError, _identifier
 from tools.skin_store import SkinStore
+from tools.skin_view import _plain
+
+
+def _choose_visible(rows, choose):
+    pins = rows.settings()
+    if not pins:
+        return 'empty'
+    marker = rows.revision
+    options = tuple(
+        (row.id, f"{_plain(row.name)} · {_plain(row.creator)} · {'Private' if row.private else 'Public'}", visible)
+        for row, visible in pins
+    )
+    try:
+        selected = choose(options)
+    except Exception:
+        selected = None
+    # Freeze the reply before a profile probe can change a shared list.
+    if type(selected) is list and len(selected) <= len(pins):
+        selected = tuple(selected)
+    # Even Back or a failed dialog can mask a profile switch or withdrawal.
+    rows.settings()
+    if rows.revision is not marker:
+        return 'stale'
+    if selected is None:
+        return 'cancelled'
+    if (type(selected) is not tuple or len(selected) > len(pins)
+            or not all(_identifier(key) for key in selected)):
+        return 'invalid'
+    keep = set(selected)
+    if len(keep) != len(selected) or not keep <= rows._pins.keys():
+        return 'invalid'
+    updated = {key: key in keep for key in rows._pins}
+    if updated == rows._pins:
+        return 'unchanged'
+    rows._pins = updated
+    rows._revision = object()
+    return 'changed'
 
 
 class SavedHome:
@@ -60,6 +97,25 @@ class SavedHome:
         """Explicitly commit the current edits."""
         with self._editing():
             self._write(encode_layout(self._rows, self._namespace), self._rows._pins)
+
+    def choose_visible(self, choose):
+        """Stage 'Show only selected lists' in Settings. Call save separately.
+
+        Offer (list ID, label, currently visible) in pin order. Start a fresh
+        selection and return a list or tuple of IDs. None cancels, an empty
+        selection hides all and choosing every ID restores all.
+        """
+        if not callable(choose):
+            return 'invalid'
+        if not self._rows._dialog_lock.acquire(blocking=False):
+            return 'busy'
+        try:
+            with self._editing():
+                return _choose_visible(self._rows, choose)
+        except PlaylistError as error:
+            return 'busy' if error.args == ('busy',) else 'stale'
+        finally:
+            self._rows._dialog_lock.release()
 
     def refresh(self, catalogue):
         """Recheck a complete fixture and prune saved pins without saving edits."""

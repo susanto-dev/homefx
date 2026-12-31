@@ -1,6 +1,8 @@
 # Complete project backlog
 
-[63% across 41 items · 164–292 hours left](progress.md)
+[63.18% · 41 items · 160–286 h](progress.md)
+
+[Skin 45.56% · 42–78 h](progress.md#choose-what-appears-on-home) · [Critical path 37–66 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 
@@ -66,12 +68,11 @@ from the original recorder. Reject detached readers through acknowledgement.
 Check [Next memory](progress.md#rechecking-a-long-series) and [Home focus](skin-plan.md#confirm-next) on TV. No autoplay.
 D05 rechecks the saved row and grant before Cloud recording.
 
-[Skin R10/R11](decisions.md#2026-12-29--homefx-skin) add a
-[skin track](skin-plan.md#parallel-batches).
-[Search to Video](skin-plan.md#unified-search-and-return) and [paging](skin-plan.md#browse-one-response).
+[Settings](skin-plan.md#choose-visible-lists) limits Home rows.
+[Search to Video](skin-plan.md#unified-search-and-return) keeps focus.
 S04 [opens folders](skin-plan.md#open-a-saved-video-folder) and [compares pauses](progress.md#compare-progress-on-saved-home-cards). [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
 cover previews, [saved refresh](skin-plan.md#reopen-a-saved-home) and visible rows.
-[Home windows](skin-plan.md#measure-the-first-home-row) scan headers once while stable.
+Only visible rows need cards.
 [Search](skin-plan.md#measure-local-title-search) uses 38% less peak
 memory on the last broad page in the local sample. Verify on TV.
 [S07](skin-plan.md#return-from-details) rejects future pauses and withdrawn episodes.

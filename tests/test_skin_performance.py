@@ -21,6 +21,17 @@ class SkinPerformanceTests(TestCase):
             self.assertGreater(sample['peak_bytes'], 0)
         self.assertFalse(tracemalloc.is_tracing())
 
+    def test_sparse_layouts_keep_profile_checks_and_limit_returned_headers(self):
+        for pins in (3, 100):
+            with self.subTest(pins=pins):
+                result = skin_performance.measure(pins=pins, visible=3)
+                self.assertEqual((result['playlists'], result['titles']), (100, 10000))
+                self.assertEqual((result['pins'], result['visible']), (pins, 3))
+                for phase, reads, returned, probes in (('cold', 2, 103, 8), ('warm', 1, 3, 6)):
+                    sample = result[phase]
+                    self.assertEqual((sample['header_reads'], sample['headers_returned']), (reads, returned))
+                    self.assertEqual((sample['page_reads'], sample['profile_probes']), (1, probes))
+
     def test_search_samples_check_membership_and_access_for_sparse_and_dense_pages(self):
         samples = skin_performance.measure_search()
         self.assertEqual({name: row['matches'] for name, row in samples.items()},
