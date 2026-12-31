@@ -2,7 +2,7 @@
 from dataclasses import dataclass, replace
 
 from tools.skin_episodes import choose_episode
-from tools.skin_list_remote import ListRemote
+from tools.skin_list_remote import ListRemote, _pick_page
 from tools.skin_local_progress import saved_search_panel
 from tools.skin_next import choose_next
 from tools.skin_playlists import PlaylistError
@@ -315,6 +315,13 @@ class SearchRemote:
         return self._turn(self._pick_page, prompt)
 
     def _pick_page(self, prompt):
+        if self._lists is not None:
+            result = self._lists.pick_page(prompt)
+            if result.state == 'preview':
+                return result
+            if result.state == 'invalid':
+                return SearchView('invalid')
+            raise PlaylistError('selection_lost')
         if (not callable(prompt) or self._state != 'card' or self._details is not None
                 or self._page.source != 'trakt'):
             return SearchView('invalid')
@@ -324,30 +331,10 @@ class SearchRemote:
             self._rows._read(lambda source: source._checked_remaining())
             return page._origin.check(self._rows)
 
-        def choose(labels, focus):
-            try:
-                answer = prompt(labels, focus)
-            except Exception:
-                return None
-            return answer if type(answer) is int and 0 <= answer < len(labels) else None
-
         total = len(verify()._visible)
-        pages = (total + 19) // 20
-        if pages <= 1:
+        if total <= 20:
             return self._show(page, index=self._index)
-        offset = 0
-        if pages > 10:
-            labels = tuple(f'Pages {i + 1}–{min(i + 10, pages)}' for i in range(0, pages, 10))
-            group = choose(labels, (page.page - 1) // 10)
-            if group is None:
-                return self._jump(None)
-            verify()
-            offset = group * 10
-        labels = tuple(f'Page {i + 1} · {i * 20 + 1}–{min(total, (i + 1) * 20)}'
-                       for i in range(offset, min(offset + 10, pages)))
-        focus = page.page - offset - 1
-        index = choose(labels, focus if 0 <= focus < len(labels) else 0)
-        return self._jump(None if index is None else offset + index + 1)
+        return self._jump(_pick_page(total, page.page, prompt, verify))
 
     def jump(self, page):
         """From a title card, jump to a one-based page. None cancels.
@@ -414,8 +401,9 @@ class SearchRemote:
 
         return self._turn(refresh)
 
-    def choose_episode(self, panel, read, picker, *, season_picker=None):
-        return self._choose(panel, choose_episode, read, picker, season_picker=season_picker)
+    def choose_episode(self, panel, read, picker, *, season_picker=None, range_picker=None):
+        return self._choose(panel, choose_episode, read, picker,
+                            season_picker=season_picker, range_picker=range_picker)
 
     def choose_next(self, panel, read, confirm):
         """Confirm a fresh successor for the current panel without opening sources."""

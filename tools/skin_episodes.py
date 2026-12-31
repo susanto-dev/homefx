@@ -130,6 +130,34 @@ def _season_options(rows, details, read, picker, options):
     return selected if selected == sorted(item for item in fresh if item[0] == season) else ()
 
 
+_EPISODE_LIMIT = 25
+
+
+def _range_label(first, last):
+    start = f'S{first[0]}E{first[1]}'
+    return start if first == last else f'{start}–S{last[0]}E{last[1]}'
+
+
+def _range_options(rows, details, read, picker, options, season):
+    """Narrow by position in story order, using actual endpoints even with gaps."""
+    selected = options
+    while len(selected) > _EPISODE_LIMIT:
+        width = _EPISODE_LIMIT
+        while len(selected) > 10 * width:
+            width *= 10
+        labels = tuple(_range_label(selected[i], selected[min(i + width, len(selected)) - 1])
+                       for i in range(0, len(selected), width))
+        index = picker(labels)
+        if type(index) is not int or not 0 <= index < len(labels):
+            return ()
+        # Check the original scope each time. Insertions can shift every range.
+        fresh = _episodes(_read_series(rows, details, read), details._title_id)
+        if options != sorted(item for item in fresh if season is None or item[0] == season):
+            return ()
+        selected = selected[index * width:(index + 1) * width]
+    return selected
+
+
 def _ordered_reader(read):
     """Reject a rollback between dialogs or during subsequent source selection."""
     latest = None
@@ -145,25 +173,30 @@ def _ordered_reader(read):
     return current
 
 
-def choose_episode(rows, details, read, picker, *, season_picker=None):
+def choose_episode(rows, details, read, picker, *, season_picker=None, range_picker=None):
     """Present known aired episodes in story order. Back or stale data returns None.
 
     Unlike a Next offer, an explicit choice can revisit watched episodes.
     Supply season_picker to narrow multiple aired seasons before choosing
-    an episode. Even a single episode requires a separate selection.
+    an episode. The optional range_picker narrows the resulting list to
+    at most 25 entries. Even one episode requires a separate selection.
     Read and picker are synchronous offline fixture callbacks only.
     """
     if (type(rows) is not HomeRows or type(details) not in (CardDetails, SearchDetails)
             or not callable(read) or not callable(picker)
             or season_picker is not None and not callable(season_picker)
+            or range_picker is not None and not callable(range_picker)
             or not rows._dialog_lock.acquire(blocking=False)):
         return None
     try:
-        if season_picker is not None:
+        if season_picker is not None or range_picker is not None:
             read = _ordered_reader(read)
         options = sorted(_episodes(_read_series(rows, details, read), details._title_id))
         if options and season_picker is not None:
             options = _season_options(rows, details, read, season_picker, options)
+        if options and range_picker is not None:
+            season = options[0][0] if season_picker is not None else None
+            options = _range_options(rows, details, read, range_picker, options, season)
         if not options:
             return None
         labels = tuple(f"S{season}E{number} · {'Watched' if watched else 'Unwatched'}"

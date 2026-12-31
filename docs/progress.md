@@ -23,6 +23,15 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Shorter remote journeys
+
+[Jump to a list page or episode range](skin-plan.md#jump-within-a-preview-or-season).
+S04 and S07 now cover a 100-page preview and 5,000 aired episodes
+with bounded menus. Preview reads fell from 99 to one. The optional
+episode path adds three local checks. Device navigation and timing
+remain open, so B10 stays at 50%, the 41-item estimate at 63.29%,
+remaining effort at 156–280 hours and the full path at 35–63 hours.
+
 ### Cancel Search and limit reads
 
 [Filter Home and choose a source group](skin-plan.md#limit-home-and-search-work).

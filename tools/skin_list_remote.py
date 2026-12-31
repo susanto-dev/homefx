@@ -42,6 +42,33 @@ def _label(row):
     return f'{_plain(row.name)} · {_plain(row.creator)} · {visibility}{owner}'
 
 
+def _pick_page(total, current, prompt, verify):
+    """Choose a one-based page of twenty items after the caller checks access."""
+    def choose(labels, focus):
+        try:
+            answer = prompt(labels, focus)
+        except Exception:
+            answer = None
+        verify()
+        return answer if type(answer) is int and 0 <= answer < len(labels) else None
+
+    pages = (total + 19) // 20
+    if pages <= 1:
+        return None
+    offset = 0
+    if pages > 10:
+        labels = tuple(f'Pages {i + 1}–{min(i + 10, pages)}' for i in range(0, pages, 10))
+        group = choose(labels, (current - 1) // 10)
+        if group is None:
+            return None
+        offset = group * 10
+    labels = tuple(f'Page {i + 1} · {i * 20 + 1}–{min(total, (i + 1) * 20)}'
+                   for i in range(offset, min(offset + 10, pages)))
+    focus = current - offset - 1
+    index = choose(labels, focus if 0 <= focus < len(labels) else 0)
+    return None if index is None else offset + index + 1
+
+
 class ListRemote:
     """Down enters the XML filters, then the headers. Select previews one list.
 
@@ -113,7 +140,11 @@ class ListRemote:
         """Accept only the currently displayed preview, once per explicit choice."""
         return self._run('pin', preview)
 
-    def _run(self, key, preview=None, *, query=None):
+    def pick_page(self, prompt):
+        """From a preview, ask prompt(labels, focus) for a zero-based choice."""
+        return self._run('pick_page', prompt=prompt)
+
+    def _run(self, key, preview=None, *, query=None, prompt=None):
         if self._busy:
             return ListView('busy')
         if self._rows is None:
@@ -129,6 +160,10 @@ class ListRemote:
                 return ListView('pinned', self._control)
             if self._revision is not None and self._revision is not self._rows.revision:
                 raise PlaylistError('stale')
+            if key == 'pick_page':
+                if self._display is None or not callable(prompt):
+                    return ListView('invalid')
+                return self._open(key, prompt)
             if key == 'find':
                 if self._preview_only or self._control == 102 or self._page:
                     return ListView('invalid')
@@ -217,12 +252,23 @@ class ListRemote:
         self._index = index
         return ListView('list', self._control, self._labels, focus, page=page + 1)
 
-    def _open(self, key):
+    def _open(self, key, prompt=None):
         row = self._entries[self._index]
         kind = {302: 'movie', 303: 'show'}.get(self._control, 'all')
         count = {'movie': row.movies, 'show': row.shows, 'all': row.movies + row.shows}[kind]
-        step = {'left': -1, 'right': 1}.get(key, 0)
-        page = max(1, min(self._page + step, (count + 19) // 20))
+        if key == 'pick_page':
+            def verify():
+                visible = self._rows._read(lambda source: source.get(row.id))
+                if visible is None or self._rows.revision is not self._revision:
+                    raise PlaylistError('selection_lost')
+
+            verify()
+            page = _pick_page(count, self._page, prompt, verify)
+            if page is None or page == self._page:
+                return ListView('preview', self._control, preview=self._display, page=self._page)
+        else:
+            step = {'left': -1, 'right': 1}.get(key, 0)
+            page = max(1, min(self._page + step, (count + 19) // 20))
         result = preview_list(self._rows, row.id, kind, page=page)
         if result.state not in ('ready', 'empty'):
             raise PlaylistError('selection_lost')
