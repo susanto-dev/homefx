@@ -1,5 +1,7 @@
 """One offline R8B reporter for saved Home and Search recordings."""
 
+from threading import get_ident
+
 from tools.completion_review import CompletionReview
 from tools.local_restart import LocalRestart, _target
 from tools.native_playback import EventResult
@@ -7,7 +9,9 @@ from tools.reporting_restart import HISTORY_FILE, ReportingRestart, _ReportRevis
 from tools.resume_choice import _utc
 from tools.skin_local_progress import _saved_evidence
 from tools.skin_saved_next import _SavedNext
+from tools.skin_subtitles import SubtitleView
 from tools.viewing_evidence import ViewingEvidence
+from resources.lib.playback_events import _integer
 
 
 class SkinCompletion:
@@ -35,6 +39,7 @@ class SkinCompletion:
         self._history = reporting._path.with_name(HISTORY_FILE)
         self._played = ViewingEvidence(session)
         self._handle = self._revision = None
+        self._dialog_owner = self._pause = None
         self._review = CompletionReview(session, exclusive=self._current, played_through=self._played,
                                         unmodified=unmodified, outcome=outcome, restart=reporting,
                                         before_submit=self._ready)
@@ -47,7 +52,7 @@ class SkinCompletion:
             self._revision.close()
             self._revision = None
         self._handle = self._evidence = self._options = self._origin = self._episode = None
-        self._bound = self._chosen = None
+        self._bound = self._chosen = self._pause = None
 
     def _current(self):
         # All recordings require their own delivery revision. Only a saved
@@ -138,9 +143,39 @@ class SkinCompletion:
         # activity. Record the same delivery without crediting the jump.
         return self._observe(handle, 'seek', at_ns)
 
+    def subtitles(self, handle, dialog, *, requested):
+        """Keep timed pause and resume callbacks on this manual Video search.
+
+        The synchronous fixture supplies transition() after each delivery.
+        Only its own thread can observe a transition under the dialog lock.
+        """
+        if handle is None or handle is not self._handle:
+            return SubtitleView('stale')
+
+        def show():
+            self._dialog_owner = get_ident()
+            try:
+                return dialog()
+            finally:
+                self._dialog_owner = None
+
+        return self._video.subtitles(handle, show if callable(dialog) else dialog, requested=requested)
+
     def sample(self, handle, at_ns):
         """A scrub interrupts coverage. Only the independent timer supplies position."""
         if handle is None or handle is not self._handle or not self._eligible:
+            return False
+        if self._dialog_owner is not None:
+            # No timer pair can enter the dialog. Only a verified idle
+            # interval can be skipped without losing continuous coverage.
+            selection = handle._selection
+            if (self._dialog_owner == get_ident() and self._pause is not None
+                    and _integer(at_ns, self._pause[1]) and selection._pending_seek is None
+                    and selection._verified_observation('paused')
+                    and handle.sequence == self._pause[0] == selection._selected._events._sequence):
+                self._pause = handle.sequence, at_ns
+            else:
+                self._eligible = False
             return False
         event = 'seek' if handle._selection._pending_seek is not None else 'sample'
         if self._video.sample(handle) != EventResult.ACCEPTED:
@@ -152,19 +187,32 @@ class SkinCompletion:
         return self._observe(handle, None, at_ns)
 
     def _observe(self, handle, event, at_ns):
-        if handle is None or handle is not self._handle or not self._source._lock.acquire(blocking=False):
+        if handle is None or handle is not self._handle or not self._eligible:
+            return False
+        nested = event is None and self._dialog_owner == get_ident()
+        if nested:
+            # Do not admit another observation from a nested ownership probe.
+            self._dialog_owner = None
+        elif not self._source._lock.acquire(blocking=False):
             return False
         try:
             selection = handle._selection
             if event is None:
                 event = 'pause' if selection.snapshot().state == 'paused' else 'resume'
-            self._eligible = self._current() and self._played.observe(selection, event, at_ns) and self._current()
+            self._eligible = ((self._pause is None or _integer(at_ns, self._pause[1]))
+                              and self._current() and self._played.observe(selection, event, at_ns)
+                              and self._current())
+            paused = event == 'pause' or self._pause is not None and event != 'resume'
+            self._pause = (handle.sequence, at_ns) if paused and self._eligible else None
             return self._eligible
         except Exception:
             self._eligible = False
             return False
         finally:
-            self._source._lock.release()
+            if nested:
+                self._dialog_owner = get_ident()
+            else:
+                self._source._lock.release()
 
     def finish(self, handle, *, at):
         """Return (fixture result, pause retired). Never retry a spent terminal."""
