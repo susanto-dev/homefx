@@ -32,7 +32,13 @@ def _current(origin, owned):
     return origin.valid(final_check=owned)
 
 
-def _arguments(origin):
+def _arguments(origin, details):
+    if details is EpisodeOrigin:
+        # The detail reader takes a number, not the folder filter. Keep
+        # the original route intact for EpisodeOrigin.locate below.
+        return (*origin._source[:3], origin._item[3])
+    if details is not None:
+        return origin._source, origin._item[2] if details is ListOrigin else origin._item[0]
     if type(origin) is EpisodeOrigin:
         return origin._source
     if type(origin) is ListOrigin and origin._page is not None:
@@ -319,6 +325,15 @@ class WidgetLocal:
         """
         return self._details(ListOrigin, read, requested, origins)
 
+    def take_episode_details(self, read, *, requested, origins=()):
+        """Reopen the exact selected-list episode via widget_episode_details.
+
+        This spends the same return as take_focus. The library checks the
+        full season. The returned row must still match the original show,
+        episode ID, coordinates and filter. Invoke its guard at display.
+        """
+        return self._details(EpisodeOrigin, read, requested, origins)
+
     def _details(self, route, read, requested, origins):
         if requested is not True or not callable(read):
             return None
@@ -345,12 +360,7 @@ class WidgetLocal:
         result = None
         try:
             if retained() and _current(origin, retained):
-                if details is not None:
-                    item_ref = origin._item[2] if details is ListOrigin else origin._item[0]
-                    args = source, item_ref
-                else:
-                    args = _arguments(origin)
-                result = read(*args)
+                result = read(*_arguments(origin, details))
                 if details and (type(result) is not dict or type(result.get('items')) is not list
                                 or len(result['items']) != 1):
                     result = None
