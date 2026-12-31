@@ -54,7 +54,7 @@ class SearchRemoteTests(TestCase):
             self.assertEqual((read.call_count, self.probe.call_count, scan.call_count), (1, 2, 0))
             self.assertEqual(self.press('select').panel.title, 'Night 1')
             self.assertEqual((len(self.keys), read.call_count, self.probe.call_count, scan.call_count),
-                             (1, 3, 7, 0))
+                             (1, 1, 7, 0))
             card = self.press('back', 'right')
             self.assertEqual(card.card, 1)
             self.keys.clear()
@@ -64,16 +64,38 @@ class SearchRemoteTests(TestCase):
             scan.assert_not_called()
             self.assertEqual(self.press('select', 'select').panel.title, 'Night (1)')
             self.assertEqual((len(self.keys), read.call_count, self.probe.call_count, scan.call_count),
-                             (3, 4, 9, 1))
+                             (3, 1, 9, 1))
             self.assertEqual(self.press('back', 'back'), action)
             self.assertEqual(self.press('up'), card)
             self.assertEqual(self.press('back'), SearchView('input'))
             self.assertEqual(self.press('back'), SearchView('closed'))
-            self.assertEqual(read.call_count, 5)
+            self.assertEqual(read.call_count, 2)
             scan.assert_called_once()
         self.reader.assert_not_called()
         self.assertEqual(self.source.recorded, ())
         self.assertFalse(self.remote.edit(401, 'Night'))
+
+    def test_last_page_details_source_stop_and_return_do_not_scan_the_catalogue_again(self):
+        titles = tuple(Title('movie', i, f'Night {i}') for i in range(1, 10001))
+        lists = [Playlist(i + 1, 'Film', 'viewer', True, titles[i:i + 2000])
+                 for i in range(0, len(titles), 2000)]
+        catalogue = PlaylistCatalogue(*self.scope, lists, self.probe)
+        self.rows = HomeRows(catalogue)
+        self.remote = SearchRemote(self.rows)
+        self.source = SkinSource(self.rows, lambda: False)
+        self.type_query(402)
+        card = self.remote.jump(500)
+        with (patch.object(catalogue, 'search_titles', wraps=catalogue.search_titles) as scan,
+              patch.object(search, '_trakt_page') as lookup):
+            self.assertEqual(self.press('select').panel.title, 'Night 9981')
+            self.assertEqual(self.press('back'), card)
+            self.assertEqual(self.request(self.press('select').panel), 'accepted')
+            self.reader.assert_called_once_with(dict(kind='movie', trakt_id=9981))
+            callbacks = self.source.local_callbacks
+            callbacks.callback('onPlayBackStopped')()
+            self.assertEqual(self.remote.take_focus(callbacks), card)
+            scan.assert_not_called()
+            lookup.assert_not_called()
 
     def test_filtered_page_two_stop_restores_exact_card_once_and_can_continue(self):
         with patch.object(search, '_trakt_page', wraps=search._trakt_page) as scan:
