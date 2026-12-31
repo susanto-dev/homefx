@@ -99,8 +99,8 @@ fell from 254 to 0.03 ms median in five synthetic runs. Verify on Android.
 cover empty folders, unpinned lists and [Watchlist](progress.md#check-watchlist-without-a-tile). [List replies](../tests/test_list_restart.py)
 claiming success with a retry delay stay pending until readback.
 R3 checks the reporter before reads and retries. Never replay an
-unacknowledged Mark watched. [Ambiguous corrections](../tests/test_history_restart.py)
-survive restart. Check new records for damage before reading history.
+unacknowledged Mark watched. [Corrections](progress.md#recover-viewing-corrections-after-a-title-disappears)
+survive view loss. Check journal integrity before reads.
 Verify widget focus and cancellation on device.
 
 [Home card actions](skin-plan.md#check-a-list-or-viewing-change-from-home) now rehearse R2 and R3

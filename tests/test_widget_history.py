@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import test_trakt_episode_filter as episodes
 from widget_fixtures import WidgetDirectoryFixture
@@ -12,11 +12,12 @@ from tools.episode_origin import EpisodeOrigin
 from tools.history_correction import HistoryView
 from tools.list_origin import ListOrigin
 from tools.reporting_restart import ReportingRestart
-from tools.widget_history import WidgetHistory
+from tools.widget_history import WidgetHistory, check_pending_history
 from tools.widget_source import WidgetSource
 from tools.widget_target import WidgetTarget
 from resources.lib.trakt_actions import ActionResult
 from resources.lib.trakt_auth import TokenSet
+from resources.lib.trakt_client import Response
 
 
 NOW = datetime(2026, 12, 29, tzinfo=timezone.utc)
@@ -40,8 +41,8 @@ class WidgetHistoryTests(WidgetDirectoryFixture, TestCase):
         self.confirm = Mock(return_value=True)
 
     @staticmethod
-    def menu(account='synthetic-a'):
-        return WidgetSource(4, lambda: False, lambda: 4, account=account)
+    def menu(account='synthetic-a', generation=4):
+        return WidgetSource(generation, lambda: False, lambda: generation, account=account)
 
     def history(self, target):
         return WidgetHistory(self.journal, target, sole_reporter=self.sole, read=self.read, record=self.record)
@@ -60,6 +61,109 @@ class WidgetHistoryTests(WidgetDirectoryFixture, TestCase):
 
     def prompt(self, history):
         return history.prompt(self.pick, self.confirm, watched_at=NOW)
+
+    def lose_movie_undo(self):
+        self.generation = self.store.snapshot().generation
+        self.source_menu = self.menu(generation=self.generation)
+        self.read.return_value = replace(MOVIE, generation=self.generation, plays=PLAYS)
+        self.pick.return_value = 1
+        self.record.side_effect = TimeoutError()
+        self.assertEqual(self.prompt(self.movie()), 'pending')
+        self.assertEqual(self.record.call_args.args[1].viewing_id, 12)
+        self.preferences.save('synthetic-a', [])
+        self.items.clear()
+        self.calls.clear()
+        self.read.reset_mock()
+        self.source_menu = self.menu(generation=self.generation)
+        self.session = self.reopen()._session
+        return replace(self.read.return_value, plays=PLAYS[:1])
+
+    def check_pending(self):
+        return check_pending_history(self.journal, self.source_menu, session=self.session,
+                                     sole_reporter=self.sole, read=self.read)
+
+    def test_lost_undo_without_a_tile_requires_the_exact_earlier_play(self):
+        remaining = self.lose_movie_undo()
+        self.read.side_effect = [self.read.return_value, replace(remaining, complete=False),
+                                 replace(remaining, plays=()), replace(remaining, plays=((11, NOW),)),
+                                 replace(remaining, plays=((99, PLAYS[0][1]),)), remaining]
+        for result in ('unchanged', 'pending', 'pending', 'pending', 'pending', 'still_watched', 'idle'):
+            self.assertEqual(self.check_pending(), result)
+        self.assertEqual(self.calls, ['/users/settings'] * 6)
+        self.assertEqual(self.read.call_args_list, [call('synthetic-a', self.generation, 'movie', 10)] * 6)
+        self.confirm.assert_called_once()
+        self.record.assert_called_once()
+
+    def test_mark_after_episode_disappears_from_unwatched_never_replays(self):
+        data = episodes.EpisodeFilterTests()
+        self.addCleanup(data.doCleanups)
+        data.setUp()
+        version = data.store.snapshot().generation
+        route = data.ref, data.item, 1, 'aired_unwatched'
+        origin = EpisodeOrigin(route, data.library.widget_episodes(*route), 0)
+        source = self.menu('synthetic-account', version)
+        baseline = replace(EPISODE, generation=version, plays=())
+        self.read.return_value = baseline
+        self.record.side_effect = TimeoutError()
+        self.assertEqual(self.prompt(self.history(WidgetTarget(source, origin))), 'pending')
+        data.progress[2]['completed'] = True
+        self.session = data.library._session
+        self.session.data_revision += 1
+        rows = data.library.widget_episodes(*route)['items']
+        self.assertNotIn(103, [row['trakt_id'] for row in rows])
+        self.source_menu = self.menu('synthetic-account', version)
+        data.calls.clear()
+        self.read.reset_mock()
+        marked = replace(baseline, plays=((19, NOW),))
+        self.read.side_effect = [baseline, replace(marked, kind='movie'), replace(marked, trakt_id=22),
+                                 replace(marked, plays=((19, NOW), (20, NOW))), marked]
+        for result in ('unchanged', 'pending', 'pending', 'pending', 'observed', 'idle'):
+            self.assertEqual(self.check_pending(), result)
+        self.assertEqual(data.calls, ['/users/settings'] * 5)
+        self.assertEqual(self.read.call_args_list, [call('synthetic-account', version, 'episode', 103)] * 5)
+        self.record.assert_called_once()
+
+    def test_check_without_a_tile_rechecks_account_and_reporter_after_settings(self):
+        remaining = self.lose_movie_undo()
+        self.sole.return_value = False
+        self.assertEqual(self.check_pending(), 'blocked')
+        self.assertEqual(self.calls, [])
+        self.sole.return_value = True
+        self.intercept = lambda _: Response(200, body={'user': {'ids': {'uuid': 'synthetic-b'}}})
+        self.assertEqual(self.check_pending(), 'pending')
+
+        def withdraw(_):
+            self.sole.return_value = False
+
+        self.intercept = withdraw
+        self.assertEqual(self.check_pending(), 'blocked')
+        self.read.assert_not_called()
+        self.sole.return_value = True
+        self.intercept = lambda _: None
+        self.read.return_value = remaining
+        self.assertEqual(self.check_pending(), 'still_watched')
+
+    def test_competing_report_and_changed_revision_keep_the_correction_pending(self):
+        remaining = self.lose_movie_undo()
+        reporter = ReportingRestart(self.journal, lambda: ('synthetic-a', self.generation))
+        sink = Mock(return_value=True)
+        nested = []
+
+        def read(*_):
+            nested.append(self.check_pending())
+            nested.append(reporter._deliver(self.generation, lambda: True, sink, lambda: True))
+            self.session.data_revision += 1
+            return remaining
+
+        self.read.side_effect = read
+        self.assertEqual(self.check_pending(), 'pending')
+        self.assertEqual(nested, ['busy', 'pending'])
+        sink.assert_not_called()
+        self.assertEqual(reporter.recovery(), 'pending')
+        self.read.side_effect = None
+        self.read.return_value = remaining
+        self.assertEqual(self.check_pending(), 'still_watched')
+        self.assertEqual(reporter.recovery(), 'idle')
 
     def test_unbound_view_is_rejected_and_cancel_never_records(self):
         with self.assertRaises(ValueError):

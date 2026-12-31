@@ -23,6 +23,24 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Recover viewing corrections after a title disappears
+
+[Saved Video](../tests/test_widget_history.py) can now check a lost
+reply without selecting the original movie or episode. After Undo
+latest, viewing 12 must be absent and viewing 11 must retain its
+original time before the movie is reported as still watched. After
+Mark watched, the episode can leave the unwatched list. Ambiguous
+history stays pending. Neither check can repeat the change.
+
+Each eligible check uses one simulated settings read and one trusted
+history snapshot. An idle check makes no requests. The journal supplies
+the title and the check requires the same profile and sole reporter.
+
+B06 moves from 55% to 60% for offline correction recovery across
+restart and removal of the original view. The 41-item mean moves from
+63.02% to **63.14%**. Live confirmation and device evidence remain
+outstanding. The 152–268 hours and 35–62 hour critical path still apply.
+
 ### Check Watchlist without a tile
 
 A viewer can explicitly [check a pending Watchlist change](../tests/test_widget_lists.py)
@@ -631,7 +649,7 @@ owner choices in [decisions](decisions.md).
 | B03 Shows and episodes | 75% | 3–5 | T05 | B04 | **Built** · Season browsing and cross-season filters | Compare counts, unknown progress and refresh against a known series. |
 | B04 Continue Watching | 70% | 3–5 | B03, T04 | P06 | **Built** · Combined movie and episode rows | Verify partial progress, order and season focus separately from Next. |
 | B05 Save and remove | 60% | 3–6 | T06 | — | **Offline** · Fresh ownership and [empty folder recovery](#recover-a-removal-from-an-empty-folder) | Verify owner, membership and removal consent. Recover a lost reply without replay. |
-| B06 Viewing corrections | 55% | 4–7 | T06 | P05 | **Offline** · History and reporter checks before disclosure and correction | Undo one viewing by ID. Prove earlier plays survive and damaged records block reads. |
+| B06 Viewing corrections | 60% | 4–7 | T06 | P05 | **Offline** · [Readback after view loss](#recover-viewing-corrections-after-a-title-disappears) with one reporter | Undo one viewing by ID. Prove earlier plays survive and damaged records block reads. |
 | B07 Title search | 75% | 2–4 | B02 | B08 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
 | B08 Similar movies | 70% | 2–3 | B07 | — | **Built** · Related movie lookup | Check relevance, entitlement and Back on TV. |
 | B09 Dates and sorting | 75% | 2–3 | B02 | — | **Built** · UTC filters for missing and upcoming dates | Check inclusive day 30 and missing dates. Keep regional rules open. |
