@@ -94,16 +94,15 @@ def _home_window(rows, control, *, first, count, page, selected=None):
     kind = {202: 'movie', 203: 'show'}.get(control, 'all')
     try:
         remaining = rows._snapshot()._remaining()
-        headers = rows.home(kind)
+        headers = rows._window_headers(kind, first, count + 1)
+        if headers is None:
+            return HomeWindow('selection_lost'), None
         if not headers:
             return HomeWindow('empty'), None
         revision = rows.revision
-        start = 0 if first is None else next((i for i, row in enumerate(headers) if row.id == first), None)
-        if start is None:
-            return HomeWindow('selection_lost'), None
         visible = []
         info = None
-        for header in headers[start:start + count]:
+        for header in headers[:count]:
             items = rows.open_row(header.id, kind, page=page)
             if rows.revision is not revision:
                 return HomeWindow('unavailable'), None
@@ -118,10 +117,10 @@ def _home_window(rows, control, *, first, count, page, selected=None):
         # A catalogue can only lose rows. Repeat the header scan on a
         # withdrawal, including one pumped by the final profile check.
         changed = rows._read(lambda source: source._checked_remaining()) != remaining
-        if (changed and rows.home(kind) != headers) or rows.revision is not revision:
+        if (changed and rows._window_headers(kind, first, count + 1) != headers) or rows.revision is not revision:
             return HomeWindow('unavailable'), None
     except PlaylistError:
         return HomeWindow('unavailable'), None
-    end = start + len(visible)
+    end = len(visible)
     return HomeWindow('ready', tuple(visible), headers[end].id if end < len(headers) else None,
                       revision, control, page), info

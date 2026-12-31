@@ -33,6 +33,35 @@ class WindowTests(TestCase):
             self.assertIsNone(last.next_id)
             self.assertEqual(read.call_count, 3)
 
+    def test_distant_window_resolves_only_visible_headers_and_continuation(self):
+        self.rows.hide(92)
+        original = self.catalogue._home_headers
+        returned = []
+
+        def project(*args):
+            headers, missing = original(*args)
+            returned.append([row.id for row in headers])
+            return headers, missing
+
+        with patch.object(self.catalogue, '_home_headers', side_effect=project):
+            window = home_window(self.rows, 202, first=91, count=2)
+        self.assertEqual(returned, [[91, 93, 94]])
+        self.assertEqual(([row.list_id for row in window.rows], window.next_id), ([91, 93], 94))
+        self.assertEqual(len(self.rows.home('movie')), 99)
+        self.assertEqual(home_window(self.rows, 202, first=92).state, 'selection_lost')
+
+    def test_filtered_anchor_distinguishes_missing_selection_from_empty_tab(self):
+        lists = [Playlist(i, 'Row', 'viewer', True, (Title(kind, i, 'Title'),))
+                 for i, kind in enumerate(('movie', 'show', 'movie'), 1)]
+        rows = HomeRows(PlaylistCatalogue('viewer', 1, lists, lambda: self.scope))
+        for item in lists:
+            rows.pin(item.id)
+        for first in (1, 3, 4):
+            self.assertEqual(home_window(rows, 203, first=first).state, 'selection_lost')
+        self.assertEqual(home_window(rows, 202, first=1, count=1).next_id, 3)
+        rows.hide(2)
+        self.assertEqual(home_window(rows, 203, first=2).state, 'empty')
+
     def test_one_pin_lookup_per_stable_screen_with_fresh_pages(self):
         with patch.object(self.catalogue, '_home_headers', wraps=self.catalogue._home_headers) as headers, \
                 patch.object(self.catalogue, 'find', wraps=self.catalogue.find) as find, \

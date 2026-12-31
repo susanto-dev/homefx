@@ -50,7 +50,7 @@ def _catalogue(lists, counts):
         return counted
 
     catalogue.find = monitor(PlaylistCatalogue.find, 'header_reads', len)
-    catalogue._home_headers = monitor(PlaylistCatalogue._home_headers, 'header_reads', lambda result: len(result[0]))
+    catalogue._home_headers = monitor(PlaylistCatalogue._home_headers, 'header_reads', lambda result: len(result[0] or ()))
     catalogue.preview = monitor(PlaylistCatalogue.preview, 'page_reads')
     return catalogue
 

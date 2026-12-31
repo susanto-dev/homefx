@@ -167,17 +167,26 @@ class PlaylistCatalogue:
             # Rows can only disappear. Re-project locally, never fetch again.
             return project() if count != len(self._rows) else result
 
-    def _home_headers(self, pins, kind):
+    def _home_headers(self, pins, kind, first=None, limit=None):
         """Resolve ordered pins under one guard. Hidden pins still need a withdrawal check."""
         def project():
             headers, missing = [], []
+            skipped = False
             for key, visible in pins.items():
                 if key not in self._rows:
                     missing.append(key)
-                elif visible:
+                elif visible and (limit is None or len(headers) < limit):
+                    if first is not None and skipped and not headers and key != first:
+                        continue
                     row = self._rows[key][0]
                     if (kind != 'movie' and row.shows) or (kind != 'show' and row.movies):
-                        headers.append(row)
+                        if first is not None and not headers and key != first:
+                            skipped = True
+                        else:
+                            headers.append(row)
+            # Distinguish an expired selection from a genuinely empty tab.
+            if skipped and not headers:
+                return None, missing
             return tuple(headers), missing
 
         return self._read(project)
