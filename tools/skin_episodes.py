@@ -10,6 +10,7 @@ from tools.skin_details import CardDetails
 from tools.skin_home import HomeRows
 from tools.skin_playlists import _identifier, _scope
 from tools.skin_unified_search import SearchDetails
+from tools.widget_episode_picker import _narrow, _range_label
 from resources.lib import trakt_views
 
 
@@ -262,29 +263,6 @@ def _season_options(rows, details, read, picker, options, ranges):
 
 def _season_label(first, last):
     return f'Season {first}' if first == last else f'Seasons {first}–{last}'
-
-
-def _range_label(first, last):
-    start = f'S{first[0]}E{first[1]}'
-    return start if first == last else f'{start}–S{last[0]}E{last[1]}'
-
-
-def _narrow(selected, picker, limit, label, current):
-    """Narrow by story order, using actual endpoints even with gaps."""
-    while len(selected) > limit:
-        width = limit
-        while len(selected) > 10 * width:
-            width *= 10
-        labels = tuple(label(selected[i], selected[min(i + width, len(selected)) - 1])
-                       for i in range(0, len(selected), width))
-        index = picker(labels)
-        if type(index) is not int or not 0 <= index < len(labels):
-            return ()
-        # Check the original scope each time. Insertions can shift every range.
-        if not current():
-            return ()
-        selected = selected[index * width:(index + 1) * width]
-    return selected
 
 
 def _ordered_reader(read):

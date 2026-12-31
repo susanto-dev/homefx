@@ -14,6 +14,7 @@ from tools.resume_choice import _edition, _utc
 from tools.resume_prompt import ResumeView
 from tools.source_discovery import SourceDiscovery
 from tools.source_handoff import LocalFixture
+from tools.widget_episode_picker import pick_by_number
 from resources.lib.playback_events import MAX_SECONDS, _seconds
 from resources.lib.trakt_auth import AuthError
 from resources.lib.trakt_client import ApiError
@@ -68,6 +69,17 @@ def _selected_episode(route, view, index):
     """
     selected = dict(items=[view['items'][index]], unsupported_count=view['unsupported_count'], guard=view['guard'])
     return EpisodeOrigin(route, selected, 0)
+
+
+def _choose_episode(folder, lock, picker, requested):
+    if requested is not True or not callable(picker) or not lock.acquire(blocking=False):
+        return None
+    try:
+        return pick_by_number(folder._view, picker, folder._current, folder._select)
+    except Exception:  # Private fixture or dialog errors are never labels.
+        return None
+    finally:
+        lock.release()
 
 
 class ReturnedFolder:
@@ -167,6 +179,12 @@ class ReturnedFolder:
             return selected
         return None
 
+    def choose_episode(self, picker, *, requested):
+        """Choose an aired episode in groups of ten without moving return focus."""
+        if type(self._origin) is EpisodeOrigin:
+            return _choose_episode(self, self._lock, picker, requested)
+        return None
+
     def open_season(self, index, season, read, *, requested, episode_filter='all'):
         """Read one requested season of a visible show via synthetic widget_episodes.
 
@@ -255,6 +273,16 @@ class _Season:
                 or not self._parent._lock.acquire(blocking=False)):
             return None
         try:
+            return self._select(index)
+        finally:
+            self._parent._lock.release()
+
+    def choose_episode(self, picker, *, requested):
+        """Choose an aired episode by number without moving parent focus."""
+        return _choose_episode(self, self._parent._lock, picker, requested)
+
+    def _select(self, index):
+        try:
             if not self._current() or self._view['items'][index]['release_status'] != 'aired':
                 return None
             episode = _selected_episode(self._route, self._view, index)
@@ -264,9 +292,6 @@ class _Season:
             self._lost()
         except ValueError:
             self._lost()
-            return None
-        finally:
-            self._parent._lock.release()
         return None
 
 
