@@ -81,7 +81,7 @@ fixture reads from Home. External discovery and real playback remain disabled.
 [Explicit local selection](skin-plan.md#record-a-local-choice) now exercises the recording player
 and returns to the original filtered card after a correlated stop.
 [Home controls](skin-plan.md#resume-and-subtitles-on-the-same-recording)
-pin resume and subtitles to the original recorder and reader.
+pin resume and [subtitle visibility](subtitle-feasibility.md#offline-manual-controls) to one recording.
 Verify rendering, discovery and distribution separately. [Saved rows](skin-plan.md#reopen-a-saved-home)
 survive a simulated restart. Verify storage and disconnect on device.
 

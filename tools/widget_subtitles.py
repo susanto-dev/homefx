@@ -43,7 +43,16 @@ def search_subtitles(source, callbacks, open_dialog, *, requested):
     return _manual(source, callbacks, open_dialog, requested, track=False)
 
 
-def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
+def set_subtitle_visibility(source, callbacks, visible, *, requested):
+    """Record an explicit local show/hide request without opening a subtitle dialog."""
+    if requested is not True:
+        return 'ignored'
+    if type(visible) is not bool:
+        return 'invalid'
+    return _manual(source, callbacks, None, requested, track=False, visible=visible)
+
+
+def _manual(source, callbacks, dialog, requested, *, track, preferred=None, visible=None):
     from tools.widget_source import WidgetSource
 
     if requested is not True:
@@ -75,7 +84,7 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
             if track and type(source._local) is FixtureRecorder and source.active(callbacks) and attached():
                 return 'unavailable'
             return 'stale'
-        if not callable(dialog):
+        if visible is None and not callable(dialog):
             return 'unavailable'
         original = FixtureRecorder.getPlayingFile(player)
         streams = _snapshot(player.tracks) if track else None
@@ -136,6 +145,13 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
                 player._accept = accept
             return answer
 
+        if visible is not None:
+            requests = source._visibility
+
+            def bound_visibility():
+                return current() and player.visibility is source._visibility is requests
+
+            return menu._record_visibility(callbacks, visible, requests, bound_visibility)
         if track:
             if not _bound(player):
                 return 'stale'

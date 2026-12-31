@@ -8,7 +8,7 @@ from tools.skin_search_remote import SearchRemote
 from tools.skin_source import SkinSource, _GroupPrompt
 from tools.skin_source_picker import source_picker
 from tools.skin_startup import choose_startup
-from tools.skin_subtitles import SubtitleView, search_subtitles, select_subtitle
+from tools.skin_subtitles import SubtitleView, search_subtitles, select_subtitle, set_subtitle_visibility
 
 
 class TabVideo:
@@ -85,6 +85,12 @@ class TabVideo:
         if not self._current(handle):
             return SubtitleView('stale')
         return select_subtitle(self._source, handle, picker, requested=requested, preferred=preferred)
+
+    def set_subtitle_visibility(self, handle, visible, *, requested):
+        """Record show or hide on the current local file, without selecting or searching."""
+        if not self._current(handle):
+            return SubtitleView('stale')
+        return set_subtitle_visibility(self._source, handle, visible, requested=requested)
 
     def subtitles(self, handle, dialog, *, requested):
         if not self._current(handle):

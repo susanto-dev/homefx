@@ -441,6 +441,33 @@ class SourceHandoff:
         finally:
             self._lock.release()
 
+    def _record_visibility(self, callbacks, visible, requests, current):
+        """Reserve one viewer request against a concurrent source change or terminal capture."""
+        if type(visible) is not bool:
+            return 'invalid'
+        if not self._lock.acquire(blocking=False):
+            return 'busy'
+        recorded = False
+        try:
+            if callbacks is None or callbacks is not self.local_callbacks or not current():
+                return 'stale'
+            selection = self._local.current
+
+            def change():
+                nonlocal recorded
+                # Only the list append shares the terminal capture lock.
+                recorded = current() and callbacks._record_subtitle(requests, visible)
+                return 'recorded' if recorded else 'stale'
+
+            result = selection._manual_subtitles(True, selection._attempt_id, selection._generation, change)
+            if not current():
+                return 'uncertain' if recorded else 'stale'
+            return result
+        except Exception:
+            return 'uncertain' if recorded else 'stale'
+        finally:
+            self._lock.release()
+
     def search_local_subtitles(self, callbacks, open_dialog, *, requested):
         """Only a verified local file may open a simulated zero-argument dialog."""
         if requested is not True:

@@ -69,6 +69,15 @@ fixture dialog without arguments. A lost acknowledgement or stop
 during the visibility call leaves the outcome uncertain. Never retry
 automatically. A recorded request cannot prove that text is visible.
 
+[Widget list controls](../tests/test_widget_subtitles.py) and
+[Home and Search](../tests/test_skin_visibility_video.py) share the local
+recording reservation. A viewer can request show or hide while paused,
+even without a list of embedded tracks. The request takes one Boolean
+and the original callback handle. It never enumerates streams, changes
+language or opens search. A captured stop blocks the request immediately.
+If list access changes after recording, report uncertainty and do not
+repeat the action. Real subtitle visibility and timing need a device.
+
 The [recording player journey](../tests/test_native_journey.py) uses a
 viewer request tagged with the current attempt and account generation.
 The [picker](../tools/native_tracks.py) preserves stream order, numbers

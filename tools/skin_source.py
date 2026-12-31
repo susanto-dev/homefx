@@ -66,6 +66,7 @@ class SkinSource:
             self._track_catalogue = TrackCatalogue(track_fixtures)
             tracks = ()
         self._recorder = FixtureRecorder() if tracks is None else TrackRecorder(tracks)
+        self._visibility = self._recorder.visibility
         self._track_target = None
         self._media = FixtureRecorder()
         self._check = None
@@ -100,6 +101,11 @@ class SkinSource:
     def selected_tracks(self):
         """Zero-based embedded subtitle requests recorded across local attempts."""
         return tuple(self._recorder.selected) if type(self._recorder) is TrackRecorder else ()
+
+    @property
+    def visibility_requests(self):
+        """Explicit local show and hide requests, independent of embedded tracks."""
+        return tuple(self._visibility)
 
     @property
     def local_callbacks(self):
