@@ -217,6 +217,104 @@ keeps all 17 focus stops. [Finish checking](progress-workloads.md#finish-the-rem
 avoids a second local read. The 41-item score and critical path hold
 pending device timing, rendering and account checks.
 
+### Check progress in the open list
+
+After selecting a title in a [local Search preview](../tests/test_skin_preview_progress.py),
+explicitly check progress using that same list. With the last pin open
+among 100 lists sharing a movie, this avoided two picker replies and
+one scan of all lists for membership. Both routes made one Video read
+and showed the same local stop at 2:07. Median CPU time fell from
+13.50 to 11.46 ms across 21 alternating trials after two warmups.
+[Only the chosen header](../tests/test_skin_progress_headers.py)
+is needed for the saved read. A withdrawal elsewhere in the layout
+still blocks it.
+
+From page two, checking progress, choosing the local recording fixture,
+resuming and confirming the landing took four Video reads in total.
+Stop restored the same Find position. Back returned to the list header
+and then the original Search card. A series requires an episode choice.
+
+### Choose an aired episode by number
+
+In a [500-episode Video season](../tests/test_widget_episode_picker.py),
+the picker reached S1E500 in three menus of five, ten and ten rows.
+That is 25 Down and Select presses from the first slots, without
+reordering the underlying folder or reading another page. Cancelling
+the final choice selected nothing. Reopening the recorded stop after
+clearing the cache took seven synthetic reads. Selecting S1E3 and
+checking its separate 143-second position needed no further reads
+and preserved the S1E500 return position and parent focus.
+
+### Visit a saved Video folder from Search
+
+From a [local list preview](../tests/test_skin_search_folder.py), explicitly
+open the same visible Home pin saved in Video. Finding movie 22 on page
+two made no Video request. Visiting read one saved list. Back restored
+the Movies filter and Find position, then the list header and original
+result without rerunning Search. A hidden pin or a different saved list
+with the same name cannot substitute for that choice.
+
+With 100 visible pins and a preloaded 2,000-title mixed Video list,
+visiting page 100 from Search took 5.48 ms median CPU and peaked at
+135,713 traced bytes. Home rose from 6.09 to 6.28 ms while peak memory
+fell from 234,945 to 135,025 bytes. These synthetic measurements used
+31 interleaved trials after two warmups and five separate memory trials,
+excluding selection setup.
+
+### Move through long lists and seasons
+
+In an open Movies preview of [2,000 alternating entries](../tests/test_skin_preview_repeat.py),
+Find keeps the first and latest match positions for the current query.
+Across 11 fresh synthetic runs on Python 3.12, median time for 1,001
+Find actions including wrap fell from 97.55 to 7.58 ms. Title reads
+including formatting fell from 502,500 to 2,000. Repeating a distant
+match 101 times took 0.73 ms versus 13.27 ms. The first distant lookup
+alone rose from 0.323 to 0.383 ms with the same 1,020 title reads.
+
+Choosing [episodes 1, 201 and 500](../tests/test_widget_season_selection_cost.py)
+in an open season rechecked uniqueness for three selected rows instead
+of 1,500 rows. Full ordering and eligibility checks still surround
+selection. Median process CPU for three choices over seven paired trials
+fell from 176.94 to 138.34 ms. A separate traced pass peaked at 7,891
+versus 46,536 bytes. These local measurements exclude Kodi rendering.
+
+### Find a saved list for a shared title
+
+When a Search result belongs to more than ten visible saved pins,
+[filter by list name or creator](../tests/test_skin_saved_pin_filter.py)
+before choosing a pin. Even one match requires an explicit choice.
+Finding the last of 100 mixed lists took one membership scan and one
+Video list read. The original card regained focus on Back. With 75
+series-only pins, only 25 lists needed membership checks for a movie.
+Cancelling after narrowing by creator made no Video request.
+
+For a list known by name but last in the ordering, checking groups
+sequentially took 20 replies and ten scans. Filtering and selecting
+took two replies and one scan. Across 21 synthetic trials after two
+warmups, median chooser CPU time fell from 18.08 to 2.05 ms, excluding
+typing and Video reads. A viewer who already knew the position needed
+two replies either way.
+
+### Recover a failed season read
+
+A [failed season lookup](../tests/test_widget_season_recovery.py)
+on the returned movie page gives one explanation tied to that return.
+A transport failure preserved movie focus. Reopening the season
+explicitly took three reads and no further page fetch. A rate limit
+did not prompt an account check or retry. During refresh, local account
+state distinguished waiting from reconnecting or reopening the view.
+
+### Exchange two Home rows
+
+In Settings, select a pin, go to the other row and choose Swap.
+Review both labels and their new positions before Apply. Save remains
+separate. In the [100-pin rehearsal](../tests/test_skin_order_swap.py),
+exchanging the ends of a 99-row visible selection took five dialog
+replies instead of seven. With five rows visible, the exchange took
+four replies. Both versions read two sets of headers and no title
+previews. After reopening, hidden pins and all intervening rows
+retained their slots. Counts exclude movement within a prompt.
+
 ### Open a season after a saved movie
 
 The [page two rehearsal](../tests/test_widget_returned_show.py) took

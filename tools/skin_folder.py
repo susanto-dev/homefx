@@ -1,4 +1,4 @@
-"""Synchronous Home to Video folder visit with fabricated readers only."""
+"""Synchronous Home and local Search visits to saved Video folders using fabricated readers."""
 from tools.list_origin import _GuardedList, _identity, _page, _snapshot
 from tools.native_origin import _reference
 from tools.skin_home import HomeRows
@@ -28,15 +28,14 @@ def _items(result):
 def _checked(items):
     # Check the complete list, including hidden kinds and later pages.
     # Keep only duplicate indexes and the requested display window.
-    refs = set()
-    seen = {'movie': set(), 'show': set()}
+    # Reuse validated strings, as in Video. The canonical ID includes
+    # the media kind, so movie and series numbers may legitimately overlap.
+    refs, titles = {}, {}
     for item in items:
-        media, ident, ref, _ = _identity(item)
-        ids = seen[media]
-        if not _reference(ref) or ref in refs or ident in ids:
+        _, _, ref, canonical = _identity(item)
+        if not _reference(ref) or ref in refs or canonical in titles:
             raise ValueError
-        refs.add(ref)
-        ids.add(ident)
+        refs[ref] = titles[canonical] = None
         yield item
 
 
@@ -92,14 +91,35 @@ def visit_folder(rows, selection, *, snapshot, read_list, show, page=1):
             or not _identifier(selection.selected_id) or type(selection.focus) is not int
             or type(page) is not int or not 1 <= page <= 100 or not all(map(callable, (snapshot, read_list, show)))):
         return PlaylistView('invalid')
-    if not rows._dialog_lock.acquire(blocking=False):
-        return PlaylistView('busy')
     control, key = selection.control, selection.selected_id
     kind = {202: 'movie', 203: 'show'}.get(control, 'all')
+    return _visit(rows, selection, kind, page, snapshot, read_list, show,
+                  lambda: playlist_view(rows, control, previous=key))
+
+
+def _visit_preview(rows, preview, snapshot, read_list, show):
+    # Search never displays Home's full pin picker. Establish just the
+    # exact visible pin while checking withdrawals across the whole layout.
+    key, kind = preview._list_id, preview._kind
+    selection = PlaylistView('ready', selected_id=key, revision=preview._revision)
+
+    def resolve():
+        headers = rows._window_headers(kind, key, 1)
+        if not headers or headers[0].id != key or rows.revision is not preview._revision:
+            raise ValueError
+        return selection
+
+    return _visit(rows, selection, kind, preview._page, snapshot, read_list, show, resolve)
+
+
+def _visit(rows, selection, kind, page, snapshot, read_list, show, resolve):
+    if not rows._dialog_lock.acquire(blocking=False):
+        return PlaylistView('busy')
+    key = selection.selected_id
     try:
         catalogue = rows._snapshot()
         remaining = catalogue._remaining()
-        current = playlist_view(rows, control, previous=key)
+        current = resolve()
         if current.state != 'ready' or current.revision is not selection.revision or current != selection:
             raise ValueError
         del current
@@ -143,7 +163,7 @@ def visit_folder(rows, selection, *, snapshot, read_list, show, page=1):
         show('ready' if cards else 'empty', cards)
         # A reorder may change focus while the folder is open. Never restore
         # a replacement catalogue or an adjacent list after a withdrawal.
-        back = playlist_view(rows, control, previous=key)
+        back = resolve()
         if (back.state == 'ready' and authorized()
                 and rows.revision is back.revision
                 and catalogue._retains_all(rows._pins)):

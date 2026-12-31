@@ -380,28 +380,25 @@ class PlaylistCatalogue:
         return self._read(project)
 
     def _preview_match(self, row, kind, needle, after):
-        """Locate the next local title in one visible list without building pages.
+        """Return raw and filtered offsets for the next hit, or () at the end.
 
-        The remote supplies a guarded header and a validated casefolded query.
-        Return None for withdrawal, -1 for no match, otherwise the zero-based
-        offset in the same filtered order as preview().
+        The remote keeps positions only for one query in an immutable row.
+        Return None on withdrawal, even when the caller is about to wrap.
         """
         def project():
             entry = self._rows.get(row.id)
             if entry is None or entry[0].creator != row.creator or entry[0].private != row.private:
                 return None
-            first = -1
-            index = 0
-            for item in entry[1]:
+            items = entry[1]
+            previous, index = after or (-1, -1)
+            for offset in range(previous + 1, len(items)):
+                item = items[offset]
                 if kind != 'all' and item.kind != kind:
                     continue
-                if needle in item.title.casefold():
-                    if index > after:
-                        return index
-                    if first == -1:
-                        first = index
                 index += 1
-            return first
+                if needle in item.title.casefold():
+                    return offset, index
+            return ()
 
         return self._read(project)
 

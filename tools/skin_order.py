@@ -8,13 +8,18 @@ from tools.skin_view import _pin_page, _plain
 
 @dataclass(frozen=True, slots=True, repr=False)
 class OrderPage:
-    """Up to ten (ID, label, visible, position in this scope) entries and the selected ID."""
+    """Up to ten (ID, label, visible, position in this scope) entries.
+
+    Review shows the selected row and its latest swap partner at their
+    draft positions, even when browsing a different page.
+    """
     items: tuple
     page: int
     matches: int
     total: int
     selected: int | None
     visible_only: bool = False
+    review: tuple = ()
 
     def __reduce__(self):
         raise TypeError('private_page')
@@ -30,7 +35,7 @@ def _preview(rows, pins, marker, prompt):
     draft = list(labels)
     visible_only = False
     order = draft
-    selected = None
+    selected = swapped = None
     positions = range(len(order))
     page = 1
 
@@ -40,22 +45,40 @@ def _preview(rows, pins, marker, prompt):
         moved = iter(order)
         return [next(moved) if visibility[key] else key for key in draft]
 
+    def item(index):
+        key = order[index]
+        return key, labels[key], visibility[key], index + 1
+
     while True:
         start = (page - 1) * 10
-        items = tuple((order[i], labels[order[i]], visibility[order[i]], i + 1)
-                      for i in positions[start:start + 10])
+        items = tuple(item(i) for i in positions[start:start + 10])
+        review = tuple(item(order.index(key)) for key in (selected, swapped) if key is not None)
         if not source.current() or rows.revision is not marker or not source._retains_all(rows._pins):
             return None
         try:
-            reply = prompt(OrderPage(items, page, len(positions), len(order), selected, visible_only))
+            reply = prompt(OrderPage(items, page, len(positions), len(order), selected, visible_only, review))
         except Exception:
             return None
         pair = type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
-        if selected is not None:
+        if _pin_page(reply, len(positions)):
+            page = reply[1]
+        elif type(reply) is str and reply == 'next' and start + 10 < len(positions):
+            page += 1
+        elif type(reply) is str and reply == 'previous' and page > 1:
+            page -= 1
+        elif selected is not None:
             if type(reply) is str and reply == 'apply':
                 return layout()
             if type(reply) is str and reply == 'another':
-                selected = None
+                selected = swapped = None
+                continue
+            if pair and reply[0] == 'swap':
+                target = reply[1]
+                if not _identifier(target) or target == selected or not any(row[0] == target for row in items):
+                    return None
+                left, right = order.index(selected), order.index(target)
+                order[left], order[right] = target, selected
+                swapped = target
                 continue
             if type(reply) is str and reply in ('first', 'last'):
                 position = 1 if reply == 'first' else len(order)
@@ -63,12 +86,11 @@ def _preview(rows, pins, marker, prompt):
                 position = reply[1]
             else:
                 return None
+            swapped = None
             order.remove(selected)
             order.insert(position - 1, selected)
             page = (position - 1) // 10 + 1
-        elif _pin_page(reply, len(positions)):
-            page = reply[1]
-        elif _identifier(reply) and any(item[0] == reply for item in items):
+        elif _identifier(reply) and any(row[0] == reply for row in items):
             selected = reply
             positions = range(len(order))
             page = order.index(selected) // 10 + 1
@@ -85,10 +107,6 @@ def _preview(rows, pins, marker, prompt):
             needle = _plain(text.strip()).casefold()
             positions = [i for i, key in enumerate(order) if needle in labels[key].casefold()]
             page = 1
-        elif type(reply) is str and reply == 'next' and start + 10 < len(positions):
-            page += 1
-        elif type(reply) is str and reply == 'previous' and page > 1:
-            page -= 1
         else:
             return None
 
@@ -119,7 +137,9 @@ def edit_order(editor, prompt):
     Use ('page', n) within matching rows before selecting a pin.
     Preview 'first', 'last' or ('position', n) counting from one across
     all pins by default. Before selection, 'visible_only' limits moves
-    to visible slots and 'all_pins' restores absolute positions. Reply
+    to visible slots and 'all_pins' restores absolute positions. With
+    a row selected, page to a second row and reply ('swap', displayed_id)
+    to exchange just those two positions. Check both in review. Reply
     'another' to select another row. 'apply' stages the whole preview. Back
     or invalid input cancels. Only a separate editor.save() persists it.
     """
