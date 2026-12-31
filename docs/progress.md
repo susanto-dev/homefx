@@ -23,6 +23,23 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Recover a removal from an empty folder
+
+After a lost removal reply, the original tile may be gone. A viewer can
+now [check the saved destination](../tests/test_widget_lists.py) after
+restart without reselecting the title. The offline check verifies the
+account, saved selection and ownership, then reads the entire list.
+It never repeats the change. Absence confirms the requested state,
+without establishing which action caused it.
+
+An empty folder takes four simulated reads. Two pages take five. A
+second check after reconciliation makes none. A movie on page two
+keeps the change unresolved. A show with the same number cannot stand
+in for it. Incomplete pages, duplicate titles and withdrawn access
+preserve the journal. Watchlist and unsaved destinations still need
+title-based recovery. B05 and T06 retain their estimates pending
+consent and verification of real account behavior.
+
 ### Subtitle controls on a saved recording
 
 The [saved movie rehearsal](../tests/test_widget_tagged_restart.py)
@@ -586,7 +603,7 @@ owner choices in [decisions](decisions.md).
 | B02 Widgets and folders | 80% | 2–4 | T03 | B07, B09, T07, Q04 | **Trial** · Saved list and 100+ movies exercised | Reopen one saved widget row after restart. Verify finder focus, folder handoff and overlapping lists. |
 | B03 Shows and episodes | 75% | 3–5 | T05 | B04 | **Built** · Season browsing and cross-season filters | Compare counts, unknown progress and refresh against a known series. |
 | B04 Continue Watching | 70% | 3–5 | B03, T04 | P06 | **Built** · Combined movie and episode rows | Verify partial progress, order and season focus separately from Next. |
-| B05 Save and remove | 60% | 3–6 | T06 | — | **Offline** · Fresh ownership before and after consent, including restart | Verify owner, membership and removal consent. Recover a lost reply without replay. |
+| B05 Save and remove | 60% | 3–6 | T06 | — | **Offline** · Fresh ownership and [empty folder recovery](#recover-a-removal-from-an-empty-folder) | Verify owner, membership and removal consent. Recover a lost reply without replay. |
 | B06 Viewing corrections | 55% | 4–7 | T06 | P05 | **Offline** · History and reporter checks before disclosure and correction | Undo one viewing by ID. Prove earlier plays survive and damaged records block reads. |
 | B07 Title search | 75% | 2–4 | B02 | B08 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
 | B08 Similar movies | 70% | 2–3 | B07 | — | **Built** · Related movie lookup | Check relevance, entitlement and Back on TV. |

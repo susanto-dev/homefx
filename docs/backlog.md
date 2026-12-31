@@ -96,7 +96,7 @@ against reentry and delayed initialization after loss. A nested list choice
 fell from 254 to 0.03 ms median in five synthetic runs. Verify on Android.
 
 [Saved Video actions](playback-plan.md#account-actions-from-saved-video-rows)
-share offline recovery. R2 supports whole shows from lists. [List replies](../tests/test_list_restart.py)
+cover [empty folders](progress.md#recover-a-removal-from-an-empty-folder) and whole shows. [List replies](../tests/test_list_restart.py)
 claiming success with a retry delay stay pending until readback.
 R3 checks the reporter before reads and retries. Never replay an
 unacknowledged Mark watched. [Ambiguous corrections](../tests/test_history_restart.py)
