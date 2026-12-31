@@ -855,3 +855,40 @@ of slots 9–13 was 76.5 µs for swatches alone on `7a3634d`, 82.4 µs
 including the featured labels and 21.9 µs for text alone. The roughly
 6 µs host cost for labels excludes image decoding and Kodi rendering.
 Measure both on a device before accepting the design.
+
+## Review just the rows on Home
+
+In Settings → Display, choose `checked_only` to review staged rows in
+Home order. This clears the text and composition filters. Unchecking a
+row removes it from the review. Choose `all_pins` to restore the whole
+inventory for editing. Apply stages the change and Save persists it.
+Back discards the dialog changes.
+
+The [sparse fixture](../tests/test_skin_checked_rows.py) has 100 pins and
+five checked rows. The fourth checked row sits on page nine. Reaching it
+with eight Next replies, Keep through here and Apply took ten replies.
+Checked only, Keep through here and Apply took three. The shorter trip
+read headers twice and no previews. Reopening after Save retained all
+100 pins with the first four checked in their custom order.
+
+In a [Search list preview](../tests/test_skin_preview_featured.py),
+Find or an explicit title choice establishes focus. The last three cards
+needed three swatches and 16 profile probes. A single caption with
+artwork off needed four probes. Neither display reread a page or repeated
+a search. A miss, new query, withdrawal or cancellation drops the feature.
+
+## Return to one Continue detail
+
+After a tagged recording stops, request [just the original detail](../tests/test_widget_continue_details.py)
+instead of reopening the entire mixed folder. The caller must check the
+returned view before display. A reordered episode and a movie each took
+four synthetic reads instead of six for the whole folder. A removed pause
+took two and cleared preferences took none. A failed read spends the same
+return opportunity, without a second request through the folder.
+
+The [native recording adapter](../tests/test_native_adapter_timing.py)
+checks the original timer pair through delivery. A replacement reader
+cannot validate a resume even when the file matches. A pause captured
+during a seek landing requires a fresh observation. A stop during the
+last probe cannot save the unconfirmed position. Live Kodi attribution
+still needs separate verification.

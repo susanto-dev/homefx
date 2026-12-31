@@ -1,10 +1,14 @@
 # Complete project backlog
 
-[63.74% · 41 items · 154–277 h](progress.md)
+[63.77% · 41 items · 154–277 h](progress.md)
 
-[Skin 53.33% · 36–71 h](progress.md#visible-cards-and-saved-next) · [Critical path 34–62 h](progress.md#critical-path)
+[Skin 54.44% · 36–71 h](progress.md#optional-skin) · [Critical path 34–62 h](progress.md#critical-path)
 
 ## Owner rulings and next work
+
+- **S03, S06, P03** — Check [sparse Home layouts](progress-workloads.md#review-just-the-rows-on-home)
+  and [Continue return and timer accuracy](progress-workloads.md#return-to-one-continue-detail)
+  on a device once authorized.
 
 - **S01, S06** — Compare [featured posters and text alone](progress-workloads.md#share-the-focused-poster)
   on hardware when authorized. Verify remote focus with delayed artwork.
