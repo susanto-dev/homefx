@@ -25,11 +25,12 @@ class TabVideo:
         raise TypeError('noncopyable_video')
 
     def request(self, panel, *, requested, prompt, local=None, supplied=None, cloud=None, scope=None,
-                group_prompt=None, position=None, duration=None):
+                group_prompt=None, position=None, duration=None, compact=False):
         """Read all groups by default. Supply a scope or ask for one before reading.
 
         group_prompt receives labels and returns a zero-based index or
         None/-1 for Back. Only the subsequent source choice can record.
+        With compact=True, more than ten choices require a range first.
         Supply both synthetic timer readers for this local dispatch or neither.
         """
         if requested is not True:
@@ -39,17 +40,25 @@ class TabVideo:
             return 'busy', None
         if type(remote) not in (HomeRemote, SearchRemote) or not callable(prompt):
             return 'invalid', None
+        if type(compact) is not bool:
+            return 'invalid', None
         if (position is not None or duration is not None) and not (callable(position) and callable(duration)):
             return 'invalid', None
         if group_prompt is not None:
             if scope is not None or not callable(group_prompt):
                 return 'invalid', None
             scope = _GroupPrompt(group_prompt, lambda: self._tabs.active is remote and remote.panel is panel)
+
+        def show(menu):
+            if self._tabs.active is not remote or remote.panel is not panel:
+                return -1
+            return prompt(menu)
+
         self._tabs._busy = True
         try:
             status = remote.request_sources(panel, self._source, requested=True, local=local,
                                             supplied=supplied, cloud=cloud, scope=scope,
-                                            picker=source_picker(self._source, prompt))
+                                            picker=source_picker(self._source, show, compact=compact))
             if status != 'accepted':
                 return status, None
             _, handle = remote._pending

@@ -37,6 +37,12 @@ class _GroupPrompt:
     current: Callable[[], bool]
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class _SourceRange:
+    """A range is not a source. Defer its dialog until grants are rechecked."""
+    choose: Callable[[], int]
+
+
 def _retained(rows, selection):
     """Final local veto after cancellation probes, without another profile callback."""
     if type(selection) is SearchDetails:
@@ -308,6 +314,10 @@ class SkinSource:
                 if not confirmed():
                     return -1
                 answer = picker(*args)
+                if type(answer) is _SourceRange:
+                    if not confirmed() or group is not None and not group.current():
+                        return -1
+                    answer = answer.choose()
                 if type(answer) is int and answer >= 0 and not confirmed():
                     return -1
                 return answer
