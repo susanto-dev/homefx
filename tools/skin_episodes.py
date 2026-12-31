@@ -217,26 +217,51 @@ def _still_listed(rows, details, read, episode):
     def retained():
         # A late card or cancellation check can change the retained series.
         # Recheck it locally without invoking the reader again.
-        return episode in _episodes(view, details._title_id)
+        options = _episodes(view, details._title_id)
+        if type(view) is _EpisodeRevision:
+            index = bisect_left(options, episode[:2])
+            return index < len(options) and options[index] == episode
+        return episode in options
 
     return retained if retained() else None
 
 
-def _season_options(rows, details, read, picker, options):
+def _story_options(rows, details, read, season=None):
+    view = _read_series(rows, details, read)
+    options = _episodes(view, details._title_id)
+    if type(view) is _EpisodeRevision:
+        # A published revision is already sorted. Retain only the chosen
+        # season when comparing its scope after a further range choice.
+        if season is None:
+            return options
+        return options[bisect_left(options, (season,)):bisect_left(options, (season + 1,))]
+    return tuple(sorted(item for item in options if season is None or item[0] == season))
+
+
+def _season_options(rows, details, read, picker, options, ranges):
     """Keep the selected season fixed even if earlier seasons appear or disappear."""
     seasons = tuple(dict.fromkeys(item[0] for item in options))
     if len(seasons) == 1:
         return options
+    if ranges is not None:
+        seasons = _narrow(seasons, ranges, 10, _season_label,
+                          lambda: _story_options(rows, details, read) == options)
+        if not seasons:
+            return ()
+        if len(seasons) == 1:
+            # The range was labelled with that exact season and just
+            # rechecked. Skip a duplicate menu, never the episode choice.
+            return tuple(item for item in options if item[0] == seasons[0])
     index = picker(tuple(f'Season {number}' for number in seasons))
     if type(index) is not int or not 0 <= index < len(seasons):
         return ()
     season = seasons[index]
-    selected = [item for item in options if item[0] == season]
-    fresh = _episodes(_read_series(rows, details, read), details._title_id)
-    return selected if selected == sorted(item for item in fresh if item[0] == season) else ()
+    selected = tuple(item for item in options if item[0] == season)
+    return selected if selected == _story_options(rows, details, read, season) else ()
 
 
-_EPISODE_LIMIT = 25
+def _season_label(first, last):
+    return f'Season {first}' if first == last else f'Seasons {first}–{last}'
 
 
 def _range_label(first, last):
@@ -244,21 +269,19 @@ def _range_label(first, last):
     return start if first == last else f'{start}–S{last[0]}E{last[1]}'
 
 
-def _range_options(rows, details, read, picker, options, season):
-    """Narrow by position in story order, using actual endpoints even with gaps."""
-    selected = options
-    while len(selected) > _EPISODE_LIMIT:
-        width = _EPISODE_LIMIT
+def _narrow(selected, picker, limit, label, current):
+    """Narrow by story order, using actual endpoints even with gaps."""
+    while len(selected) > limit:
+        width = limit
         while len(selected) > 10 * width:
             width *= 10
-        labels = tuple(_range_label(selected[i], selected[min(i + width, len(selected)) - 1])
+        labels = tuple(label(selected[i], selected[min(i + width, len(selected)) - 1])
                        for i in range(0, len(selected), width))
         index = picker(labels)
         if type(index) is not int or not 0 <= index < len(labels):
             return ()
         # Check the original scope each time. Insertions can shift every range.
-        fresh = _episodes(_read_series(rows, details, read), details._title_id)
-        if options != sorted(item for item in fresh if season is None or item[0] == season):
+        if not current():
             return ()
         selected = selected[index * width:(index + 1) * width]
     return selected
@@ -279,17 +302,20 @@ def _ordered_reader(read):
     return current
 
 
-def choose_episode(rows, details, read, picker, *, season_picker=None, range_picker=None):
+def choose_episode(rows, details, read, picker, *, season_picker=None, range_picker=None, compact=False):
     """Present known aired episodes in story order. Back or stale data returns None.
 
     Unlike a Next offer, an explicit choice can revisit watched episodes.
     Supply season_picker to narrow multiple aired seasons before choosing
     an episode. The optional range_picker narrows the resulting list to
-    at most 25 entries. Even one episode requires a separate selection.
+    at most 25 entries. With compact=True, supply range_picker to keep
+    season and episode menus to ten rows. Choosing a range never chooses
+    the final episode, even when only one remains.
     Read and picker are synchronous offline fixture callbacks only.
     """
     if (type(rows) is not HomeRows or type(details) not in (CardDetails, SearchDetails)
             or not callable(read) or not callable(picker)
+            or type(compact) is not bool or compact and range_picker is None
             or season_picker is not None and not callable(season_picker)
             or range_picker is not None and not callable(range_picker)
             or not rows._dialog_lock.acquire(blocking=False)):
@@ -297,12 +323,14 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
     try:
         if season_picker is not None or range_picker is not None:
             read = _ordered_reader(read)
-        options = sorted(_episodes(_read_series(rows, details, read), details._title_id))
+        options = _story_options(rows, details, read)
         if options and season_picker is not None:
-            options = _season_options(rows, details, read, season_picker, options)
+            options = _season_options(rows, details, read, season_picker, options, range_picker if compact else None)
         if options and range_picker is not None:
             season = options[0][0] if season_picker is not None else None
-            options = _range_options(rows, details, read, range_picker, options, season)
+            scope = options
+            options = _narrow(scope, range_picker, 10 if compact else 25, _range_label,
+                              lambda: _story_options(rows, details, read, season) == scope)
         if not options:
             return None
         labels = tuple(f"S{season}E{number} · {'Watched' if watched else 'Unwatched'}"

@@ -257,6 +257,57 @@ class TypingSearchTests(TestCase):
             page.select(self.rows, 'movie', 1)
         self.assertEqual(selected[0].return_focus(self.rows), (page, 1))
 
+    def test_final_probe_on_trakt_back_rebuilds_after_withdrawal(self):
+        self.tab.edit(401, 'Sand')
+        local = self.tab.flush()
+        response = self.tab.search_trakt(self.fixture)
+        self.probe.reset_mock()
+
+        def withdraw():
+            if self.probe.call_count == 2:
+                self.catalogue.revoke(1)
+            return self.scope
+
+        self.probe.side_effect = withdraw
+        with patch.object(self.catalogue, 'search_titles', wraps=self.catalogue.search_titles) as scan:
+            restored = response.back(self.rows)
+            self.assertEqual(restored.cards, (('show', 1, 'Sandstone'),))
+            scan.assert_called_once()
+        with self.assertRaisesRegex(PlaylistError, '^stale$'):
+            local.select(self.rows, 'show', 1)
+
+    def test_same_size_refresh_during_trakt_back_expires_the_projection(self):
+        self.tab.edit(401, 'Sand')
+        self.tab.flush()
+        self.tab.search_trakt(self.fixture)
+        replacement = PlaylistCatalogue(*self.scope, self.lists, self.probe)
+        self.probe.reset_mock()
+
+        def refresh():
+            if self.probe.call_count == 2:
+                self.rows.refresh(replacement)
+            return self.scope
+
+        self.probe.side_effect = refresh
+        with self.assertRaisesRegex(PlaylistError, '^stale$'):
+            self.tab.back()
+        self.assertIsNone(self.tab.back())
+
+    def test_edit_during_trakt_back_supersedes_local_return(self):
+        self.tab.edit(401, 'Sand')
+        self.tab.flush()
+        response = self.tab.search_trakt(self.fixture)
+
+        def edit():
+            self.probe.side_effect = None
+            self.tab.edit(403, 'stone')
+            return self.scope
+
+        self.probe.side_effect = edit
+        with self.assertRaisesRegex(PlaylistError, '^stale$'):
+            response.back(self.rows)
+        self.assertEqual(self.tab.flush().cards, (('show', 1, 'Sandstone'),))
+
     def test_back_from_fixture_page_binds_restored_local_results_to_next_edit(self):
         tab = self.tab
         tab.edit(401, 'Sand')

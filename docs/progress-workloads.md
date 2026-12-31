@@ -400,103 +400,15 @@ For mixed movie and show lists without history reads, see the
 
 ## Visible cards and saved Next
 
-In My List → Public, enter a [fabricated list reference](../tests/test_skin_remote_reference.py).
-Check creator and visibility before Pin. Back returns to Public. Only
-Settings → Save keeps a pin across restart. Reaching page 100 of a
-1,983-title fixture took two dialog replies and two preview reads including
-the opening page. No header scan or external request was needed.
-
-On Home or Search, finish moving before asking for
-[visible swatches](../tests/test_skin_visible_artwork.py). Supply the first
-on-screen slot and capacity. Keep offscreen placeholders empty. On the
-100-list fixture in `tools.skin_performance`, time 101 passes on the
-first Home card and the first mixed local “Title” result with a constant
-swatch. Reducing capacity from 20 to four cut reads from 20 to four and
-local profile probes from 84 to 20. Median host time fell from 0.303 to
-0.064 ms on Home and from 0.211 to 0.052 ms in Search. Neither needed
-a new preview. These are synthetic palette slots without image decoding.
-
-For [saved Next](../tests/test_skin_saved_next.py), reopen a completed
-S1E2 and confirm S2E1 only after reconciling the complete aired series.
-Use idle reporting and history journals. The optional activity reader
-must be a pure local fixture probe. Confirmation alone reads no sources.
-The Home test uses one list read and one local checkpoint read through
-dispatch. Choose a separate authorized file and record a 67-second stop.
-Reopen that episode and verify landing independently. The earlier
-completion survives. A new rewind, correction or withdrawal cancels
-the stale offer. No service report or player activation is involved.
+[Compare visible rows and saved Next](validation-history.md#visible-cards-and-saved-next).
 
 ## Tagged rewinds and personal sources
 
-The [recording timer](../tests/test_skin_timer.py) pairs two synthetic
-readers at source selection. A seek notification interrupts startup but
-provides no position. Deliver it, then poll position and duration on the
-same handle. A newer seek supersedes the pair. A raw offset cannot prove
-a resume landing or replace the saved pause after a seek.
-
-On a later Home page, land at 127 seconds, pause and rewind to 25 seconds
-with two timer pairs in total. In Search, queue a scrub before delivering
-the episode start and save 240 seconds after one pair. A stopped attempt
-cannot supply a timer reading to a replay. There is no scheduled timer
-or Kodi player in this exercise.
-
-For [personal sources](../tests/test_personal_source_cost.py), compare the
-previous and current group checks in alternating order on the same host.
-Warm up with 11 pairs and measure 101 pairs with 20 authorized movie
-fixtures in each requested group. Time to enter the picker fell from
-714 to 598 µs for local Video, 2,542 to 2,349 µs for combined Video
-and 2,405 to 2,217 µs for combined Home (medians). Use the movie fixture
-in `tools.discovery_performance` and the combined Home setup in
-`test_skin_discovery`. These figures cover host work only. A bad final
-grant still invalidates its group without automatically searching elsewhere.
+[Check rewind and source timing](validation-history.md#tagged-rewinds-and-personal-sources).
 
 ## Earlier playback and rights checks
 
-[Backlog context](backlog.md#reconciliation-after-pr-240) · Historical evidence, including the package counts at the time of review.
-
-- **R5** — [Source menu scenarios](../tests/test_personal_sources.py) cover
-  personal checks. Matches and unknown Cloud results block automatic
-  external search. [Timed local-only selection](../tests/test_source_discovery.py)
-  skips other readers. [Cloud selection](../tests/test_cloud_selection.py)
-  checks the download before and after confirmation. [Cloud callbacks](../tests/test_cloud_handoff.py)
-  survive menu row reuse after dispatch while owner and rights checks continue.
-  [Supplied synthetic media](../tests/test_direct_media.py) goes directly
-  to a recorder. Host links require separate confirmation.
-  [Provider rehearsals](playback-plan.md#provider-handoff-rehearsals)
-  check existing cloud media in a recorder and block replay of an
-  uncertain host request after restart. Live cloud playback remains off.
-  Reconciliation still needs reliable provider evidence. Measure end-to-end latency separately on TV.
-- **R2** — [List recovery](../tests/test_list_recovery.py) covers explicit
-  movie and show changes. The [destination picker](../tests/test_list_prompt.py)
-  excludes followed lists and shows owned IDs to distinguish duplicate names.
-  Fresh membership must match both the media
-  type and Trakt ID before manual retry. The
-  [restart rehearsal](../tests/test_list_restart.py) checks pending changes
-  in a private fixture without resending them. Verify durable storage and
-  account isolation on the device before enabling writes.
-- **R1 and R3** — [Reporting](../tests/test_session_reporting.py) guards
-  file identity and [corrections](../tests/test_history_correction.py)
-  preserve earlier plays. [History recovery](../tests/test_history_restart.py)
-  checks a private checkpoint against fresh history after restart. Never
-  replay an uncertain mark. The optional [reporting checkpoint](../tools/reporting_restart.py)
-  blocks further reports across a restart after an uncertain acknowledgement.
-  It keeps no media details. [Conflicting changes](../tests/test_completion_restart.py)
-  stay blocked across restarts. Manual review remains necessary.
-- **R8B and R9C** — [Recorded stops](../tests/test_completion_review.py) at
-  identical progress follow the simulated Trakt reply. [Resume choices](../tests/test_resume_choice.py)
-  cover rewinds, clock conflicts and later completion. The [prompt](../tests/test_resume_prompt.py)
-  discards changed positions. [Restart checks](../tests/test_completion_restart.py)
-  keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
-  excludes tagged seek gaps and pauses. Verify Trakt’s exact
-  boundary and the cross-device prompt before live use.
-- **R7** — All 111 published packages use MIT. The [source comparison](licence-review.md#retained-source-comparison)
-  matched 4,454 members and identifies the earlier source for Preview 0.8.0. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
-  covers add-on names and publisher identification. HomeFX rights remain open. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
-  covers all 32 locked names, including separate terms for bundled data. Verify historical notices
-  independently of future licence text before considering relicensing.
-  The [distribution review](licence-review.md#future-release-notices-and-source-access)
-  found project-level links. Check exact release source access and mark
-  permissions before any transition.
+[Review playback and rights evidence](validation-history.md#earlier-playback-and-rights-checks).
 
 ## Remote list and source choices
 
@@ -1118,3 +1030,126 @@ instead of six. A narrower first page can reuse matching titles when
 none drops out. A lost match can require another scan for a later alias.
 A withdrawal during a profile probe adds two probes for a fresh search.
 Editing starts no Trakt request and stores no search history.
+
+## Jump within Display
+
+[Settings page selection](../tests/test_skin_display_pages.py) counts
+from one within the current filter. With 100 pins, hiding the final row
+took three replies instead of eleven with successive Next actions. Both
+routes need a separate Save. The direct route read headers twice and
+loaded no previews. Reordering visible rows kept hidden slots intact.
+Removal review still visits every checked page in order. Back discards
+pending edits. Count button presses inside the dialog on hardware.
+
+## Choose available personal sources
+
+With the [optional early menu](../tests/test_skin_source_ready.py), a
+viewer on Home can see local choices after one 4 ms fixture read.
+Continuing through supplied links and Cloud took three reads and
+100 ms. Both figures exclude prompt time. The default still completes
+all checks. Opening the menu early skips later readers without selecting
+a source. Skipped groups stay distinct from failed and unconfigured
+ones. Only failed configured groups offer retry. Back or withdrawal
+prevents dispatch. No unchecked result proves absence.
+
+## Choose from a long show
+
+[Compact episode menus](../tests/test_skin_compact_episodes.py) keep
+each prompt to ten rows or fewer. For 50 seasons of 24 episodes, the
+default showed 50 seasons then 24 episodes. Compact mode showed 5, 10,
+3 and 4 choices with five local reads instead of three. The explicit
+Trakt fixture was queried once through selection, separate local source
+choice and recording return. A 5,000-episode rehearsal kept five reads
+and reduced the largest menu from 25 entries to ten.
+
+## Choose again from a mixed list
+
+Ten [explicit selections](../tests/test_widget_saved_choices.py) from a
+2,000-title list validated 2,000 canonical IDs and locators instead of
+20,000. Both routes rechecked order and access. Across 21 alternating
+trials per version with a no-op guard, median host CPU time including
+setup fell from 42.92 to 19.44 ms. No library requests were needed
+after loading. Choosing a whole show still requires a separate episode.
+Page-bound returns keep the original page.
+
+## Pause during a subtitle dialog
+
+In the [tagged subtitle rehearsal](../tests/test_native_adapter_subtitle_pause.py)
+a 100-second episode paused ten seconds in. Three scheduled polls
+during the minute-long pause returned busy without reading either
+timer. Cancelling the dialog and watching another 85 measured seconds
+produced one Next offer. The earlier busy poll had invalidated the
+entire observation. Paused time still earns no coverage. A seek,
+an untimed pause, a backwards poll or a resume during a timer read
+left completion unverified. Actual Kodi callback timing remains open.
+
+## Recheck saved progress on Home and Search
+
+A [saved list read](../tests/test_skin_saved_membership_cost.py) now
+builds one ordered identity index for repeated progress checks. On a
+fabricated 2,000-item Home view, one Video read, six access checks and
+two activity probes remained. Across 25 alternating samples, median
+process CPU time fell from 22.12 to 15.42 ms compared with `bf4b40d`.
+Median peak traced memory across five cold samples fell from 316,046
+to 277,341 bytes. These figures exclude device rendering and network
+latency. The index expires with the read.
+
+## Explain a failed Video return
+
+The [return rehearsal](../tests/test_widget_return_notice.py) uses the
+original callback tag to explain a spent return once. An interrupted
+refresh calls for waiting, an expired claim or disconnect needs account
+setup, and a replacement needs a fresh view. Those four cases made
+zero fixture requests. A rate limit at the account check stopped after
+one request. Opening the explanation never retries the original action.
+
+## Estimate the first Home window in Display
+
+[Settings](../tests/test_skin_display_load.py) now reports how many
+title cards appear on opening Home and how many nonempty rows wait
+until navigation. The count includes repeated cards across rows.
+Filtering the editor alone leaves the estimate unchanged. With 99
+checked pins including empty lists, Home opened with three cards in
+two rows and 72 more rows on demand. Keeping only series-only lists
+changed that to two cards and 23 later rows. Save and reopen confirmed
+the two cards. The dialog used two header reads and zero previews,
+with no extra prompt. This measures local work, not startup time.
+
+## Return from explicit Trakt search
+
+The keyboard retains one local page while the explicit fixture results
+are open. Back checks access and the catalogue revision. If nothing
+has changed, it restores the page without scanning local titles again.
+A withdrawal still requires a fresh projection. No query goes online.
+
+| Back and Up | Before | After | Restored focus |
+|---|---:|---:|---|
+| [Search through Video](../tests/test_benchmark_skin_journey.py) | 0.156 ms | 0.084 ms | Local result two after fixture result nine on page two |
+| [Deep local page](../tests/test_skin_search_remote.py) | 3.194 ms | 0.032 ms | Second card on page 500 |
+
+Each figure is the median of three alternating runs of 31 synthetic
+visits per revision against `3a5636a`. The first workload uses
+`python3 -m tools.benchmark_skin_journey`. The second uses five
+2,000-movie lists matching a single query and 2,000 fixture results.
+The first workload went from one local scan to zero during Back and
+Up. Both exclude device input, rendering and network latency.
+
+## Resume from a saved result
+
+[Home and Search](../tests/test_skin_saved_startup_cost.py) check the
+recording and account once after reading the two halves of a resume
+choice. Confirmation retains its own check. Across 17 alternating
+samples with 2,000 fabricated entries, a 127-second local stop and a
+40-second Trakt stop, median Home decision CPU time fell from 56.01
+to 47.60 ms. Through landing, activity probes fell from 17 to 14.
+The decision still reads the list twice and landing once. Back uses
+one list read and five activity probes, with no landing.
+
+## Wait for a captured pause
+
+[Two delayed pauses](../tests/test_native_adapter_waiting_pause.py)
+interrupted a 100-second episode for 120 seconds. Six intervening
+polls read no position. After both tagged callbacks arrived, 95
+measured seconds of play led to one Next offer. An undelivered pause
+alone cannot confirm a stop or add time. Disordered polls and an
+ambiguous queue still prevent completion credit.

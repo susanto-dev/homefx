@@ -27,11 +27,15 @@ class TabVideo:
 
     def request(self, panel, *, requested, prompt, local=None, supplied=None, cloud=None, scope=None,
                 group_prompt=None, position=None, duration=None, compact=False, retry_failed=False,
-                show_loading=None):
+                show_loading=None, ready_prompt=None):
         """Read all groups by default. Supply a scope or ask for one before reading.
 
         group_prompt receives labels and returns a zero-based index or
         None/-1 for Back. Only the subsequent source choice can record.
+        For combined checks, ready_prompt can offer a single choice when
+        playable results arrive before the last configured reader. Return
+        0 to open the source menu now, 1 to finish checking, or -1/None
+        for Back. Neither choice selects a source.
         With compact=True, more than ten choices require a range first.
         With retry_failed=True, ('retry', index) checks one failed group
         again. The fresh picker still requires a separate source choice.
@@ -46,6 +50,8 @@ class TabVideo:
         if self._tabs._busy:
             return 'busy', None
         if type(remote) not in (HomeRemote, SearchRemote) or not callable(prompt):
+            return 'invalid', None
+        if ready_prompt is not None and not callable(ready_prompt):
             return 'invalid', None
         if show_loading is not None and not callable(show_loading):
             return 'invalid', None
@@ -66,6 +72,20 @@ class TabVideo:
 
         readers = dict(local=local, supplied=supplied, cloud=cloud)
 
+        skipped = set()
+
+        def ready(remaining):
+            if not any(callable(readers[name]) for name in remaining):
+                return 1
+            if self._tabs.active is not remote or remote.panel is not panel:
+                return None
+            answer = ready_prompt(('Choose available sources', 'Keep checking'))
+            if self._tabs.active is not remote or remote.panel is not panel:
+                return None
+            if type(answer) is int and answer == 0:
+                skipped.update(name for name in remaining if callable(readers[name]))
+            return answer
+
         def loading(origin, retry):
             if self._tabs.active is not remote or remote.panel is not panel:
                 return False
@@ -77,9 +97,10 @@ class TabVideo:
         self._tabs._busy = True
         try:
             groups = tuple(name for name, reader in readers.items() if retry_failed and callable(reader))
-            picker = source_picker(self._source, show, compact=compact, retry_groups=groups)
-            if show_loading is not None:
-                picker = _LoadingPicker(picker, loading)
+            picker = source_picker(self._source, show, compact=compact, retry_groups=groups, _skipped=skipped)
+            if show_loading is not None or ready_prompt is not None:
+                picker = _LoadingPicker(picker, loading if show_loading is not None else None,
+                                        ready if ready_prompt is not None else None)
             status = remote.request_sources(panel, self._source, requested=True, scope=scope,
                                             picker=picker, **readers)
             if status != 'accepted':

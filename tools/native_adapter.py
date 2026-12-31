@@ -27,8 +27,17 @@ class _Origin:
 
 
 @dataclass(slots=True)
+class _WaitingPause:
+    sequence: int
+    through_ns: int
+
+
+@dataclass(slots=True)
 class _Coverage:
     started_ns: int | None = None
+    paused_ns: int | None = None
+    waiting: _WaitingPause | None = None
+    subtitle_dialog: bool = False
     observed: bool = False
     eligible: bool = False
 
@@ -163,8 +172,13 @@ class RecordingAdapter:
     def _observe(self, dispatch, event, at_ns):
         coverage = dispatch.coverage
         if not (coverage.eligible and self._same_profile(dispatch)
+                and (coverage.paused_ns is None or _integer(at_ns, coverage.paused_ns))
                 and self.evidence.observe(dispatch.selection, event, at_ns) and self._same_profile(dispatch)):
             coverage.eligible = False
+        elif event == 'resume':
+            coverage.paused_ns = None
+        elif event == 'pause' or coverage.paused_ns is not None:
+            coverage.paused_ns = at_ns
         return coverage.eligible
 
     def _start(self, dispatch):
@@ -197,14 +211,24 @@ class RecordingAdapter:
             if not dispatch.callbacks.terminal_captured:
                 dispatch.coverage.eligible = False
             return lambda: EventResult.INVALID
+        coverage = dispatch.coverage
+        timed_pause = event == 'pause' and at_ns is not None and coverage.eligible
+        before = dispatch.callbacks.sequence if timed_pause else None
         callback = dispatch.callbacks.callback(name)
         same_profile = self._same_profile(dispatch)
+        waiting = None
+        if (timed_pause and same_profile and dispatch.callbacks.sequence == before + 1
+                and dispatch.selection._selected._events._sequence == before):
+            waiting = coverage.waiting = _WaitingPause(before + 1, at_ns)
 
         def deliver():
+            if waiting is not None:
+                with self._lock:
+                    if coverage.waiting is waiting:
+                        coverage.waiting = None
             result = callback()
             if result != EventResult.ACCEPTED:
                 return result
-            coverage = dispatch.coverage
             if not same_profile or not self._same_profile(dispatch):
                 coverage.eligible = False
             elif event == 'start':
@@ -217,7 +241,11 @@ class RecordingAdapter:
             elif event is None:
                 self._terminal = dispatch
             else:
-                self._observe(dispatch, event, at_ns)
+                observed = self._observe(dispatch, event, at_ns)
+                if observed and waiting is not None:
+                    # Observe the original capture time, but a later resume
+                    # cannot precede a poll deferred behind this exact pause.
+                    coverage.paused_ns = waiting.through_ns
             return result
 
         return deliver
@@ -242,6 +270,25 @@ class RecordingAdapter:
             self._start(dispatch)
         else:
             coverage.eligible = False
+        # A single captured pause already precedes this poll. Keep it
+        # pending, without reading either timer or assuming delivery.
+        waiting = coverage.waiting
+        if (waiting is not None and coverage.eligible and not seek and marker is None
+                and selection._verified_observation('playing')
+                and dispatch.callbacks.sequence == waiting.sequence == selection._selected._events._sequence + 1):
+            with self._lock:
+                if coverage.waiting is waiting and _integer(at_ns, waiting.through_ns):
+                    waiting.through_ns = at_ns
+                    return EventResult.STALE
+        # A subtitle dialog owns the timer reservation. Between verified
+        # pause and resume there is no playing interval to sample. Defer
+        # only ordinary polls before any read, never a seek or failed pair.
+        if (coverage.subtitle_dialog and coverage.eligible and coverage.paused_ns is not None
+                and _integer(at_ns, coverage.paused_ns) and not seek and marker is None
+                and selection._verified_observation('paused')
+                and dispatch.callbacks.sequence == selection._selected._events._sequence):
+            coverage.paused_ns = at_ns
+            return EventResult.BUSY
         result = self._timer(dispatch, marker)
         if result == EventResult.ACCEPTED:
             seek = seek or marker is not None
@@ -459,7 +506,11 @@ class RecordingAdapter:
             if not authorized():
                 vetoed = True
                 return None
-            return dialog(*args)
+            dispatch.coverage.subtitle_dialog = True
+            try:
+                return dialog(*args)
+            finally:
+                dispatch.coverage.subtitle_dialog = False
 
         if origin is not None and not origin.valid():
             return 'stale'

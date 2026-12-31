@@ -12,16 +12,19 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| B04, S01 | Compare the [Home estimate](progress-workloads.md#estimate-the-first-home-window-in-display) with the rendered screen. Check [saved progress](progress-workloads.md#recheck-saved-progress-on-home-and-search) on large lists and [return messages](progress-workloads.md#explain-a-failed-video-return) after an interrupted refresh. |
+| B07, S07 | Compare [Back from Trakt](progress-workloads.md#return-from-explicit-trakt-search) on a deep result and [saved resume](progress-workloads.md#resume-from-a-saved-result) after restart. |
+| P03, P06 | Verify [pause delivery](progress-workloads.md#wait-for-a-captured-pause) when the timer fires before Kodi delivers a tagged callback. |
 | S01, S03, B07 | Check [Settings columns](progress-workloads.md#read-settings-and-choose-a-home-title) at TV distance. Count remote presses for [Display](progress-workloads.md#review-rows-and-artwork-together) and [title choice](progress-workloads.md#choose-a-title-across-tabs) on Home, My List and [Search](progress-workloads.md#open-a-visible-search-result). |
 | B02, P06 | Check [season selection](progress-workloads.md#recheck-a-restored-season), [native Next](progress-workloads.md#recheck-the-native-next-offer), [page return](progress-workloads.md#reuse-a-restored-video-page) after list moves and corrections during [indexed Next](progress-workloads.md#reuse-an-episode-index-for-saved-next) and between [Next prompts](progress-workloads.md#choose-a-source-for-next). |
 | S06, B07 | Compare [typing](progress-workloads.md#narrow-a-local-title-search), [artwork limits](progress-workloads.md#choose-how-much-artwork-to-load) and [deep paging](progress-workloads.md#browse-a-local-query) on lower-memory devices. |
-| P01, B04 | Check [cancellation between readers](progress-workloads.md#show-the-current-source-check) and [filtered episode return](progress-workloads.md#keep-the-selected-episode-filter). |
-| S03 | [Review](progress-workloads.md#review-just-the-rows-on-home) and [reorder](progress-workloads.md#reorder-visible-home-rows) sparse layouts. Verify hidden slots after restart. |
+| P01, B04 | Check [early choices](progress-workloads.md#choose-available-personal-sources), [mixed lists](progress-workloads.md#choose-again-from-a-mixed-list), [cancellation between readers](progress-workloads.md#show-the-current-source-check) and [filtered episode return](progress-workloads.md#keep-the-selected-episode-filter). |
+| S03 | [Jump](progress-workloads.md#jump-within-display), [review](progress-workloads.md#review-just-the-rows-on-home) and [reorder](progress-workloads.md#reorder-visible-home-rows) sparse layouts. Verify hidden slots after restart. |
 | S01, S06 | Compare [text and posters](progress-workloads.md#share-the-focused-poster) with delayed artwork, a held Right key and [100 pins](progress-workloads.md#open-one-row-among-100-pins). |
 | B07, S06 | Time [mixed paging](progress-workloads.md#page-through-a-mixed-list) and [details and Back](progress-workloads.md#return-from-local-title-details) on the first and last pages. Withdraw an alias before return. |
 | S04, S07, P01 | Check [title choice](progress-workloads.md#choose-a-visible-title-without-typing), [Find and retry cancellation](progress-workloads.md#open-a-match-and-retry-one-reader) and [compact source focus](progress-workloads.md#remote-list-and-source-choices). |
 | B04, Q04, P03 | Compare [Continue](progress-workloads.md#return-to-one-continue-detail) and [movie detail](progress-workloads.md#return-to-a-saved-movie-detail) after reorder. Verify item, callback and timer identity. |
-| P04, S07 | Compare [compact subtitle choices](progress-workloads.md#choose-a-native-subtitle-range) on early and late matches. Check focus and actual track identity after resume. |
+| P04, S07 | Compare [compact subtitle choices](progress-workloads.md#choose-a-native-subtitle-range) on early and late matches. Check focus, track identity and [paused timer polls](progress-workloads.md#pause-during-a-subtitle-dialog) after resume. |
 | P05, P06 | Check [rewind coverage](progress-workloads.md#restart-a-recording-from-zero), one reporter, corrected history and [separate completions](progress-workloads.md#complete-the-chosen-successor) across Search and Home. Confirm the next offer leaves sources closed. Real reporting requires separate approval. |
 
 Follow [product boundaries](decisions.md#2026-12-29--product-and-distribution-boundaries)
@@ -350,151 +353,11 @@ each need separate approval. [TMDB artwork](tmdb-artwork.md) remains deferred.
 
 ### Build and publication evidence
 
-#### Source checkpoint after PR #223
-
-[PR #223](https://github.com/susanto-dev/homefx/pull/223) merged at
-[`cd1822e`](https://github.com/susanto-dev/homefx/commit/cd1822eb50b9b33ff51de39b11aace38cfbeca96).
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/52379290102)
-matched 382 public files (49,415,281 bytes). The [inventory](https://github.com/susanto-dev/homefx/blob/cd1822eb50b9b33ff51de39b11aace38cfbeca96/releases/inventory.json)
-used 91 records for Preview 0.17.77 and repository 0.2.0.
-
-#### Readiness after PR #223
-
-The first TV check still required a full Kodi restart with one saved row.
-Account switching and playback recovery had only been exercised offline.
-
-#### Changes since PR #202
-
-- **Continue watching and episode history.** [Opening a paused title](continue-widget.md)
-  now loads metadata only for that title. With 50 synthetic pauses, a detail
-  took four logical reads and the full folder took 54. Series names and
-  episode numbers distinguish similar titles. [Progress views](show-progress.md)
-  reject conflicting episode identities and clear older pauses after a reset
-  or completion. Watch history still determines watched status.
-- **Browsing large lists.** Movie comparisons sort once across filters.
-  [Paged search](paged-browsing.md#offline-page-workload) still validates the
-  complete response. With 2,000 synthetic search results, peak Python
-  allocations fell from 3.32 MB to 2.33 MB at the same 20 simulated GETs.
-  TV startup and navigation times remain unmeasured.
-- **Account recovery.** [Saved list choices](../tests/test_development_video_selection.py)
-  and [Next aired folders](../tests/test_feed_series.py) check the account
-  again before showing results. [Provider checks](playback-plan.md#offline-evidence-for-the-direct-path)
-  distinguish a local wait that preserves a grant from a failed refresh that
-  requires signing in again. D05 checks for a new pending resolution
-  during the final view check before a Cloud read.
-- **Offline playback.** The recording player rechecks the account and file
-  before subtitle changes or a resume seek. P04 also checks for a terminal
-  callback between the final validation and recording a track choice.
-  [Next episode offers](playback-plan.md#resume-and-next-episode-offers)
-  reject files offered for the previous episode. A lost startup acknowledgement
-  leaves the outcome uncertain. No live playback or automatic retry is enabled.
-
-#### Changes since PR #191
-
-- **Trakt sign-in and navigation** ([#192](https://github.com/susanto-dev/homefx/pull/192),
-  [#195](https://github.com/susanto-dev/homefx/pull/195),
-  [#196](https://github.com/susanto-dev/homefx/pull/196)). Duplicate sign-in
-  polls and late saves after cancellation are blocked. Search uses less
-  memory and the Development menu stops on shutdown without closing a
-  directory twice.
-- **Lists, episodes and Continue** ([#198](https://github.com/susanto-dev/homefx/pull/198),
-  [#199](https://github.com/susanto-dev/homefx/pull/199),
-  [#202](https://github.com/susanto-dev/homefx/pull/202)). Reads recheck
-  the opening account and selection. Incomplete progress or contradictory
-  pause pages stop the view. [Reopening after an interruption](../tests/test_trakt_show_progress.py)
-  reads fresh history instead of showing an empty result.
-- **Offline playback and provider recovery** ([#193](https://github.com/susanto-dev/homefx/pull/193),
-  [#194](https://github.com/susanto-dev/homefx/pull/194),
-  [#197](https://github.com/susanto-dev/homefx/pull/197),
-  [#200](https://github.com/susanto-dev/homefx/pull/200),
-  [#201](https://github.com/susanto-dev/homefx/pull/201)). Recording tests
-  check callback ownership, subtitle changes, resume targets and startup
-  deadlines. Device-code expiry blocks late authorization. An unusable
-  success response after link submission leaves the outcome uncertain
-  and never triggers an automatic retry.
-
-#### Source checkpoint after PR #202
-
-[PR #202](https://github.com/susanto-dev/homefx/pull/202) merged on
-28 December 2026 at [`eedde68`](https://github.com/susanto-dev/homefx/commit/eedde68774aef1c7cd47a273badda4a74e44f5c5).
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/52312552281)
-matched all **314 public files** (38,254,087 bytes).
-The [inventory at that commit](https://github.com/susanto-dev/homefx/blob/eedde68774aef1c7cd47a273badda4a74e44f5c5/releases/inventory.json)
-contains synthetic Preview **0.17.60** and repository **0.2.0**.
-It uses **74 of 128** package records, leaving **54** for releases and rollbacks.
-
-#### Readiness after PR #202
-
-The owner had browsed more than 100 movies in Development Video. A saved
-row and its focus after a full Kodi restart still needed device testing.
-
-#### Source checkpoint after PR #191
-
-[PR #191](https://github.com/susanto-dev/homefx/pull/191) merged at
-[`69d0454`](https://github.com/susanto-dev/homefx/commit/69d045427f282bc9002765b992be421b3fc5978a).
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/52280807005)
-matched 286 public files (33,699,982 bytes). The [inventory](https://github.com/susanto-dev/homefx/blob/69d045427f282bc9002765b992be421b3fc5978a/releases/inventory.json)
-used 67 records for Preview 0.17.53 and repository 0.2.0.
-
-#### Source checkpoint after PR #141
-
-[PR #141](https://github.com/susanto-dev/homefx/pull/141) merged at `254b5dc`.
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51456108635)
-matched all 238 public files (25,966,990 bytes) for Preview 0.17.41 and
-repository 0.2.0.
-
-#### Source checkpoint after PR #137
-
-[PR #137](https://github.com/susanto-dev/homefx/pull/137) merged at `01b673d`.
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51414833332)
-matched all 238 public files (25,961,982 bytes).
-
-#### Source checkpoint after PR #125
-
-[PR #125](https://github.com/susanto-dev/homefx/pull/125) merged at `5be6a97`.
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51340217804)
-matched 238 public files (25,937,632 bytes).
-
-#### Readiness after PR #125
-
-List selection and browsing had passed on TV. Restoring a saved skin row
-and its focus after restart remained unverified.
-
-#### Earlier publications
-
-[PR #115](https://github.com/susanto-dev/homefx/pull/115) merged at `8792a32`.
-The [Pages verifier](https://github.com/susanto-dev/homefx/actions/runs/51274435161)
-matched all 238 public files (25,922,284 bytes) for synthetic Preview 0.17.41
-and repository 0.2.0. The inventory used **55 of 56** package records.
-
-[PR #83 merged](https://github.com/susanto-dev/homefx/pull/83) at
-`6008df3` with synthetic Preview 0.17.32 and repository 0.2.0. [Publication](https://github.com/susanto-dev/homefx/actions/runs/51111911974)
-verified 202 public files (20,171,387 bytes). Validation, CodeQL, security
-and configuration checks also passed. The #81 deployment was superseded
-and the #82 Pages run was cancelled.
-
-[Development Video](development-video.md) uses a separate profile, manual ZIP
-updates and read-only Trakt browsing. Its displayed version stays at 0.1.0.
-Match the complete filename and SHA-256, then
-[compare the runtime fingerprint on TV](install.md#check-the-installed-video-build).
-The diagnostic program has a third profile. Its login and restart results apply
-only to that program.
-
-[PR #80 publication](https://github.com/susanto-dev/homefx/actions/runs/51101399060)
-verified 198 public files for 0.17.31. Earlier verified checkpoints include
-[#71](https://github.com/susanto-dev/homefx/actions/runs/50964634442)
-with 190 public files for 0.17.29 and
-[#74](https://github.com/susanto-dev/homefx/actions/runs/51079266185)
-at `88b75a5` with 194 files for 0.17.30.
-The [release record](releases.md) retains the earlier 0.17.24 verifier failure
-and subsequent scoped checks. See also [tooling maintenance](security.md#december-2026-tooling-maintenance).
-
-**Historical capacity check.** The 0.17.41 inventory used 55 of
-[128 package records](release-preparation.md#package-limit-and-rollback).
-The [full rehearsal](release-preparation.md#rehearse-a-full-preview-offline)
-added 73 synthetic packages, rejected record 129 and verified the local
-artifact. Reserve rollback capacity and check the [staged proposal](release-preparation.md#rehearse-the-staged-proposal)
-against both record and byte limits before release.
+The [release checkpoints](validation-history.md#build-and-publication-evidence)
+record the inventory and Pages comparison for each build. The public
+file count grew from 238 after [#125](validation-history.md#source-checkpoint-after-pr-125)
+to 382 after [#223](validation-history.md#source-checkpoint-after-pr-223).
+Use the [roadmap](progress.md#evidence-and-maintenance) for recent checks.
 
 ## How to read the backlog
 

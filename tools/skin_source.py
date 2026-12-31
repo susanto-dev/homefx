@@ -41,7 +41,8 @@ class _GroupPrompt:
 class _LoadingPicker:
     """Keep the optional progress view with this request across a scoped retry."""
     picker: Callable
-    update: Callable[[str, bool], bool]
+    update: Callable[[str, bool], bool] | None
+    ready: Callable | None = None
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -395,11 +396,20 @@ class SkinSource:
             def before_group(origin):
                 return loading.update(origin, retry is not None)
 
+            def ready(remaining):
+                if not confirmed():
+                    return None
+                answer = loading.ready(remaining)
+                if type(answer) is int and answer in (0, 1) and confirmed():
+                    return answer
+                return None
+
             def choose():
                 status, _ = menu.choose(
                     title, scope=scope, local=guarded('local', local),
                     supplied=guarded('supplied', supplied), cloud=guarded('cloud', cloud), picker=pick,
-                    before_group=before_group if loading is not None else None)
+                    before_group=before_group if loading is not None and loading.update is not None else None,
+                    when_ready=ready if loading is not None and loading.ready is not None else None)
                 return status
 
             status = choose()

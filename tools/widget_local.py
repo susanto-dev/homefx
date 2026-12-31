@@ -5,7 +5,7 @@ from time import monotonic_ns
 from weakref import ref
 
 from tools.episode_origin import EpisodeOrigin
-from tools.list_origin import ListOrigin
+from tools.list_origin import ListOrigin, SavedListChoices
 from tools.local_restart import LocalRestart, _target
 from tools.native_origin import ContinueOrigin, _rows as _continue_rows, _unchanged as _same_continue
 from tools.native_playback import _blocked_owner
@@ -15,6 +15,9 @@ from tools.resume_prompt import ResumeView
 from tools.source_discovery import SourceDiscovery
 from tools.source_handoff import LocalFixture
 from resources.lib.playback_events import MAX_SECONDS, _seconds
+from resources.lib.trakt_auth import AuthError
+from resources.lib.trakt_client import ApiError
+from resources.lib.trakt_list_ui import ListResult, _error_state
 
 
 @dataclass(slots=True, repr=False)
@@ -59,7 +62,12 @@ class ReturnedFolder:
         self._guard, self._retained = view['guard'], retained
         self._lock = Lock()
         self._route = origin._source
-        if type(origin) is ContinueOrigin:
+        self._choices = None
+        if type(origin) is ListOrigin and origin._page is None:
+            self._choices = SavedListChoices(self._route, view)
+            self._rows = self._choices._snapshot[2]
+            self._same = self._choices._same
+        elif type(origin) is ContinueOrigin:
             self._rows = rows = _continue_rows(view)
             self._same = lambda: _same_continue(view, rows)
         else:
@@ -79,10 +87,10 @@ class ReturnedFolder:
         finally:
             self._lock.release()
 
-    def _season_current(self):
-        # The first return already located the episode by ID and coordinates.
+    def _ordered_current(self):
+        # The first return already located the row by its complete identity.
         # Equal ordered rows preserve those bounds and uniqueness. Keep the
-        # same checkpoints as locate without rebuilding the series indexes.
+        # same checkpoints as locate without rebuilding membership indexes.
         origin = self._origin
 
         def same():
@@ -102,8 +110,8 @@ class ReturnedFolder:
     def _current(self):
         origin = self._origin
         try:
-            if type(origin) is EpisodeOrigin:
-                return self._season_current()
+            if type(origin) is EpisodeOrigin or self._choices is not None:
+                return self._ordered_current()
             return (self._view.get('guard') is self._guard and self._same()
                     and origin.locate(origin._source, self._view, final_check=self._retained) == self._index
                     and self._same())
@@ -118,7 +126,12 @@ class ReturnedFolder:
         try:
             if not self._current():
                 return None
-            selected = type(self._origin)(self._origin._source, self._view, index)
+            if self._choices is None:
+                selected = type(self._origin)(self._origin._source, self._view, index)
+            else:
+                selected = self._choices.select(index, requested=True)
+                if selected is None:
+                    return None
             if type(selected) is ListOrigin and selected._page != self._origin._page:
                 return None
             if selected._item == self._rows[index] and selected._guard is self._guard and self._current():
@@ -157,7 +170,7 @@ class WidgetLocal:
             if type(restart) is not LocalRestart or not restart._owns(account, generation):
                 raise ValueError('invalid_widget_checkpoint')
         self._restart = restart
-        self._decision = self._watched = None
+        self._decision = self._watched = self._notice = None
 
         def stopped():
             status = cancelled()
@@ -399,9 +412,9 @@ class WidgetLocal:
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins)
 
     def take_folder(self, read, *, requested, origins=()):
-        """Restore Continue or a saved season instead of consuming only its index.
+        """Restore Continue, a full saved list or a season with its focused row.
 
-        Supply the same widget_continue or widget_episodes reader as for
+        Supply the same widget_continue, widget_list or widget_episodes reader as for
         take_focus. A removed title leaves no target and never changes routes.
         """
         if requested is not True or not callable(read):
@@ -455,8 +468,46 @@ class WidgetLocal:
         tagged = self._menu.local_adapter
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, details=route)
 
-    @staticmethod
-    def _refresh(adapter, read, origins, *, details=None, folder=None):
+    def take_return_notice(self, *, origins=(), local_status=None):
+        """Explain one spent return with Video's existing public messages.
+
+        Optionally pass the same fabricated profile's Session.status. An
+        interrupted refresh can expire between the lost view and this
+        display. Only inspect local account state, never reopen the route.
+        """
+        tagged = self._menu.local_adapter
+        return tagged._run(None, None, self._explain, tagged._adapter, origins, local_status)
+
+    def _explain(self, adapter, origins, local_status):
+        dispatch = adapter._resolve(origins)
+        if dispatch is None or self._notice is None or self._notice[0]() is not dispatch.callbacks:
+            return None
+        state, self._notice = self._notice[1], None
+
+        def current():
+            return (adapter._attached(dispatch) and adapter._same_profile(dispatch)
+                    and adapter.session._returnable(dispatch.selection))
+
+        if not current():
+            return None
+        if local_status is not None and state in ('changed', 'busy', 'authorization_needed'):
+            try:
+                status = local_status()['state']
+                if type(status) is not str:
+                    state = 'failed'
+                elif status == 'refreshing':
+                    state = 'busy'
+                elif status in ('reauth', 'disconnected'):
+                    state = 'authorization_needed'
+                elif status in ('ready', 'refresh_required'):
+                    state = 'changed'
+                else:
+                    state = 'failed'
+            except Exception:
+                state = 'failed'
+        return ListResult(state) if current() else None
+
+    def _refresh(self, adapter, read, origins, *, details=None, folder=None):
         dispatch = adapter._resolve(origins)
         if dispatch is None or not dispatch.callbacks.terminal_accepted or not adapter._attached(dispatch):
             return None
@@ -464,7 +515,8 @@ class WidgetLocal:
         origin = session._origin
         if origin is None or session._pending is not None:
             return None
-        if folder is ReturnedFolder and type(origin) not in (ContinueOrigin, EpisodeOrigin):
+        if (folder is ReturnedFolder and type(origin) not in (ContinueOrigin, EpisodeOrigin)
+                and not (type(origin) is ListOrigin and origin._page is None)):
             return None
         if folder is ReturnedPage and (type(origin) is not ListOrigin or origin._page is None):
             return None
@@ -477,18 +529,30 @@ class WidgetLocal:
 
         source = origin._source
         result = None
+        state = 'changed'
         try:
             if retained() and _current(origin, retained):
+                state = 'unavailable'
                 result = read(*_arguments(origin, details))
                 if details and (type(result) is not dict or type(result.get('items')) is not list
                                 or len(result['items']) != 1):
                     result = None
-        except Exception:
-            # Spend the return without exposing private fixture errors.
-            result = None
+        except Exception as error:
+            # Retain only a public Video state, never the reader, account,
+            # title, raw exception or any metadata from a failed read.
+            state, result = 'failed', None
+            if type(error) is AuthError and error.args and type(error.args[0]) is str:
+                state = _error_state(AuthError(error.args[0]))
+            if type(error) is ApiError and type(getattr(error, 'kind', None)) is str:
+                state = _error_state(error)
         index = adapter.return_index(source, result, origins=origins)
         if folder is not None and index is not None:
-            return folder(origin, result, index, retained)
+            try:
+                return folder(origin, result, index, retained)
+            except ValueError:
+                index = None
+        if index is None and session._origin is None and retained():
+            self._notice = ref(dispatch.callbacks), state
         if details:
             # The adapter checks both views and the exact item reference,
             # title and episode coordinates under the same return reservation.

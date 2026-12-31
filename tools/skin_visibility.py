@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from tools.skin_playlists import _identifier
 from tools.skin_restart import SavedHome
-from tools.skin_view import _plain
+from tools.skin_view import _pin_page, _plain
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -18,9 +18,27 @@ class PinPage:
     composition: str = 'all'
     checked_only: bool = False
     artwork_limit: int | None = None
+    home_summary: str = ''
 
     def __reduce__(self):
         raise TypeError('private_page')
+
+
+def _home_summary(options, counts, chosen):
+    """Project the default All window from detached headers in saved order."""
+    rows = cards = 0
+    for key, _, _ in options:
+        if key in chosen and (size := sum(counts[key])):
+            rows += 1
+            if rows <= 2:
+                cards += min(size, 20)
+    if not rows:
+        return 'Home is empty'
+    opening = f'Home opens with {cards} {"title" if cards == 1 else "titles"}'
+    if rows == 1:
+        return opening + ' in 1 row'
+    later = f' · {rows - 2} more {"row" if rows == 3 else "rows"} on demand' if rows > 2 else ''
+    return opening + ' in 2 rows' + later
 
 
 def _composition(movies, shows):
@@ -49,6 +67,7 @@ def edit_display(editor, prompt, artwork_limit):
     the full layout. Both clear the text and composition filters.
     Outside both filters, ('keep_through',
     checked_id) hides later rows in Home order. Back, None or errors cancel.
+    ('page', n) jumps within current matches, counting from one.
     With a session limit, ('artwork', count) previews a new read cap
     in the same dialog, preserving the active page, filter and checks.
     Only editor.save() persists the staged layout. Artwork is session-only.
@@ -84,7 +103,7 @@ def edit_display(editor, prompt, artwork_limit):
             can_edit_matches = filtered and bool(matches)
             can_trim = not filtered and any(checked for _, _, checked in items)
             reply = prompt(PinPage(items, page, len(matches), len(chosen), can_edit_matches, can_trim, composition,
-                                   checked_only, pending))
+                                   checked_only, pending, _home_summary(options, counts, chosen)))
             pair = type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
             if pair and reply[0] == 'artwork' and artwork_limit is not None:
                 if type(reply[1]) is not int or not 0 <= reply[1] <= 20:
@@ -115,6 +134,8 @@ def edit_display(editor, prompt, artwork_limit):
                 if end is None:
                     return None
                 chosen.difference_update(key for key, _, _ in matches[end:])
+            elif _pin_page(reply, len(matches)):
+                page = reply[1]
             elif _identifier(reply) and any(key == reply for key, _, _ in items):
                 chosen.symmetric_difference_update((reply,))
             elif type(reply) is not str:

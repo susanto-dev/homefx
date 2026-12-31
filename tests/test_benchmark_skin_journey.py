@@ -26,7 +26,7 @@ class SkinJourneyBenchmarkTests(TestCase):
             'start': {},
             'stop': {},
             'return': {},
-            'back': {'local_scans': 1},
+            'back': {},
         })
         for sample in phases.values():
             self.assertGreaterEqual(sample['median_ns'], 0)

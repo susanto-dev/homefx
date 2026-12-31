@@ -44,7 +44,7 @@ def _range_label(items):
     return f'{items[0]} – {items[-1]}' if len(items) > 1 else items[0]
 
 
-def source_picker(source, prompt, *, compact=False, retry_groups=(), _previous=None):
+def source_picker(source, prompt, *, compact=False, retry_groups=(), _previous=None, _skipped=()):
     """Pass as picker to this SkinSource or its HomeRemote request.
 
     Compact menus offer up to ten visible choices at a time. Even a
@@ -72,7 +72,8 @@ def source_picker(source, prompt, *, compact=False, retry_groups=(), _previous=N
                 name = _UNSUPPORTED[key]
                 unsupported[name] = unsupported.get(name, 0) + 1
 
-        notices = [f'Could not check {_GROUPS[group]}' for group in unknown]
+        notices = [f'Skipped {_GROUPS[group]}' if group in _skipped else f'Could not check {_GROUPS[group]}'
+                   for group in unknown]
         notices.extend(f'{name} unavailable here ({count})' for name, count in unsupported.items())
         wait = _wait(source.timing)
         if _previous is not None:
@@ -80,7 +81,7 @@ def source_picker(source, prompt, *, compact=False, retry_groups=(), _previous=N
             elapsed = 'unavailable' if before is None or after is None else _duration(before + after)
             wait += f' · Total including retry: {elapsed}'
         notices = tuple(notices)
-        failed = tuple(group for group in unknown if group in retry_groups)
+        failed = tuple(group for group in unknown if group in retry_groups and group not in _skipped)
         retries = tuple(f'Retry {_GROUPS[group]}' for group in failed)
 
         def ask(items, *, ranges=False, offer=()):

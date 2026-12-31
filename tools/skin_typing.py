@@ -40,11 +40,30 @@ class _TypedOrigin(_Origin):
 class _TypedSession(SearchSession):
     """Route result-level Back through the current keyboard interaction."""
 
-    __slots__ = ('_tab',)
+    __slots__ = ('_tab', '_projection')
 
     def __init__(self, local, tab):
         super().__init__(local)
         self._tab = ref(tab)
+        self._projection = tab._projection
+
+    def close(self):
+        self._projection = None
+        super().close()
+
+    def _read_local(self, rows):
+        # Only the controller has an independently held local page. Never
+        # trust cards passed to a standalone SearchSession for this shortcut.
+        local = self._local
+        local.check(rows)
+        count, page = self._projection
+        if count == rows._snapshot()._remaining():
+            remaining = rows._read(lambda source: source._checked_remaining())
+            if self._local is None:
+                raise PlaylistError('stale')
+            if remaining == count:
+                return page
+        return local.read(rows)
 
     def _back_from_page(self, rows):
         tab = self._tab()

@@ -48,6 +48,8 @@ future maintenance and major rework. No release date follows from these figures.
 
 ## Critical path
 
+[Display estimates](progress-workloads.md#estimate-the-first-home-window-in-display), [saved progress costs](progress-workloads.md#recheck-saved-progress-on-home-and-search), [return recovery](progress-workloads.md#explain-a-failed-video-return) and [paused polls](progress-workloads.md#pause-during-a-subtitle-dialog) have offline evidence. Device and restart work still determine the estimates.
+
 For each endpoint, add its hours to the longest incoming path. Calculate
 each end of the range separately. Parallel branches finish before their join.
 This model assumes independent capacity and immediate approvals. The hours
@@ -69,6 +71,12 @@ rehearsed separately while the full interaction waits for the S04 adapter,
 P06 playback and conditional D06 trial to join at S07. S08 runs alongside
 S07. Both must finish before S09. These milestone times overlap. Do not
 add them to the project hours. T04 ties T02 on the path into T06.
+
+[Search return](progress-workloads.md#return-from-explicit-trakt-search),
+[saved resume](progress-workloads.md#resume-from-a-saved-result) and
+[delayed pause delivery](progress-workloads.md#wait-for-a-captured-pause)
+reduce offline work or restore continuity. The same device, account
+and release checks remain on the critical path.
 
 **Full-scope constraint.** The account and history branch reaches P05 later
 than the local player branch in this model. S07 then waits for P06 and the
@@ -100,7 +108,7 @@ govern S07. The local-only rehearsal can skip D06.
 
 [Earlier validation](progress-workloads.md#validation-through-the-first-roadmap-review)
 and [sprint evidence](#sprint-evidence) separate prior measurements from
-the current estimates. [Automatic Pages verification for #371](https://github.com/susanto-dev/homefx/actions/runs/53031965148)
+the current estimates. [Automatic Pages verification for #372](https://github.com/susanto-dev/homefx/actions/runs/53034989588)
 matched 466 public files and 63,407,656 bytes. The dependency graph
 included all 37 local pins and another filelock version. Private alerts
 remained inaccessible.
@@ -212,15 +220,15 @@ Hours and dependencies hold.
 
 - [Home](progress-workloads.md#read-settings-and-choose-a-home-title)
   uses 15 profile checks instead of 47 for title 20.
-  [Display](progress-workloads.md#review-rows-and-artwork-together)
+  [Display](progress-workloads.md#review-rows-and-artwork-together) supports [direct pages](progress-workloads.md#jump-within-display) and
   combines rows and [artwork limits](progress-workloads.md#choose-how-much-artwork-to-load).
 - [Saved folders](progress-workloads.md#switch-titles-after-a-saved-stop)
   and [page return](progress-workloads.md#reuse-a-restored-video-page)
   avoid a second library read. [Episode return](progress-workloads.md#keep-the-selected-episode-filter)
   retains the filter.
 - [Saved Next](progress-workloads.md#reuse-an-episode-index-for-saved-next)
-  keeps seven freshness reads. [Source checks](progress-workloads.md#show-the-current-source-check)
-  allow cancellation between readers.
+  keeps seven freshness reads. [Personal choices](progress-workloads.md#choose-available-personal-sources)
+  can open after one local read. [Compact episodes](progress-workloads.md#choose-from-a-long-show) cap prompts at ten rows.
 - [Ordering](progress-workloads.md#reorder-visible-home-rows) preserves hidden slots.
   [Typing](progress-workloads.md#narrow-a-local-title-search), [Search](progress-workloads.md#browse-a-local-query),
   [paging](progress-workloads.md#page-through-a-mixed-list) and
@@ -408,187 +416,14 @@ the label. The display cannot initiate playback, authorize a seek or change
 the checkpoint. This remains a synchronous rehearsal with fabricated
 records. It does not establish Kodi callback attribution or service access.
 
-### Focused artwork rehearsal
+### Earlier skin and Search estimates
 
-[Limit artwork to one row or page](skin-plan.md#keep-artwork-inside-the-focused-row).
-S06 moves from 55% to 60% after measuring requests, cancellation and
-memory with synthetic swatches. The skin moves from 450 to 455 points
-across nine items, taking B10 from 50% to 50.56% and the overall estimate
-from 63.29% to 63.31%. Actual assets, decoding and device timing remain
-open. Keep 156–280 hours overall and 35–63 hours on the critical path.
-
-### Shorter remote journeys
-
-[Jump to a list page or episode range](skin-plan.md#jump-within-a-preview-or-season).
-S04 and S07 now cover a 100-page preview and 5,000 aired episodes
-with bounded menus. Preview reads fell from 99 to one. The optional
-episode path adds three local checks. Device navigation and timing
-remain open, so B10 stays at 50%, the 41-item estimate at 63.29%,
-remaining effort at 156–280 hours and the full path at 35–63 hours.
-
-### Cancel Search and limit reads
-
-[Filter Home and choose a source group](skin-plan.md#limit-home-and-search-work).
-S03 stays at 75% because storage checks still need a device. S07 moves
-from 75% to 80% with cancellation, retry and scoped selection rehearsed
-through return. [Per-file track menus](skin-plan.md#switch-subtitle-menus-across-recordings)
-also follow successive movie and episode recordings. Allow 4–8 hours instead of 4–9 for S07. The skin totals
-450 points across nine items, taking B10 from 49.44% to 50% and overall
-progress from 63.28% to 63.29%. The same P06 → S07 → S09 sequence sets
-the upper estimate, now 63 hours instead of 64. Hardware timing remains open.
-
-### Direct row and folder access
-
-[Open one visible pin](skin-plan.md#open-one-distant-home-row) and
-return from its saved Video folder without reading earlier rows. The
-remote adapter now restores the exact card on a later filtered page.
-S04 moves from 65% to 70% and 4–9 to 4–8 hours. The skin totals 445
-points, moving B10 from 48.89% to 49.44% and the overall estimate from
-63.27% to 63.28%. The route to S04 drops to 18–33 hours. P06 still
-determines when S07 can finish, so the full path remains 35–64 hours.
-
-### Manual recording controls
-
-[Confirm a position and choose a track](skin-plan.md#confirm-a-starting-point-and-choose-a-track)
-connects S07 to the P04 and P05 recording checks. A second resume prompt
-is needed only for a position that requires media comparison. Manual
-tracks remain separate from subtitle search. The P04, P05 and S07
-estimates still include real landing, timing and playback evidence.
-The dependencies and critical path hold.
-
-### Details and long searches
-
-[Home and Search](skin-plan.md#reach-a-distant-result) share description
-formatting for one selected title. The measured journey now covers a
-cancelled choice, a recording and a return to a later page. This completes
-the offline integration step in S07, moving it from 70% to 75% and
-5–10 to 4–9 hours. The nine skin items total 440 points, taking B10
-from 48.33% to 48.89%. Counting B10 once moves the overall estimate
-from 63.25% to 63.27%. The full chain falls from 36–65 to 35–64 hours
-with unchanged dependencies. Kodi and provider checks remain open.
-
-### Managing Home pins
-
-[Find and remove pins](skin-plan.md#manage-distant-pins) covers My List
-lookup, preview, local pinning, review and removal across filters and a
-restart with only the chosen row visible. Home now also checks a saved
-Video position on demand. S03 and S04 still need device storage, revocation
-and navigation checks. The remaining effort and dependencies hold.
-
-### Cross-tab resume
-
-[One recorder across tabs](skin-plan.md#one-recorder-across-tabs) connects
-Home and Search. Two explicit selections read local sources twice in total.
-A late stop cannot redirect the second return. S04 and playback estimates
-hold until device navigation and callback delivery can be verified.
-The optional skin stays outside the critical path.
-
-### Large list navigation
-
-[Find and position a list](skin-plan.md#find-and-position-a-list) covers
-local creator matches, moving a distant pin and returning from preview.
-Repeated jumps to the last of 100 lists now need one header scan instead
-of 12. The S02, S03 and S06 estimates hold pending permission checks,
-device storage and hardware measurements. No dependency changed.
-
-### Four-tab remote navigation
-
-[One remote model](skin-plan.md#move-between-four-tabs) connects Home,
-My List, Search and Settings without loading inactive tabs. S01 moves
-from 60% to 65% and 6–11 to 5–10 hours after integrating tab navigation.
-Skin progress rises from 47.78% to 48.33% (435 points across nine items).
-Overall progress rises from 63.24% to 63.25%. B07 still determines
-when S04 can finish. The critical path remains 36–65 hours.
-
-### Saved progress in Search
-
-[Details, seasons and saved positions](skin-plan.md#choose-a-season-and-return-to-a-saved-title)
-now cover matching Video stops across different list and result pages.
-S07 rises from 65% to 70%. The nine skin items reach 430 points,
-moving B10 from 47.22% to 47.78% and overall progress from 63.22%
-to 63.24%. Returning to two long rows took two remote presses instead
-of 69 in the fixture. The remaining 5–10 hours for S07 and 36–65 hours
-on the full path still depend on real playback and device verification.
-
-### Search memory and startup choices
-
-[Deep Search](skin-plan.md#deep-search-memory) reduced peak allocation
-on mixed page 500 by 30% with a small increase on misses. The
-[startup picker](skin-plan.md#compare-saved-positions) presents a separate
-resume choice before subtitle search and checks return to the selected
-title. S06 and S07 retain their estimates because the remaining work
-depends on hardware, rendering and real callback evidence.
-
-### From typing to Video
-
-[Local typing and confirmed Next](skin-plan.md#type-locally-and-choose-an-episode)
-and [remote source selection](skin-plan.md#choose-a-source-with-the-remote)
-connect the offline controls to Video. S04 moves from 60% to 65% and
-5–10 to 4–9 hours. That shortens the Search controls path to 18–34 hours.
-The full 36–65 hour path still waits on playback and acceptance. Skin
-progress moves from 46.67% to 47.22% (425 points across nine items).
-Overall progress moves from 63.21% to 63.22%. Kodi input remains open.
-
-### Choose what appears on Home
-
-[Settings and remote navigation](skin-plan.md#choose-visible-lists) move
-list selection out of daily browsing. A viewer can keep a few rows visible
-without deleting the other pins. From Home, Down reaches a title directly.
-Opening details still needs Select. Nothing starts playing on focus.
-
-[Find pins in Settings](skin-plan.md#find-pins-in-settings) now supports
-multi-page selection without loading titles. S03 stays at 75% pending
-device storage checks. [Large Home](skin-plan.md#navigate-a-large-home)
-moves S06 from 50% to 55% after measuring restart and repeated keys.
-[Filtered Search return](skin-plan.md#return-to-a-filtered-search)
-connects results to Video and back, moving S07 from 60% to 65% and
-removing one hour of integration work from both estimates. Kodi and
-actual callback timing remain open. Skin progress rises from 45.56% to
-46.67% (420 points across nine items). Overall progress moves from
-63.18% to 63.21%. The full path falls from 37–66 to 36–65 hours.
-
-### First redesign update
-
-| Change since the first redesign estimate | Completion | Remaining hours | Basis |
-|---|---:|---:|---|
-| **S01** layout | 60% | 7–13 → 6–11 | Featured title and caption positions are in the XML study. Actual rendering remains open. |
-| **S03** Settings | 70 → 75% | 2–4 | One visibility edit with saved order and restart. Verify the editor on a device. |
-| **S04** Home and Search | 60% | 6–11 → 5–10 | Local and explicit results now share selection and return logic. Connect the controls on Kodi. |
-| **S06** performance | 40 → 50% | 7–12 → 6–11 | Measured catalogue work and XML cost. Artwork, hardware and network waits remain open. |
-| **S07** details | 60% | 7–13 → 6–11 | The recording player covers separate source and resume choices. Verify real callbacks after approval. |
-
-The nine skin estimates total 410 points, moving B10 from 43.89% to
-45.56%. B10 counts once, so overall progress moves from 63.14% to
-63.18%. The remaining work falls by 4–6 hours against the expanded
-164–292 hour plan. The earlier 152–268 hour plan excluded the redesign.
-The snapshots below describe earlier estimates.
-
-### Filter an explicit search without another request
-
-[Browse one response](skin-plan.md#browse-one-response) now covers 100
-pages from one simulated lookup. Only the current page formats labels.
-The [four-tab study](skin-plan.md#measure-the-layout-study) adds a featured
-title and horizontal captions. Its XML took about 0.19 ms more CPU to parse
-on the host. Kodi focus and artwork costs are still unknown. S01, S04 and
-S07 remain at 60% pending integration. No change to the 164–292 hours or
-38–68 hour critical path.
-
-### Unified Search and Video details
-
-[Search and return](skin-plan.md#unified-search-and-return) now connects
-a local match or explicit fixture lookup to episode choice, personal
-sources and the recording player. Back restores the selected card.
-[Performance samples](skin-plan.md#measure-the-new-search-path) show
-unchanged local peak allocations and read counts. Device timing is open.
-
-The expanded design adds an estimated 12–24 hours to the previous plan.
-Allow 4–8 for S01 layout, 2–4 for S04 Search controls, 3–6 for S06 artwork
-and device performance, and 3–6 for S07 details and return. This reserves
-the full preliminary allowance until integration shows which tasks overlap.
-The extra S07 work extends the full critical path from 35–62 to 38–68 hours.
-The existing widget milestone is independent. The previous estimates below
-are historical. S04 and S07 stay at 60% and the mean stays at 63.14%
-because XML integration and device checks are still outstanding.
+The [first redesign update](validation-history.md#first-redesign-update)
+put the skin at 45.56%. The [remote navigation history](validation-history.md#four-tab-remote-navigation)
+tracks the move to four tabs and the [artwork rehearsal](validation-history.md#focused-artwork-rehearsal)
+records the cost of drawing only the focused row. See the
+[original Search flow](validation-history.md#unified-search-and-video-details)
+for the scope change and earlier hour estimates.
 
 ### Compare progress on saved Home cards
 
