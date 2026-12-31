@@ -1,6 +1,6 @@
 # HomeFX progress and dependencies
 
-30 December 2026 · [Five-hour baseline #317](https://github.com/susanto-dev/homefx/pull/317) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
+31 December 2026 · [Five-hour baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
 **63% estimated engineering progress across 41 items.** The next device
 milestone is one saved widget row that survives restart. Native playback
@@ -10,7 +10,7 @@ milestone needs the optional HomeFX skin or a provider account.
 | Area | Items | Mean progress | Remaining engineer-hours |
 |---|---:|---:|---:|
 | [Browsing and personal library](#browsing-and-personal-library) | 11 | 69% | 59–104 including skin |
-| [Trakt and account data](#trakt-and-account-data) | 8 | 64% | 25–43 |
+| [Trakt and account data](#trakt-and-account-data) | 8 | 65% | 25–43 |
 | [Real-Debrid](#real-debrid) | 6 | 47% | 22–37 |
 | [Sources and playback](#sources-and-playback) | 6 | 52% | 25–44 |
 | [Distribution, quality and governance](#distribution-quality-and-governance) | 10 | 72% | 21–40 |
@@ -22,6 +22,22 @@ skin. Together that is roughly **19–34 eight-hour days** for one engineer.
 This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
+
+### Recover an unpinned destination
+
+A viewer can now choose the exact owned list independently of saved
+widgets. [After restart](../tests/test_widget_lists.py), a renamed
+destination with no remaining movie takes four simulated reads to
+check, then none when idle. No widget is pinned and no change is
+replayed. A whole-show add still needs the show itself. A movie
+with the same ID or a liked list alone cannot confirm the change.
+
+T06 moves from 50% to 55% because lost replies for owned lists can
+now be checked even after both the source tile and widget disappear.
+Watchlist still needs title-based recovery. The account area moves
+from 64% to 65% and the 41-item mean from 62.90% to **63.02%**.
+Live consent, history checks and remote verification remain open.
+The 152–268 hours, dependency order and 35–62 hour critical path hold.
 
 ### Recover a removal from an empty folder
 
@@ -36,9 +52,8 @@ An empty folder takes four simulated reads. Two pages take five. A
 second check after reconciliation makes none. A movie on page two
 keeps the change unresolved. A show with the same number cannot stand
 in for it. Incomplete pages, duplicate titles and withdrawn access
-preserve the journal. Watchlist and unsaved destinations still need
-title-based recovery. B05 and T06 retain their estimates pending
-consent and verification of real account behavior.
+preserve the journal. B05 remains at 60% pending consent and
+verification of real account behavior.
 
 ### Subtitle controls on a saved recording
 
@@ -97,8 +112,8 @@ to 40 seconds needs eight private reads and six activity probes, up from
 six and six. There is still one prompt and one landing sample. The local
 75-second case keeps its manual subtitle choice with no extra feed read.
 
-S04 and P05 remain at 60% pending device checks. The 41-item mean stays
-at 62.90%. The 152–268 hours and dependency order are unchanged.
+S04 and P05 remain at 60% pending device checks. The mean at that
+stage was 62.90%. The 152–268 hours and dependency order are unchanged.
 
 ### A saved Video pause on Home
 
@@ -225,7 +240,7 @@ prefix cannot supply the missing evidence.
 A newer rewind survives the older report. A lost response leaves a
 pending marker across restart. A confirmed response followed by a failed
 local save leaves the pause intact without sending the report again.
-The P05 and T06 estimates hold at 60% and 50%. Real callback attribution,
+At this stage P05 and T06 stood at 60% and 50%. Real callback attribution,
 reporting consent and recovery checks still govern the critical path.
 
 ### Restart a tagged Video recording
@@ -622,7 +637,7 @@ owner choices in [decisions](decisions.md).
 | T03 Saved lists | 80% | 2–3 | T01 | B02, T05 | **Trial** · Real list saved in Video | Restore the correct account and selection across a restart. |
 | T04 Movie progress | 70% | 2–4 | T01 | B04, T06 | **Built** · Watched and paused read guards | Check entitlement and missing pages. Never classify a failed read as unwatched. |
 | T05 Read-only views | 70% | 3–5 | T03 | B03, B11 | **Built** · Show, combined and account views | Compare calendar coverage and watched progress independently. |
-| T06 Account changes | 50% | 6–10 | T02, T04 | B05, B06 | **Offline** · Private recovery journals and guarded manual retry | Review isolated write adapter and obtain consent. Verify uncertain responses by readback before manual retry. |
+| T06 Account changes | 55% | 6–10 | T02, T04 | B05, B06 | **Offline** · [Owned folder readback](#recover-an-unpinned-destination) and guarded manual retry | Review isolated write adapter and obtain consent. Verify uncertain responses by readback before manual retry. |
 | T07 Cache and limits | 70% | 4–6 | B02 | Q04 | **Built** · Five-list workload and recovery after a late page limit | Measure cold and warm reads, memory and rate-limit recovery on hardware. |
 | T08 Wider access | 20% | 3–6 | G02, Q04, T02 | — | **Hold** · Private Development access only | Document privacy and terms, obtain production approval and separate owner release decision. |
 

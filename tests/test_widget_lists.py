@@ -8,9 +8,9 @@ from unittest.mock import Mock, call
 import test_trakt_episode_filter as episodes
 from widget_fixtures import WidgetDirectoryFixture
 from tools.episode_origin import EpisodeOrigin
-from tools.list_origin import ListOrigin
+from tools.list_origin import ListOrigin, ShowOrigin
 from tools.list_recovery import ListChange, ListRef, Membership, WATCHLIST
-from tools.widget_lists import WidgetLists, check_saved_list
+from tools.widget_lists import WidgetLists, check_owned_list, check_saved_list
 from tools.widget_source import WidgetSource
 from tools.widget_target import WidgetTarget
 from resources.lib.trakt_actions import ActionResult
@@ -68,6 +68,72 @@ class WidgetListTests(WidgetDirectoryFixture, TestCase):
                               account='synthetic-a')
         return check_saved_list(self.folder, source, ref or self.ref,
                                 session=self.reopen()._session, preferences=self.preferences)
+
+    def check_owned(self, list_id):
+        source = WidgetSource(self.generation, lambda: self.abort, lambda: self.generation,
+                              account='synthetic-a')
+        return check_owned_list(self.folder, source, list_id, session=self.reopen()._session)
+
+    def test_lost_removal_from_an_unsaved_destination_with_no_remaining_tiles(self):
+        self.generation = self.store.snapshot().generation
+        self.actions = self.open_movie(paged=True)
+        self.read.return_value = replace(ABSENT, generation=self.generation, present=True)
+        self.record.side_effect = TimeoutError()
+        self.assertEqual(self.prompt('remove'), 'pending')
+        self.items.clear()
+        saved = self.preferences.widget_snapshot('synthetic-a')
+
+        def renamed(path):
+            if path.startswith('/users/me/lists?'):
+                return Response(200, body=[dict(ids=dict(trakt=1), name='Source'),
+                                           dict(ids=dict(trakt=9), name='Renamed destination')])
+
+        self.intercept = renamed
+        self.assertEqual(self.check_folder(), 'pending')
+        self.assertEqual(self.check_owned(1), 'pending')
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.check_owned(9), 'observed')
+        self.assertEqual(len(self.calls), 4)
+        self.assertTrue(self.calls[-1].startswith('/users/me/lists/9/items?'))
+        self.assertEqual(self.check_owned(9), 'idle')
+        self.assertEqual(len(self.calls), 4)
+        self.assertEqual(self.preferences.widget_snapshot('synthetic-a'), saved)
+        self.confirm.assert_called_once()
+        self.record.assert_called_once()
+
+    def test_check_show_add_after_unpinning_requires_ownership_and_matching_kind(self):
+        self.generation = self.store.snapshot().generation
+        self.items[1]['show']['ids']['trakt'] = 10
+        origin = ShowOrigin(self.ref, self.reopen().widget_list(self.ref), 1)
+        source = WidgetSource(self.generation, lambda: self.abort, lambda: self.generation,
+                              account='synthetic-a')
+        self.actions = self.bind(WidgetTarget(source, origin))
+        self.read.return_value = replace(ABSENT, generation=self.generation, kind='show')
+        self.record.side_effect = TimeoutError()
+        self.assertEqual(self.prompt(), 'pending')
+        self.preferences.save('synthetic-a', [])
+        self.calls.clear()
+        movie, show = self.items
+        owned, members = [], [movie]
+
+        def destination(path):
+            if path.startswith('/users/me/lists?'):
+                return Response(200, body=owned)
+            if path.startswith('/users/likes/lists?'):
+                return Response(200, body=[dict(list=dict(ids=dict(trakt=9), name='Liked',
+                                                          user=dict(ids=dict(slug='creator'))))])
+            if '/items?' in path:
+                return Response(200, body=members)
+
+        self.intercept = destination
+        self.assertEqual(self.check_owned(9), 'pending')
+        self.assertFalse(any('/items?' in path for path in self.calls))
+        owned.append(dict(ids=dict(trakt=9), name='Owned'))
+        self.assertEqual(self.check_owned(9), 'unchanged')
+        members.append(show)
+        self.assertEqual(self.check_owned(9), 'observed')
+        self.assertEqual(self.preferences.widget_snapshot('synthetic-a')[1], [])
+        self.record.assert_called_once()
 
     def test_folder_can_reconcile_removal_when_no_tile_survives_restart(self):
         self.items.pop()  # Removing the only movie leaves no selectable title.
