@@ -5,6 +5,7 @@ from tools.skin_artwork import Artwork, artwork
 from tools.skin_episodes import choose_episode
 from tools.skin_list_remote import ListRemote, _pick_page
 from tools.skin_local_progress import saved_search_panel
+from tools.skin_saved_pin import choose_pin
 from tools.skin_next import choose_next
 from tools.skin_playlists import PlaylistError
 from tools.skin_restart import SavedHome
@@ -77,7 +78,7 @@ class SearchRemote:
         self._state = 'input'
         self._page = self._local_card = self._card_view = None
         self._index = self._remaining = 0
-        self._details = self._panel = self._episode = None
+        self._details = self._panel = self._episode = self._saved_pin = None
 
     def close(self):
         if self.busy:
@@ -208,7 +209,7 @@ class SearchRemote:
             state = 'search_trakt' if page.source == 'local' else 'filter'
         self._page, self._state, self._index = page, state, index
         self._remaining = self._rows._snapshot()._remaining()
-        self._details = self._panel = self._episode = None
+        self._details = self._panel = self._episode = self._saved_pin = None
         view = SearchView(state, page.query, page.control, page.source, page.page,
                           page.cards, index if state == 'card' else None)
         self._card_view = view if state == 'card' else None
@@ -420,11 +421,12 @@ class SearchRemote:
         panel = search_panel(self._rows, self._details, episode=self._episode)
         if panel.state == 'unavailable':
             raise PlaylistError('selection_lost')
+        self._saved_pin = None
         self._panel = panel
         self._shows_episode = self._episode is not None
         return SearchView('details', control=self._page.control, panel=panel)
 
-    def saved_details(self, panel, home, restart, *, list_id, home_scope, snapshot,
+    def saved_details(self, panel, home, restart, *, list_id=None, pin_prompt=None, home_scope, snapshot,
                       read_list, grant, edition, duration, as_of, read_trakt=None):
         """Explicitly refresh the current details from independently authorized fixtures."""
         if self.busy:
@@ -433,13 +435,26 @@ class SearchRemote:
                 or home.rows is not self._rows):
             return SearchView('invalid')
 
+        if pin_prompt is not None and (list_id is not None or not callable(pin_prompt)):
+            return SearchView('invalid')
+
         def refresh():
+            chosen = None
+            key = list_id
+            if pin_prompt is not None:
+                if self._details._kind == 'show' and self._episode is None:
+                    return SearchView('invalid')
+                chosen = choose_pin(home, self._details, pin_prompt)
+                if chosen is None:
+                    return SearchView('details', control=self._page.control, panel=panel)
+                key = chosen.list_id
             verified = saved_search_panel(home, self._details, restart, episode=self._episode,
-                                          list_id=list_id, home_scope=home_scope, snapshot=snapshot,
+                                          list_id=key, home_scope=home_scope, snapshot=snapshot,
                                           read_list=read_list, grant=grant, edition=edition,
                                           duration=duration, as_of=as_of, read_trakt=read_trakt)
-            if verified.state == 'unavailable':
+            if verified.state == 'unavailable' or chosen is not None and not chosen.current(home):
                 raise PlaylistError('selection_lost')
+            self._saved_pin = chosen
             self._panel = verified
             self._shows_episode = self._episode is not None
             return SearchView('details', control=self._page.control, panel=verified)
@@ -499,7 +514,7 @@ class SearchRemote:
         source, handle = self._pending
         if callbacks is not handle or not handle.terminal_accepted or self._rows._dialog_lock.locked():
             return None
-        self._pending = None
+        self._pending = self._saved_pin = None
         return self._turn(self._return_from_video, source, handle)
 
     def _return_from_video(self, source, handle):

@@ -23,6 +23,14 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Saved pin selection
+
+[Search to saved Video](skin-plan.md#choose-a-saved-pin-from-search)
+now lets the viewer pick a matching visible pin once and retain it
+through source choice and resume. One membership scan and two replies
+reached pin 100. S04 remains 75% pending Kodi integration. S07 still
+needs real focus and return checks. No dependency or hour change.
+
 ### Local page picker
 
 [Home and Search](skin-plan.md#jump-through-local-titles) now reach

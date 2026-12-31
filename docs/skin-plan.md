@@ -1060,3 +1060,24 @@ The median of three arrow runs was 1,206 ms for 9,980 Right events and
 jump counted matches once and projected one destination. Separate traced
 peaks were below 435 KiB excluding loaded fixtures and the original page.
 These host timings exclude rendering and the viewer's input time.
+
+### Choose a saved pin from Search
+
+From a movie or a selected episode, [pick a list](../tools/skin_saved_pin.py)
+to check saved Video progress. Match by media type and ID, even when a
+public title differs from its local name. Only offer pins visible in both
+the saved and current layouts. A single match still needs a choice. Back
+keeps the details panel without reading the Video list or checkpoint.
+
+[The recording journey](../tests/test_skin_saved_pin_flow.py) carries
+that choice into the first local startup without a second list prompt.
+It verifies the same saved layout and membership again. Saving a new
+layout, even with identical pins, invalidates the choice. Returning to
+the results forgets it. Episode, source and resume choices stay separate.
+
+In the [100-pin fixture](../tests/test_skin_saved_pin.py), each list
+contained one alias of the same movie. Opening the chooser and selecting
+the last option twice took about 1.3 ms on this host for both local and
+explicit fixture results (31 trials after two warmups). One membership
+scan, no preview loads or Video requests. This excludes the subsequent
+progress read, rendering, viewer input and any network wait.

@@ -6,18 +6,18 @@ from tools.skin_local_progress import _saved_evidence
 from tools.skin_startup import _answer, _menu
 
 
-def choose_saved(source, callbacks, home, restart, started_ns, as_of, picker, confirm, grant, **readers):
+def choose_saved(source, callbacks, home, restart, started_ns, as_of, picker, confirm, grant, chosen, **readers):
     """Keep the shared dialog reservation through manual selection and confirmation."""
     if (not _utc(as_of) or not callable(picker) or confirm is not None and not callable(confirm)
             or source._rows is not home.rows or not source._lock.acquire(blocking=False)):
         return 'stale', None
     try:
-        return _choose(source, callbacks, home, restart, started_ns, as_of, picker, confirm, grant, readers)
+        return _choose(source, callbacks, home, restart, started_ns, as_of, picker, confirm, grant, chosen, readers)
     finally:
         source._lock.release()
 
 
-def _choose(source, callbacks, home, restart, started_ns, as_of, picker, confirm, grant, readers):
+def _choose(source, callbacks, home, restart, started_ns, as_of, picker, confirm, grant, chosen, readers):
     stale = ('stale', None)
     current = source._recording_guard(callbacks)
     if current is None or not current() or callbacks.sequence != 1:
@@ -30,14 +30,17 @@ def _choose(source, callbacks, home, restart, started_ns, as_of, picker, confirm
     withdrawn = False
     expected = 1
 
+    def same_pin():
+        return chosen is None or chosen.current(home)
+
     def retained():
-        return initial is not None and initial[4]() and callbacks.sequence == expected
+        return initial is not None and initial[4]() and same_pin() and callbacks.sequence == expected
 
     def eligible():
         nonlocal withdrawn
         if not withdrawn:
             try:
-                withdrawn = (not current() or callbacks.sequence != expected
+                withdrawn = (not current() or not same_pin() or callbacks.sequence != expected
                              or initial is not None and not retained()
                              or _grant(grant, selection._identity, selection._generation)['fixture'] != fixture)
             except (OSError, ValueError):

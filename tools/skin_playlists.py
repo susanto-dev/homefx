@@ -269,6 +269,20 @@ class PlaylistCatalogue:
             raise PlaylistError('invalid_identifier')
         return self._read(lambda: self._rows[id][0] if id in self._rows else None)
 
+    def _containing_pins(self, headers, title):
+        """One guarded pass over candidate pins, in Home order. No page projection."""
+        def project():
+            matching = []
+            for row in headers:
+                entry = self._rows.get(row.id)
+                if entry is None or entry[0] is not row:
+                    raise PlaylistError('selection_lost')
+                if any(item.kind == title.kind and item.id == title.id for item in entry[1]):
+                    matching.append(row)
+            return tuple(matching)
+
+        return self._read(project)
+
     def _containing_page(self, list_id, title):
         """Locate a Search hit in the original mixed list, independent of result order."""
         if not _identifier(list_id) or type(title) is not Title:
