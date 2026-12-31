@@ -6,7 +6,7 @@ from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
 from tools.skin_search import _FILTERS
 from tools.skin_search_session import SearchSession
-from tools.skin_unified_search import _Origin, local_search
+from tools.skin_unified_search import _Origin, _local_result, local_search
 
 
 class _TypedOrigin(_Origin):
@@ -24,6 +24,7 @@ class _TypedOrigin(_Origin):
         remaining = rows._read(lambda source: source._checked_remaining())
         if remaining != count:
             self.check(rows, details)
+            owner._order = None
             result = super().read(rows, details)
         # Local membership checks can pump another edit or a cancellation.
         self.check(rows, details)
@@ -66,7 +67,7 @@ class TypingSearch:
         self._rows = rows
         self._revision = rows.revision
         self._pending = self._session = None
-        self._current = self._selected = self._projection = None
+        self._current = self._selected = self._projection = self._order = None
         self._busy = False
 
     def __reduce__(self):
@@ -76,7 +77,7 @@ class TypingSearch:
         if self._session is not None:
             self._session.close()
         self._pending = self._session = None
-        self._current = self._selected = self._projection = None
+        self._current = self._selected = self._projection = self._order = None
 
     def edit(self, control, query):
         """Replace the single queued input. Blank text and keyboard exit clear it."""
@@ -122,13 +123,27 @@ class TypingSearch:
         current.check(self._rows)
         self._busy = True
         try:
-            count = self._rows._snapshot()._remaining()
-            result = local_search(self._rows, current.control, current.query, page=page)
-            if current is not self._current:
+            order = self._order
+            count = self._projection[0] if order is not None else self._rows._snapshot()._remaining()
+            # A single list already guarantees unique identities. Keep the
+            # first jump cheap and only index repeated multi-list browsing.
+            if order is None and (count <= 1 or current.local_page == 1 or page == 1):
+                result = local_search(self._rows, current.control, current.query, page=page)
+            else:
+                if order is None or not order.complete and len(order.titles) < page * 20:
+                    order = self._rows._read(lambda source: source._browse_order(
+                        current.query, _FILTERS[current.control], page))
+                else:
+                    self._rows._read(lambda source: source._checked_remaining())
+            if current is not self._current or self._rows._snapshot()._remaining() != count:
                 raise PlaylistError('stale')
+            if order is not None:
+                items = order.titles[(page - 1) * 20:page * 20]
+                result = _local_result(self._rows, current.control, current.query, page, items)
             if not result.cards:
                 return None
             self.cancel()
+            self._order = order
             return self._publish_local(result, count)
         finally:
             self._busy = False
@@ -168,7 +183,7 @@ class TypingSearch:
         """Only a completed local page can start one explicit fixture lookup."""
         if self._busy or self._current is None:
             raise PlaylistError('invalid_search')
-        self._current = self._selected = self._projection = None
+        self._current = self._selected = self._projection = self._order = None
         return self._browse(SearchSession.search_trakt, fixture)
 
     def jump(self, page):

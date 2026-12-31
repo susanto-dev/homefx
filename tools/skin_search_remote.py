@@ -468,6 +468,9 @@ class SearchRemote:
             result = self._typing._probe_local_page(target)
             if self._rows._snapshot()._remaining() != self._remaining:
                 raise PlaylistError('selection_lost')
+            order = self._typing._order
+            if order is not None and order.complete:
+                self._local_total = len(order.titles)
             if result is None:
                 if target == page.page + 1:
                     self._local_total = (page.page - 1) * 20 + len(page.cards)

@@ -72,6 +72,15 @@ class Summary:
     shows: int
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class _BrowseOrder:
+    titles: tuple
+    complete: bool
+
+    def __reduce__(self):
+        raise TypeError('private_search')
+
+
 class _FilteredPages:
     """Walk a mixed row once, only as far as its requested pages require."""
 
@@ -301,7 +310,25 @@ class PlaylistCatalogue:
 
         return self._read(project)
 
-    def _cards_only(self, matches, skip, limit):
+    def _browse_order(self, query, kind, page):
+        """Return title references only, for one active multi-list Search turn.
+
+        Grow the dense prefix geometrically so early browsing need not
+        inspect a whole catalogue. _title_matches must still follow aliases
+        to the end when a nonmatching name precedes a matching one.
+        """
+        needle = query.strip().casefold()
+
+        def project():
+            limit = 2 * page * 20
+            matches = self._title_matches(needle, kind, limit)
+            count = len(matches['movie']) + len(matches['show'])
+            titles = self._cards_only(matches, 0, count, titles_only=True) if count else ()
+            return _BrowseOrder(titles, count < limit)
+
+        return self._read(project)
+
+    def _cards_only(self, matches, skip, limit, *, titles_only=False):
         """Keep first appearance order even for a later matching alias."""
         selected = []
         for _, items in self._rows.values():
@@ -312,7 +339,7 @@ class PlaylistCatalogue:
                 if skip:
                     skip -= 1
                     continue
-                selected.append((title, ()))
+                selected.append(title if titles_only else (title, ()))
                 if len(selected) == limit:
                     return tuple(selected)
         raise PlaylistError('invalid_catalogue')
