@@ -29,6 +29,8 @@ class _Origin:
 @dataclass(slots=True)
 class _Coverage:
     started_ns: int | None = None
+    paused_ns: int | None = None
+    subtitle_dialog: bool = False
     observed: bool = False
     eligible: bool = False
 
@@ -163,8 +165,13 @@ class RecordingAdapter:
     def _observe(self, dispatch, event, at_ns):
         coverage = dispatch.coverage
         if not (coverage.eligible and self._same_profile(dispatch)
+                and (coverage.paused_ns is None or _integer(at_ns, coverage.paused_ns))
                 and self.evidence.observe(dispatch.selection, event, at_ns) and self._same_profile(dispatch)):
             coverage.eligible = False
+        elif event == 'resume':
+            coverage.paused_ns = None
+        elif event == 'pause' or coverage.paused_ns is not None:
+            coverage.paused_ns = at_ns
         return coverage.eligible
 
     def _start(self, dispatch):
@@ -242,6 +249,15 @@ class RecordingAdapter:
             self._start(dispatch)
         else:
             coverage.eligible = False
+        # A subtitle dialog owns the timer reservation. Between verified
+        # pause and resume there is no playing interval to sample. Defer
+        # only ordinary polls before any read, never a seek or failed pair.
+        if (coverage.subtitle_dialog and coverage.eligible and coverage.paused_ns is not None
+                and _integer(at_ns, coverage.paused_ns) and not seek and marker is None
+                and selection._verified_observation('paused')
+                and dispatch.callbacks.sequence == selection._selected._events._sequence):
+            coverage.paused_ns = at_ns
+            return EventResult.BUSY
         result = self._timer(dispatch, marker)
         if result == EventResult.ACCEPTED:
             seek = seek or marker is not None
@@ -459,7 +475,11 @@ class RecordingAdapter:
             if not authorized():
                 vetoed = True
                 return None
-            return dialog(*args)
+            dispatch.coverage.subtitle_dialog = True
+            try:
+                return dialog(*args)
+            finally:
+                dispatch.coverage.subtitle_dialog = False
 
         if origin is not None and not origin.valid():
             return 'stale'
