@@ -701,3 +701,20 @@ Each snapshot builds its identity and uniqueness indexes once. After
 each guard the reader still compares every typed identity in order.
 These savings cover local work only. Network waits and device rendering
 remain separate checks.
+
+## Observe a saved completion
+
+Use the [offline completion review](../tests/test_skin_completion.py)
+with a manually selected recording and an exact prior local pause. Bind
+one reporter before dispatch. Observe AV start and measured play from
+zero, excluding time paused. The episode fixture reached 7,000 seconds
+of 7,200. Only the simulated scrobble reply retired the 127-second
+bookmark. There is no local percentage threshold. A simulated pause
+keeps resume available. A lost response blocks replay after restart.
+
+Restart Home before confirming the next episode. Verify that confirmation
+alone records nothing. Choose another file explicitly and check the
+original card on return. This covers one transition. Reporting again
+from a successor tied to a previous journal revision remains unverified.
+It also leaves resumed mid-file completion, live service behavior and
+device callback attribution open.

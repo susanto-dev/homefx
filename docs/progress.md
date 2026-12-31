@@ -207,7 +207,7 @@ owner choices in [decisions](decisions.md).
 ### Completion from Search to Home
 
 P05 moves from 65% to 70%. Earlier runs compared saved observations.
-The [current rehearsal](../tests/test_skin_completion.py) produces the
+The [current rehearsal](progress-workloads.md#observe-a-saved-completion) produces the
 completion from a tagged Search recording, retires the exact saved pause
 and checks it after restarting in Home. Independent timer evidence and
 one confirmed synthetic response are required. A missing response leaves
