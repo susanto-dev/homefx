@@ -50,6 +50,15 @@ def _arguments(origin, details):
     return (origin._source,)
 
 
+def _failure(error):
+    """Classify a private reader error without storing its text or payload."""
+    if type(error) is AuthError and error.args and type(error.args[0]) is str:
+        return _error_state(AuthError(error.args[0]))
+    if type(error) is ApiError and type(getattr(error, 'kind', None)) is str:
+        return _error_state(error)
+    return 'failed'
+
+
 class ReturnedFolder:
     """Retain one ordered read-only folder, never a locator or source grant.
 
@@ -57,7 +66,8 @@ class ReturnedFolder:
     separate choice, and each recording still needs its own source.
     """
 
-    def __init__(self, origin, view, index, retained):
+    def __init__(self, origin, view, index, retained, report=lambda _: None):
+        self._report, self._season = report, None
         self._origin, self._view, self._index = origin, view, index
         self._guard, self._retained = view['guard'], retained
         self._lock = Lock()
@@ -158,16 +168,26 @@ class ReturnedFolder:
         try:
             row = self._rows[index]
             route = self._route, row[2], season, episode_filter
-            if not EpisodeOrigin._valid_source(route) or type(self._select(index)) is not ShowOrigin:
+            if not EpisodeOrigin._valid_source(route):
+                return None
+            # Only the latest explicit season may issue guidance for this
+            # page. A new request supersedes any unconsumed old failure.
+            self._season = None
+            self._report(None)
+            if type(self._select(index)) is not ShowOrigin:
+                self._report('changed')
                 return None
             child = _Season(self, route, read(*route))
-            if all(item[1] == row[1] for item in child._rows) and child._current():
-                return child
-        except Exception:  # Private reader errors never become labels.
+            if any(item[1] != row[1] for item in child._rows):
+                self._report('unavailable')
+                return None
+            self._season = ref(child)
+            return child if child._current() else None
+        except Exception as error:
+            self._report(_failure(error))
             return None
         finally:
             self._lock.release()
-        return None
 
 
 class _Season:
@@ -182,15 +202,31 @@ class _Season:
         raise TypeError('private_saved_season')
 
     def _current(self):
+        # A lost or superseded child cannot regain selection by restoring
+        # the previous order. Only an explicit season read can replace it.
+        latest = self._parent._season
+        if latest is None or latest() is not self:
+            return False
+
         def same():
             return (self._view.get('guard') is self._guard
                     and EpisodeOrigin._unchanged(self._route, self._view, self._snapshot))
 
+        state = 'changed'
         try:
-            return (same() and self._parent._current() and same() and self._guard() is None
-                    and same() and self._parent._current() and same())
-        except Exception:
-            return False
+            if (same() and self._parent._current() and same() and self._guard() is None
+                    and same() and self._parent._current() and same()):
+                return True
+        except Exception as error:
+            state = _failure(error)
+        self._lost(state)
+        return False
+
+    def _lost(self, state='changed'):
+        latest = self._parent._season
+        if latest is not None and latest() is self:
+            self._parent._season = None
+            self._parent._report(state)
 
     def display(self):
         if not self._parent._lock.acquire(blocking=False):
@@ -212,7 +248,9 @@ class _Season:
             if (episode._item == self._rows[index] and episode._guard is self._guard and self._current()
                     and self._view['items'][index]['release_status'] == 'aired'):
                 return episode
+            self._lost()
         except ValueError:
+            self._lost()
             return None
         finally:
             self._parent._lock.release()
@@ -548,7 +586,7 @@ class WidgetLocal:
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, details=route)
 
     def take_return_notice(self, *, origins=(), local_status=None):
-        """Explain one spent return with Video's existing public messages.
+        """Explain a spent return or a failed season on that returned list once.
 
         Optionally pass the same fabricated profile's Session.status. An
         interrupted refresh can expire between the lost view and this
@@ -561,14 +599,26 @@ class WidgetLocal:
         dispatch = adapter._resolve(origins)
         if dispatch is None or self._notice is None or self._notice[0]() is not dispatch.callbacks:
             return None
-        state, self._notice = self._notice[1], None
+        # The tagged reservation prevents another consumer. A folder may
+        # still issue a newer notice during an owner or local status probe.
+        notice = self._notice
 
         def current():
-            return (adapter._attached(dispatch) and adapter._same_profile(dispatch)
-                    and adapter.session._returnable(dispatch.selection))
+            return (adapter._attached(dispatch) and adapter.session._returnable(dispatch.selection)
+                    and adapter._same_profile(dispatch) and adapter._attached(dispatch)
+                    and self._notice is notice)
 
-        if not current():
-            return None
+        try:
+            if not current():
+                return None
+            state = self._notice_state(notice[1], local_status)
+            return ListResult(state) if current() else None
+        finally:
+            if self._notice is notice:
+                self._notice = None
+
+    @staticmethod
+    def _notice_state(state, local_status):
         if local_status is not None and state in ('changed', 'busy', 'authorization_needed'):
             try:
                 status = local_status()['state']
@@ -584,7 +634,7 @@ class WidgetLocal:
                     state = 'failed'
             except Exception:
                 state = 'failed'
-        return ListResult(state) if current() else None
+        return state
 
     def _refresh(self, adapter, read, origins, *, details=None, folder=None, browse=False):
         dispatch = adapter._resolve(origins)
@@ -619,19 +669,22 @@ class WidgetLocal:
         except Exception as error:
             # Retain only a public Video state, never the reader, account,
             # title, raw exception or any metadata from a failed read.
-            state, result = 'failed', None
-            if type(error) is AuthError and error.args and type(error.args[0]) is str:
-                state = _error_state(AuthError(error.args[0]))
-            if type(error) is ApiError and type(getattr(error, 'kind', None)) is str:
-                state = _error_state(error)
+            state, result = _failure(error), None
+
+        def report(problem):
+            # A retained page may outlive its recorder. Do not overwrite
+            # another attempt's guidance or poll the library to classify it.
+            if adapter._same_profile(dispatch) and adapter._attached(dispatch):
+                self._notice = None if problem is None else (ref(dispatch.callbacks), problem)
+
         index = adapter.return_index(source, result, origins=origins)
         if folder is not None and index is not None:
             try:
-                return (ReturnedFolder if browse else folder)(origin, result, index, retained)
+                return (ReturnedFolder if browse else folder)(origin, result, index, retained, report)
             except ValueError:
                 index = None
         if index is None and session._origin is None and retained():
-            self._notice = ref(dispatch.callbacks), state
+            report(state)
         if details:
             # The adapter checks both views and the exact item reference,
             # title and episode coordinates under the same return reservation.
