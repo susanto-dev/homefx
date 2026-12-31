@@ -588,6 +588,22 @@ class SearchRemote:
         return self._choose(panel, choose_episode, read, picker,
                             season_picker=season_picker, range_picker=range_picker, compact=compact)
 
+    def _next_preview(self, home):
+        """Resolve only the visible pin. Saved Next still verifies Video completion."""
+        if self.busy or self._lists is None or self._rows._dialog_lock.locked():
+            return None
+        self._busy = True
+        try:
+            chosen = _preview_pin(home, self._details, self._lists)
+            if chosen is None or self._saved_pin is not None and self._saved_pin != chosen:
+                return None
+            return chosen, chosen.list_id
+        except PlaylistError:
+            self._clear()
+            return None
+        finally:
+            self._busy = False
+
     def choose_next(self, panel, read, confirm):
         """Confirm a fresh successor for the current panel without opening sources."""
         return self._choose(panel, choose_next, read, confirm)
@@ -598,7 +614,9 @@ class SearchRemote:
         self._busy = True
         try:
             self._episode = choose(self._rows, self._details, read, prompt, **options)
-            if self._shows_episode:
+            # Direct preview Next can start from a plain show panel. Name the
+            # confirmed episode and retain its pin before offering sources.
+            if self._shows_episode or self._successor_pin() is not None:
                 self._display_details()
             elif self._episode is None:
                 self._details.return_focus(self._rows)

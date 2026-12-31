@@ -169,9 +169,11 @@ class TabVideo:
 
     def saved_next(self, panel, *, requested, restart, reporting, successor, series, confirm,
                    home_scope, snapshot, read_list, grant, edition, duration, as_of, list_id=None,
-                   read_trakt=None):
+                   read_trakt=None, use_preview=False):
         """Confirm the successor of the selected saved episode. Never open a source.
 
+        Set use_preview=True to use the open Search list instead of a
+        separate saved progress refresh. This never falls back to another pin.
         Supply a known successor and a complete synthetic series at the same
         observation time. Use a SeriesSnapshot reader for mutable rows or an
         EpisodeIndex for replace-only refreshes. As for saved startup, read_trakt, home_scope,
@@ -183,16 +185,19 @@ class TabVideo:
                 or panel is None or remote.panel is not panel or remote._episode is None
                 or not callable(series) or not callable(confirm)):
             return False
-        binding = self._pin(list_id)
-        if binding is None:
+        if type(use_preview) is not bool or use_preview and (list_id is not None or type(remote) is not SearchRemote):
             return False
-        chosen, key = binding
-        read = _SavedNext(self._tabs._editor, remote._episode, chosen, restart, reporting,
-                          successor, series, self._source._cancelled, home_scope=home_scope,
-                          snapshot=snapshot, read_list=read_list, grant=grant, edition=edition,
-                          duration=duration, as_of=as_of, list_id=key, read_trakt=read_trakt)
         self._tabs._busy = True
         try:
+            home = self._tabs._editor
+            binding = remote._next_preview(home) if use_preview else self._pin(list_id)
+            if binding is None:
+                return False
+            chosen, key = binding
+            read = _SavedNext(home, remote._episode, chosen, restart, reporting,
+                              successor, series, self._source._cancelled, home_scope=home_scope,
+                              snapshot=snapshot, read_list=read_list, grant=grant, edition=edition,
+                              duration=duration, as_of=as_of, list_id=key, read_trakt=read_trakt)
             return remote.choose_next(panel, read, confirm)
         finally:
             self._tabs._busy = False
