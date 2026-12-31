@@ -2,7 +2,7 @@
 from dataclasses import dataclass, replace
 from weakref import ref
 
-from tools.skin_artwork import artwork
+from tools.skin_artwork import Artwork, artwork
 from tools.skin_home import HomeRows
 from tools.skin_list_preview import preview_list
 from tools.skin_playlists import PlaylistError
@@ -215,17 +215,22 @@ class ListRemote:
         """Move within a My List preview without pinning or opening details."""
         return self._run('pick_title', prompt=prompt)
 
+    def _has_header(self, row):
+        if self._rows.revision is not self._revision:
+            return False
+        visible = self._rows._read(lambda source: source.get(row.id))
+        # Public references keep a detached, plain-text header.
+        if self._reference is not None and visible is not None:
+            visible = replace(visible, name=_plain(visible.name))
+        return visible == row
+
     def _pick_title(self, prompt):
         """Focus an explicit slot on this preview. Preserve Find on cancel."""
         preview = self._preview
         row = self._entries[self._index]
 
         def verify():
-            visible = self._rows._read(lambda source: source.get(row.id))
-            # Public references keep a detached, plain-text header.
-            if self._reference is not None and visible is not None:
-                visible = replace(visible, name=_plain(visible.name))
-            if self._rows.revision is not self._revision or preview is not self._preview or visible != row:
+            if preview is not self._preview or not self._has_header(row):
                 raise PlaylistError('selection_lost')
 
         slot = _title_slot(self._display.cards, self._focus or 0, prompt, verify)
@@ -498,10 +503,13 @@ class ListRemote:
             raise PlaylistError('selection_lost')
         return self._show_preview(result, page)
 
-    def _show_preview(self, result, page):
-        cards = result.cards
+    def _preview_cards(self, result):
         if self._reference is not None:
-            cards = tuple((card.kind, card.id, card.title) for card in cards)
+            return tuple((card.kind, card.id, card.title) for card in result.cards)
+        return result.cards
+
+    def _show_preview(self, result, page):
+        cards = self._preview_cards(result)
         self._page = page
         self._preview = result
         self._display = PreviewPage(result.header, self._entries[self._index].owned, cards)
@@ -510,23 +518,40 @@ class ListRemote:
     def _preview_view(self):
         view = ListView('preview', self._control, focus=self._focus, preview=self._display,
                         page=self._page, matched=self._matched)
-        focused = self._preview_only and self._focus is not None and self._matched is not False
+        focused = self._focus is not None and self._matched is not False
         self._focused_view = view if focused else None
         return view
 
+    def _can_decorate(self, view):
+        return not self._busy and view is not None and view is self._focused_view
+
+    def artwork(self, view, *, read, cancelled, viewport=None, featured=False):
+        """Decorate only a My List title selected by Find or the title picker."""
+        if self._busy:
+            return Artwork('busy')
+        if self._rows is None:
+            return Artwork('closed')
+        if not self._can_decorate(view):
+            return Artwork('stale')
+        if not self._rows._dialog_lock.acquire(blocking=False):
+            return Artwork('busy')
+        try:
+            return self._preview_artwork(view, read, cancelled, viewport, featured)
+        finally:
+            self._rows._dialog_lock.release()
+
     def _preview_artwork(self, view, read, cancelled, viewport, featured):
-        """The enclosing Search turn owns the dialog lock. Never use display IDs."""
+        """My List or Search owns the dialog lock. Never use display IDs."""
         row = self._entries[self._index]
 
         def current():
             # In one revision the list can disappear but cannot change its
             # order or metadata. Recheck its header after every callback.
-            return (view is self._focused_view and self._rows.revision is self._revision
-                    and self._rows._read(lambda source: source.get(row.id)) == row)
+            return view is self._focused_view and self._has_header(row)
 
         self._busy = True
         try:
-            return artwork(self._preview.cards, self._focus, read, cancelled, current,
+            return artwork(self._preview_cards(self._preview), self._focus, read, cancelled, current,
                            viewport=viewport, featured=featured)
         finally:
             self._busy = False
