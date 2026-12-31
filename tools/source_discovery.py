@@ -5,7 +5,7 @@ from time import monotonic_ns
 
 from tools.direct_selection import _title
 from tools.native_playback import PlaybackResult, _blocked_owner, _playback_interruption
-from tools.personal_sources import _group
+from tools.personal_sources import _DIRECT, _group
 from tools.source_grants import SourceGrants
 from tools.source_handoff import SourceHandoff, _observe_grants
 from resources.lib.playback_events import _integer
@@ -34,6 +34,9 @@ class SourceDiscovery(SourceHandoff):
     An explicit scope ('local', 'supplied' or 'cloud') reads only that group.
     Missing items never broaden it. The picker must still select a source.
     Omit scope for the combined menu. local_only remains a legacy shortcut.
+    In the offline personal menu, when_ready receives the remaining group
+    names once a local or direct choice is available. Return 0 to skip
+    them, 1 to keep checking, or any other reply to cancel.
     view_current is a local view check and must not switch accounts or
     pump player events. Check shutdown separately before sharing a title.
     """
@@ -151,7 +154,8 @@ class SourceDiscovery(SourceHandoff):
 
     def choose(self, identity, *, local, supplied, cloud, picker, local_only=False, scope=None,
                confirm=None, confirm_cloud=None, search=None, reviewed=False, configured=False, enabled=False,
-               before_picker=None, view_current=None, local_origin=None, before_group=None):
+               before_picker=None, view_current=None, local_origin=None, before_group=None,
+               when_ready=None):
         if not self._menu.acquire(blocking=False):
             return 'busy', None
         try:
@@ -172,6 +176,9 @@ class SourceDiscovery(SourceHandoff):
             title = _title(identity)
             if (title is None or type(local_only) is not bool or not callable(picker)
                     or local_origin is not None and self._tagged is None
+                    or when_ready is not None and (not callable(when_ready) or search is not None
+                                                   or self._tagged is not None or view_current is not None
+                                                   or before_picker is not None)
                     or before_group is not None and not callable(before_group)
                     or before_picker is not None and not callable(before_picker)
                     or view_current is not None and not callable(view_current)):
@@ -214,6 +221,29 @@ class SourceDiscovery(SourceHandoff):
 
                 if snapshots[origin] and self.timing.first_match_ns is None:
                     self.timing = replace(self.timing, first_match_ns=self.timing.total_ns)
+
+                # Optional early menu for the two offline recording routes.
+                # Only offer it once. Never count a viewer decision as a read.
+                if (when_ready is not None and scope is None and snapshots[origin]
+                        and (origin == 'local' or origin == 'supplied'
+                             and any(_DIRECT.fullmatch(row['fixture']) for row in snapshots[origin]))):
+                    remaining = ('supplied', 'cloud') if origin == 'local' else ('cloud',)
+                    try:
+                        answer = self._observe(when_ready, remaining)
+                    except Exception:
+                        return 'unavailable', None
+                    when_ready = None
+                    blocked = self._blocked()
+                    if blocked is not None:
+                        return blocked.value, None
+                    if type(answer) is not int or answer not in (0, 1) or _title(identity) != title:
+                        return 'cancelled', None
+                    if answer == 0:
+                        # Unchecked groups cannot establish absence or allow
+                        # an automatic search. Require an explicit choice.
+                        for group in remaining:
+                            snapshots[group] = None
+                        break
 
             for group, rows in self._empty.items():
                 if rows is None:
