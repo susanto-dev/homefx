@@ -560,3 +560,42 @@ read. Stop at 1:23, reopen via an explicit Trakt fixture alias and check
 the independent resume landing. Return to the alias, then Back to Search
 Trakt and Up to the local card. A manual episode choice needs its own
 pin even for S2E1. This uses a recording player and fabricated titles.
+
+## Find a title and choose a track
+
+From an open [My List or Search preview](../tests/test_skin_preview_find.py),
+find a title within the filtered list. Submit the same text to advance
+and wrap. A miss keeps the page and slot. Back restores the header and
+then the original Search card. This does not pin the list or start Video.
+
+Finding “Night 1983” in a mixed list of 1,983 items took one submission
+after typing. It scanned that list once, read one preview and checked
+the profile six times. The match was the third card on page 100. Reaching
+the same page with Right took 99 presses, 99 previews and 396 checks.
+Typing cost depends on the controller.
+
+On Home or Search, show the text immediately. Queue the current
+[visible strip](../tests/test_skin_visible_artwork.py) for the next idle
+turn. Only the latest ticket can request swatches. An edit releases the
+old Search view even when the caller has yet to deliver a ticket. Stop
+on cancellation or loss of access. There is no background loader.
+
+With card five focused among 20 movies, slide a five-card viewport
+from start index zero through four in one turn. Compare immediate
+requests against flushing the last ticket with a constant profile,
+no cancellation and synthetic swatches equal to the title number.
+Across 101 alternating trials per path, median host time fell from
+362 to 76 µs on Home and 207 to 41 µs on local Search. Both paths
+finished with cards five through nine. Swatch reads fell from 25 to
+five and profile probes from 120 to 24. This excludes rendering and
+does not measure actual images or a Kodi event loop.
+
+For [embedded subtitles](../tests/test_skin_track_menu.py), try 64
+synthetic tracks with the last two matching the preferred code. The
+optional compact menu focuses the range and the first match. Select the
+range, move Down once and confirm the second match. A flat menu from
+the first slot needs 64 presses without wrap. Both use six guarded
+stream reads. Earlier tracks may need an extra confirmation. With a
+measured resume at 40 minutes, the recorder stays paused during selection.
+A stop during the range dialog blocks the next prompt. No language
+preference selects a track automatically.
