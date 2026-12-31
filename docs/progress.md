@@ -212,36 +212,20 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Local Find](remote-journeys.md#find-inside-local-search-results) reached movie 1,981 in one command. The first Find across 10,000 movies used 4.34 ms median host CPU.
+[My List](remote-journeys.md#change-media-inside-my-list) now changes media
+in one action. [Saved seasons](remote-journeys.md#choose-from-a-long-season)
+avoid a repeated check. [Subtitle changes](remote-journeys.md#preserve-next-during-a-subtitle-change)
+preserve Next during verified pauses.
 
-[Group reorder](remote-journeys.md#move-matching-home-rows-together)
-moved 49 rows in four replies. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
-found episode 500 with one confirmation. Device checks still govern S03 and S07.
-
-[Keeping checked matches](remote-journeys.md#narrow-home-without-restoring-hidden-lists)
-cut Display edits from 14 replies to three. [Early Video choice](remote-journeys.md#choose-a-saved-source-early)
-opened the local picker after one reader. Hardware latency remains open.
-
-[Back before a source group](remote-journeys.md#cancel-before-the-next-source-group) now avoids the last reader on saved Video journeys.
-
-[My List](remote-journeys.md#preview-a-title-on-my-list) now follows
-the first filtered title. [Overlapping artwork](remote-journeys.md#slide-a-strip-of-posters)
-took nine reads instead of 25 per tab with stable colours.
-[Find inside Trakt results](remote-journeys.md#find-a-title-inside-an-explicit-trakt-result)
-reached page 100 without another query. S06 still needs device timing.
-
-[Named Home rows and Settings swaps](remote-journeys.md) cut dialog
-replies from 20 to two and 13 to five respectively when the position
-was unknown. [Saved Next from Search](remote-journeys.md#confirm-next-from-the-open-list)
-and [early subtitle pauses](remote-journeys.md#pause-before-the-first-timer-sample)
-now have recording evidence. P06 stays at 60% pending hardware checks
-of callback identity, episode freshness and focus. The 41-item mean
-remains 63.79% and the P06 → S07 → S09 path remains 34–62 hours.
-
-The [Search feature](progress-workloads.md#preview-the-first-local-search-match)
-keeps all 17 focus stops. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)
-avoids a second local read. The 41-item score and critical path hold
-pending device timing, rendering and account checks.
+[Remote journey measurements](remote-journeys.md) cover Home, My List,
+Search and Settings. The large-list rehearsals reached movie 1,981
+in one Find and moved 49 pins in four replies. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
+found episode 500 in one confirmation. [Early source choice](remote-journeys.md#choose-a-saved-source-early)
+needed just the local reader. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)
+kept that result. [Search](progress-workloads.md#preview-the-first-local-search-match)
+retains all 17 focus stops. [Next and subtitle timing](remote-journeys.md#confirm-next-from-the-open-list)
+still need device checks for callback identity, episode freshness and
+focus. The 41-item estimate and critical path remain unchanged.
 
 ### Check progress in the open list
 

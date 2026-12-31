@@ -221,3 +221,41 @@ open a fresh local Night query each time. Across 31 trials, finding
 Night 10000 took 4.34 ms median process CPU. Finding Night 2 immediately
 afterward took 0.08 ms. Only an explicit Find needed the full order here.
 These figures exclude opening Search, input and device rendering.
+
+## Change media inside My List
+
+On an open All, Movies or Shows preview, change the media filter without
+leaving the list. Keep the header search and follow the same title by
+type and ID. If the new filter excludes it, start on page one without
+selecting a replacement. An empty destination keeps the original preview.
+Visibility and pins do not change.
+
+In the [100-list trial](../tests/test_skin_list_filter_preview.py),
+movie 999 appeared in slot 18 of page 100 among 2,000 mixed titles.
+Switching to Movies put it in slot 19 of page 50. Reopening and finding
+it again cost eight actions, two preview reads and 20 profile checks.
+Changing the open filter cost one action, one preview read and eight
+checks. Back returned to the same list at position 85.
+
+## Choose from a long season
+
+The [500-episode check](../tests/test_widget_episode_preflight.py)
+validates the folder before the menu, after each reply and after binding
+the episode. The last reply also supplies the check immediately before
+binding. No result carries over to a new dialog or selection.
+
+Across nine paired runs the median CPU time by name fell from
+85.35 to 65.41 ms with three full season checks instead of four.
+Number selection fell from 144.86 to 118.65 ms with five checks instead
+of six. Neither path made an additional library read. These observations
+compare the same fixture on one host and exclude user input.
+
+## Preserve Next during a subtitle change
+
+The [recording player](../tests/test_native_adapter_subtitle_pause.py)
+watched ten seconds, paused for 60 and watched another 85. A timer poll
+during track selection or a visibility change returned busy without a
+position read. Previously that poll discarded the first interval.
+Each journey now retains 95 seconds of evidence and offers Next once.
+The pause contributes nothing. A seek or interrupted reading still
+prevents joining unrelated intervals.

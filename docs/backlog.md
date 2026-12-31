@@ -12,6 +12,9 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| S02, S06 | Verify [My List filter changes](remote-journeys.md#change-media-inside-my-list) with the remote and check Back after the header position changes. |
+| B03 | Time [long season selection](remote-journeys.md#choose-from-a-long-season) after device restart. |
+| P06 | Check [Next after subtitle changes](remote-journeys.md#preserve-next-during-a-subtitle-change) while a paused player sends timer events. |
 | S06, S07 | Measure [local Find](remote-journeys.md#find-inside-local-search-results) on a large catalogue including keyboard time, memory and return focus. |
 | S03 | Reopen a [grouped layout](remote-journeys.md#move-matching-home-rows-together) after restart and verify hidden slots and focus. |
 | B03 | Check [saved season Find](remote-journeys.md#find-a-title-in-a-saved-video-season) before and after a stop with the remote keyboard. |

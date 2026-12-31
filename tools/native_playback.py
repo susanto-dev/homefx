@@ -231,6 +231,7 @@ class LocalSelection:
         self._dispatched = False
         self._pending_start = None
         self._offer_lock = Lock()
+        self._subtitle_busy = False
         self._offered = set()
         self._resume_closed = False
         self._seeking = False
@@ -442,6 +443,9 @@ class LocalSelection:
             if not self._subtitle_active():
                 return 'stale'
             self._resume_closed = True
+            # Keep the reservation visible through stream reads and setters,
+            # even when a visibility change needs no dialog.
+            self._subtitle_busy = True
             result = action()
             # Neither a veto nor an uncertain setter can become successful
             # on another probe. The observer may still be handling a callback.
@@ -455,6 +459,7 @@ class LocalSelection:
         except Exception:  # noqa: BLE001 - private player and dialog errors stay local
             return 'uncertain' if dispatched else 'unavailable'
         finally:
+            self._subtitle_busy = False
             self._offer_lock.release()
 
     def select_subtitle(self, picker, *, attempt_id, generation, requested, preferred=None,
