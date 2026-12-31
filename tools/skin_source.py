@@ -1,4 +1,6 @@
 """One offline Home and Search personal source rehearsal per synthetic profile."""
+from collections.abc import Callable
+from dataclasses import dataclass
 from inspect import getattr_static
 from time import monotonic_ns
 
@@ -8,12 +10,29 @@ from tools.skin_details import CardDetails
 from tools.skin_episodes import EpisodeChoice
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
+from tools.skin_tracks import TrackCatalogue
 from tools.skin_unified_search import SearchDetails
 from tools.source_discovery import SourceDiscovery
 from tools.widget_subtitles import TrackRecorder
 
 
 _READ_FILE = FixtureRecorder.getPlayingFile
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _PreparedLocal:
+    """Already supplied in memory. No title is disclosed to a reader."""
+    rows: object
+
+    def __call__(self, _title):
+        return self.rows
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _GroupPrompt:
+    """Defer the group dialog until the originating remote and rows are locked."""
+    prompt: Callable[[tuple[str, ...]], int | None]
+    current: Callable[[], bool]
 
 
 def _retained(rows, selection):
@@ -26,11 +45,11 @@ def _retained(rows, selection):
 class SkinSource:
     """Share the same handoff across selections. Retain the callback at dispatch.
 
-    An optional stream fixture belongs to the first accepted local title and
-    file, including replays of that pair. Other recordings have no tracks.
+    Use tracks for the first accepted local title and file, including replays.
+    Alternatively, pass a tuple of LocalTracks as track_fixtures for exact pairs.
     """
 
-    def __init__(self, rows, cancelled, *, clock=monotonic_ns, tracks=None):
+    def __init__(self, rows, cancelled, *, clock=monotonic_ns, tracks=None, track_fixtures=None):
         if type(rows) is not HomeRows or not callable(cancelled):
             raise PlaylistError('invalid_source')
         self._rows = rows
@@ -38,6 +57,12 @@ class SkinSource:
         self._scope = rows._snapshot()._scope
         self._lock = rows._dialog_lock
         self._return = None
+        self._track_catalogue = None
+        if track_fixtures is not None:
+            if tracks is not None:
+                raise PlaylistError('conflicting_track_fixtures')
+            self._track_catalogue = TrackCatalogue(track_fixtures)
+            tracks = ()
         self._recorder = FixtureRecorder() if tracks is None else TrackRecorder(tracks)
         self._track_target = None
         self._media = FixtureRecorder()
@@ -171,7 +196,7 @@ class SkinSource:
                 raise PlaylistError('unavailable')
             return picker(labels, unknown, can_search)
 
-        return self.discover(selection, identity, requested=requested, local=lambda _: local,
+        return self.discover(selection, identity, requested=requested, local=_PreparedLocal(local),
                              supplied=None, cloud=None, picker=local_picker if callable(picker) else None,
                              scope='local')
 
@@ -225,17 +250,58 @@ class SkinSource:
                     return -1
                 return answer
 
-            self._check = current
+            group = scope if type(scope) is _GroupPrompt else None
+            if group is not None:
+                # A group choice narrows the read only. Recheck even a
+                # selected episode before sharing its identity with a reader.
+                if not confirmed() or not group.current():
+                    return 'cancelled'
+                groups = (('local', 'Local media'), ('supplied', 'Supplied links'), ('cloud', 'RD Cloud'))
+                answer = group.prompt(tuple(label for _, label in groups))
+                if answer is None or type(answer) is int and answer == -1:
+                    return 'cancelled'
+                if type(answer) is not int or not 0 <= answer < len(groups):
+                    return 'invalid'
+                if not confirmed() or not group.current():
+                    return 'cancelled'
+                scope = groups[answer][0]
+
+            # Discovery polls cancellation and time after the dialog. Those
+            # callbacks can withdraw an episode while its show is still visible.
+            withdrawn = False
+
+            def guarded(origin, reader):
+                def read(item):
+                    nonlocal withdrawn
+                    try:
+                        valid = confirmed() and (group is None or group.current())
+                    except Exception:
+                        valid = False
+                    if not valid:
+                        withdrawn = True
+                        return None
+                    return reader(item)
+
+                if group is None and (type(identity) is not EpisodeChoice or type(reader) is _PreparedLocal):
+                    return grants.wrap(origin, reader)
+                return grants.wrap(origin, read)
+
+            self._check = lambda: not withdrawn and current()
             recorder.confirm = media.confirm = confirmed
             previous = self.media_callbacks
             status, _ = menu.choose(
-                title, scope=scope, local=grants.wrap('local', local),
-                supplied=grants.wrap('supplied', supplied), cloud=grants.wrap('cloud', cloud), picker=pick)
+                title, scope=scope, local=guarded('local', local),
+                supplied=guarded('supplied', supplied), cloud=guarded('cloud', cloud), picker=pick)
             if status == 'accepted':
                 handle = self.media_callbacks if self.media_callbacks is not previous else self.local_callbacks
-                if (handle is self.local_callbacks and type(recorder) is TrackRecorder
-                        and self._track_target is None):
-                    self._track_target = title.copy(), handle._selection._selected._fixture
+                if handle is self.local_callbacks and type(recorder) is TrackRecorder:
+                    target = title.copy(), handle._selection._selected._fixture
+                    if self._track_catalogue is not None:
+                        # Replace even on a miss, keeping the same recorder and request history.
+                        recorder.tracks = self._track_catalogue.streams(*target)
+                        self._track_target = target if recorder.tracks else None
+                    elif self._track_target is None:
+                        self._track_target = target
                 self._return = handle, selection
             return status
         except Exception:

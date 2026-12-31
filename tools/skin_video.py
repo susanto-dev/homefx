@@ -3,7 +3,7 @@
 from tools.skin_remote import HomeRemote
 from tools.skin_resume import observe_landing
 from tools.skin_search_remote import SearchRemote
-from tools.skin_source import SkinSource
+from tools.skin_source import SkinSource, _GroupPrompt
 from tools.skin_source_picker import source_picker
 from tools.skin_startup import choose_startup
 from tools.skin_subtitles import SubtitleView, search_subtitles, select_subtitle
@@ -12,15 +12,20 @@ from tools.skin_subtitles import SubtitleView, search_subtitles, select_subtitle
 class TabVideo:
     """One recorder per tab bar. Never infer a callback from a file or title."""
 
-    def __init__(self, tabs, cancelled, *, tracks=None):
+    def __init__(self, tabs, cancelled, *, tracks=None, track_fixtures=None):
         self._tabs = tabs
-        self._source = SkinSource(tabs._editor.rows, cancelled, tracks=tracks)
+        self._source = SkinSource(tabs._editor.rows, cancelled, tracks=tracks, track_fixtures=track_fixtures)
 
     def __reduce__(self):
         raise TypeError('noncopyable_video')
 
-    def request(self, panel, *, requested, prompt, local=None, supplied=None, cloud=None, scope=None):
-        """Only an accepted choice returns a new handle to the recording harness."""
+    def request(self, panel, *, requested, prompt, local=None, supplied=None, cloud=None, scope=None,
+                group_prompt=None):
+        """Read all groups by default. Supply a scope or ask for one before reading.
+
+        group_prompt receives labels and returns a zero-based index or
+        None/-1 for Back. Only the subsequent source choice can record.
+        """
         if requested is not True:
             return 'ignored', None
         remote = self._tabs.active
@@ -28,6 +33,10 @@ class TabVideo:
             return 'busy', None
         if type(remote) not in (HomeRemote, SearchRemote) or not callable(prompt):
             return 'invalid', None
+        if group_prompt is not None:
+            if scope is not None or not callable(group_prompt):
+                return 'invalid', None
+            scope = _GroupPrompt(group_prompt, lambda: self._tabs.active is remote and remote.panel is panel)
         self._tabs._busy = True
         try:
             status = remote.request_sources(panel, self._source, requested=True, local=local,

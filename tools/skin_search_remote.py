@@ -1,5 +1,5 @@
 """Single-threaded offline remote for one transient Search interaction."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from tools.skin_episodes import choose_episode
 from tools.skin_list_remote import ListRemote
@@ -32,6 +32,10 @@ class SearchView:
 
     def __reduce__(self):
         raise TypeError('noncopyable_search')
+
+
+class _CallbackFailed(Exception):
+    pass
 
 
 class SearchRemote:
@@ -101,6 +105,60 @@ class SearchRemote:
         if type(key) is not str or key not in ('up', 'down', 'left', 'right', 'select', 'back'):
             raise PlaylistError('invalid_key')
         return self._turn(self._navigate, key, fixture)
+
+    def search_trakt(self, *, read, cancelled, show_loading=None):
+        """Select Search Trakt with an injected offline read(query, control).
+
+        Check cancelled() before and after the optional show_loading() and
+        after the single read. Only False continues. A cancelled or unavailable
+        view keeps the local Search Trakt action focused for an explicit retry.
+        """
+        return self._turn(self._search_trakt, read, cancelled, show_loading)
+
+    def _search_trakt(self, read, cancelled, show_loading):
+        if (self._state != 'search_trakt' or self._lists is not None or self._empty_lists
+                or not callable(read) or not callable(cancelled)
+                or show_loading is not None and not callable(show_loading)):
+            return SearchView('invalid')
+
+        # Each callback can change access or withdraw a local list. Refresh
+        # even on failure, outside the callback's exception boundary.
+        local = self._navigate('refresh', None)
+
+        def checked(callback, *args):
+            try:
+                return callback(*args)
+            except Exception:
+                raise _CallbackFailed from None
+            finally:
+                self._navigate('refresh', None)
+
+        try:
+            if checked(cancelled) is not False:
+                return replace(local, state='cancelled')
+            if show_loading is not None:
+                checked(show_loading)
+                if checked(cancelled) is not False:
+                    return replace(local, state='cancelled')
+            fixture = checked(read, local.query, local.control)
+            if checked(cancelled) is not False:
+                return replace(local, state='cancelled')
+        except _CallbackFailed:
+            return replace(local, state='unavailable')
+        if fixture is None:
+            return replace(local, state='unavailable')
+        try:
+            return self._navigate('select', fixture)
+        except PlaylistError as error:
+            if error.args != ('invalid_fixture',):
+                raise
+            # A malformed fixture retires the typing session. Reopen the
+            # original local page and verify the focused title before retry.
+            self._typing.edit(local.control, local.query)
+            page = self._typing.flush()
+            if local.page != 1:
+                page = self._typing.local_page(local.page)
+            return replace(self._local_return(page), state='unavailable')
 
     def _turn(self, action, *args):
         if self.busy:

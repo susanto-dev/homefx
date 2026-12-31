@@ -1,0 +1,48 @@
+"""Explicit embedded streams for fabricated local recordings only."""
+from dataclasses import dataclass
+
+from tools.direct_selection import _title
+from tools.native_playback import _check_fixture
+from tools.native_tracks import _snapshot
+from tools.skin_playlists import PlaylistError
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class LocalTracks:
+    """One movie or episode identity, exact rehearsal path and ordered streams."""
+    identity: dict
+    fixture: str
+    streams: list | tuple
+
+
+def _key(title, fixture):
+    return frozenset(title.items()), fixture
+
+
+class TrackCatalogue:
+    """Index the original pairs once. Editing a fixture cannot retarget its tracks."""
+
+    def __init__(self, fixtures):
+        if type(fixtures) is not tuple:
+            raise PlaylistError('invalid_track_fixtures')
+        self._entries = {}
+        for entry in fixtures:
+            if type(entry) is not LocalTracks:
+                raise PlaylistError('invalid_track_fixture')
+            title = _title(entry.identity)
+            _check_fixture(entry.fixture)
+            if title is None or _key(title, entry.fixture) in self._entries:
+                raise PlaylistError('invalid_track_fixture')
+            self._entries[_key(title, entry.fixture)] = entry, _snapshot(entry.streams)
+
+    def streams(self, title, fixture):
+        pair = self._entries.get(_key(title, fixture))
+        return () if pair is None else pair[1]
+
+    def current(self, title, fixture, streams):
+        pair = self._entries.get(_key(title, fixture))
+        if pair is None:
+            return False
+        entry, original = pair
+        return (streams is original and _title(entry.identity) == title
+                and entry.fixture == fixture and _snapshot(entry.streams) == original)

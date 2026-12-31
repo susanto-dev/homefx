@@ -29,6 +29,46 @@ def _counted(counts, key, read):
     return counted
 
 
+def _lookup(tabs, fixture, counts, phase):
+    action = tabs.press('down')
+    if action.state != 'search_trakt':
+        raise ValueError('missing_lookup_action')
+
+    def load(query, control):
+        counts['fixture_requests'] += 1
+        if (query, control) != ('Title', 402):
+            raise ValueError('wrong_request')
+        return fixture
+
+    stopped = False
+
+    def cancel():
+        nonlocal stopped
+        stopped = True
+
+    with phase('cancel_loading'):
+        early = tabs.active.search_trakt(read=load, cancelled=lambda: stopped, show_loading=cancel)
+    if early.state != 'cancelled' or counts or tabs.active.flush() != action:
+        raise ValueError('failed_early_cancel')
+
+    def delayed(query, control):
+        response = load(query, control)
+        cancel()
+        return response
+
+    stopped = False
+    with phase('cancel_response'):
+        late = tabs.active.search_trakt(read=delayed, cancelled=lambda: stopped)
+    if late.state != 'cancelled' or counts != {'fixture_requests': 1} or tabs.active.flush() != action:
+        raise ValueError('failed_late_cancel')
+
+    with phase('explicit_trakt'):
+        first = tabs.active.search_trakt(read=load, cancelled=lambda: False)
+    if first.source != 'trakt' or counts != {'fixture_requests': 1, 'fixture_scans': 1}:
+        raise ValueError('missing_fixture_results')
+    return action
+
+
 def _visit(editor, fixture, counts, phase):
     tabs = SkinTabs(editor, cancelled=lambda: False)
     video = tabs.video
@@ -43,11 +83,7 @@ def _visit(editor, fixture, counts, phase):
     if local.source != 'local' or local.card != 1 or len(local.cards) != 20:
         raise ValueError('missing_local_results')
 
-    with phase('explicit_trakt'):
-        action = tabs.press('down')
-        first = tabs.press('select', fixture=fixture)
-    if action.state != 'search_trakt' or first.source != 'trakt':
-        raise ValueError('missing_fixture_results')
+    action = _lookup(tabs, fixture, counts, phase)
     with phase('navigate'):
         for _ in range(28):
             card = tabs.press('right')
@@ -65,17 +101,25 @@ def _visit(editor, fixture, counts, phase):
         return [dict(identity=identity.copy(), authorized=True,
                      fixture=_FILE, generation=_SCOPE[1])]
 
+    def unexpected(identity):
+        counts['unselected_reads'] += 1
+        return []
+
     def request(choice):
-        return video.request(panel, requested=True, scope='local', local=read, prompt=lambda menu: choice)
+        return video.request(panel, requested=True, group_prompt=lambda groups: 0, local=read,
+                             supplied=unexpected, cloud=unexpected, prompt=lambda menu: choice)
 
     with phase('cancel'):
         cancelled = request(-1)
-    if cancelled != ('cancelled', None) or video._source.recorded or tabs.active.pending:
+    if (cancelled != ('cancelled', None) or video._source.recorded or tabs.active.pending
+            or counts != {'provider_reads': 1}):
         raise ValueError('failed_cancel')
     with phase('record'):
         status, handle = request(0)
     if status != 'accepted' or handle is None or video._source.recorded != (_FILE,):
         raise ValueError('missing_recording')
+    if counts != {'provider_reads': 1}:
+        raise ValueError('unselected_read')
     with phase('start'):
         handle.callback('onAVStarted')()
     if video.take_focus(handle) is not None:

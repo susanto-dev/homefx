@@ -1,6 +1,7 @@
 """Manual subtitle choices for the Home and Search local recorder."""
 from dataclasses import dataclass
 
+from tools.direct_selection import _title
 from tools.native_tracks import _snapshot
 from tools.skin_source import SkinSource
 from tools.widget_subtitles import TrackRecorder, _bound
@@ -59,7 +60,8 @@ def select_subtitle(source, callbacks, picker, *, requested, preferred=None):
 
 def _choose_track(source, callbacks, current, picker, preferred):
     selection = callbacks._selection
-    target = selection._identity.copy(), selection._selected._fixture
+    target = _title(selection._identity), selection._selected._fixture
+    catalogue = source._track_catalogue
     if source._track_target != target:
         return SubtitleView('unavailable')
     player = source._recorder
@@ -72,7 +74,9 @@ def _choose_track(source, callbacks, current, picker, preferred):
         # The final profile or cancellation probe may withdraw a stream.
         return (current() and source._menu._local.controls is controls
                 and controls._selection is selection and source._track_target == target
-                and (selection._identity, selection._selected._fixture) == target and _bound(player)
+                and (_title(selection._identity), selection._selected._fixture) == target and _bound(player)
+                and source._track_catalogue is catalogue
+                and (catalogue is None or catalogue.current(*target, player.tracks))
                 and player.selected is requests and _snapshot(player.tracks) == streams)
 
     def prepare(choice):

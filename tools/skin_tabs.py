@@ -25,14 +25,14 @@ class SkinTabs:
     on the shared editor and need a separate explicit save.
     """
 
-    def __init__(self, editor, *, cancelled=None, tracks=None):
+    def __init__(self, editor, *, cancelled=None, tracks=None, track_fixtures=None):
         if type(editor) is not SavedHome:
             raise PlaylistError('invalid_home')
         self._editor = editor
         self._video = None
         if cancelled is not None:
             from tools.skin_video import TabVideo
-            self._video = TabVideo(self, cancelled, tracks=tracks)
+            self._video = TabVideo(self, cancelled, tracks=tracks, track_fixtures=track_fixtures)
         self._control = 101
         self._active = None
         self._busy = False
