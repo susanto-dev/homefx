@@ -204,6 +204,15 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+### Less work on long lists
+
+[Visible order](progress-workloads.md#reorder-visible-home-rows) keeps
+hidden positions intact. [Paged previews](progress-workloads.md#page-through-a-mixed-list)
+and [movie detail return](progress-workloads.md#return-to-a-saved-movie-detail)
+reduce repeated local work. [Native subtitle ranges](progress-workloads.md#choose-a-native-subtitle-range)
+trade two extra stream reads for shorter menus. Device checks and remaining
+estimates are unchanged.
+
 ### Review staged rows and return to one title
 
 [S03 and S06](progress-workloads.md#review-just-the-rows-on-home) each

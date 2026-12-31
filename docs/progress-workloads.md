@@ -892,3 +892,53 @@ cannot validate a resume even when the file matches. A pause captured
 during a seek landing requires a fresh observation. A stop during the
 last probe cannot save the unconfirmed position. Live Kodi attribution
 still needs separate verification.
+
+## Reorder visible Home rows
+
+In Display, choose `visible_only` before picking a row. First, Last and
+position now refer to rows shown on Home. Pick `another` to keep editing
+or `all_pins` between selections to return to absolute positions. Apply
+stages the combined order. Back cancels the whole review. Save separately.
+
+With [five visible pins among 100](../tests/test_skin_visible_order.py),
+move the last visible row first, then move the old first row last. Seven
+replies took two header reads and zero title previews. On restart, all
+95 hidden pins retained their original positions.
+
+## Page through a mixed list
+
+The [preview](../tests/test_skin_preview_traversal.py) slices unfiltered
+and single-kind rows directly. In mixed rows the movie and series filters
+share one incremental index. Each visited title costs one additional
+reference, up to 10,000 across the snapshot. Withdrawal drops the list’s
+index. Profile loss clears every index.
+
+Select a list of 2,000 alternating titles, then move 49 pages right and
+49 left with Movies selected. Visiting 50 pages and returning took
+1,999 title visits instead of the calculated 99,901 for restarting each
+scan. The 396 profile checks remained. In 61 alternating host trials
+median time fell from 9.29 to 4.88 ms and p95 from 10.83 to 5.58 ms.
+These measurements exclude remote input and rendering.
+
+## Return to a saved movie detail
+
+After a tagged stop on an unpaged saved list, explicitly request
+[one movie detail](../tests/test_widget_list_details.py) instead of the
+full list. Reversing 2,000 movies still required 23 fixture requests
+including 20 list pages to verify membership. The detail route built one
+description and one identity instead of 2,000 of each. Median host times
+were 105.13 ms for full focus and 57.34 ms for detail in just three
+trials each. The stable benefit is less display work. A page-bound
+selection still requires the original page.
+
+## Choose a native subtitle range
+
+The [recording adapter](../tests/test_native_compact_tracks.py) accepts
+an optional compact manual picker after AV start. For 64 tracks with a
+preferred language at 63 and 64, the first prompt focuses the final range
+and the second focuses track 63. Selecting track 64 takes two confirmations
+and one Down press if the remote honors focus. The adapter reads the
+stream list eight times instead of six to recheck it between prompts.
+A changed stream cancels the choice even if its displayed label matches.
+A verified 25-second resume survived selection while paused and a stop.
+No real stream or device was used.
