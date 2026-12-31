@@ -403,6 +403,13 @@ With 5,000 indexed episodes, compact Home menus contained 5, 10, 10 and
 Search confirmation for S2E4999 formatted one name using two reads.
 Neither path starts playback.
 
+The [independent Video chooser](../tests/test_widget_episode_titles.py)
+also accepts `show_titles=True` in an open season or a returned folder.
+For 500 episodes it inspected names only for the final ten rows, or one
+for exact entry. It checked the shown names again after the reply and
+after binding the selection. No further library reads were needed to
+choose from the open folder. A changed label invalidated the choice.
+
 ## Choose a known episode number
 
 In an open [Video season](../tests/test_widget_episode_number.py), enter

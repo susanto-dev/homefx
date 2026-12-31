@@ -32,13 +32,16 @@ def _match(row, needle):
     return None
 
 
-def pick_by_number(view, picker, current, select, *, title_query=None, episode_number=None):
+def pick_by_number(view, picker, current, select, *, title_query=None, episode_number=None, show_titles=False):
     """Show aired numbers in story order, retaining their original folder positions.
 
     Narrow by name or exact number only in this open season. Check every
     ordered identity, airing and match across dialogs. Titles are labels,
-    never the authority for selecting a row.
+    never the authority for selecting a row. With show_titles enabled
+    only the final ten or fewer rows need names for number browsing.
     """
+    if type(show_titles) is not bool:
+        return None
     if episode_number is not None and (type(episode_number) is not int or not 1 <= episode_number <= 10000
                                        or title_query is not None):
         return None
@@ -68,18 +71,28 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
     def retained():
         return current() and projection() == snapshot
 
-    def label(season, episode, slot):
-        number = f'S{season}E{episode}'
-        if names is None:
-            return number
-        plain = names[slot].replace('[', '(').replace(']', ')').replace('$', '＄')
-        return f'{number} · {plain}'
-
     choices = _narrow(options, picker, 10, _range_label, retained)
     if not choices:
         return None
-    index = picker(tuple(label(*choice) for choice in choices))
-    if type(index) is not int or not 0 <= index < len(choices) or not retained():
+
+    def displayed_names():
+        if names is not None:
+            return tuple(names[slot] for _, _, slot in choices)
+        if not show_titles:
+            return (None,) * len(choices)
+        return tuple(_match(view['items'][slot], '') for _, _, slot in choices)
+
+    def label(season, episode, name):
+        number = f'S{season}E{episode}'
+        if name is None:
+            return number
+        plain = name.replace('[', '(').replace(']', ')').replace('$', '＄')
+        return f'{number} · {plain}'
+
+    shown = displayed_names()
+    index = picker(tuple(label(s, e, name) for (s, e, _), name in zip(choices, shown)))
+    if (type(index) is not int or not 0 <= index < len(choices)
+            or not retained() or displayed_names() != shown):
         return None
     episode = select(choices[index][2])
-    return episode if episode is not None and projection() == snapshot else None
+    return episode if episode is not None and projection() == snapshot and displayed_names() == shown else None
