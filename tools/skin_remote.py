@@ -44,6 +44,7 @@ class HomeRemote:
             raise PlaylistError('invalid_home')
         self._rows = rows
         self._control = 101
+        self._report_loss = False
         self._trail = []
         self._below = []
         self._window = None
@@ -74,6 +75,9 @@ class HomeRemote:
             raise PlaylistError('invalid_key')
         self._busy = True
         try:
+            if self._report_loss:
+                self._report_loss = False
+                return RemoteView('selection_lost')
             # Only displaying cards can retain a window for the next key.
             window, self._window = self._window, None
             if not self._trail:
@@ -171,6 +175,8 @@ class HomeRemote:
             return self._episode is not None
         except PlaylistError:
             self._lost()
+            # The boolean picker cannot itself deliver a navigation state.
+            self._report_loss = True
             return False
         finally:
             self._busy = False
