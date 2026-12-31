@@ -217,6 +217,39 @@ keeps all 17 focus stops. [Finish checking](progress-workloads.md#finish-the-rem
 avoids a second local read. The 41-item score and critical path hold
 pending device timing, rendering and account checks.
 
+### Visit a saved Video folder from Search
+
+From a [local list preview](../tests/test_skin_search_folder.py), explicitly
+open the same visible Home pin saved in Video. Finding movie 22 on page
+two made no Video request. Visiting read one saved list. Back restored
+the Movies filter and Find position, then the list header and original
+result without rerunning Search. A hidden pin or a different saved list
+with the same name cannot substitute for that choice.
+
+With 100 visible pins and a preloaded 2,000-title mixed Video list,
+visiting page 100 from Search took 5.48 ms median CPU and peaked at
+135,713 traced bytes. Home rose from 6.09 to 6.28 ms while peak memory
+fell from 234,945 to 135,025 bytes. These synthetic measurements used
+31 interleaved trials after two warmups and five separate memory trials,
+excluding selection setup.
+
+### Move through long lists and seasons
+
+In an open Movies preview of [2,000 alternating entries](../tests/test_skin_preview_repeat.py),
+Find keeps the first and latest match positions for the current query.
+Across 11 fresh synthetic runs on Python 3.12, median time for 1,001
+Find actions including wrap fell from 97.55 to 7.58 ms. Title reads
+including formatting fell from 502,500 to 2,000. Repeating a distant
+match 101 times took 0.73 ms versus 13.27 ms. The first distant lookup
+alone rose from 0.323 to 0.383 ms with the same 1,020 title reads.
+
+Choosing [episodes 1, 201 and 500](../tests/test_widget_season_selection_cost.py)
+in an open season rechecked uniqueness for three selected rows instead
+of 1,500 rows. Full ordering and eligibility checks still surround
+selection. Median process CPU for three choices over seven paired trials
+fell from 176.94 to 138.34 ms. A separate traced pass peaked at 7,891
+versus 46,536 bytes. These local measurements exclude Kodi rendering.
+
 ### Find a saved list for a shared title
 
 When a Search result belongs to more than ten visible saved pins,

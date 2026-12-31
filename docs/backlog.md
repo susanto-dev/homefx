@@ -12,6 +12,8 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| B07, S07 | Check [Search to a saved Video folder and Back](progress.md#visit-a-saved-video-folder-from-search) with the remote. Verify page, filter and focus after a second-page visit. |
+| B04, B07 | Compare [repeated Find and season selection](progress.md#move-through-long-lists-and-seasons) with the first distant lookup on device. Include rendering time. |
 | B04, S01 | Compare the [Home estimate](progress-workloads.md#estimate-the-first-home-window-in-display) with the rendered screen. Check [saved progress](progress-workloads.md#recheck-saved-progress-on-home-and-search) on large lists and [return messages](progress-workloads.md#explain-a-failed-video-return) after an interrupted refresh. |
 | B07, S07 | Compare [Back from Trakt](progress-workloads.md#return-from-explicit-trakt-search) on a deep result and [saved resume](progress-workloads.md#resume-from-a-saved-result) after restart. |
 | P03, P06 | Verify [pause delivery](progress-workloads.md#wait-for-a-captured-pause) when the timer fires before Kodi delivers a tagged callback. |
