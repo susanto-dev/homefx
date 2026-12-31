@@ -12,7 +12,38 @@
         <control type="label">
             <left>104</left><top>938</top><width>1712</width><height>78</height>
             <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
-            <label>Offline sample      /      Left and Right to explore      /      Down to enter      /      Up to return</label>
+            <label>Offline sample    /    Left and Right switch tabs    /    Down for filters</label>
+            <visible>Control.HasFocus(101) | Control.HasFocus(102) | Control.HasFocus(103)</visible>
+        </control>
+        <control type="label">
+            <left>104</left><top>938</top><width>1712</width><height>78</height>
+            <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
+            <label>Offline sample    /    Left and Right switch tabs    /    Down for Display and Privacy</label>
+            <visible>Control.HasFocus(104)</visible>
+        </control>
+        <control type="label">
+            <left>104</left><top>938</top><width>1712</width><height>78</height>
+            <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
+            <label>Offline sample    /    Left and Right change filters    /    Up to Home tab</label>
+            <visible>Control.HasFocus(201) | Control.HasFocus(202) | Control.HasFocus(203)</visible>
+        </control>
+        <control type="label">
+            <left>104</left><top>938</top><width>1712</width><height>78</height>
+            <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
+            <label>Offline sample    /    Left and Right change filters    /    Up to My List tab</label>
+            <visible>Control.HasFocus(301) | Control.HasFocus(302) | Control.HasFocus(303) | Control.HasFocus(304) | Control.HasFocus(305)</visible>
+        </control>
+        <control type="label">
+            <left>104</left><top>938</top><width>1712</width><height>78</height>
+            <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
+            <label>Offline sample    /    Left and Right change filters    /    Up to Search tab</label>
+            <visible>Control.HasFocus(401) | Control.HasFocus(402) | Control.HasFocus(403)</visible>
+        </control>
+        <control type="label">
+            <left>104</left><top>938</top><width>1712</width><height>78</height>
+            <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
+            <label>Offline sample    /    Left and Right switch sections    /    Up to Settings tab</label>
+            <visible>Control.HasFocus(501) | Control.HasFocus(502)</visible>
         </control>
         <control type="button" id="101">
             <left>487</left><top>64</top><width>224</width><height>78</height>

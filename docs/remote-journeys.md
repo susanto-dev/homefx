@@ -259,3 +259,95 @@ position read. Previously that poll discarded the first interval.
 Each journey now retains 95 seconds of evidence and offers Next once.
 The pause contributes nothing. A seek or interrupted reading still
 prevents joining unrelated intervals.
+
+## Find in the active section
+
+Use [Find](../tests/test_skin_tab_find.py) to move focus inside an open
+Home row, My List preview or Search result. Repeat the same text for
+another match. A new Find cancels queued artwork. Select remains separate.
+This command neither opens a different list nor submits a Trakt request.
+
+Starting at the first card of pin 100, each route reached Night 1983 on
+page 100, slot three. The table excludes reaching the pin and typing.
+Jump assumes the viewer knows the page. Local CPU medians include
+instrumented profile checks over three sequential and 31 shortcut trials.
+
+| Route | Preview reads | Profile checks | Median CPU |
+|---|---:|---:|---:|
+| Right 1,982 times | 99 | 4,558 | 91.91 ms |
+| Jump with two replies, then Right twice | 1 | 16 | 0.28 ms |
+| Find by name | 1 | 10 | 0.42 ms |
+
+## Show useful directions
+
+The [layout study](../tests/test_skin_home.py) now shows one footer
+for the current focus level. The tab bar suggests Down. Each child
+shows Up and names the return tab. All 17 stops keep their previous
+destinations. The old shared hint advertised a direction that stayed
+in place at each stop.
+
+Six mutually exclusive hints increased the XML from 34,115 to 36,309
+bytes. Median Python ElementTree process CPU across 101 parses stayed
+near 0.65 ms. Median traced peak memory across five parses grew from
+300,480 to 312,937 bytes. Check font fit and actual rendering on Kodi
+before drawing device performance conclusions.
+
+## Keep a title when switching media
+
+With an open row, list preview or result, choose All, Movies or Series.
+The [shared remote command](../tests/test_skin_tab_filter.py) retires
+queued artwork. Follow the current title by media type and ID. If the
+new filter hides it, choose again before opening details. An empty Home
+or My List destination keeps the previous list. Switching the Home filter
+starts a fresh row trail at that pin. Search keeps the query. Filtering
+a Trakt result only examines the original response.
+
+Each trial switched movie 999 from mixed page 100, slot 18 to Movies
+page 50, slot 19. The old Home route reopened pin 100 and used Find.
+Search used Up, Right, Down and Find. The new route took one command
+in each section. Profile checks are local, separate from service calls.
+
+| Context | Actions before | Profile checks before → after | Preview reads before → after |
+|---|---:|---:|---:|
+| [Home](../tests/test_skin_home_filter_row.py) | 6 | 22 → 10 | 2 → 1 |
+| [My List](#change-media-inside-my-list) | 8 | 20 → 8 | 2 → 1 |
+| [Local Search](../tests/test_skin_search_filter.py) | 4 | 10 → 2 | 0 → 0 |
+| [Explicit Trakt response](../tests/test_skin_search_filter.py) | 4 | 10 → 2 | 0 → 0 |
+
+In a separate 2,000-title fixture with one mixed list, median process
+CPU over 31 switches was 0.32 ms on Home, 0.39 ms on My List, 0.54 ms
+in local Search and 0.28 ms in the explicit response. Each response
+trial used one initial fixture read and zero further queries.
+
+## Choose a known episode number
+
+In an open [Video season](../tests/test_widget_episode_number.py), enter
+the episode number. From [Home or Search](../tests/test_skin_episode_key.py),
+give both season and episode. Only an aired match in scope reaches the
+confirmation menu. A miss never opens another episode. A number cannot
+authorize a source or supply a resume position.
+
+For S50E24 the [compact menus](../tests/test_skin_compact_episodes.py)
+needed four replies and five series reads. Exact entry used one reply
+and two reads. The original Trakt fixture was read once. After a separate
+source choice and recorded stop, Back and Up restored the local card.
+
+For S1E500 the Video chooser used three folder checks instead of five.
+Across 21 alternating trials per route, median host CPU fell from 117.88
+to 70.02 ms. Counts exclude entering digits. After clearing the synthetic
+library cache, reopening cost seven reads. Choosing episodes 3 and 500
+from the returned folder resumed at 143 and 98 seconds respectively
+without additional library reads. The parent and episode focus stayed put.
+
+## Resume from the open Search preview
+
+Explicitly use the [saved preview](../tests/test_skin_preview_startup.py)
+when requesting local sources from a Search list. The chosen pin must
+be visible and saved. Its name and card position cannot authorize playback.
+Skipping the separate progress display reduced the movie and episode
+journeys from four Video list reads to three through the landing check.
+
+Both fixtures confirmed resume at 127 seconds. The movie then saved a
+measured stop at 310 seconds and returned once to page two, slot two.
+A conflicting list ID cannot replace the chosen pin. Changing the saved
+layout invalidates the earlier choice.

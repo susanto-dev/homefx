@@ -5,7 +5,7 @@ from weakref import ref
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
 from tools.skin_search import _FILTERS
-from tools.skin_search_session import SearchSession
+from tools.skin_search_session import SearchSession, _focused_page
 from tools.skin_unified_search import _Origin, _local_result, local_search
 
 
@@ -186,6 +186,24 @@ class TypingSearch:
         finally:
             self._busy = False
 
+    def _filter_local_card(self, control, card, count):
+        """Rebuild the alias-aware order once, formatting only the destination page."""
+        current = self._current
+        current.check(self._rows)
+        # Narrowing cannot move the title later. Expanding to All may
+        # need the complete local catalogue to locate a late match.
+        kind = _FILTERS[control]
+        limit = 500 if kind == 'all' else current.local_page
+        order = self._rows._read(lambda source: source._browse_order(current.query, kind, limit))
+        current.check(self._rows)
+        if self._rows._snapshot()._remaining() != count:
+            raise PlaylistError('stale')
+        page = _focused_page(order.titles, card)
+        result = _local_result(self._rows, control, current.query, page, order.titles[(page - 1) * 20:page * 20])
+        self.cancel()
+        self._order = order
+        return self._publish_local(result, count)
+
     def _publish_local(self, result, count):
         self._projection = count, result
         # Keep the original local query for Back. The displayed page has
@@ -247,6 +265,10 @@ class TypingSearch:
     def change_filter(self, control):
         """Filter the current fixture response. For local edits use edit."""
         return self._browse(SearchSession.change_filter, control)
+
+    def _filter_response_card(self, control, card):
+        """Use only the titles already in the explicit response."""
+        return self._browse(SearchSession._move, control, 1, card)
 
     def back(self):
         """Leave the synthetic response for fresh local matches, or exit Search."""

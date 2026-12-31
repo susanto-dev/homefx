@@ -26,6 +26,23 @@ class _SavedPin:
             return False
 
 
+def saved_preview_visible(home, chosen):
+    """Verify the chosen preview is persisted before a local recording request.
+
+    This does not authorize progress. Startup and stop still need their own
+    membership, edition, account, grant and journal checks.
+    """
+    try:
+        headers = home.rows._window_headers('all', chosen.list_id, 1)
+        if not headers or headers[0].id != chosen.list_id:
+            return False
+        namespace, version, pins = home._store.load()
+        return (namespace == home._namespace and version == chosen.revision
+                and [_digest(namespace, headers[0]), True] in pins and chosen.current(home))
+    except (OSError, PlaylistError):
+        return False
+
+
 def _preview_pin(home, selection, lists):
     """Bind the list explicitly opened before details, never the displayed labels.
 

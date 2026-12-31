@@ -4,6 +4,7 @@ from tools.native_playback import EventResult
 from tools.skin_completion import SkinCompletion
 from tools.skin_playlists import _identifier
 from tools.skin_saved_next import _SavedNext
+from tools.skin_saved_pin import saved_preview_visible
 from tools.skin_saved_startup import choose_saved
 from tools.skin_saved_stop import save_stop
 from tools.skin_remote import HomeRemote
@@ -27,7 +28,7 @@ class TabVideo:
 
     def request(self, panel, *, requested, prompt, local=None, supplied=None, cloud=None, scope=None,
                 group_prompt=None, position=None, duration=None, compact=False, retry_failed=False,
-                show_loading=None, ready_prompt=None):
+                show_loading=None, ready_prompt=None, use_preview=False):
         """Read all groups by default. Supply a scope or ask for one before reading.
 
         group_prompt receives labels and returns a zero-based index or
@@ -45,6 +46,8 @@ class TabVideo:
         reader timing. Signal Back through the existing cancellation probe.
         A running reader must finish before another update can be shown.
         Supply both synthetic timer readers for this local dispatch or neither.
+        For scope='local', use_preview=True carries the open Search list into
+        saved startup and stop without a separate progress display request.
         """
         if requested is not True:
             return 'ignored', None
@@ -52,6 +55,11 @@ class TabVideo:
         if self._tabs._busy:
             return 'busy', None
         if type(remote) not in (HomeRemote, SearchRemote) or not callable(prompt):
+            return 'invalid', None
+        if type(use_preview) is not bool or use_preview and (
+                type(remote) is not SearchRemote or panel is None or remote.panel is not panel
+                or type(scope) is not str or scope != 'local'
+                or remote._details._kind == 'show' and remote._episode is None):
             return 'invalid', None
         if ready_prompt is not None and not callable(ready_prompt):
             return 'invalid', None
@@ -66,11 +74,17 @@ class TabVideo:
                 return 'invalid', None
             scope = _GroupPrompt(group_prompt, lambda: self._tabs.active is remote and remote.panel is panel)
 
+        chosen = None
+
+        def current():
+            return (self._tabs.active is remote and remote.panel is panel
+                    and (chosen is None or chosen.current(self._tabs._editor)))
+
         def show(menu):
-            if self._tabs.active is not remote or remote.panel is not panel:
+            if not current():
                 return -1
             answer = prompt(menu)
-            return answer if self._tabs.active is remote and remote.panel is panel else -1
+            return answer if current() else -1
 
         readers = dict(local=local, supplied=supplied, cloud=cloud)
 
@@ -79,25 +93,34 @@ class TabVideo:
         def ready(remaining):
             if not any(callable(readers[name]) for name in remaining):
                 return 1
-            if self._tabs.active is not remote or remote.panel is not panel:
+            if not current():
                 return None
             answer = ready_prompt(('Choose available sources', 'Keep checking'))
-            if self._tabs.active is not remote or remote.panel is not panel:
+            if not current():
                 return None
             if type(answer) is int and answer == 0:
                 skipped.update(name for name in remaining if callable(readers[name]))
             return answer
 
         def loading(origin, retry):
-            if self._tabs.active is not remote or remote.panel is not panel:
+            if not current():
                 return False
             if callable(readers[origin]):
                 action = 'Retrying' if retry else 'Checking'
                 show_loading(f'{action} {_GROUPS[origin]}…')
-            return self._tabs.active is remote and remote.panel is panel
+            return current()
 
         self._tabs._busy = True
         try:
+            if use_preview:
+                home = self._tabs._editor
+                episode = remote._episode
+                binding = remote._next_preview(home)
+                if binding is None:
+                    return 'unavailable', None
+                chosen, _ = binding
+                if not saved_preview_visible(home, chosen) or not current() or remote._episode is not episode:
+                    return 'unavailable', None
             groups = tuple(name for name, reader in readers.items() if retry_failed and callable(reader))
             picker = source_picker(self._source, show, compact=compact, retry_groups=groups, _skipped=skipped)
             if show_loading is not None or ready_prompt is not None:
@@ -108,6 +131,10 @@ class TabVideo:
             if status != 'accepted':
                 return status, None
             _, handle = remote._pending
+            if chosen is not None:
+                # Keep even a late invalidation tied to this exact stamp.
+                # No alternate pin can be substituted after dispatch.
+                remote._saved_pin = chosen
             if handle is self._source.local_callbacks and position is not None:
                 self._source._bind_timer(handle, position, duration)
             return status, handle

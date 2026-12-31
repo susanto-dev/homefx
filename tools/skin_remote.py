@@ -6,7 +6,7 @@ from tools.skin_details import CardDetails
 from tools.skin_episodes import choose_episode
 from tools.skin_folder import visit_folder
 from tools.skin_home import HomeRows
-from tools.skin_list_remote import _pick_page, _title_slot
+from tools.skin_list_remote import _pick_page, _title_slot, _valid_query
 from tools.skin_local_progress import saved_episode_progress, saved_movie_progress
 from tools.skin_next import choose_next
 from tools.skin_panel import DetailsPanel, details_panel
@@ -28,6 +28,7 @@ class RemoteView:
     panel: DetailsPanel | None = None
     series: bool = False
     episode: str = ''
+    matched: bool | None = None
 
     @property
     def actions(self):
@@ -44,6 +45,19 @@ class _Focus:
     details: CardDetails
     row: int
     card: int
+    # An excluded title leaves a private page anchor for vertical
+    # navigation, never a card that can be opened or decorated.
+    selected: bool = True
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _RowFind:
+    needle: str
+    first: tuple
+    last: tuple
+
+    def __reduce__(self):
+        raise TypeError('private_search')
 
 
 class HomeRemote:
@@ -60,6 +74,7 @@ class HomeRemote:
         self._rows = rows
         self._control = 101
         self._report_loss = False
+        self._find = None
         self._trail = []
         self._below = []
         self._view = self._window = None
@@ -76,6 +91,7 @@ class HomeRemote:
             return False
         self._close_panel()
         self._view = self._window = self._rows = None
+        self._find = None
         self._trail.clear()
         self._below.clear()
         return True
@@ -105,14 +121,19 @@ class HomeRemote:
             if self._details and key == 'back':
                 self._close_panel()
                 return self._restore()
+            if key == 'select' and self._unselected():
+                self._check_window(window)
+                return self._display(window)
             if self._details or key == 'select':
                 return self._panel()
             if key == 'back':
+                self._find = None
                 self._trail.clear()
                 self._below.clear()
                 self._control = 101
                 return RemoteView('tab')
             if key == 'up' and len(self._trail) == 1:
+                self._find = None
                 self._trail.pop()
                 self._below.clear()
                 return RemoteView('filter', self._control)
@@ -137,6 +158,7 @@ class HomeRemote:
     def _lost(self):
         self._close_panel()
         self._view = self._window = None
+        self._find = None
         self._trail.clear()
         self._below.clear()
         self._control = 101
@@ -150,7 +172,7 @@ class HomeRemote:
         if rows is None:
             return Artwork('closed')
         window = self._window
-        if window is None or view is not self._view:
+        if window is None or self._unselected() or view is not self._view:
             return Artwork('stale')
         if not rows._dialog_lock.acquire(blocking=False):
             return Artwork('busy')
@@ -182,7 +204,7 @@ class HomeRemote:
             return RemoteView('busy')
         if self._rows is None:
             return RemoteView('closed')
-        if self._window is None or not all(map(callable, (snapshot, read_list, show))):
+        if self._window is None or self._unselected() or not all(map(callable, (snapshot, read_list, show))):
             return RemoteView('invalid')
         if self._rows._dialog_lock.locked():
             return RemoteView('busy')
@@ -245,11 +267,11 @@ class HomeRemote:
             self._busy = False
 
     def choose_episode(self, panel, read, picker, *, season_picker=None, range_picker=None, compact=False,
-                       title_query=None):
+                       title_query=None, episode_key=None):
         """Choose an aired episode for this panel only. Back clears an earlier choice."""
         return self._choose(panel, choose_episode, read, picker,
                             season_picker=season_picker, range_picker=range_picker, compact=compact,
-                            title_query=title_query)
+                            title_query=title_query, episode_key=episode_key)
 
     def choose_next(self, panel, read, confirm):
         """Confirm a fresh successor for the current panel without opening sources."""
@@ -323,6 +345,107 @@ class HomeRemote:
         finally:
             self._busy = False
 
+    def _unselected(self):
+        return not self._trail[-1].selected or self._find is not None and not self._find.last
+
+    def filter_row(self, control):
+        """Switch All, Movies or Shows on the current pin without opening a title.
+
+        An excluded title leaves the filtered pin awaiting a choice. If the pin
+        itself has no titles in this filter, retain the original screen.
+        """
+        if self._busy or self._pending is not None:
+            return RemoteView('busy')
+        if self._rows is None:
+            return RemoteView('closed')
+        window = self._window
+        if window is None or type(control) is not int or control not in (201, 202, 203):
+            return RemoteView('invalid')
+        if self._rows._dialog_lock.locked():
+            return RemoteView('busy')
+        self._busy = True
+        try:
+            focus = self._trail[-1]
+            key = window.rows[focus.row].list_id
+            header = self._row_header(window, key)
+            if (control == self._control or control == 202 and not header.movies
+                    or control == 203 and not header.shows):
+                return self._display(window)
+
+            kind = {202: 'movie', 203: 'show'}.get(control, 'all')
+            identity = window.rows[focus.row].cards[focus.card][:2]
+            selected = not self._unselected() and kind in ('all', identity[0])
+            offset = 0
+            if selected:
+                offset = self._rows._read(lambda source: source._preview_offset(header, kind, identity))
+                if not self._rows._snapshot()._retains_all(self._rows._pins):
+                    raise PlaylistError('selection_lost')
+            page, slot = divmod(offset, 20)
+            self._control = control
+            target = self._row_page(window, key, page + 1)
+            # Other rows' coordinates belong to the old media filter.
+            self._trail.clear()
+            self._below.clear()
+            return self._focus(target, card=slot, selected=selected)
+        except PlaylistError:
+            return self._lost()
+        finally:
+            self._busy = False
+
+    def find_title(self, query):
+        """Focus a literal match in the current filtered pin. Repeat to advance and wrap."""
+        if self._busy or self._pending is not None:
+            return RemoteView('busy')
+        if self._rows is None:
+            return RemoteView('closed')
+        window = self._window
+        if window is None or not _valid_query(query):
+            return RemoteView('invalid')
+        if self._rows._dialog_lock.locked():
+            return RemoteView('busy')
+        self._busy = True
+        try:
+            focus = self._trail[-1]
+            key = window.rows[focus.row].list_id
+            needle = query.strip().casefold()
+            previous = self._find
+            if previous is None or previous.needle != needle:
+                previous = _RowFind(needle, (), ())
+            header = self._row_header(window, key)
+            kind = {202: 'movie', 203: 'show'}.get(self._control, 'all')
+            hit = self._rows._read(lambda source: source._preview_match(header, kind, needle, previous.last))
+            if hit is None or not self._rows._snapshot()._retains_all(self._rows._pins):
+                raise PlaylistError('selection_lost')
+            found = _RowFind(needle, previous.first or hit, hit or previous.first)
+            if found.last:
+                offset, slot = divmod(found.last[1], 20)
+                row = focus.row
+                if offset + 1 != window.page:
+                    window = self._row_page(window, key, offset + 1)
+                    row = 0
+                self._trail.pop()
+                self._remember(window, row, slot)
+            self._find = found
+            return self._display(window)
+        except PlaylistError:
+            return self._lost()
+        finally:
+            self._busy = False
+
+    def _row_header(self, window, key):
+        header = self._rows._read(lambda source: source.get(key))
+        if (header is None or self._rows.revision is not window.revision
+                or not self._rows._snapshot()._retains_all(self._rows._pins)):
+            raise PlaylistError('selection_lost')
+        return header
+
+    def _row_page(self, window, key, page):
+        target = home_window(self._rows, self._control, first=key, count=1, page=page)
+        if (target.state != 'ready' or target.revision is not window.revision
+                or target.rows[0].list_id != key or not self._rows._snapshot()._retains_all(self._rows._pins)):
+            raise PlaylistError('selection_lost')
+        return target
+
     def pick_page(self, prompt):
         """Jump inside the focused pin without requesting intervening pages."""
         return self._pick_in_row(prompt, title=False)
@@ -347,11 +470,7 @@ class HomeRemote:
             key = window.rows[focus.row].list_id
 
             def verify():
-                header = self._rows._read(lambda source: source.get(key))
-                if (header is None or self._rows.revision is not window.revision
-                        or not self._rows._snapshot()._retains_all(self._rows._pins)):
-                    raise PlaylistError('selection_lost')
-                return header
+                return self._row_header(window, key)
 
             if title:
                 slot = _title_slot(window.rows[focus.row].cards, focus.card, prompt,
@@ -368,12 +487,10 @@ class HomeRemote:
             page = _pick_page(count, window.page, prompt, verify, compact=True)
             if page is None or page == window.page:
                 return self._display(window)
-            target = home_window(self._rows, self._control, first=key, count=1, page=page)
-            if (target.state != 'ready' or target.revision is not window.revision
-                    or target.rows[0].list_id != key or not self._rows._snapshot()._retains_all(self._rows._pins)):
-                raise PlaylistError('selection_lost')
+            target = self._row_page(window, key, page)
             self._trail.pop()
-            return self._focus(target, card=min(focus.card, len(target.rows[0].cards) - 1))
+            return self._focus(target, card=min(focus.card, len(target.rows[0].cards) - 1),
+                               selected=focus.selected)
         except PlaylistError:
             return self._lost()
         finally:
@@ -426,18 +543,19 @@ class HomeRemote:
             self._control = 201 + (self._control - 201 + step) % 3
         return RemoteView('filter', self._control)
 
-    def _focus(self, window, row=0, card=0):
-        self._remember(window, row, card)
+    def _focus(self, window, row=0, card=0, *, selected=True):
+        self._remember(window, row, card, selected=selected)
         return self._display(window)
 
-    def _remember(self, window, row, card):
+    def _remember(self, window, row, card, *, selected=True):
         if window.state != 'ready' or window.revision is not self._rows.revision:
             raise PlaylistError('selection_lost')
         item = window.rows[row]
         kind, title_id, _ = item.cards[card]
         details = CardDetails(window.revision, window.control, window.rows[0].list_id,
                               len(window.rows), item.list_id, kind, title_id, window.page)
-        self._trail.append(_Focus(details, row, card))
+        self._find = None
+        self._trail.append(_Focus(details, row, card, selected))
 
     def _display(self, window):
         self._window = window
@@ -446,8 +564,10 @@ class HomeRemote:
         # must never supply coordinates or labels for a later key.
         rows = tuple(VisibleRow(row.list_id, row.heading, row.cards) for row in window.rows)
         view = HomeWindow(window.state, rows, window.next_id, window.revision, window.control, window.page)
-        self._view = RemoteView('card', self._control, view, focus.row, focus.card)
-        return self._view
+        shown = RemoteView('card', self._control, view, focus.row, focus.card if focus.selected else None,
+                           matched=None if self._find is None else bool(self._find.last))
+        self._view = None if self._unselected() else shown
+        return shown
 
     def _restore(self, restored=None):
         focus = self._trail[-1]
@@ -503,6 +623,7 @@ class HomeRemote:
         row, card = focus.row, focus.card
         revisit = key == 'up' or (key == 'down' and bool(self._below))
         if revisit:
+            self._find = None
             if key == 'up':
                 self._below.append(self._trail.pop())
             else:
@@ -530,7 +651,7 @@ class HomeRemote:
             return self._display(window)
 
         step = 1 if key == 'right' else -1
-        target = card + step
+        target = card + step if focus.selected else (0 if step > 0 else len(item.cards) - 1)
         if 0 <= target < len(item.cards):
             self._trail.pop()
             return self._focus(window, row, target)
