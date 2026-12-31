@@ -1,0 +1,112 @@
+"""Preview one long-distance move in the offline Settings editor."""
+from dataclasses import dataclass
+
+from tools.skin_playlists import PlaylistError, _identifier
+from tools.skin_restart import SavedHome
+from tools.skin_view import _plain
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class OrderPage:
+    """Up to ten (ID, label, visible, absolute position) entries and the selected ID."""
+    items: tuple
+    page: int
+    matches: int
+    total: int
+    selected: int | None
+
+    def __reduce__(self):
+        raise TypeError('private_page')
+
+
+def _preview(rows, pins, marker, prompt):
+    source = rows._snapshot()
+    labels = {
+        row.id: f"{_plain(row.name)} · {_plain(row.creator)} · {'Private' if row.private else 'Public'}"
+        for row, _ in pins
+    }
+    visibility = {row.id: visible for row, visible in pins}
+    order = list(labels)
+    selected = None
+    positions = range(len(order))
+    page = 1
+    while True:
+        start = (page - 1) * 10
+        items = tuple((order[i], labels[order[i]], visibility[order[i]], i + 1)
+                      for i in positions[start:start + 10])
+        if not source.current() or rows.revision is not marker or not source._retains_all(rows._pins):
+            return None
+        try:
+            reply = prompt(OrderPage(items, page, len(positions), len(order), selected))
+        except Exception:
+            return None
+        pair = type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
+        if selected is not None:
+            if type(reply) is str and reply == 'apply':
+                return order
+            if type(reply) is str and reply in ('first', 'last'):
+                position = 1 if reply == 'first' else len(order)
+            elif pair and reply[0] == 'position' and type(reply[1]) is int and 1 <= reply[1] <= len(order):
+                position = reply[1]
+            else:
+                return None
+            order.remove(selected)
+            order.insert(position - 1, selected)
+            page = (position - 1) // 10 + 1
+        elif _identifier(reply) and any(item[0] == reply for item in items):
+            selected = reply
+            positions = range(len(order))
+            page = order.index(selected) // 10 + 1
+        elif pair and reply[0] == 'filter':
+            text = reply[1]
+            if type(text) is not str or len(text) > 128 or not text.isprintable():
+                return None
+            needle = _plain(text.strip()).casefold()
+            positions = [i for i, key in enumerate(order) if needle in labels[key].casefold()]
+            page = 1
+        elif type(reply) is str and reply == 'next' and start + 10 < len(positions):
+            page += 1
+        elif type(reply) is str and reply == 'previous' and page > 1:
+            page -= 1
+        else:
+            return None
+
+
+def _stage(rows, prompt):
+    pins = rows.settings()
+    if not pins:
+        return 'empty'
+    marker = rows.revision
+    order = _preview(rows, pins, marker, prompt)
+    # Even cancellation may mask a profile change or a withdrawn hidden pin.
+    rows.settings()
+    if rows.revision is not marker:
+        return 'stale'
+    if order is None:
+        return 'cancelled'
+    if order == list(rows._pins):
+        return 'unchanged'
+    # Commit the exact preview without another probe that could shift positions.
+    rows._pins = {key: rows._pins[key] for key in order}
+    rows._revision = object()
+    return 'changed'
+
+
+def edit_order(editor, prompt):
+    """Filter or page to a pin, then reply with its displayed ID.
+
+    Preview 'first', 'last' or ('position', n) counting from one across
+    all pins, including hidden ones. 'apply' stages the preview. Back
+    or invalid input cancels. Only a separate editor.save() persists it.
+    """
+    if type(editor) is not SavedHome or not callable(prompt):
+        return 'invalid'
+    if not editor.rows._dialog_lock.acquire(blocking=False):
+        return 'busy'
+    try:
+        with editor._editing():
+            return _stage(editor.rows, prompt)
+    except PlaylistError as error:
+        return 'busy' if error.args == ('busy',) else 'stale'
+    finally:
+        editor.rows._dialog_lock.release()

@@ -227,3 +227,46 @@ class SearchRemoteTests(TestCase):
         self.assertTrue(self.remote.close())
         self.assertEqual(self.remote.flush(), SearchView('closed'))
         self.assertEqual(self.rows.settings(), ())
+
+    def test_local_creator_with_no_title_hits_previews_without_fixture_access(self):
+        with patch.object(search, '_trakt_page', wraps=search._trakt_page) as scan:
+            self.assertEqual(self.type_query(402, 'viewer').state, 'search_trakt')
+            matches = self.remote.matching_lists()
+            self.assertEqual(matches.labels, ('First · viewer · Private · Yours',))
+            self.assertEqual(self.press('select').preview.cards[0], ('movie', 1, 'Night 1'))
+            self.assertEqual(self.press('back'), matches)
+            self.assertEqual(self.press('back').state, 'search_trakt')
+            scan.assert_not_called()
+
+    def test_matching_lists_restore_local_card_and_retyping_closes_preview(self):
+        listing = Playlist(9, 'Night events', 'viewer', True, tuple(Title('movie', i, f'Night {i}') for i in range(1, 41)))
+        self.catalogue = PlaylistCatalogue(*self.scope, [listing], self.probe)
+        self.remote = SearchRemote(HomeRows(self.catalogue))
+        self.type_query()
+        prior = self.press('right', 'right')
+        self.assertEqual(self.remote.matching_lists().state, 'list')
+        self.assertEqual(self.press('back'), prior)
+        self.remote.matching_lists()
+        self.assertEqual(self.press('select').state, 'preview')
+        self.assertEqual(self.type_query(query='Night 17').cards, (('movie', 17, 'Night 17'),))
+        self.assertEqual(self.press('back').state, 'input')
+
+    def test_no_list_crosses_access_loss(self):
+        self.type_query(query='viewer')
+        self.assertEqual(self.remote.matching_lists().state, 'list')
+        self.probe.return_value = ('other', 5)
+        self.assertEqual(self.press('select').state, 'selection_lost')
+        self.assertEqual(self.remote.matching_lists().state, 'invalid')
+
+    def test_empty_list_match_cannot_trigger_search_trakt_on_select(self):
+        self.type_query(query='absent')
+        with patch.object(search, '_trakt_page', wraps=search._trakt_page) as scan:
+            self.assertEqual(self.remote.matching_lists().state, 'empty_lists')
+            self.assertEqual(self.press('select').state, 'empty_lists')
+            self.assertEqual(self.press('back').state, 'search_trakt')
+            scan.assert_not_called()
+
+    def test_explicit_fixture_cannot_open_local_list_search(self):
+        self.type_query()
+        self.assertEqual(self.press('down', 'select').source, 'trakt')
+        self.assertEqual(self.remote.matching_lists().state, 'invalid')

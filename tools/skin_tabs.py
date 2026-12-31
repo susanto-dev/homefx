@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from tools.skin_list_remote import ListRemote
+from tools.skin_order import edit_order
 from tools.skin_playlists import PlaylistError
 from tools.skin_remote import HomeRemote
 from tools.skin_restart import SavedHome
@@ -79,6 +80,16 @@ class SkinTabs:
                 self._active = controller(self._editor.rows)
                 return self._active.press(key)
             return TabView('tab', self._control)
+        finally:
+            self._busy = False
+
+    def reorder(self, prompt):
+        """Stage one move in Display. Never persist on dialog exit."""
+        if self._busy or self._control != 501:
+            return 'invalid'
+        self._busy = True
+        try:
+            return edit_order(self._editor, prompt)
         finally:
             self._busy = False
 
