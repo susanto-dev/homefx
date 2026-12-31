@@ -68,6 +68,42 @@ class TabTests(TestCase):
         self.assertEqual(old.press('down').state, 'closed')
         self.assertEqual([item.id for item in self.reopen().rows.home()], [99])
 
+    def test_find_pin_review_and_remove_without_opening_neighbouring_rows(self):
+        self.editor.rows.pin(1)
+        self.editor.rows.pin(2)
+        self.editor.rows.hide(2)
+        self.editor.save()
+        self.press('right', 'down')
+        catalogue = self.editor.rows._snapshot()
+        with patch.object(catalogue, 'preview', wraps=catalogue.preview) as read:
+            self.assertEqual(self.tabs.active.find('List 99').state, 'list')
+            view = self.press('select')
+            self.assertEqual(self.tabs.active.pin(view.preview).state, 'pinned')
+            self.assertEqual(read.call_count, 2)
+            self.assertEqual(self.press('back', 'back', 'back'), TabView('tab', 102))
+            self.press('left', 'left', 'down')
+            self.assertTrue(self.tabs.save())
+            replies = iter((1, 2, 'review', 'apply'))
+            pages = []
+
+            def confirm(page):
+                pages.append(page)
+                self.assertFalse(self.tabs.save())
+                return next(replies)
+
+            self.assertEqual(self.tabs.unpin(confirm), 'changed')
+            self.assertTrue(pages[-1].reviewing)
+            self.assertEqual([item[0] for item in pages[-1].items], [1, 2])
+            self.assertEqual(len(self.reopen().rows.settings()), 3)
+            self.assertTrue(self.tabs.save())
+            self.assertEqual(read.call_count, 2)
+            self.assertEqual(self.press('up', 'right', 'down').window.rows[0].list_id, 99)
+            self.assertEqual(read.call_count, 3)
+        reopened = self.reopen().rows
+        self.assertEqual([row.id for row, _ in reopened.settings()], [99])
+        self.assertEqual(len(reopened.playlists()), 100)
+        self.assertEqual(self.tabs.unpin(confirm), 'invalid')
+
     def test_preview_and_pin_then_return_to_home(self):
         view = self.press('right', 'down', 'down', 'select')
         self.assertEqual(view.state, 'preview')

@@ -1,0 +1,104 @@
+"""Review and stage local Home pin removals in the offline Settings editor."""
+from dataclasses import dataclass
+
+from tools.skin_playlists import PlaylistError, _identifier
+from tools.skin_restart import SavedHome
+from tools.skin_view import _plain
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class UnpinPage:
+    """Up to ten (ID, label, visible, checked) entries and the overall checked count."""
+    items: tuple
+    page: int
+    matches: int
+    selected: int
+    reviewing: bool
+
+    def __reduce__(self):
+        raise TypeError('private_page')
+
+
+def _choose(rows, pins, marker, prompt):
+    source = rows._snapshot()
+    options = tuple(
+        (row.id, f"{_plain(row.name)} · {_plain(row.creator)} · {'Private' if row.private else 'Public'}", visible)
+        for row, visible in pins
+    )
+    chosen = set()
+    matches = options
+    page = 1
+    return_to = None
+    while True:
+        start = (page - 1) * 10
+        items = tuple((key, label, visible, key in chosen) for key, label, visible in matches[start:start + 10])
+        if not source.current() or rows.revision is not marker or not source._retains_all(rows._pins):
+            return None
+        try:
+            reply = prompt(UnpinPage(items, page, len(matches), len(chosen), return_to is not None))
+        except Exception:
+            return None
+        if type(reply) is str and reply == 'next' and start + 10 < len(matches):
+            page += 1
+        elif type(reply) is str and reply == 'previous' and page > 1:
+            page -= 1
+        elif return_to is not None:
+            if type(reply) is str and reply == 'apply' and start + 10 >= len(matches):
+                return chosen
+            if type(reply) is not str or reply != 'edit':
+                return None
+            matches, page = return_to
+            return_to = None
+        elif _identifier(reply) and any(item[0] == reply for item in items):
+            chosen.symmetric_difference_update((reply,))
+        elif type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str and reply[0] == 'filter':
+            text = reply[1]
+            if type(text) is not str or len(text) > 128 or not text.isprintable():
+                return None
+            needle = _plain(text.strip()).casefold()
+            matches = tuple(item for item in options if needle in item[1].casefold())
+            page = 1
+        elif type(reply) is str and reply == 'review' and chosen:
+            return_to = matches, page
+            matches = tuple(item for item in options if item[0] in chosen)
+            page = 1
+        else:
+            return None
+
+
+def _stage(rows, prompt):
+    pins = rows.settings()
+    if not pins:
+        return 'empty'
+    marker = rows.revision
+    chosen = _choose(rows, pins, marker, prompt)
+    # Recheck every pin, including hidden ones, even on cancellation.
+    rows.settings()
+    if rows.revision is not marker:
+        return 'stale'
+    if chosen is None:
+        return 'cancelled'
+    # Repeated unpin calls could pump profile changes between removals.
+    rows._pins = {key: visible for key, visible in rows._pins.items() if key not in chosen}
+    rows._revision = object()
+    return 'changed'
+
+
+def edit_unpin(editor, prompt):
+    """Toggle displayed IDs across ('filter', text), 'next' and 'previous'.
+
+    'review' shows every checked pin in Home order. 'edit' resumes selection.
+    'apply' on the last review page stages removal. Back or invalid input
+    cancels. Only a separate editor.save() persists the change.
+    """
+    if type(editor) is not SavedHome or not callable(prompt):
+        return 'invalid'
+    if not editor.rows._dialog_lock.acquire(blocking=False):
+        return 'busy'
+    try:
+        with editor._editing():
+            return _stage(editor.rows, prompt)
+    except PlaylistError as error:
+        return 'busy' if error.args == ('busy',) else 'stale'
+    finally:
+        editor.rows._dialog_lock.release()

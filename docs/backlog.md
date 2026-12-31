@@ -2,7 +2,7 @@
 
 [63.25% · 41 items · 157–283 h](progress.md)
 
-[Skin 48.33% · 39–75 h](progress.md#cross-tab-resume) · [Critical path 36–65 h](progress.md#critical-path)
+[Skin 48.33% · 39–75 h](progress.md#managing-home-pins) · [Critical path 36–65 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 

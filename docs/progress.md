@@ -23,6 +23,14 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Managing Home pins
+
+[Find and remove pins](skin-plan.md#manage-distant-pins) covers My List
+lookup, preview, local pinning, review and removal across filters and a
+restart with only the chosen row visible. Home now also checks a saved
+Video position on demand. S03 and S04 still need device storage, revocation
+and navigation checks. The remaining effort and dependencies hold.
+
 ### Cross-tab resume
 
 [One recorder across tabs](skin-plan.md#one-recorder-across-tabs) connects

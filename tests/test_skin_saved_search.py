@@ -165,3 +165,27 @@ class SavedSearchTests(TestCase):
         self.assertEqual(tabs.press('back').card, 0)
         self.assertEqual(remote.saved_details(view.panel, case.home, case.restart, **options).state, 'invalid')
         case.read.assert_called_once()
+
+    def test_cancel_or_change_episode_retires_saved_label_and_old_panel(self):
+        self.open(series=True)
+        case = self.case
+        tabs = SkinTabs(case.home)
+        for key in ('right', 'right', 'down'):
+            tabs.press(key)
+        remote = tabs.active
+        remote.edit(403, 'Series')
+        card = remote.flush()
+        panel = tabs.press('select').panel
+        options = dict(list_id=1, home_scope=lambda: case.scope, snapshot=case.video.preferences.widget_snapshot,
+                       read_list=case.read, grant=case.grant, edition=video.CUT, duration=7200, as_of=video.NOW)
+        for choice, label in ((-1, ''), (0, 'S1E1')):
+            self.assertTrue(remote.choose_episode(panel, case.series, lambda _: 1))
+            saved = remote.saved_details(remote.panel, case.home, case.restart, **options).panel
+            self.assertEqual(saved.progress, 'S1E2 · Resume at 2:07 · Local')
+            self.assertEqual(remote.choose_episode(saved, case.series, lambda _: choice), choice == 0)
+            panel = remote.panel
+            self.assertEqual((panel.episode, panel.progress), (label, ''))
+            self.assertEqual(remote.saved_details(saved, case.home, case.restart, **options).state, 'invalid')
+        self.assertEqual(case.read.call_count, 2)
+        self.assertEqual(tabs.press('back'), card)
+        self.assertIsNone(remote.panel)

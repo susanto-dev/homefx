@@ -4,9 +4,11 @@ from dataclasses import dataclass
 from tools.skin_details import CardDetails
 from tools.skin_episodes import choose_episode
 from tools.skin_home import HomeRows
+from tools.skin_local_progress import saved_episode_progress, saved_movie_progress
 from tools.skin_next import choose_next
 from tools.skin_panel import DetailsPanel, details_panel
 from tools.skin_playlists import PlaylistError
+from tools.skin_restart import SavedHome
 from tools.skin_source import SkinSource
 from tools.skin_view import HomeWindow, VisibleRow, home_window
 
@@ -45,8 +47,7 @@ class HomeRemote:
         self._trail = []
         self._below = []
         self._window = None
-        self._details = None
-        self._episode = None
+        self._close_panel()
         self._pending = None
         self._busy = False
 
@@ -101,8 +102,15 @@ class HomeRemote:
         finally:
             self._busy = False
 
+    @property
+    def panel(self):
+        """Redraw from here after choosing or declining an episode on saved details."""
+        return self._details
+
     def _close_panel(self):
         self._details = None
+        self._title = None
+        self._saved = False
         self._episode = None
 
     def _lost(self):
@@ -111,6 +119,33 @@ class HomeRemote:
         self._below.clear()
         self._control = 101
         return RemoteView('selection_lost')
+
+    def saved_details(self, panel, home, restart, *, home_scope, snapshot, read_list, grant,
+                      edition, duration, as_of, read_trakt=None):
+        """Refresh only this pin's current movie or explicitly chosen episode."""
+        if self._busy or self._pending is not None:
+            return RemoteView('busy')
+        if (panel is None or panel is not self._details or type(home) is not SavedHome
+                or home.rows is not self._rows):
+            return RemoteView('invalid')
+        details = self._trail[-1].details
+        if details._kind == 'show' and self._episode is None:
+            return RemoteView('invalid')
+        self._busy = True
+        try:
+            options = dict(home_scope=home_scope, snapshot=snapshot, read_list=read_list, grant=grant,
+                           edition=edition, duration=duration, as_of=as_of, read_trakt=read_trakt)
+            if details._kind == 'movie':
+                view = saved_movie_progress(home, details, restart, **options)
+            else:
+                view = saved_episode_progress(home, details, restart, episode=self._episode, **options)
+            if view.state == 'unavailable':
+                return self._lost()
+            self._details = DetailsPanel(view.state, self._title, view.label)
+            self._saved = True
+            return RemoteView('details', self._control, panel=self._details)
+        finally:
+            self._busy = False
 
     def choose_episode(self, panel, read, picker, *, season_picker=None):
         """Choose an aired episode for this panel only. Back clears an earlier choice."""
@@ -125,8 +160,16 @@ class HomeRemote:
             return False
         self._busy = True
         try:
-            self._episode = choose(self._rows, self._trail[-1].details, read, prompt, **options)
+            details = self._trail[-1].details
+            episode = choose(self._rows, details, read, prompt, **options)
+            if self._saved and details._kind == 'show':
+                # Even a decline retires the previous episode and its label.
+                self._panel()
+            self._episode = episode
             return self._episode is not None
+        except PlaylistError:
+            self._lost()
+            return False
         finally:
             self._busy = False
 
@@ -232,6 +275,9 @@ class HomeRemote:
         if panel.state == 'unavailable':
             raise PlaylistError('selection_lost')
         self._details = panel
+        # Keep the sanitized title independent of the caller's display object.
+        self._title = panel.title
+        self._saved = False
         self._episode = None
         return RemoteView('details', self._control, panel=panel)
 

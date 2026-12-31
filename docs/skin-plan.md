@@ -799,3 +799,32 @@ to 0.239–0.393 ms. Both incremental peaks fell from 8,230 to 7,714
 bytes. Fixture construction, storage and rendering were excluded.
 Moving pin 99 to first took four dialog replies, at most two header
 scans and no previews. The four replies exclude text entry and Save.
+
+### Manage distant pins
+
+From a My List filter or header, [submit a name or creator](../tests/test_skin_list_find.py).
+For 100 lists with 100 titles each, Down, submit, Select, Pin and Back
+returned to the match in three remote keys plus submission and Pin,
+excluding text entry. Page steps took 14 keys and single steps 103.
+Finding a match scanned headers once and opened
+no titles. Select read one preview. Pin checked the same preview again.
+The full sequence made two header scans and 14 profile checks. Back
+again clears the query. The Search tab still offers preview only for lists.
+
+In Settings, [remove local pins](../tests/test_skin_unpin.py) from Display.
+Check rows across filters and review them in Home order, ten at a time.
+Apply on the last page stages the removal. Save separately. A rehearsal
+selected two pins across two filters in six replies without opening any
+titles. Removing even a hidden pin leaves the underlying list intact.
+The [restart check](../tests/test_skin_tabs.py) keeps list 99 on Home
+and all 100 lists in My List.
+
+On Home, [refresh saved details](../tests/test_skin_remote_saved.py)
+only for the current movie or explicitly chosen aired episode. Supply
+the same editor and a separate verified Video checkpoint and grant.
+Replace the old panel and request sources separately.
+
+On either remote, read the current panel again after changing an episode
+or cancelling the picker. The old episode's saved label disappears.
+[Search checks](../tests/test_skin_saved_search.py) cover both changing
+from episode two to one and cancelling without leaving the result.
