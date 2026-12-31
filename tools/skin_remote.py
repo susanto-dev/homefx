@@ -6,6 +6,7 @@ from tools.skin_details import CardDetails
 from tools.skin_episodes import choose_episode
 from tools.skin_folder import visit_folder
 from tools.skin_home import HomeRows
+from tools.skin_list_remote import _pick_page
 from tools.skin_local_progress import saved_episode_progress, saved_movie_progress
 from tools.skin_next import choose_next
 from tools.skin_panel import DetailsPanel, details_panel
@@ -294,6 +295,46 @@ class HomeRemote:
             return self._lost()
         finally:
             self._busy = False
+
+    def pick_page(self, prompt):
+        """Jump inside the focused pin without requesting intervening pages."""
+        if self._busy or self._pending is not None:
+            return RemoteView('busy')
+        if self._rows is None:
+            return RemoteView('closed')
+        if not callable(prompt) or self._window is None or not self._trail or self._details is not None:
+            return RemoteView('invalid')
+        if not self._rows._dialog_lock.acquire(blocking=False):
+            return RemoteView('busy')
+        self._busy = True
+        try:
+            window = self._window
+            focus = self._trail[-1]
+            key = window.rows[focus.row].list_id
+
+            def verify():
+                header = self._rows._read(lambda source: source.get(key))
+                if (header is None or self._rows.revision is not window.revision
+                        or not self._rows._snapshot()._retains_all(self._rows._pins)):
+                    raise PlaylistError('selection_lost')
+                return header
+
+            header = verify()
+            count = {202: header.movies, 203: header.shows}.get(self._control, header.movies + header.shows)
+            page = _pick_page(count, window.page, prompt, verify, compact=True)
+            if page is None or page == window.page:
+                return self._display(window)
+            target = home_window(self._rows, self._control, first=key, count=1, page=page)
+            if (target.state != 'ready' or target.revision is not window.revision
+                    or target.rows[0].list_id != key or not self._rows._snapshot()._retains_all(self._rows._pins)):
+                raise PlaylistError('selection_lost')
+            self._trail.pop()
+            return self._focus(target, card=min(focus.card, len(target.rows[0].cards) - 1))
+        except PlaylistError:
+            return self._lost()
+        finally:
+            self._busy = False
+            self._rows._dialog_lock.release()
 
     def pick_row(self, prompt):
         """From a Home filter choose a visible row without visiting earlier cards."""

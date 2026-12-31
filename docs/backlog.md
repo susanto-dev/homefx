@@ -2,7 +2,7 @@
 
 [63.56% · 41 items · 156–277 h](progress.md)
 
-[Skin 51.11% · 38–71 h](progress.md#saved-startup) · [Critical path 35–62 h](progress.md#critical-path)
+[Skin 51.11% · 38–71 h](progress.md#local-page-picker) · [Critical path 35–62 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 

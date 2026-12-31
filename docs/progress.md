@@ -23,6 +23,14 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Local page picker
+
+[Home and Search](skin-plan.md#jump-through-local-titles) now reach
+pages 100 and 500 with two and three picker replies respectively. No
+offscreen previews or Trakt calls were needed. S04 and S07 already allowed
+for direct jumps. Replacing numeric page entry with a compact remote
+picker leaves the device work, estimates and dependencies unchanged.
+
 ### Saved startup
 
 [Choose a saved start](skin-plan.md#choose-a-saved-start) now connects

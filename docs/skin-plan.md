@@ -1037,3 +1037,26 @@ two warmups, 11 visits per case gave these host medians in milliseconds.
 Back read one local list once. Resume read that list twice and landing
 once more, with zero service requests. These figures include file checks
 and synthetic callbacks. They exclude viewer time, Kodi and rendering.
+
+### Jump through local titles
+
+From a [Home card](../tests/test_skin_home_page_picker.py), open the
+page picker for the current pin and filter. Choosing page 100 in two
+replies loaded just its 20 titles. Up and Down restored the previous row
+and the destination. Back from details restored the selected slot.
+
+From a [local Search result](../tests/test_skin_local_page_picker.py),
+choose a range, a smaller range if needed, then the destination. Each
+prompt has at most ten choices. A single remaining page opens directly.
+Counting runs only on request, with the same alias and duplicate rules
+as normal Search. Cancel keeps the card unless access changes.
+
+With five lists of 2,000 movies matching “night”, time the first card of
+page one to the first card of page 500 after the initial local search.
+The median of three arrow runs was 1,206 ms for 9,980 Right events and
+19,960 local profile checks. Across 31 fresh visits each, picker replies
+4, 9, 9 (zero-based) took 4.76 ms and cancelling the final prompt took
+1.90 ms. Both used 12 profile checks and zero Trakt requests. A completed
+jump counted matches once and projected one destination. Separate traced
+peaks were below 435 KiB excluding loaded fixtures and the original page.
+These host timings exclude rendering and the viewer's input time.

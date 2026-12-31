@@ -8,6 +8,7 @@ from tools.skin_local_progress import saved_search_panel
 from tools.skin_next import choose_next
 from tools.skin_playlists import PlaylistError
 from tools.skin_restart import SavedHome
+from tools.skin_search import _FILTERS
 from tools.skin_view import _plain
 from tools.skin_search_details import SearchPanel, request_sources, search_panel
 from tools.skin_source import SkinSource
@@ -339,7 +340,7 @@ class SearchRemote:
         return self._show(result, 'filter')
 
     def pick_page(self, prompt):
-        """Choose among at most ten ranges then ten pages of an explicit response.
+        """Choose among up to ten ranges or pages per prompt without another lookup.
 
         Prompt receives labels and the focused zero-based index. Back or a
         failed dialog retains the current card only after rechecking access.
@@ -354,19 +355,31 @@ class SearchRemote:
             if result.state == 'invalid':
                 return SearchView('invalid')
             raise PlaylistError('selection_lost')
-        if (not callable(prompt) or self._state != 'card' or self._details is not None
-                or self._page.source != 'trakt'):
+        if not callable(prompt) or self._state != 'card' or self._details is not None or self._empty_lists:
             return SearchView('invalid')
         page = self._page
+        local = page.source == 'local'
 
         def verify():
-            self._rows._read(lambda source: source._checked_remaining())
+            remaining = self._rows._read(lambda source: source._checked_remaining())
+            if local and remaining != self._remaining:
+                raise PlaylistError('selection_lost')
             return page._origin.check(self._rows)
 
-        total = len(verify()._visible)
+        if local:
+            # Only an explicit jump needs a total. A short page already
+            # establishes it. Discard the count after this dialog.
+            if len(page.cards) < 20:
+                total = (page.page - 1) * 20 + len(page.cards)
+            else:
+                page._origin.check(self._rows)
+                total = self._rows._read(lambda source: source._title_count(page.query, _FILTERS[page.control]))
+            verify()
+        else:
+            total = len(verify()._visible)
         if total <= 20:
             return self._show(page, index=self._index)
-        return self._jump(_pick_page(total, page.page, prompt, verify))
+        return self._jump(_pick_page(total, page.page, prompt, verify, compact=local))
 
     def jump(self, page):
         """From a title card, jump to a one-based page. None cancels.
