@@ -708,11 +708,11 @@ class SearchRemote:
         return self._turn(refresh)
 
     def choose_episode(self, panel, read, picker, *, season_picker=None, range_picker=None, compact=False,
-                       title_query=None, episode_key=None):
+                       title_query=None, episode_key=None, show_titles=False):
         """Optionally find a known episode name within this show. Selection is always explicit."""
         return self._choose(panel, choose_episode, read, picker,
                             season_picker=season_picker, range_picker=range_picker, compact=compact,
-                            title_query=title_query, episode_key=episode_key)
+                            title_query=title_query, episode_key=episode_key, show_titles=show_titles)
 
     def _next_preview(self, home):
         """Resolve only the visible pin. Saved Next still verifies Video completion."""

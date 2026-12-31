@@ -15,6 +15,8 @@ class SkinJourneyBenchmarkTests(TestCase):
         self.assertEqual(report['focus'], dict(page=2, index=8, control=402, local_index=1))
         phases = report['phases']
         self.assertEqual({name: sample['reads'] for name, sample in phases.items()}, {
+            'fresh_posters': {'swatches': 30, 'cancel_checks': 36},
+            'adjacent_posters': {'swatches': 10, 'cancel_checks': 36},
             'local': {'local_scans': 1},
             'cancel_loading': {},
             'cancel_response': {'fixture_requests': 1},

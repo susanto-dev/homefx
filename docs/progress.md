@@ -215,6 +215,9 @@ owner choices in [decisions](decisions.md).
 [Remote checks](remote-journeys.md) still exclude device latency.
 The optional skin and Search work leaves the critical path unchanged.
 
+- [Five Right presses](remote-journeys.md#move-focus-across-posters)
+  used 10 swatch reads instead of 30 with stable colours. Episode menus
+  can show available names before confirmation.
 - [Find Next](remote-journeys.md#advance-without-retyping) advances within
   Home, My List or Search without another keyboard submission.
 - [Display](remote-journeys.md#limit-home-and-correct-a-source-range)

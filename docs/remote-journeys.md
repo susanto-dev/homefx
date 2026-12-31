@@ -133,6 +133,22 @@ ElementTree took 0.740 ms median process CPU versus 0.684 ms before,
 over 101 alternating trials after two warmups. This measures parsing
 only. Confirm font fit, focus transitions and frame time on a device.
 
+## Move focus across posters
+
+The [adjacent movement rehearsal](../tests/test_skin_adjacent_artwork.py)
+opts into `SkinTabs(editor, reuse_adjacent=True)` with a stable synthetic
+palette. Move Right five times, letting each five-poster strip settle.
+Home, local Search and explicit Trakt results each used 10 swatch reads
+instead of 30, with all 36 cancellation checks intact. Each step kept the
+same titles, colours and featured selection as a fresh read. My List
+changes pages on Left and Right so its colours cannot carry over.
+
+Run `python3 -m tools.benchmark_skin_journey` to compare the Search
+phases `fresh_posters` and `adjacent_posters`. Across 101 alternating
+trials per mode, median host time for six strips including five moves
+fell from 521 to 413 microseconds. This uses a loaded 100-list fixture
+and palette numbers. It does not measure image decoding or TV rendering.
+
 ## Slide a strip of posters
 
 On Home, My List and local Search, [slide five visible slots](../tests/test_skin_artwork_overlap.py)
@@ -143,8 +159,8 @@ new slot per move. Profile checks fell from 120 to 88. Both modes made
 30 cancellation checks and showed identical captions and colours.
 
 Use `SwatchSnapshot(reader)` only while successful colours are fixed.
-Replace the wrapper when they change. Only the preceding strip on the
-same view can supply matching slots. Each still counts toward the
+Replace the wrapper when they change. By default only the preceding strip
+on the same view can supply matching slots. Each still counts toward the
 Display limit. Misses retry on the next pass. Cancellation clears reuse.
 The cache holds palette numbers and weak references to the reader
 wrapper and view. It does not keep either alive after navigation.
@@ -374,6 +390,18 @@ In a separate 2,000-title fixture with one mixed list, median process
 CPU over 31 switches was 0.32 ms on Home, 0.39 ms on My List, 0.54 ms
 in local Search and 0.28 ms in the explicit response. Each response
 trial used one initial fixture read and zero further queries.
+
+## Check a name before choosing an episode
+
+In Home or Search, [show available titles](../tests/test_skin_episode_titles.py)
+with `show_titles=True` and a range picker or exact episode key. Only
+the final menu adds names. Missing titles keep the number and watched
+status. If a shown name changes before confirmation, the choice expires.
+
+With 5,000 indexed episodes, compact Home menus contained 5, 10, 10 and
+10 entries. Five series reads sufficed with or without names. Exact
+Search confirmation for S2E4999 formatted one name using two reads.
+Neither path starts playback.
 
 ## Choose a known episode number
 
