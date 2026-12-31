@@ -23,27 +23,36 @@ def _page(view):
     return page, total, items
 
 
-def _identity(item):
+def _fields(item):
     if type(item) is not dict or item.get('playable') is not False or item['watched'] is not None:
         raise ValueError
-    kind, number, ref = item['kind'], item['trakt_id'], item['item_ref']
-    if (type(kind) is not str or kind not in ('movie', 'show') or not _integer(number, 1)
-            or type(item['id']) is not str or item['id'] != f'trakt:{kind}:{number}'
-            or type(ref) is not str):
+    kind, number, ref, canonical = item['kind'], item['trakt_id'], item['item_ref'], item['id']
+    # Exact types also matter on recheck. True and 1.0 compare equal to 1.
+    if type(kind) is not str or type(number) is not int or type(ref) is not str or type(canonical) is not str:
         raise ValueError
-    return kind, number, ref
+    return kind, number, ref, canonical
+
+
+def _identity(item):
+    row = _fields(item)
+    kind, number, _, canonical = row
+    if kind not in ('movie', 'show') or not _integer(number, 1) or canonical != f'trakt:{kind}:{number}':
+        raise ValueError
+    return row
 
 
 def _snapshot(source_ref, view):
     page, total, items = _page(view)
-    refs, titles, rows = set(), set(), []
+    # Index the existing canonical strings. Two string-keyed dictionaries
+    # avoid storing a separate (kind, number) key for each title.
+    refs, titles, rows = {}, {}, []
     for item in items:
-        kind, number, ref = _identity(item)
-        if not _reference(ref) or ref in refs or (kind, number) in titles:
+        row = _identity(item)
+        _, _, ref, canonical = row
+        if not _reference(ref) or ref in refs or canonical in titles:
             raise ValueError
-        refs.add(ref)
-        titles.add((kind, number))
-        rows.append((kind, number, ref))
+        refs[ref] = titles[canonical] = None
+        rows.append(row)
     return page, total, rows
 
 
@@ -141,12 +150,12 @@ class _GuardedList(_GuardedOrigin):
 
     @staticmethod
     def _unchanged(source_ref, result, snapshot):
-        # Equality to a validated projection proves uniqueness and reference
-        # format without rebuilding two indexes after each local callback.
+        # Ordered equality preserves uniqueness and both validated strings
+        # without formatting each title ID again after every local callback.
         page, total, items = _page(result)
         previous_page, previous_total, rows = snapshot
         return (page == previous_page and total == previous_total and len(items) == len(rows)
-                and all(_identity(item) == row for item, row in zip(items, rows)))
+                and all(_fields(item) == row for item, row in zip(items, rows)))
 
 
 class ListOrigin(_GuardedList):

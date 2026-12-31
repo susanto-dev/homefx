@@ -412,7 +412,26 @@ The skin preview speedup concerns a separate operation.
 
 ### Returning to a saved Video list
 
-B02 and Q04 still need on-device timing. In ten alternating offline runs
+B02 and Q04 still need on-device timing. The current reader indexes
+existing canonical IDs once and compares every ordered row again after
+callbacks. Five view checks and two owner checks remain.
+
+| Saved movie lookup against `0980812` | Median CPU before → after | Peak traced bytes before → after |
+|---|---:|---:|
+| 10,000 rows | 37.855 → 25.694 ms | 2,335,622 → 1,222,022 |
+| 20 rows on page two | 0.0633 → 0.0487 ms | 8,614 → 4,286 |
+
+For each version use the [full row fixture](../tests/test_list_origin.py)
+with a no-op guard. Select the last movie, reverse the list and require
+index zero with a positive owner check. For 20 rows use page two of two
+with 40 total items. In CPython 3.12.14 run eight cycles of old, new,
+new, old. Collect garbage before each batch. Time only the lookup with
+`process_time_ns`, once per batch for the long list and 100 times per
+batch for the short one. Trace one call separately for peak allocation.
+These host results exclude fetching and rendering. The device milestone,
+dependencies and remaining hours are unchanged.
+
+Earlier measurements used a different baseline. In ten alternating offline runs
 against `d9b0196`, median [focus lookup](../tests/test_list_origin.py) on
 10,000 fabricated items fell from 101.6 to 47.3 ms. Peak traced allocations
 fell from 2,932,074 to 2,095,494 bytes. The 20-item page took 0.071 ms

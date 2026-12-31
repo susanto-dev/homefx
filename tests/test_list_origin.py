@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 from widget_fixtures import WidgetDirectoryFixture
 from resources.lib.trakt_auth import TokenSet
-from tools.list_origin import ListOrigin, ShowOrigin
+from tools.list_origin import ListOrigin, ShowOrigin, _identity
 from tools.native_origin import _reference
 
 
@@ -44,7 +44,7 @@ class ListOriginTests(WidgetDirectoryFixture, unittest.TestCase):
         self.items.pop()
         self.assertIsNone(original.locate(self.ref, self.reopen().widget_list(self.ref)))
 
-    def test_full_row_checks_reference_format_once_per_item_without_skipping_access_checks(self):
+    def test_full_row_validates_canonical_ids_and_references_once_without_skipping_access_checks(self):
         items = [dict(kind='movie', trakt_id=i, id=f'trakt:movie:{i}', playable=False,
                       watched=None, item_ref=f'{i:064x}') for i in range(1, 10001)]
         guard = Mock(return_value=None)
@@ -53,16 +53,21 @@ class ListOriginTests(WidgetDirectoryFixture, unittest.TestCase):
         original = ListOrigin(self.ref, view, len(items) - 1)
         items.reverse()
         guard.reset_mock()
-        checks = 0
+        references = titles = 0
 
         def validate(ref):
-            nonlocal checks
-            checks += 1
+            nonlocal references
+            references += 1
             return _reference(ref)
 
-        with patch('tools.list_origin._reference', validate):
+        def identify(item):
+            nonlocal titles
+            titles += 1
+            return _identity(item)
+
+        with patch('tools.list_origin._reference', validate), patch('tools.list_origin._identity', identify):
             self.assertEqual(original.locate(self.ref, view, final_check=owner), 0)
-        self.assertEqual(checks, len(items))
+        self.assertEqual((references, titles), (len(items), len(items)))
         self.assertEqual(guard.call_count, 5)  # Two pairs plus the local library veto.
         self.assertEqual(owner.call_count, 2)
 
@@ -91,6 +96,7 @@ class ListOriginTests(WidgetDirectoryFixture, unittest.TestCase):
 
         for change in (dict(playable=0), dict(watched=False), dict(trakt_id=10.0),
                        dict(item_ref=Alias(view['items'][0]['item_ref'])), dict(id='trakt:movie:11'),
+                       dict(id=Alias(view['items'][0]['id'])), dict(kind=Alias('movie')),
                        dict(item_ref=view['items'][1]['item_ref'])):
             with self.subTest(change=change):
                 fresh = dict(view, items=[item.copy() for item in view['items']])
@@ -110,6 +116,23 @@ class ListOriginTests(WidgetDirectoryFixture, unittest.TestCase):
 
         fresh['guard'] = trim
         self.assertIsNone(ListOrigin(self.ref, view, 0).locate(self.ref, fresh))
+
+    def test_replacement_rows_require_exact_ids_even_when_the_numbers_match(self):
+        movie, show = self.view['items']
+        pair = [dict(movie, trakt_id=1, id='trakt:movie:1'), dict(show, trakt_id=1, id='trakt:show:1')]
+        view = dict(self.view, items=pair)
+        original = ShowOrigin(self.ref, view, 1)
+        for number, expected in ((1, 1), (True, None), (1.0, None)):
+            with self.subTest(number=number):
+                fresh = dict(view)
+
+                def replace():
+                    fresh['items'] = [dict(pair[0], trakt_id=number), dict(pair[1], title='Renamed')]
+
+                fresh['guard'] = replace
+                self.assertEqual(original.locate(self.ref, fresh, final_check=lambda: True), expected)
+        duplicate = dict(pair[0], item_ref='c' * 64)
+        self.assertIsNone(original.locate(self.ref, dict(view, items=pair + [duplicate])))
 
     def test_only_original_page_even_when_movie_moves(self):
         self.items.extend({'type': 'movie', 'movie': {'ids': {'trakt': i}, 'title': str(i)}}
