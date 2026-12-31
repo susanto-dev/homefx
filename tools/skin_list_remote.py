@@ -57,6 +57,30 @@ def _prompt_index(prompt, verify, labels, focus):
     return answer if type(answer) is int and 0 <= answer < len(labels) else None
 
 
+def _title_slot(cards, focus, prompt, verify):
+    """Choose one of up to twenty visible Search cards without losing focus on Back."""
+    def label(index):
+        kind, _, title = cards[index]
+        return f"{index + 1} · {'Movie' if kind == 'movie' else 'Series'} · {title}"
+
+    verify()
+    count = len(cards)
+    start = 0
+    if count > 10:
+        groups = ('Titles 1–10', f'Titles 11–{count}' if count > 11 else label(10))
+        group = _prompt_index(prompt, verify, groups, focus // 10)
+        if group is None:
+            return None
+        start = group * 10
+        # The last singleton was explicitly labelled in the range prompt.
+        if start and count == start + 1:
+            return start
+    labels = tuple(label(i) for i in range(start, min(start + 10, count)))
+    slot = focus - start
+    answer = _prompt_index(prompt, verify, labels, slot if 0 <= slot < len(labels) else 0)
+    return None if answer is None else start + answer
+
+
 def _pick_page(total, current, prompt, verify, *, compact=False):
     """Choose a one-based page of twenty items after the caller checks access."""
     def label(index):
@@ -197,30 +221,10 @@ class ListRemote:
                     or self._rows._read(lambda source: source.get(row.id)) != row):
                 raise PlaylistError('selection_lost')
 
-        def label(index):
-            kind, _, title = preview.cards[index]
-            return f"{index + 1} · {'Movie' if kind == 'movie' else 'Series'} · {title}"
-
-        verify()
-        count = len(preview.cards)
-        focus = self._focus or 0
-        start = 0
-        if count > 10:
-            groups = ('Titles 1–10', f'Titles 11–{count}' if count > 11 else label(10))
-            group = _prompt_index(prompt, verify, groups, focus // 10)
-            if group is None:
-                return False
-            start = group * 10
-        # A final singleton was explicitly labelled in the range prompt.
-        if start and count == start + 1:
-            self._focus = start
-        else:
-            labels = tuple(label(i) for i in range(start, min(start + 10, count)))
-            slot = focus - start
-            answer = _prompt_index(prompt, verify, labels, slot if 0 <= slot < len(labels) else 0)
-            if answer is None:
-                return False
-            self._focus = start + answer
+        slot = _title_slot(preview.cards, self._focus or 0, prompt, verify)
+        if slot is None:
+            return False
+        self._focus = slot
         self._needle = self._matched = None
         return True
 

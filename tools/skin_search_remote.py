@@ -3,7 +3,7 @@ from dataclasses import dataclass, replace
 
 from tools.skin_artwork import Artwork, artwork
 from tools.skin_episodes import choose_episode
-from tools.skin_list_remote import ListRemote, _pick_page
+from tools.skin_list_remote import ListRemote, _pick_page, _title_slot
 from tools.skin_local_progress import saved_search_panel
 from tools.skin_saved_pin import choose_pin
 from tools.skin_next import choose_next
@@ -276,13 +276,22 @@ class SearchRemote:
         return view
 
     def pick_title(self, prompt):
-        """Open a visible preview title. Prompt receives labels and zero-based focus."""
+        """Open a visible result or preview title. Prompt receives labels and zero-based focus."""
         return self._turn(self._pick_title, prompt)
 
     def _pick_title(self, prompt):
         lists = self._lists
-        if (lists is None or self._details is not None or not callable(prompt)
-                or lists._preview is None or not lists._preview.cards):
+        if self._details is not None or not callable(prompt) or self._empty_lists:
+            return SearchView('invalid')
+        if lists is None:
+            if self._state != 'card':
+                return SearchView('invalid')
+            slot = _title_slot(self._page.cards, self._index, prompt, self._verify_page)
+            if slot is None:
+                return self._show(self._page, index=self._index)
+            self._index = slot
+            return self._navigate('select', None)
+        if lists._preview is None or not lists._preview.cards:
             return SearchView('invalid')
         if not lists._pick_title(prompt):
             return lists._show_preview(lists._preview, lists._page)
@@ -373,13 +382,16 @@ class SearchRemote:
             elif page.source == 'local':
                 state = 'search_trakt'
 
-        # Moving within a page needs no new title scan. Local membership
-        # can only shrink until the revision changes, including during a probe.
-        remaining = self._rows._read(lambda source: source._checked_remaining())
-        page._origin.check(self._rows)
-        if page.source == 'local' and remaining != self._remaining:
-            raise PlaylistError('selection_lost')
+        self._verify_page()
         return self._show(page, state, index)
+
+    def _verify_page(self):
+        # Local membership can only shrink until the revision changes,
+        # including during a probe. Trakt results belong to one session.
+        remaining = self._rows._read(lambda source: source._checked_remaining())
+        if self._page.source == 'local' and remaining != self._remaining:
+            raise PlaylistError('selection_lost')
+        return self._page._origin.check(self._rows)
 
     def _filter(self, step):
         page = self._page
@@ -419,25 +431,19 @@ class SearchRemote:
         page = self._page
         local = page.source == 'local'
 
-        def verify():
-            remaining = self._rows._read(lambda source: source._checked_remaining())
-            if local and remaining != self._remaining:
-                raise PlaylistError('selection_lost')
-            return page._origin.check(self._rows)
-
         if local:
             # Keep one integer for this local query. No memberships or extra pages.
             if self._local_total is None:
                 page._origin.check(self._rows)
                 self._local_total = self._rows._read(
                     lambda source: source._title_count(page.query, _FILTERS[page.control]))
-            verify()
+            self._verify_page()
             total = self._local_total
         else:
-            total = len(verify()._visible)
+            total = len(self._verify_page()._visible)
         if total <= 20:
             return self._show(page, index=self._index)
-        return self._jump(_pick_page(total, page.page, prompt, verify, compact=local))
+        return self._jump(_pick_page(total, page.page, prompt, self._verify_page, compact=local))
 
     def jump(self, page):
         """From a title card, jump to a one-based page. None cancels.
