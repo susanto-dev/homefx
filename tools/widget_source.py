@@ -342,29 +342,34 @@ class WidgetSource:
 
     def discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
                  confirm_cloud=None, confirm_host=None, search=None, reviewed=False,
-                 configured=False, enabled=False):
+                 configured=False, enabled=False, before_group=None):
         """Rehearse one saved-row menu with optional, fabricated alternatives.
 
         Only a combined search with all three gates can call the injected
         fixture reader, on confirmed absence or an explicit picker request.
         External labels cannot dispatch or prepare a provider ticket.
+        Optional before_group receives only a group name before each
+        read. Return True to continue or Back to abandon this pass.
         """
         if requested is not True:
             return 'ignored'
         if type(origin) not in (ListOrigin, EpisodeOrigin) or not callable(picker):
+            return 'invalid'
+        if before_group is not None and not callable(before_group):
             return 'invalid'
         if not self._lock.acquire(blocking=False):
             return 'busy'
         try:
             return self._discover(origin, requested=requested, local=local, supplied=supplied, cloud=cloud,
                                   picker=picker, scope=scope, confirm_cloud=confirm_cloud, confirm_host=confirm_host,
-                                  search=search, reviewed=reviewed, configured=configured, enabled=enabled)
+                                  search=search, reviewed=reviewed, configured=configured, enabled=enabled,
+                                  before_group=before_group)
         finally:
             self._lock.release()
 
     def _discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
                   confirm_cloud=None, confirm_host=None, next_guard=None, next_finish=None,
-                  search=None, reviewed=False, configured=False, enabled=False):
+                  search=None, reviewed=False, configured=False, enabled=False, before_group=None):
         """Run under the existing dialog reservation, including a separate Next choice."""
         if requested is not True:
             return 'ignored'
@@ -400,6 +405,11 @@ class WidgetSource:
                 # grant. Do not expose the title or count a choice in that case.
                 return (self._view_current(origin, menu) and _playback_interruption(self._stopped) is None
                         and self._same_account())
+
+            def progress(group):
+                # A progress dialog can withdraw the saved row before a
+                # slow read starts. Keep both checks outside the read time.
+                return confirmed() and before_group(group) is True and confirmed()
 
             def reader(group, callback):
                 read = self._grants.wrap(group, callback)
@@ -476,7 +486,7 @@ class WidgetSource:
             status, ticket = menu.choose(
                 title, local=reader('local', local), supplied=reader('supplied', supplied),
                 cloud=reader('cloud', cloud), picker=pick, scope=scope, before_picker=confirmed,
-                view_current=view_current,
+                view_current=view_current, before_group=progress if before_group is not None else None,
                 # SourceDiscovery checks the saved view and shutdown immediately
                 # before counting an external read. Retain its mutable grants too.
                 search=self._grants.wrap('external', search) if callable(search) else None,
