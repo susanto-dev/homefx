@@ -62,8 +62,9 @@ def _choose(source, callbacks, home, restart, started_ns, as_of, picker, confirm
             withdrawn = True
             return None
         initial = evidence
-        if not eligible():
-            return None
+        # The recording prompt and landing both consume the view and
+        # local stop consecutively. Only pure field checks separate them.
+        # Run the post-read veto once, at the end of the pair in local().
         return ResumeView(progress.account, fixture, progress.edition, progress.duration, None,
                           progress.trakt, trakt_completion=progress.trakt_completion)
 
@@ -76,7 +77,9 @@ def _choose(source, callbacks, home, restart, started_ns, as_of, picker, confirm
         answer = _answer(choice, actions, times, picker)
         if confirm is None or not choice.media or type(answer) is str:
             return answer
-        if type(answer) is not int or not 0 <= answer < len(choice.options) or fresh() is None:
+        # Separate review bypasses the native loader. Finish the pair before
+        # disclosing the confirmation, including the recorder veto.
+        if type(answer) is not int or not 0 <= answer < len(choice.options) or fresh() is None or local() is None:
             return None
         approved = confirm(_menu(choice, times), answer)
         if approved is False:
