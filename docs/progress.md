@@ -217,6 +217,34 @@ keeps all 17 focus stops. [Finish checking](progress-workloads.md#finish-the-rem
 avoids a second local read. The 41-item score and critical path hold
 pending device timing, rendering and account checks.
 
+### Check progress in the open list
+
+After selecting a title in a [local Search preview](../tests/test_skin_preview_progress.py),
+explicitly check progress using that same list. With the last pin open
+among 100 lists sharing a movie, this avoided two picker replies and
+one scan of all lists for membership. Both routes made one Video read
+and showed the same local stop at 2:07. Median CPU time fell from
+13.50 to 11.46 ms across 21 alternating trials after two warmups.
+[Only the chosen header](../tests/test_skin_progress_headers.py)
+is needed for the saved read. A withdrawal elsewhere in the layout
+still blocks it.
+
+From page two, checking progress, choosing the local recording fixture,
+resuming and confirming the landing took four Video reads in total.
+Stop restored the same Find position. Back returned to the list header
+and then the original Search card. A series requires an episode choice.
+
+### Choose an aired episode by number
+
+In a [500-episode Video season](../tests/test_widget_episode_picker.py),
+the picker reached S1E500 in three menus of five, ten and ten rows.
+That is 25 Down and Select presses from the first slots, without
+reordering the underlying folder or reading another page. Cancelling
+the final choice selected nothing. Reopening the recorded stop after
+clearing the cache took seven synthetic reads. Selecting S1E3 and
+checking its separate 143-second position needed no further reads
+and preserved the S1E500 return position and parent focus.
+
 ### Visit a saved Video folder from Search
 
 From a [local list preview](../tests/test_skin_search_folder.py), explicitly
