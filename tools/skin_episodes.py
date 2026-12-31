@@ -144,14 +144,27 @@ class EpisodeChoice:
 
     def identity(self, rows, details, *, final_check=None):
         """Return detached playback metadata only while the exact choice remains valid."""
+        result = self._checked_identity(rows, details, final_check=final_check)
+        return result[0] if result is not None else None
+
+    def _checked_identity(self, rows, details, *, final_check):
+        """Also expose the retained snapshot check for a late local veto."""
         if (type(rows) is not HomeRows or details is not self._details
                 or self._checking or self._read is None):
             return None
         self._checking = True
         try:
-            if self._verify(rows, details, self._read, self._episode, final_check):
-                season, episode = self._episode[:2]
-                return _identity(dict(show_id=details._title_id, season=season, episode=episode))
+            read, chosen = self._read, self._episode
+            check = self._verify(rows, details, read, chosen)
+            if check is not None and (final_check is None or final_check() is True and check()):
+                season, episode = chosen[:2]
+                identity = _identity(dict(show_id=details._title_id, season=season, episode=episode))
+
+                def retained():
+                    return (not self._checking and self._details is details and self._read is read
+                            and self._episode is chosen and check())
+
+                return identity, retained
         except Exception:  # Omit private fixture errors.
             self._read = None
             return None
@@ -169,13 +182,15 @@ def _bind_episode(rows, details, read, episode, verify):
     return choice if choice.identity(rows, details) is not None else None
 
 
-def _still_listed(rows, details, read, episode, final_check):
+def _still_listed(rows, details, read, episode):
     view = _read_series(rows, details, read)
-    # A late card or cancellation check can change the retained
-    # series. Recheck it locally without invoking the reader again.
-    return (episode in _episodes(view, details._title_id)
-            and (final_check is None or final_check() is True
-                 and episode in _episodes(view, details._title_id)))
+
+    def retained():
+        # A late card or cancellation check can change the retained series.
+        # Recheck it locally without invoking the reader again.
+        return episode in _episodes(view, details._title_id)
+
+    return retained if retained() else None
 
 
 def _season_options(rows, details, read, picker, options):

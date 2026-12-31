@@ -1,8 +1,8 @@
 # Complete project backlog
 
-[63.55% · 41 items · 156–278 h](progress.md)
+[63.56% · 41 items · 156–277 h](progress.md)
 
-[Skin 50.56% · 38–72 h](progress.md#focused-artwork-rehearsal) · [Critical path 35–62 h](progress.md#critical-path)
+[Skin 51.11% · 38–71 h](progress.md#saved-startup) · [Critical path 35–62 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 

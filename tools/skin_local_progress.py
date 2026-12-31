@@ -1,4 +1,4 @@
-"""Compare saved Video progress with optional synthetic Trakt activity for display."""
+"""Compare saved Video progress with optional synthetic Trakt activity for display or startup."""
 from tools.local_restart import LocalRestart
 from tools.native_playback import _check_fixture
 from tools.personal_sources import _grant
@@ -33,7 +33,7 @@ def saved_movie_progress(home, selection, restart, *, home_scope, snapshot, read
 def saved_episode_progress(home, selection, restart, *, episode, home_scope, snapshot, read_list, grant,
                            edition, duration, as_of, read_trakt=None):
     """Require a current episode choice from this show card, never infer one from the grant."""
-    if type(episode) is not EpisodeChoice:
+    if episode is None:
         return _UNAVAILABLE
     return _saved_progress(home, selection, restart, episode, home_scope, snapshot, read_list, grant,
                            edition, duration, as_of, read_trakt)
@@ -47,7 +47,7 @@ def saved_search_panel(home, selection, restart, *, list_id, home_scope, snapsho
     different title spelling or page order from the search results. As on Home,
     use only local fixture readers and discard the panel on any navigation.
     """
-    if not _identifier(list_id) or episode is not None and type(episode) is not EpisodeChoice:
+    if list_id is None:
         return SearchPanel('unavailable')
     panel = _saved_progress(home, selection, restart, episode, home_scope, snapshot, read_list, grant,
                             edition, duration, as_of, read_trakt, search_list=list_id)
@@ -65,21 +65,45 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
     As in Video, read_trakt is a pure local probe of independent fabricated
     activity for this title. None means absent. Never fetch or refresh here.
     """
-    details_type = CardDetails if search_list is None else SearchDetails
-    if (type(home) is not SavedHome or type(selection) is not details_type
-            or not _identifier(selection._title_id)
-            or type(restart) is not LocalRestart or not _edition(edition) or not _utc(as_of)
-            or not callable(snapshot) or not callable(read_list) or not callable(home_scope)
-            or read_trakt is not None and not callable(read_trakt)
-            or home._store._path.parent != restart._path.parent):
-        return _UNAVAILABLE
-    rows = home.rows
-    if not rows._dialog_lock.acquire(blocking=False):
+    if type(home) is not SavedHome or not home.rows._dialog_lock.acquire(blocking=False):
         return _UNAVAILABLE
     try:
+        view = _read_saved(home, selection, restart, episode, search_list, home_scope, snapshot, read_list,
+                           grant, edition, duration, as_of, read_trakt, display=True)
+        return _UNAVAILABLE if view is None else view
+    finally:
+        home.rows._dialog_lock.release()
+
+
+def _saved_evidence(home, selection, restart, *, episode, list_id, home_scope, snapshot, read_list,
+                    grant, edition, duration, as_of, read_trakt):
+    """Read under the caller's dialog lock, with a final veto for late withdrawals.
+
+    Compare the snapshot, fixture, episode ID and both file revisions across
+    reads. Invoke the fifth element after interactive recorder probes.
+    """
+    return _read_saved(home, selection, restart, episode, list_id, home_scope, snapshot, read_list,
+                       grant, edition, duration, as_of, read_trakt, display=False)
+
+
+def _read_saved(home, selection, restart, episode, search_list, home_scope, snapshot, read_list,
+                grant, edition, duration, as_of, read_trakt, *, display):
+    try:
+        details_type = CardDetails if search_list is None else SearchDetails
+        if (type(home) is not SavedHome or type(selection) is not details_type
+                or search_list is not None and not _identifier(search_list)
+                or episode is not None and type(episode) is not EpisodeChoice
+                or not _identifier(selection._title_id)
+                or type(restart) is not LocalRestart or not _edition(edition) or not _utc(as_of)
+                or not callable(snapshot) or not callable(read_list) or not callable(home_scope)
+                or read_trakt is not None and not callable(read_trakt)
+                or home._store._path.parent != restart._path.parent):
+            return None
+        rows = home.rows
         account, generation = home._scope
         # Bind the requested file before the first Home probe can change
         # a mutable grant. The visible card and episode still need validation.
+        episode_id = None
         if episode is None:
             identity = dict(kind='movie', trakt_id=selection._title_id)
         else:
@@ -87,7 +111,7 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
             season, number, episode_id, _, release_at = chosen
             if (episode._details is not selection or not _identifier(episode_id)
                     or not _utc(release_at) or release_at > as_of):
-                return _UNAVAILABLE
+                return None
             identity = dict(kind='episode', show_trakt_id=selection._title_id, season=season, episode=number)
         fixture = _grant(grant, identity, generation)['fixture']
         _check_fixture(fixture)
@@ -98,9 +122,12 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
                     and scope == (account, generation) and home._store._path.parent == restart._path.parent)
 
         if not same_profile():
-            return _UNAVAILABLE
+            return None
         revision = home._revision
         stamp = _pin_revision(home)
+        # Bind startup to the journal before interactive card and list
+        # probes. Display continues to use the latest stop at read time.
+        stop = None if display else restart._revision()
         catalogue = rows._snapshot()
         if search_list is None:
             window, row, index = selection.return_focus(rows)
@@ -114,12 +141,12 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
             key, kind = search_list, 'all'
             page, expected = catalogue._containing_page(key, title)
         if title.kind != ('movie' if episode is None else 'show'):
-            return _UNAVAILABLE
+            return None
         header = next(item for item in rows.home() if item.id == key)
         namespace, version, pins = home._store.load()
         if (version != revision or [_digest(namespace, header), True] not in pins
                 or not restart._owns(account, generation)):
-            return _UNAVAILABLE
+            return None
 
         def current():
             return (same_profile() and rows.revision is selection._revision and home._revision == revision
@@ -128,7 +155,7 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
                     and _grant(grant, identity, generation)['fixture'] == fixture)
 
         if not current():
-            return _UNAVAILABLE
+            return None
         ref = _resolve(snapshot, account, key)
         result = read_list(ref)
         guard = result['guard']
@@ -137,57 +164,79 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
             return (restart._owns(account, generation) and _resolve(snapshot, account, key) == ref
                     and current() and tuple(card[:2] for card in _cards(result, kind, page)) == expected)
 
+        def guarded():
+            return result['guard'] is guard and guard() is None and result['guard'] is guard and retained()
+
         def accessible():
             # A Home probe can disconnect Video without editing the pin.
             # Recheck the original local library guard after that probe.
-            return (guard() is None and catalogue.current() and result['guard'] is guard
-                    and guard() is None and result['guard'] is guard and retained())
+            return guard() is None and catalogue.current() and guarded()
+
+        series_check = None
 
         def authorized():
+            nonlocal series_check
             if episode is None:
                 return accessible()
             # Recheck the retained series after the last interactive guard.
             # A replacement at the same season and number is a different stop.
-            return (episode.identity(rows, selection, final_check=accessible) == identity
-                    and episode._episode is chosen)
+            checked = episode._checked_identity(rows, selection, final_check=accessible)
+            if checked is None:
+                return False
+            actual, series_check = checked
+            return actual == identity and episode._episode is chosen
 
         def activity():
             # Validate both probes independently. A malformed value can
             # compare equal to valid evidence (for example 1 and True).
             media = ResumeView(account, fixture, edition, duration, None, None)
-            evidence = restart_view(media, read_trakt(), identity, generation,
-                                    episode_id if episode is not None else None, as_of)
+            evidence = restart_view(media, read_trakt(), identity, generation, episode_id, as_of)
             if evidence is None:
                 raise ValueError('invalid_activity')
             return evidence.trakt, evidence.trakt_completion
 
-        stop = restart._revision()
-        if stop is None or not authorized():
-            return _UNAVAILABLE
+        if display:
+            stop = restart._revision()
+        if stop is None or not authorized() or not display and restart._revision() != stop:
+            return None
         options = {} if episode is None else dict(episode_id=episode_id)
-        if read_trakt is not None:
+        if not display or read_trakt is not None:
             options['include_completion'] = True
         local = restart.read(account, generation, identity.copy(), fixture, edition, **options)
         if local is None or not current():
-            return _UNAVAILABLE
+            return None
         trakt, completion = None, None
         if read_trakt is not None:
             if not authorized() or restart._revision() != stop:
-                return _UNAVAILABLE
+                return None
             trakt, completion = activity()
         progress = ProgressSnapshot(account, generation, identity, edition, duration, as_of, local=local,
                                     trakt=trakt, trakt_completion=completion)
-        if search_list is None:
+        if not display or search_list is None:
             view = progress_for(catalogue, title, progress)
         else:
             view = search_panel(rows, selection, progress, episode=episode)
         if not authorized() or restart._revision() != stop:
-            return _UNAVAILABLE
-        if read_trakt is not None and (activity() != (trakt, completion) or not retained()
-                                       or restart._revision() != stop):
-            return _UNAVAILABLE
-        return view
+            return None
+        if read_trakt is not None:
+            # Display readers are pure. Startup must also recheck the
+            # selected episode and Video guard after the last observation.
+            check = retained if display else authorized
+            if activity() != (trakt, completion) or not check() or restart._revision() != stop:
+                return None
+        if display:
+            return view
+        if view.state == 'unavailable':
+            return None
+
+        def final_check():
+            # The recorder's shutdown probe can pump a withdrawal. Use only
+            # retained data and pure profile, list and journal checks here.
+            try:
+                return guarded() and restart._revision() == stop and (episode is None or series_check())
+            except Exception:
+                return False
+
+        return progress, fixture, episode_id, (stamp, stop), final_check
     except Exception:
-        return _UNAVAILABLE
-    finally:
-        rows._dialog_lock.release()
+        return None

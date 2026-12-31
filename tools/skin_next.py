@@ -50,19 +50,22 @@ def choose_next(rows, details, read, confirm):
         if confirm(panel) is not True:
             return None
 
-        def still_next(rows, details, read, episode, final_check):
+        def still_next(rows, details, read, episode):
             nonlocal as_of
             fresh = _offer(rows, details, read)
             if fresh is None:
-                return False
+                return None
             title, view, _ = fresh
             if view.as_of < as_of or _pair(view) != (completed, episode):
-                return False
+                return None
             as_of = view.as_of
-            # The last shutdown or card probe may correct the retained series.
-            # Reconcile locally, with no reader or account callback after it.
-            return (final_check is None or final_check() is True
-                    and _project(title, view).state == 'next' and _pair(view) == (completed, episode))
+
+            def retained():
+                # The last shutdown or card probe may correct the retained series.
+                # Reconcile locally, with no reader or account callback after it.
+                return _project(title, view).state == 'next' and _pair(view) == (completed, episode)
+
+            return retained
 
         return _bind_episode(rows, details, read, successor, still_next)
     except Exception:

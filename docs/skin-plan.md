@@ -1011,3 +1011,29 @@ local series reads. A separate traced pass peaked at 927,896 bytes
 with mutable rows and 463,256 bytes with the index, excluding the original
 fixture. The index keeps the prepared options until withdrawal or refresh.
 These figures exclude user input, rendering, hardware and service calls.
+
+### Choose a saved start
+
+[Home and Search journeys](../tests/test_skin_saved_startup.py) now
+reopen the saved Video stop after an explicit local source choice and
+the first recorded AV start. Search requires one named saved pin.
+An episode also needs its original airing and identifier. The card's
+progress label never supplies an offset. The viewer can choose a position,
+start over or cancel. A different cut requires confirmation. A later
+independent sample must match the decision. No choice issues a seek,
+starts playback or edits the stop. Return restores the page or query.
+
+For an offline timing check, create a fresh SavedStartupTests fixture per
+visit. Open a later Home page or a Search series, start the recording and
+reset the list counter. Time decide with row zero or Back, then time land
+at 127 seconds separately after row zero. Stop and verify focus. After
+two warmups, 11 visits per case gave these host medians in milliseconds.
+
+| Case | Back | Choose resume | Verify sample |
+|---|---:|---:|---:|
+| Home movie on page two | 25.1 | 41.7 | 17.3 |
+| Search episode | 27.6 | 42.1 | 20.0 |
+
+Back read one local list once. Resume read that list twice and landing
+once more, with zero service requests. These figures include file checks
+and synthetic callbacks. They exclude viewer time, Kodi and rendering.

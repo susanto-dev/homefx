@@ -118,6 +118,8 @@ def observe_landing(source, callbacks, at_ns):
     try:
         current = source._recording_guard(callbacks)
         return (source._menu.observe_local_landing(callbacks, at_ns)
-                and current is not None and current() and callbacks.sequence == 2)
+                and current is not None and current()
+                and (source._saved_guard is None or source._saved_guard())
+                and callbacks.sequence == 2)
     finally:
         source._lock.release()

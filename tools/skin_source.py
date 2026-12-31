@@ -57,6 +57,8 @@ class SkinSource:
         self._scope = rows._snapshot()._scope
         self._lock = rows._dialog_lock
         self._return = None
+        self._episode = None
+        self._saved_guard = None
         self._track_catalogue = None
         if track_fixtures is not None:
             if tracks is not None:
@@ -302,6 +304,8 @@ class SkinSource:
                         self._track_target = target if recorder.tracks else None
                     elif self._track_target is None:
                         self._track_target = target
+                self._saved_guard = None
+                self._episode = identity if type(identity) is EpisodeChoice else None
                 self._return = handle, selection
             return status
         except Exception:
@@ -323,6 +327,8 @@ class SkinSource:
                 return None
             _, selected = self._return
             self._return = None
+            self._episode = None
+            self._saved_guard = None
             if self._cancelled() is False:
                 return selected.return_focus(self._rows)
         except Exception:
