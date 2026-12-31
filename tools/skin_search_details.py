@@ -27,6 +27,17 @@ class SearchPanel:
 _UNAVAILABLE = SearchPanel('unavailable')
 
 
+def _listing_description(info):
+    """Format one guarded Home or Search selection for plain display."""
+    if type(info) is not ListingInfo:
+        return ''
+    overview = info.overview
+    row = dict(trakt_rating=info.rating, trakt_votes=info.votes)
+    if type(overview) is str and len(overview) <= 4096 and overview.strip():
+        row['overview'] = overview
+    return _plain(_description(row))
+
+
 def search_panel(rows, selection, snapshot=None, *, episode=None):
     """A series can show progress without granting a source action for that episode."""
     if (type(rows) is not HomeRows or type(selection) is not SearchDetails
@@ -36,15 +47,7 @@ def search_panel(rows, selection, snapshot=None, *, episode=None):
         request = _request(snapshot)
         result, index = selection.return_focus(rows)
         title = Title(*result.cards[index])
-        # Format only the current result from the fresh, scoped projection.
-        info = result._items[index].info
-        description = ''
-        if type(info) is ListingInfo:
-            overview = info.overview
-            row = dict(trakt_rating=info.rating, trakt_votes=info.votes)
-            if type(overview) is str and len(overview) <= 4096 and overview.strip():
-                row['overview'] = overview
-            description = _plain(_description(row))
+        description = _listing_description(result._items[index].info)
         view = None
 
         def project():

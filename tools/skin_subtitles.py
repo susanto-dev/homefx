@@ -1,7 +1,9 @@
-"""Manual subtitle dialog rehearsal for the Home skin's local recorder."""
+"""Manual subtitle choices for the Home and Search local recorder."""
 from dataclasses import dataclass
 
+from tools.native_tracks import _snapshot
 from tools.skin_source import SkinSource
+from tools.widget_subtitles import TrackRecorder, _bound
 
 
 @dataclass(frozen=True, slots=True)
@@ -10,7 +12,7 @@ class SubtitleView:
     message: str = ''
 
 
-# Leave the search, credentials, track selection and timing with Kodi.
+# Leave external search, credentials and timing with Kodi.
 # No message for Back or lost focus, especially over a different title.
 _MESSAGES = {
     'selected': 'Check subtitle language and timing in Kodi.',
@@ -20,6 +22,84 @@ _MESSAGES = {
     'throttled': 'The subtitle service is limiting requests. Try again later.',
     'unavailable': 'Subtitle search is unavailable. Check the subtitle service in Kodi.',
 }
+
+
+def select_subtitle(source, callbacks, picker, *, requested, preferred=None):
+    """Offer numbered embedded tracks on the original local recording only.
+
+    The picker returns a zero-based index or -1 for Back. A recorded request
+    cannot prove which track is visible. Never open external search here.
+    """
+    if requested is not True:
+        return SubtitleView('ignored')
+    if type(source) is not SkinSource:
+        return SubtitleView('stale')
+    if not source._lock.acquire(blocking=False):
+        return SubtitleView('busy')
+    try:
+        current = source._recording_guard(callbacks)
+        if current is None or not current():
+            return SubtitleView('stale')
+        if type(source._recorder) is not TrackRecorder or not callable(picker):
+            return SubtitleView('unavailable')
+        # Use the handoff reservation while supplying the native control's
+        # extra card guard and one-use recording hook.
+        menu = source._menu
+        if not menu._lock.acquire(blocking=False):
+            return SubtitleView('busy')
+        try:
+            return _choose_track(source, callbacks, current, picker, preferred)
+        finally:
+            menu._lock.release()
+    except Exception:
+        return SubtitleView('unavailable')
+    finally:
+        source._lock.release()
+
+
+def _choose_track(source, callbacks, current, picker, preferred):
+    selection = callbacks._selection
+    target = selection._identity.copy(), selection._selected._fixture
+    if source._track_target != target:
+        return SubtitleView('unavailable')
+    player = source._recorder
+    controls = source._menu._local.controls
+    streams = _snapshot(player.tracks)
+    requests = player.selected
+    recorded = False
+
+    def attached():
+        # The final profile or cancellation probe may withdraw a stream.
+        return (current() and source._menu._local.controls is controls
+                and controls._selection is selection and source._track_target == target
+                and (selection._identity, selection._selected._fixture) == target and _bound(player)
+                and player.selected is requests and _snapshot(player.tracks) == streams)
+
+    def prepare(choice):
+        if player._accept is not None:
+            return False
+
+        def accept(index):
+            nonlocal recorded
+            # Only the append shares a lock with terminal capture.
+            recorded = type(index) is int and index == choice and callbacks._record_subtitle(requests, index)
+            return recorded
+
+        player._accept = accept
+        return True
+
+    try:
+        if not attached():
+            return SubtitleView('stale')
+        result = controls.select_subtitle(picker, requested=True, preferred=preferred,
+                                          guard=attached, prepare=prepare)
+        if not attached() or result == 'uncertain':
+            return SubtitleView('uncertain' if recorded else 'stale')
+        return SubtitleView(result)
+    except Exception:
+        return SubtitleView('uncertain' if recorded else 'stale')
+    finally:
+        player._accept = None
 
 
 def search_subtitles(source, callbacks, open_dialog, *, requested):

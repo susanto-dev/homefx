@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError, _identifier
-from tools.skin_view import HomeWindow, VisibleRow, home_window
+from tools.skin_view import HomeWindow, VisibleRow, _home_window
 
 
 def _only_index(indices):
@@ -30,17 +30,23 @@ class CardDetails:
 
     def return_focus(self, rows):
         """Return the fresh window and zero-based row and card indices, or fail closed."""
+        focus, _ = self._resolve(rows)
+        return focus
+
+    def _resolve(self, rows, *, include_info=False):
         if (type(rows) is not HomeRows or rows.revision is not self._revision
                 or not _identifier(self._row_id) or not _identifier(self._title_id)
                 or type(self._kind) is not str or self._kind not in ('movie', 'show')):
             raise PlaylistError('selection_lost')
-        window = home_window(rows, self._control, first=self._first, count=self._count, page=self._page)
+        selected = (self._row_id, self._kind, self._title_id) if include_info else None
+        window, info = _home_window(rows, self._control, first=self._first, count=self._count,
+                                    page=self._page, selected=selected)
         if window.state != 'ready' or window.revision is not self._revision:
             raise PlaylistError('selection_lost')
         row = _only_index(i for i, item in enumerate(window.rows) if item.list_id == self._row_id)
         card = _only_index(i for i, (kind, key, _) in enumerate(window.rows[row].cards)
                            if (kind, key) == (self._kind, self._title_id))
-        return window, row, card
+        return (window, row, card), info
 
     def card(self, rows):
         """Return only the current sanitized (kind, ID, title) tuple."""
