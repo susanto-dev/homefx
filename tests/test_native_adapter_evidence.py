@@ -20,7 +20,7 @@ NS = 1_000_000_000
 
 class AdapterEvidenceTests(unittest.TestCase):
     def setUp(self):
-        self.generation = 4
+        self.owner = Mock(return_value=4)
         self.record = Mock(return_value=None)
         self.position = Mock(return_value=0)
         self.adapter = self.recorder()
@@ -34,7 +34,7 @@ class AdapterEvidenceTests(unittest.TestCase):
         self.read = Mock(return_value=ResumeView('synthetic-a', FIXTURE, 'cut', 100, None, remote))
 
     def recorder(self):
-        return RecordingAdapter(4, lambda: False, lambda: self.generation, record=self.record,
+        return RecordingAdapter(4, lambda: False, self.owner, record=self.record,
                                 playing_file=lambda: FIXTURE, position=self.position, duration=lambda: 100,
                                 resume_account='synthetic-a')
 
@@ -141,6 +141,128 @@ class AdapterEvidenceTests(unittest.TestCase):
             self.assertEqual(self.adapter.sample(origins=self.tags, at_ns=90 * NS, seek=True), result)
             self.measure(95, 100)
             self.unverified()
+
+    def test_seek_queued_after_start_closes_resume_before_delivery_and_waits_for_landing(self):
+        self.tags = self.choose(self.adapter)
+        start = self.adapter.capture('onAVStarted', origins=self.tags, at_ns=0)
+        seek = self.adapter.capture('onPlayBackSeek', origins=self.tags)
+        self.assertEqual(start(), EventResult.ACCEPTED)
+        self.assertEqual(self.decide(0), ('stale', None))
+        self.read.assert_not_called()
+        self.assertEqual(self.adapter.sample(origins=self.tags, at_ns=NS), EventResult.STALE)
+        self.position.assert_not_called()
+        self.assertEqual(seek(), EventResult.ACCEPTED)
+        self.assertEqual(self.decide(0), ('stale', None))
+        self.measure(70, 10)
+        self.event('onPlayBackStopped')
+        self.assertEqual(self.session.current.stopped_bookmark()['position'], 70)
+
+    def test_seek_delivered_ahead_of_queued_start_cannot_supply_av_evidence(self):
+        self.tags = self.choose(self.adapter)
+        start = self.adapter.capture('onAVStarted', origins=self.tags, at_ns=0)
+        self.event('onPlayBackSeek')
+        self.assertEqual(self.adapter.sample(origins=self.tags, at_ns=NS), EventResult.STALE)
+        self.position.assert_not_called()
+        self.assertEqual(start(), EventResult.ACCEPTED)
+        self.assertEqual(self.decide(0), ('stale', None))
+        self.read.assert_not_called()
+        self.measure(10, 2)
+        self.event('onPlayBackStopped')
+        self.assertEqual(self.session.current.stopped_bookmark()['position'], 10)
+
+    def test_seek_captured_before_any_start_cannot_cancel_later_resume(self):
+        self.tags = self.choose(self.adapter)
+        early = self.adapter.capture('onPlayBackSeek', origins=self.tags)
+        self.event('onAVStarted', 0)
+        self.assertEqual(early(), EventResult.STALE)
+        self.assertEqual(self.decide(0), ('resume', 25))
+
+    def test_tagged_forward_seek_excludes_skipped_time_even_after_a_long_gap(self):
+        self.start()
+        self.measure(0, 0)
+        self.event('onPlayBackSeek')
+        self.measure(85, 90)
+        self.measure(95, 100)
+        self.unverified()
+
+    def test_paused_rewind_can_recover_coverage_after_rewatching(self):
+        self.start()
+        self.measure(0, 0)
+        self.measure(20, 20)
+        self.event('onPlayBackPaused', 20 * NS)
+        self.event('onPlayBackSeek')
+        self.measure(5, 21)
+        self.event('onPlayBackResumed', 30 * NS)
+        self.measure(95, 120)
+        self.event('onPlayBackStopped')
+        self.assertEqual(self.episode.stopped_bookmark()['position'], 95)
+        self.assertEqual(self.offer(), ('watched', False))
+
+    def test_stop_before_seek_landing_retires_old_bookmark_and_completion(self):
+        self.start()
+        self.measure(0, 0)
+        self.measure(95, 95)
+        delayed = self.adapter.capture('onPlayBackSeek', origins=self.tags)
+        self.event('onPlayBackStopped')
+        self.assertIsNone(self.episode.stopped_bookmark())
+        self.assertEqual(self.offer(), ('unverified', False))
+        self.reply.assert_not_called()
+        self.start()
+        self.assertEqual(delayed(), EventResult.STALE)
+        self.measure(0, 0)
+        self.measure(95, 95)
+        self.event('onPlayBackStopped')
+        self.assertEqual(self.offer(), ('watched', False))
+
+    def test_newest_seek_owns_landing_and_interrupts_a_timer_pair(self):
+        self.start()
+        self.measure(0, 0)
+        pending = []
+
+        def scrub():
+            for _ in range(2):
+                pending.append(self.adapter.capture('onPlayBackSeek', origins=self.tags))
+            return 30
+
+        self.position.side_effect = scrub
+        self.assertEqual(self.adapter.sample(origins=self.tags, at_ns=30 * NS), EventResult.STALE)
+        self.position.side_effect = None
+        self.position.reset_mock()
+        self.assertEqual(pending[0](), EventResult.STALE)
+        self.assertEqual(self.adapter.sample(origins=self.tags, at_ns=31 * NS), EventResult.STALE)
+        self.position.assert_not_called()
+        self.assertEqual(pending[1](), EventResult.ACCEPTED)
+        self.measure(60, 32)
+        self.event('onPlayBackStopped')
+        self.assertEqual(self.episode.stopped_bookmark()['position'], 60)
+
+    def test_seek_during_ownership_probe_waits_for_new_readings(self):
+        self.start()
+        pending = []
+
+        def owner():
+            if not pending:
+                pending.append(self.adapter.capture('onPlayBackSeek', origins=self.tags))
+            return 4
+
+        self.owner.side_effect = owner
+        self.assertEqual(self.adapter.sample(origins=self.tags, at_ns=NS), EventResult.STALE)
+        self.position.assert_not_called()
+        self.assertEqual(pending[0](), EventResult.ACCEPTED)
+        self.measure(25, 2)
+        self.event('onPlayBackStopped')
+        self.assertEqual(self.episode.stopped_bookmark()['position'], 25)
+
+    def test_manual_scrub_cannot_prove_a_pending_resume_even_at_identical_offset(self):
+        self.start()
+        self.assertEqual(self.decide(0), ('resume', 25))
+        self.position.return_value = 25
+        self.event('onPlayBackSeek')
+        self.assertFalse(self.adapter.observe_landing(NS, origins=self.tags))
+        self.position.assert_not_called()
+        self.measure(25, 2)
+        self.event('onPlayBackStopped')
+        self.assertEqual(self.episode.stopped_bookmark()['position'], 25)
 
     def test_paused_time_cannot_cover_a_jump(self):
         self.start()

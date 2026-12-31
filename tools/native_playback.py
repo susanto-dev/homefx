@@ -19,7 +19,7 @@ _ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
 if _ADDON not in sys.path:
     sys.path.insert(0, _ADDON)
 from resources.lib.playback import PlaybackResult, _metadata
-from resources.lib.playback_events import EventError, EventResult, PlaybackEvents, _integer
+from resources.lib.playback_events import EventError, EventResult, Observation, PlaybackEvents, _integer
 
 
 def _check_fixture(fixture):
@@ -233,6 +233,7 @@ class LocalSelection:
         self._offered = set()
         self._resume_closed = False
         self._seeking = False
+        self._pending_seek = None
         self._terminal_captured = False
         self._finished = False
 
@@ -370,7 +371,11 @@ class LocalSelection:
         return result
 
     def snapshot(self):
-        return self._selected.snapshot() if self._selected is not None else None
+        sample = self._selected.snapshot() if self._selected is not None else None
+        # Never offer the position from before a scrub as the final stop.
+        if self._pending_seek is not None and sample.state in ('stopped', 'ended'):
+            return Observation(sample.state)
+        return sample
 
     def _attached(self):
         # Standalone selections have no session. Retained UI and callback

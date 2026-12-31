@@ -2,26 +2,76 @@
 
 31 December 2026 · [Sprint baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
-**63.31% estimated engineering progress across 41 items.** The next device
+**63.56% estimated engineering progress across 41 items.** The next device
 milestone is one saved widget row that survives restart. Native playback
 starts with one authorized local movie and one aired episode. Neither
 milestone needs the optional HomeFX skin or a provider account.
 
 | Area | Items | Mean progress | Remaining engineer-hours |
 |---|---:|---:|---:|
-| [Browsing and personal library](#browsing-and-personal-library) | 11 | 70% | 63–116 including skin |
+| [Browsing and personal library](#browsing-and-personal-library) | 11 | 70% | 63–115 including skin |
 | [Trakt and account data](#trakt-and-account-data) | 8 | 65% | 25–43 |
 | [Real-Debrid](#real-debrid) | 6 | 47% | 22–37 |
-| [Sources and playback](#sources-and-playback) | 6 | 52% | 25–44 |
+| [Sources and playback](#sources-and-playback) | 6 | 53% | 25–42 |
 | [Distribution, quality and governance](#distribution-quality-and-governance) | 10 | 72% | 21–40 |
-| [Optional skin](#optional-skin) | 9 under B10 | 51% | 38–72 |
-| **All work counting B10 once** | **41** | **63%** | **156–280** |
+| [Optional skin](#optional-skin) | 9 under B10 | 51% | 38–71 |
+| **All work counting B10 once** | **41** | **64%** | **156–277** |
 
-Allow **118–208 hours** outside the skin and **38–72 hours** for the
+Allow **118–206 hours** outside the skin and **38–71 hours** for the
 skin. Together that is roughly **20–35 eight-hour days** for one engineer.
 This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
+
+### Saved startup
+
+[Choose a saved start](skin-plan.md#choose-a-saved-start) now connects
+a Home or Search recording to the private Video stop, explicit choice,
+independent sample and return. Back needs one local list read. S04 moves
+from 70% to 75% and 4–8 to 4–7 hours. The adapter still needs device checks.
+The skin totals 460 points across nine items, moving from 50.56% to 51.11%.
+Overall progress moves from 63.55% to 63.56% (64% rounded). S04 reaches
+18–32 hours. P06 still determines the 35–62 hour path through S07 and S09.
+
+### Seek and restart evidence
+
+[Separate a manual seek from a measured landing](#manual-seeks-and-saved-activity).
+P03 moves from 60% to 65% after covering paused rewinds, delayed callbacks
+and stop before landing. P05 also moves from 60% to 65% after comparing
+a saved local position with a separate Trakt pause and completion across
+Video, Home and Search. Both use fabricated evidence.
+The [long-season comparison](skin-plan.md#reuse-a-validated-episode-list)
+reuses validated options through recording while preserving all nine
+local series reads. This does not remove any device checks.
+
+Allow one fewer hour at the high end for each item. P03 shortens the
+local rehearsal path. P05 shortens the full path to 35–62 hours because
+the history branch still reaches P05 later. Overall progress moves from
+63.31% to 63.55%, with 156–278 hours remaining. Real callback attribution,
+device timing and service permissions remain open.
+
+### Manual seeks and saved activity
+
+The [tagged recorder](../tests/test_native_adapter_evidence.py) accepts
+a manual seek notification only for one identified recording. Its target
+cannot prove the new position. Wait for delivery and then use the next
+independent timer pair as a landing. A second scrub replaces the previous
+pending one. Never credit the skipped interval. Stopping before a measured
+landing withholds the old pause. A manual seek cannot verify a pending
+resume even if the reported position matches.
+
+On [saved Video restart](../tests/test_restart_progress.py), a fixture
+can now supply both a verified Trakt pause and an independently confirmed
+completion. Require the exact episode ID for the pair. Compare both with
+the local record under R9C. A newer completion retires an older pause.
+A later rewatch can provide a new position. Keep ambiguous clocks visible
+as a choice and recheck the evidence before accepting a landing.
+
+[Home and Search](../tests/test_skin_saved_search.py) use the same comparison
+for saved labels. Changing even the older record during the check withdraws
+the label. The display cannot initiate playback, authorize a seek or change
+the checkpoint. This remains a synchronous rehearsal with fabricated
+records. It does not establish Kodi callback attribution or service access.
 
 ### Focused artwork rehearsal
 
@@ -782,13 +832,13 @@ below are elapsed working time under those assumptions, excluding waits.
 | Milestone | Longest chain of remaining checks | Hours |
 |---|---|---:|
 | Widget restart and timing | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → T07 → Q04 | 19–32 |
-| Local movie and episode | Q01 → R02 → R01 → B01 → P03 → P04 | 16–28 |
-| Conditional provider trial | Q01 → R02 → R01 → B01 → P03 → P04 → D06 | 21–37 |
-| Reporting through Next | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 | 27–47 |
+| Local movie and episode | Q01 → R02 → R01 → B01 → P03 → P04 | 16–27 |
+| Conditional provider trial | Q01 → R02 → R01 → B01 → P03 → P04 → D06 | 21–36 |
+| Reporting through Next | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 | 27–46 |
 | Conditional public access review | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → T07 → Q04 → T08 | 22–38 |
-| Search controls and guarded results | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → B07 → S04 | 18–33 |
-| Search through playback and return | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 | 31–55 |
-| Full scope including skin | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 → S09 | 35–63 |
+| Search controls and guarded results | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → B07 → S04 | 18–32 |
+| Search through playback and return | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 | 31–54 |
+| Full scope including skin | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 → S09 | 35–62 |
 
 **Search to playback.** B07 now explicitly feeds S04. Search can be
 rehearsed separately while the full interaction waits for the S04 adapter,
@@ -858,7 +908,7 @@ owner choices in [decisions](decisions.md).
 | B07 Title search | 75% | 2–4 | B02 | B08, S04 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
 | B08 Similar movies | 70% | 2–3 | B07 | — | **Built** · Related movie lookup | Check relevance, entitlement and Back on TV. |
 | B09 Dates and sorting | 75% | 2–3 | B02 | — | **Built** · UTC filters for missing and upcoming dates | Check inclusive day 30 and missing dates. Keep regional rules open. |
-| B10 Home layout | 51% | 38–72 subtotal | S09 | — | **Offline** · Existing Kodi widgets first. Optional original four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
+| B10 Home layout | 51% | 38–71 subtotal | S09 | — | **Offline** · Existing Kodi widgets first. Optional original four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
 | B11 Episode calendar | 70% | 2–4 | T05 | — | **Built** · Personal and selected-show views | Compare coverage, dates, entitlement and focus on TV. |
 
 ## Trakt and account data
@@ -897,9 +947,9 @@ owner choices in [decisions](decisions.md).
 |---|---:|---:|---|---|---|---|
 | P01 Personal sources | 60% | 4–7 | — | P03 | **Offline** · Measured reader waits and cancellation before title disclosure | Verify authorized local input and measured waits. Errors block automatic search. External sources remain gated. |
 | P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
-| P03 Native callbacks | 60% | 6–10 | P01, B01 | P02, P04 | **Offline** · Tagged callbacks and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
+| P03 Native callbacks | 65% | 6–9 | P01, B01 | P02, P04 | **Offline** · [Tagged manual seeks](#seek-and-restart-evidence) and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
 | P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · Subtitle, seek and stop choices tied to the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
-| P05 Resume and reporting | 60% | 4–8 | P04, B06 | P06 | **Offline** · Separate title pauses, measured coverage and completion through Next | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
+| P05 Resume and reporting | 65% | 4–7 | P04, B06 | P06 | **Offline** · [Saved pauses and completions](#seek-and-restart-evidence), measured coverage and Next | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
 | P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · Successor, series revision and original play method checked through dispatch | Check verified completion, seek-only stop, cancellation and failure before Next. |
 
 ## Distribution, quality and governance
@@ -928,7 +978,7 @@ owner choices in [decisions](decisions.md).
 | S01 Four-tab layout | 65% | 5–10 | — | S04 | **Offline** · Static 1080p XML and [remote model](skin-plan.md#move-between-four-tabs) | Verify Kodi rendering, safe areas, remote navigation and Back. |
 | S02 Playlist catalogue | 55% | 3–5 | — | S03, S04, S05 | **Offline** · Synthetic visibility and preview cases | Verify Trakt IDs, permissions, pagination and limits. |
 | S03 Row controls | 75% | 2–4 | S02 | S04 | **Offline** · [Filter visible pins](skin-plan.md#limit-home-and-search-work), reorder and restart | Check persistence and isolation on actual device storage. |
-| S04 Video adapter | 70% | 4–8 | B07, S01, S02, S03 | S05, S06, S07, S08 | **Offline** · [Remote folder return](skin-plan.md#open-one-distant-home-row) and [saved movie pause](skin-plan.md#show-a-saved-movie-pause) | Verify loading, denial, revocation and Back on Kodi. |
+| S04 Video adapter | 75% | 4–7 | B07, S01, S02, S03 | S05, S06, S07, S08 | **Offline** · [Remote folder return](skin-plan.md#open-one-distant-home-row) and [saved startup](skin-plan.md#choose-a-saved-start) | Verify loading, denial, revocation and Back on Kodi. |
 | S05 Discovery and refresh | 50% | 3–6 | S02, S04 | S09 | **Offline** · Saved refresh prunes withdrawals independently of pending edits | Verify public URLs, private refresh and revoked access with consent. |
 | S06 Performance and artwork | 60% | 6–11 | S04 | S09 | **Offline** · [Focused swatches](skin-plan.md#keep-artwork-inside-the-focused-row) and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
 | S07 Details and return | 80% | 4–8 | S04, P06, D06 | S09 | **Offline** · [Rich details and page return](skin-plan.md#reach-a-distant-result), confirmed Next and [scoped source choice](skin-plan.md#limit-home-and-search-work) | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |

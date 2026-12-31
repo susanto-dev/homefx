@@ -1,11 +1,12 @@
 """Explicit regular-episode choices for a synthetic Home or Search show card."""
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from weakref import ref
 
 from tools.native_series import _identity
 from tools.skin_details import CardDetails
 from tools.skin_home import HomeRows
-from tools.skin_playlists import _identifier
+from tools.skin_playlists import _identifier, _scope
 from tools.skin_unified_search import SearchDetails
 from resources.lib import trakt_views
 
@@ -17,6 +18,63 @@ class SeriesSnapshot:
     generation: int
     as_of: datetime
     series: list
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _EpisodeRevision:
+    owner: object
+    account: str
+    generation: int
+    show: int
+    as_of: datetime
+    options: tuple
+
+    def __reduce__(self):
+        raise TypeError('private_series')
+
+
+class EpisodeIndex:
+    """One local, replace-only series source for explicit episode selection.
+
+    Publish a complete synthetic snapshot on refresh. Never use this with
+    in-place updates. The index owns detached options, not the input list.
+    Failed refreshes withdraw the published revision, including during a
+    card or cancellation callback. Use the ordinary reader for mutable data.
+    """
+
+    def __init__(self, account, generation, show):
+        if not _scope(account, generation) or not _identifier(show):
+            raise ValueError('invalid_series_scope')
+        self._scope = account, generation, show
+        self._latest = self._revision = None
+
+    def __reduce__(self):
+        raise TypeError('private_series')
+
+    def __call__(self):
+        return self._revision
+
+    def withdraw(self):
+        self._revision = None
+
+    def publish(self, view):
+        self.withdraw()
+        account, generation, show = self._scope
+        if (type(view) is not SeriesSnapshot or not _scope(view.account, view.generation)
+                or (view.account, view.generation) != (account, generation)
+                or type(view.as_of) is not datetime or view.as_of.tzinfo is not timezone.utc
+                or type(view.series) is not list
+                or self._latest is not None and view.as_of < self._latest):
+            return False
+        try:
+            options = tuple(sorted(_episodes(view, show)))
+        except Exception:
+            return False
+        if not options:
+            return False
+        self._latest = view.as_of
+        self._revision = _EpisodeRevision(ref(self), account, generation, show, view.as_of, options)
+        return True
 
 
 def _valid_airing(item, as_of):
@@ -34,8 +92,9 @@ def _read_series(rows, details, read):
     if kind != 'show':
         return None
     view = read()
-    if (type(view) is not SeriesSnapshot or type(view.as_of) is not datetime
-            or view.as_of.tzinfo is not timezone.utc or type(view.series) is not list
+    if (type(view) not in (SeriesSnapshot, _EpisodeRevision) or type(view.as_of) is not datetime
+            or view.as_of.tzinfo is not timezone.utc
+            or type(view) is SeriesSnapshot and type(view.series) is not list
             or not rows._read(lambda source: source.belongs_to(view.account, view.generation))):
         return None
     # Reading series or probing the profile may withdraw the original card.
@@ -49,6 +108,9 @@ def _option(item):
 
 def _episodes(view, show):
     """Validate the whole series before projecting any selectable labels."""
+    if type(view) is _EpisodeRevision:
+        owner = view.owner()
+        return view.options if owner is not None and owner() is view and view.show == show else ()
     if view is None or len(view.series) > 5000:
         return ()
     for item in view.series:
@@ -82,14 +144,27 @@ class EpisodeChoice:
 
     def identity(self, rows, details, *, final_check=None):
         """Return detached playback metadata only while the exact choice remains valid."""
+        result = self._checked_identity(rows, details, final_check=final_check)
+        return result[0] if result is not None else None
+
+    def _checked_identity(self, rows, details, *, final_check):
+        """Also expose the retained snapshot check for a late local veto."""
         if (type(rows) is not HomeRows or details is not self._details
                 or self._checking or self._read is None):
             return None
         self._checking = True
         try:
-            if self._verify(rows, details, self._read, self._episode, final_check):
-                season, episode = self._episode[:2]
-                return _identity(dict(show_id=details._title_id, season=season, episode=episode))
+            read, chosen = self._read, self._episode
+            check = self._verify(rows, details, read, chosen)
+            if check is not None and (final_check is None or final_check() is True and check()):
+                season, episode = chosen[:2]
+                identity = _identity(dict(show_id=details._title_id, season=season, episode=episode))
+
+                def retained():
+                    return (not self._checking and self._details is details and self._read is read
+                            and self._episode is chosen and check())
+
+                return identity, retained
         except Exception:  # Omit private fixture errors.
             self._read = None
             return None
@@ -107,13 +182,15 @@ def _bind_episode(rows, details, read, episode, verify):
     return choice if choice.identity(rows, details) is not None else None
 
 
-def _still_listed(rows, details, read, episode, final_check):
+def _still_listed(rows, details, read, episode):
     view = _read_series(rows, details, read)
-    # A late card or cancellation check can change the retained
-    # series. Recheck it locally without invoking the reader again.
-    return (episode in _episodes(view, details._title_id)
-            and (final_check is None or final_check() is True
-                 and episode in _episodes(view, details._title_id)))
+
+    def retained():
+        # A late card or cancellation check can change the retained series.
+        # Recheck it locally without invoking the reader again.
+        return episode in _episodes(view, details._title_id)
+
+    return retained if retained() else None
 
 
 def _season_options(rows, details, read, picker, options):
@@ -165,7 +242,7 @@ def _ordered_reader(read):
     def current():
         nonlocal latest
         view = read()
-        if type(view) is not SeriesSnapshot or latest is not None and view.as_of < latest:
+        if type(view) not in (SeriesSnapshot, _EpisodeRevision) or latest is not None and view.as_of < latest:
             return None
         latest = view.as_of
         return view

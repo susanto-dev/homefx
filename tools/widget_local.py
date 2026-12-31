@@ -8,7 +8,8 @@ from tools.list_origin import ListOrigin
 from tools.local_restart import LocalRestart, _target
 from tools.native_origin import ContinueOrigin
 from tools.native_playback import _blocked_owner
-from tools.resume_choice import Activity, _edition, _utc, recommend
+from tools.restart_progress import restart_view
+from tools.resume_choice import _edition, _utc
 from tools.resume_prompt import ResumeView
 from tools.source_discovery import SourceDiscovery
 from tools.source_handoff import LocalFixture
@@ -169,7 +170,7 @@ class WidgetLocal:
     def resume(self, *, edition, duration, as_of, prompt, origins=(), read_trakt=None):
         """Compare a local pause or completion on a fresh recorder. Never seek or write.
 
-        Optional read_trakt is a pure local probe of fabricated Activity.
+        Optional read_trakt is a pure probe of a fabricated Activity or TraktProgress pair.
         Return None for explicit absence. Never fetch or refresh from this
         probe, including during the final comparison at each stage.
         """
@@ -232,18 +233,13 @@ class WidgetLocal:
                 return False
 
         def media():
-            activity = None
-            if read_trakt is not None:
-                try:
-                    activity = read_trakt()
-                    if activity is not None:
-                        if (type(activity) is not Activity or activity.at is not None and not _utc(activity.at)
-                                or recommend(identity, account, selection._generation, edition, duration,
-                                             as_of=as_of, trakt=activity).state == 'unavailable'):
-                            return None
-                except Exception:
-                    return None
-            return ResumeView(account, fixture, edition, duration, None, activity)
+            current = ResumeView(account, fixture, edition, duration, None, None)
+            if read_trakt is None:
+                return current
+            try:
+                return restart_view(current, read_trakt(), identity, selection._generation, episode_id, as_of)
+            except Exception:
+                return None
 
         def fresh():
             nonlocal view

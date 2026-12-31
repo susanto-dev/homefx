@@ -6,6 +6,8 @@ from unittest.mock import Mock
 import test_local_restart as video
 import test_skin_local_episode as shows
 import test_skin_local_progress as movies
+from tools.restart_progress import TraktProgress
+from tools.resume_choice import Activity
 from tools.skin_episodes import choose_episode
 from tools.skin_local_progress import saved_search_panel
 from tools.skin_playlists import ListingInfo, Title
@@ -189,3 +191,50 @@ class SavedSearchTests(TestCase):
         self.assertEqual(case.read.call_count, 2)
         self.assertEqual(tabs.press('back'), card)
         self.assertIsNone(remote.panel)
+
+    def test_saved_home_and_search_agree_on_rewatch_completion_and_tie(self):
+        self.open()
+        pause = self.case.activity()
+        done = replace(pause, completed=True, position=None)
+        earlier = video.NOW + (movies.LATER - video.NOW) / 2
+        original = self.case.restart._path.read_bytes()
+        for pair, label in (
+                (TraktProgress(pause, replace(done, at=earlier)), 'Resume at 0:40 · Trakt'),
+                (TraktProgress(replace(pause, at=earlier), done), 'Completed'),
+                (TraktProgress(pause, done), 'Choose a resume position')):
+            with self.subTest(label=label):
+                probe = Mock(return_value=pair)
+                self.assertEqual(self.panel(as_of=movies.LATER, read_trakt=probe).progress, label)
+                self.assertEqual(self.case.view(as_of=movies.LATER, read_trakt=probe).label, label)
+                self.assertEqual(probe.call_count, 4)
+                self.assertEqual(self.details.return_focus(self.rows), (self.page, 0))
+        self.assertEqual(self.case.restart._path.read_bytes(), original)
+
+    def test_older_completion_changed_at_final_probe_withdraws_label(self):
+        self.open()
+        pause = self.case.activity()
+        done = replace(pause, at=video.NOW, completed=True, position=None)
+        evidence = TraktProgress(pause, done)
+        changed = replace(evidence, completion=replace(done, at=None))
+        probe = Mock(side_effect=[evidence, changed])
+        self.assertEqual(self.panel(as_of=movies.LATER, read_trakt=probe), DENIED)
+        self.assertEqual(probe.call_count, 2)
+
+    def test_episode_comparison_requires_the_chosen_episode_id_on_both_surfaces(self):
+        self.open(series=True)
+        case = self.case
+        episode = choose_episode(self.rows, self.details, case.series, lambda _: 1)
+        pause = Activity(*case.scope, case.origin.identity, video.CUT, 7200, video.NOW, 40, True)
+        done = replace(pause, at=movies.LATER, completed=True, position=None)
+        selected = episode._episode[2]
+        for key in (selected, selected + 1, True, None):
+            with self.subTest(key=key):
+                probe = Mock(return_value=TraktProgress(pause, done, key))
+                panel = self.panel(episode=episode, as_of=movies.LATER, read_trakt=probe)
+                home = case.view(as_of=movies.LATER, read_trakt=probe)
+                if type(key) is int and key == selected:
+                    self.assertEqual(panel.progress, 'S1E2 · Completed')
+                    self.assertEqual(home.label, panel.progress)
+                else:
+                    self.assertEqual(panel, DENIED)
+                    self.assertEqual(home, shows.DENIED)

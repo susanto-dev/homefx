@@ -1,5 +1,7 @@
 """Share one offline Video recording session across the four-tab rehearsal."""
 
+from tools.skin_playlists import _identifier
+from tools.skin_saved_startup import choose_saved
 from tools.skin_remote import HomeRemote
 from tools.skin_resume import observe_landing
 from tools.skin_search_remote import SearchRemote
@@ -59,6 +61,21 @@ class TabVideo:
             return 'stale', None
         return choose_startup(self._source, handle, started_ns=started_ns, as_of=as_of,
                               read=read, picker=picker, confirm=confirm)
+
+    def saved_startup(self, handle, *, restart, started_ns, as_of, picker, home_scope, snapshot,
+                      read_list, grant, edition, duration, list_id=None, read_trakt=None, confirm=None):
+        """Offer a saved stop on the original local dispatch. Search needs one explicit saved pin."""
+        if not self._current(handle):
+            return 'stale', None
+        if type(self._tabs.active) is SearchRemote:
+            if not _identifier(list_id):
+                return 'stale', None
+        elif list_id is not None:
+            return 'stale', None
+        return choose_saved(self._source, handle, self._tabs._editor, restart, started_ns, as_of,
+                            picker, confirm, grant, home_scope=home_scope, snapshot=snapshot,
+                            read_list=read_list, edition=edition, duration=duration, list_id=list_id,
+                            read_trakt=read_trakt)
 
     def landing(self, handle, at_ns):
         return self._current(handle) and observe_landing(self._source, handle, at_ns)

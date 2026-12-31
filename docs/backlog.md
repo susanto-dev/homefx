@@ -1,8 +1,8 @@
 # Complete project backlog
 
-[63.31% · 41 items · 156–280 h](progress.md)
+[63.56% · 41 items · 156–277 h](progress.md)
 
-[Skin 50.56% · 38–72 h](progress.md#focused-artwork-rehearsal) · [Critical path 35–63 h](progress.md#critical-path)
+[Skin 51.11% · 38–71 h](progress.md#saved-startup) · [Critical path 35–62 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 
@@ -38,7 +38,7 @@ P01 and P03 cover [Video sources](playback-plan.md#personal-sources-from-a-saved
 and [tagged local selection](progress.md#personal-menu-to-local-recording). R4 and R5 cover [Cloud](playback-plan.md#existing-cloud-download-from-video)
 confirmation and return. A [host link](playback-plan.md#supplied-host-link-from-video)
 requires a one-use action. A lost reply blocks resubmission across restart.
-P05 connects [resume](progress.md#tagged-resume-and-return) to
+P05 connects [resume](progress.md#seek-and-restart-evidence) to
 [continuous viewing and Next](progress.md#from-a-recording-to-next)
 offline. Verify landing and callback attribution on TV.
 P03 rejects swapped readers and late samples on Video. Home also checks

@@ -64,7 +64,8 @@ class _Landing:
                     return False
                 local = observed
             fresh = recommend(selection._identity, original.account, selection._generation,
-                              view.edition, view.duration, as_of=as_of, local=local, trakt=view.trakt, review=True)
+                              view.edition, view.duration, as_of=as_of, local=local, trakt=view.trakt, review=True,
+                              trakt_completion=view.trakt_completion)
             if fresh != choice or view != original or selection._sequence != sequence:
                 return False
             event = 'sample' if position is None else 'seek'

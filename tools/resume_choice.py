@@ -46,6 +46,11 @@ def _edition(value):
     return type(value) is str and bool(value.strip()) and len(value) <= 128
 
 
+def _retired(pause, observations, as_of):
+    return _utc(pause.at) and any(item.completed and _utc(item.at) and pause.at < item.at <= as_of
+                                  for _, item in observations)
+
+
 def _review_media(edition, duration, observations, as_of):
     # Do not rescale between cuts or revive a pause superseded by completion.
     media = (('current', 'current', duration),) + tuple(
@@ -55,8 +60,7 @@ def _review_media(edition, duration, observations, as_of):
     for origin, item in observations:
         if item.completed or item.position >= duration:
             continue
-        if any(other.completed and _utc(item.at) and _utc(other.at)
-               and item.at < other.at <= as_of for _, other in observations):
+        if _retired(item, observations, as_of):
             continue
         options.append((origin, item.position))
     if len(options) == 2 and options[0][1] == options[1][1]:
@@ -64,13 +68,15 @@ def _review_media(edition, duration, observations, as_of):
     return ResumeChoice('review_media', tuple(options), media)
 
 
-def recommend(identity, account, generation, edition, duration, *, as_of, local=None, trakt=None, review=False):
+def recommend(identity, account, generation, edition, duration, *, as_of, local=None, trakt=None,
+              review=False, trakt_completion=None):
     """Compare verified observations at a point in time, including intentional rewinds.
 
     None means no observation available from that side. A malformed or foreign
     observation invalidates the comparison. The caller must discard suggestions
     on title, file or account changes. Incompatible editions need a separate
     review before offering any position, even if the offsets happen to match.
+    Supply trakt_completion only alongside a separate verified Trakt pause.
     """
     invalid = ResumeChoice('unavailable')
     title = _title(identity)
@@ -84,7 +90,7 @@ def recommend(identity, account, generation, edition, duration, *, as_of, local=
         return invalid
 
     observations = []
-    for origin, item in (('local', local), ('trakt', trakt)):
+    for origin, item in (('local', local), ('trakt', trakt), ('trakt_completion', trakt_completion)):
         if item is None:
             continue
         if (type(item) is not Activity or item.verified is not True
@@ -101,24 +107,29 @@ def recommend(identity, account, generation, edition, duration, *, as_of, local=
             return invalid
         observations.append((origin, item))
 
+    if trakt_completion is not None and (not trakt_completion.completed or trakt is None or trakt.completed):
+        return invalid
     if not observations:
         return ResumeChoice('empty')
     if any(item.edition != edition or item.duration != duration for _, item in observations):
         if review is True:
             return _review_media(edition, duration, observations, as_of)
         return ResumeChoice('review_media')
-    if len(observations) == 2:
-        if local.position == trakt.position:
-            if local.completed:
-                return ResumeChoice('completed')
-            return ResumeChoice('suggest', (('both', local.position),))
-        if (not _utc(local.at) or not _utc(trakt.at) or local.at == trakt.at
-                or max(local.at, trakt.at) > as_of):
-            return ResumeChoice('ask', tuple((origin, item.position)
-                                             for origin, item in observations if not item.completed))
-        origin, latest = observations[0] if local.at > trakt.at else observations[1]
-    else:
-        origin, latest = observations[0]
-    if latest.completed:
+
+    # A clock can eliminate an older observation only when both are
+    # reliable. Keep unknown and future dates in contention for the picker.
+    def known(item):
+        return _utc(item.at) and item.at <= as_of
+
+    latest = max((item.at for _, item in observations if known(item)), default=None)
+    contenders = [(origin, item) for origin, item in observations if not known(item) or item.at == latest]
+    options = tuple((origin, item.position) for origin, item in contenders if not item.completed)
+    if not options:
         return ResumeChoice('completed')
-    return ResumeChoice('suggest', ((origin, latest.position),))
+    # Keep both timestamps for agreement, unless completion retired one
+    # of the matching pauses before the other was recorded.
+    if (local is not None and trakt is not None and local.position == trakt.position
+            and not any(_retired(item, observations, as_of) for item in (local, trakt))):
+        options = (('both', local.position),)
+    ask = len(options) > 1 or any(item.completed for _, item in contenders)
+    return ResumeChoice('ask' if ask else 'suggest', options)

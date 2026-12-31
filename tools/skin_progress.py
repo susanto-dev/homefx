@@ -27,6 +27,7 @@ class ProgressSnapshot:
     trakt: Activity | None = None
     successor: dict | None = None
     series: list | None = None
+    trakt_completion: Activity | None = None  # Separate evidence for saved Video display.
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -56,7 +57,8 @@ def _project(title, snapshot):
         prefix = _episode(identity) + ' · '
 
     choice = recommend(identity, snapshot.account, snapshot.generation, snapshot.edition,
-                       snapshot.duration, as_of=snapshot.as_of, local=snapshot.local, trakt=snapshot.trakt)
+                       snapshot.duration, as_of=snapshot.as_of, local=snapshot.local, trakt=snapshot.trakt,
+                       trakt_completion=snapshot.trakt_completion)
     if choice.state == 'empty':
         return ProgressView('empty')
     if choice.state == 'ask':

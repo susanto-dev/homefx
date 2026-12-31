@@ -12,7 +12,8 @@ class StartupMenu:
     comparison: tuple[str, ...]
 
 
-_ORIGIN = {'local': 'Local', 'trakt': 'Trakt', 'current': 'Current video'}
+_ORIGIN = {'local': 'Local', 'trakt': 'Trakt', 'current': 'Current video',
+           'trakt_completion': 'Trakt completion'}
 
 
 def _time(seconds):
@@ -44,6 +45,19 @@ def _menu(choice, times):
     return StartupMenu(heading, (*rows, 'Start from beginning', 'Cancel'), tuple(comparison))
 
 
+def _answer(choice, actions, times, picker):
+    answer = picker(_menu(choice, times))
+    if type(answer) is int:
+        if answer == -1:
+            return 'cancel'
+        index = answer - len(choice.options)
+        if 0 <= index < len(actions):
+            return actions[index]
+        return answer
+    # Never accept internal action strings from a display.
+    return answer if type(answer) is tuple else None
+
+
 def choose_startup(source, callbacks, *, started_ns, as_of, read, picker, confirm=None):
     """Present a separate picker after AV start. Never seek or synthesize a sample.
 
@@ -56,16 +70,7 @@ def choose_startup(source, callbacks, *, started_ns, as_of, read, picker, confir
         return 'stale', None
 
     def prompt(choice, actions, times):
-        answer = picker(_menu(choice, times))
-        if type(answer) is int:
-            if answer == -1:
-                return 'cancel'
-            index = answer - len(choice.options)
-            if 0 <= index < len(actions):
-                return actions[index]
-            return answer
-        # Never accept internal action strings from a display.
-        return answer if type(answer) is tuple else None
+        return _answer(choice, actions, times, picker)
 
     def review(choice, times, index):
         return confirm(_menu(choice, times), index)

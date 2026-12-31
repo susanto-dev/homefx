@@ -52,7 +52,8 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, confirm):
         if not eligible():
             return None
         view = read()
-        if (type(view) is not ProgressSnapshot or not _utc(view.as_of) or view.as_of != as_of
+        if (type(view) is not ProgressSnapshot or view.trakt_completion is not None
+                or not _utc(view.as_of) or view.as_of != as_of
                 or _title(view.identity) != identity
                 or not source._rows._read(lambda catalogue: catalogue.belongs_to(view.account, view.generation))):
             return None
@@ -117,6 +118,8 @@ def observe_landing(source, callbacks, at_ns):
     try:
         current = source._recording_guard(callbacks)
         return (source._menu.observe_local_landing(callbacks, at_ns)
-                and current is not None and current() and callbacks.sequence == 2)
+                and current is not None and current()
+                and (source._saved_guard is None or source._saved_guard())
+                and callbacks.sequence == 2)
     finally:
         source._lock.release()

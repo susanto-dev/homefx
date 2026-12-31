@@ -990,3 +990,50 @@ traced pass peaked below 4 KiB in each case. Those probes must remain
 local. These costs exclude the already loaded page, artwork decoding,
 network, Kodi rendering and device memory. Synchronous cancellation can
 stop the next read only. No artwork rights or device result is implied.
+
+### Reuse a validated episode list
+
+For a local source that replaces its entire series on refresh, pass an
+[episode index](../tests/test_skin_episode_index.py) to the existing
+episode chooser. Publish one complete snapshot for a single profile,
+generation and show. This detaches validated aired options in story order.
+Publish again after corrections and withdraw on loss of access. Invalid,
+empty or older input removes the previous options. An in-place edit to
+the original list cannot update this index. Use the ordinary reader for
+sources that mutate their rows.
+
+For the [long season](#jump-within-a-preview-or-season) case, include
+selection and a separate explicit local recording choice. With 5,000
+episodes in reverse order, choose the last item in each menu. Across
+11 visits per route on this host, median processing time fell from
+157.3 ms to 15.2 ms including index preparation. Both routes made nine
+local series reads. A separate traced pass peaked at 927,896 bytes
+with mutable rows and 463,256 bytes with the index, excluding the original
+fixture. The index keeps the prepared options until withdrawal or refresh.
+These figures exclude user input, rendering, hardware and service calls.
+
+### Choose a saved start
+
+[Home and Search journeys](../tests/test_skin_saved_startup.py) now
+reopen the saved Video stop after an explicit local source choice and
+the first recorded AV start. Search requires one named saved pin.
+An episode also needs its original airing and identifier. The card's
+progress label never supplies an offset. The viewer can choose a position,
+start over or cancel. A different cut requires confirmation. A later
+independent sample must match the decision. No choice issues a seek,
+starts playback or edits the stop. Return restores the page or query.
+
+For an offline timing check, create a fresh SavedStartupTests fixture per
+visit. Open a later Home page or a Search series, start the recording and
+reset the list counter. Time decide with row zero or Back, then time land
+at 127 seconds separately after row zero. Stop and verify focus. After
+two warmups, 11 visits per case gave these host medians in milliseconds.
+
+| Case | Back | Choose resume | Verify sample |
+|---|---:|---:|---:|
+| Home movie on page two | 25.1 | 41.7 | 17.3 |
+| Search episode | 27.6 | 42.1 | 20.0 |
+
+Back read one local list once. Resume read that list twice and landing
+once more, with zero service requests. These figures include file checks
+and synthetic callbacks. They exclude viewer time, Kodi and rendering.
