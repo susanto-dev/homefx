@@ -2,13 +2,17 @@
 from bisect import bisect_left
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import partial
+from types import MappingProxyType
 from weakref import ref
 
 from tools.native_next import next_identity
 from tools.native_series import _identity
 from tools.skin_details import CardDetails
 from tools.skin_home import HomeRows
-from tools.skin_playlists import _identifier, _scope
+from tools.skin_list_remote import _valid_query
+from tools.skin_playlists import _identifier, _name, _scope
+from tools.skin_view import _plain
 from tools.skin_unified_search import SearchDetails
 from tools.widget_episode_picker import _narrow, _range_label
 from resources.lib import trakt_views
@@ -32,6 +36,7 @@ class _EpisodeRevision:
     as_of: datetime
     options: tuple
     first_unwatched: tuple | None
+    titles: MappingProxyType
 
     def next_pair(self, snapshot):
         """Veto a supplied relationship without replaying the full series scan."""
@@ -94,7 +99,8 @@ class EpisodeIndex:
                 or self._latest is not None and view.as_of < self._latest):
             return False
         try:
-            options = tuple(sorted(_episodes(view, show)))
+            titles = {}
+            options = tuple(sorted(_episodes(view, show, titles)))
         except Exception:
             return False
         if not options:
@@ -103,7 +109,8 @@ class EpisodeIndex:
         # Options are validated, aired regular episodes in story order.
         # Seasons beyond the selectable range can only follow a valid pair.
         first = next((item for item in options if not item[3]), None)
-        self._revision = _EpisodeRevision(ref(self), account, generation, show, view.as_of, options, first)
+        self._revision = _EpisodeRevision(ref(self), account, generation, show, view.as_of, options, first,
+                                          MappingProxyType(titles))
         return True
 
 
@@ -136,7 +143,7 @@ def _option(item):
     return item['season'], item['episode'], item['trakt_id'], item['watched'], item['release_at']
 
 
-def _episodes(view, show):
+def _episodes(view, show, titles=None):
     """Validate the whole series before projecting any selectable labels."""
     if type(view) is _EpisodeRevision:
         owner = view.owner()
@@ -157,8 +164,15 @@ def _episodes(view, show):
             return ()
     # Reuse the series validator for duplicate IDs, ambiguous numbering and
     # invalid progress, then filter by the playback model's season range.
-    return (_option(item) for item in trakt_views._regular_progress(view.series)
-            if item['release_status'] == 'aired' and item['season'] <= 999)
+    def selectable(regular):
+        for item in regular:
+            if item['release_status'] == 'aired' and item['season'] <= 999:
+                if (titles is not None and item.get('title_unknown', False) is False
+                        and _name(item.get('title'))):
+                    titles[item['trakt_id']] = item['title']
+                yield _option(item)
+
+    return selectable(trakt_views._regular_progress(view.series))
 
 
 class EpisodeChoice:
@@ -212,41 +226,51 @@ def _bind_episode(rows, details, read, episode, verify):
     return choice if choice.identity(rows, details) is not None else None
 
 
-def _still_listed(rows, details, read, episode):
+def _still_listed(rows, details, read, episode, *, title=None):
     view = _read_series(rows, details, read)
 
     def retained():
         # A late card or cancellation check can change the retained series.
         # Recheck it locally without invoking the reader again.
-        options = _episodes(view, details._title_id)
         if type(view) is _EpisodeRevision:
+            options = _episodes(view, details._title_id)
             index = bisect_left(options, episode[:2])
-            return index < len(options) and options[index] == episode
-        return episode in options
+            return (index < len(options) and options[index] == episode
+                    and (title is None or view.titles.get(episode[2]) == title))
+        titles = {} if title is not None else None
+        return (episode in _episodes(view, details._title_id, titles)
+                and (title is None or titles.get(episode[2]) == title))
 
     return retained if retained() else None
 
 
-def _story_options(rows, details, read, season=None):
+def _story_options(rows, details, read, season=None, *, needle=None):
     view = _read_series(rows, details, read)
-    options = _episodes(view, details._title_id)
+    titles = {} if needle is not None else None
+    options = _episodes(view, details._title_id, titles)
     if type(view) is _EpisodeRevision:
         # A published revision is already sorted. Retain only the chosen
         # season when comparing its scope after a further range choice.
-        if season is None:
-            return options
-        return options[bisect_left(options, (season,)):bisect_left(options, (season + 1,))]
-    return tuple(sorted(item for item in options if season is None or item[0] == season))
+        titles = view.titles
+        if season is not None:
+            options = options[bisect_left(options, (season,)):bisect_left(options, (season + 1,))]
+    else:
+        options = tuple(sorted(item for item in options if season is None or item[0] == season))
+    if needle is None:
+        return options
+    # Keep the title for menu freshness only. It never becomes an identity.
+    return tuple(item + (titles[item[2]],) for item in options
+                 if needle in titles.get(item[2], '').casefold())
 
 
-def _season_options(rows, details, read, picker, options, ranges):
+def _season_options(story, picker, options, ranges):
     """Keep the selected season fixed even if earlier seasons appear or disappear."""
     seasons = tuple(dict.fromkeys(item[0] for item in options))
     if len(seasons) == 1:
         return options
     if ranges is not None:
         seasons = _narrow(seasons, ranges, 10, _season_label,
-                          lambda: _story_options(rows, details, read) == options)
+                          lambda: story() == options)
         if not seasons:
             return ()
         if len(seasons) == 1:
@@ -258,7 +282,7 @@ def _season_options(rows, details, read, picker, options, ranges):
         return ()
     season = seasons[index]
     selected = tuple(item for item in options if item[0] == season)
-    return selected if selected == _story_options(rows, details, read, season) else ()
+    return selected if selected == story(season) else ()
 
 
 def _season_label(first, last):
@@ -280,7 +304,8 @@ def _ordered_reader(read):
     return current
 
 
-def choose_episode(rows, details, read, picker, *, season_picker=None, range_picker=None, compact=False):
+def choose_episode(rows, details, read, picker, *, season_picker=None, range_picker=None, compact=False,
+                   title_query=None):
     """Present known aired episodes in story order. Back or stale data returns None.
 
     Unlike a Next offer, an explicit choice can revisit watched episodes.
@@ -289,34 +314,41 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
     at most 25 entries. With compact=True, supply range_picker to keep
     season and episode menus to ten rows. Choosing a range never chooses
     the final episode, even when only one remains.
+    An explicit title_query narrows known aired names before any menus.
+    A miss never falls back to an unfiltered choice.
     Read and picker are synchronous offline fixture callbacks only.
     """
     if (type(rows) is not HomeRows or type(details) not in (CardDetails, SearchDetails)
             or not callable(read) or not callable(picker)
+            or title_query is not None and not _valid_query(title_query)
             or type(compact) is not bool or compact and range_picker is None
             or season_picker is not None and not callable(season_picker)
             or range_picker is not None and not callable(range_picker)
             or not rows._dialog_lock.acquire(blocking=False)):
         return None
     try:
-        if season_picker is not None or range_picker is not None:
+        needle = title_query.strip().casefold() if title_query is not None else None
+        if season_picker is not None or range_picker is not None or needle is not None:
             read = _ordered_reader(read)
-        options = _story_options(rows, details, read)
+        story = partial(_story_options, rows, details, read, needle=needle)
+        options = story()
         if options and season_picker is not None:
-            options = _season_options(rows, details, read, season_picker, options, range_picker if compact else None)
+            options = _season_options(story, season_picker, options, range_picker if compact else None)
         if options and range_picker is not None:
             season = options[0][0] if season_picker is not None else None
             scope = options
             options = _narrow(scope, range_picker, 10 if compact else 25, _range_label,
-                              lambda: _story_options(rows, details, read, season) == scope)
+                              lambda: story(season) == scope)
         if not options:
             return None
-        labels = tuple(f"S{season}E{number} · {'Watched' if watched else 'Unwatched'}"
-                       for season, number, _, watched, _ in options)
+        labels = tuple(f"S{item[0]}E{item[1]} · {'Watched' if item[3] else 'Unwatched'}"
+                       + (f" · {_plain(item[5])}" if needle is not None else '') for item in options)
         index = picker(labels)
         if type(index) is not int or not 0 <= index < len(options):
             return None
-        return _bind_episode(rows, details, read, options[index], _still_listed)
+        chosen = options[index]
+        verify = _still_listed if needle is None else partial(_still_listed, title=chosen[5])
+        return _bind_episode(rows, details, read, chosen[:5], verify)
     except Exception:  # Omit private fixture errors.
         return None
     finally:
