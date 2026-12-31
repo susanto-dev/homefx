@@ -205,14 +205,38 @@
             <control type="label">
                 <left>104</left><top>234</top><width>1712</width><height>107</height>
                 <font>HomeFXTitle</font><textcolor>FFFBF8F0</textcolor><aligny>center</aligny>
-                <label>Saved titles</label>
-                <visible>Control.HasFocus(102) | Control.HasFocus(301) | Control.HasFocus(302) | Control.HasFocus(303)</visible>
+                <label>Paper Aurora</label>
+                <visible>Control.HasFocus(102) | Control.HasFocus(301) | Control.HasFocus(302)</visible>
             </control>
             <control type="label">
-                <left>104</left><top>366</top><width>1712</width><height>68</height>
+                <left>104</left><top>348</top><width>1712</width><height>62</height>
+                <font>HomeFXMenu</font><textcolor>FFFBF8F0</textcolor><aligny>center</aligny>
+                <label>Movie   ·   2026</label>
+                <visible>Control.HasFocus(102) | Control.HasFocus(301) | Control.HasFocus(302)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>411</top><width>1712</width><height>54</height>
                 <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
-                <label>Preview a playlist to see who created it and which titles it contains.</label>
-                <visible>Control.HasFocus(102) | Control.HasFocus(301) | Control.HasFocus(302) | Control.HasFocus(303)</visible>
+                <label>Two sisters follow a trail of folded stars across a snowbound city.</label>
+                <visible>Control.HasFocus(102) | Control.HasFocus(301) | Control.HasFocus(302)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>234</top><width>1712</width><height>107</height>
+                <font>HomeFXTitle</font><textcolor>FFFBF8F0</textcolor><aligny>center</aligny>
+                <label>Harbor Lights West</label>
+                <visible>Control.HasFocus(303)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>348</top><width>1712</width><height>62</height>
+                <font>HomeFXMenu</font><textcolor>FFFBF8F0</textcolor><aligny>center</aligny>
+                <label>Series   ·   2026   ·   S1 E2   ·   The Beacon   ·   24 min left</label>
+                <visible>Control.HasFocus(303)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>411</top><width>1712</width><height>54</height>
+                <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
+                <label>A lighthouse keeper hears a distress call from a ship that vanished twenty years ago.</label>
+                <visible>Control.HasFocus(303)</visible>
             </control>
             <control type="label">
                 <left>104</left><top>234</top><width>1712</width><height>107</height>

@@ -138,6 +138,31 @@ class SkinHomeTests(unittest.TestCase):
             self.assertIn(remaining, dict(self.cards(focus))[name])
             self.assertEqual(sum(remaining in line for line in self.content(focus)), 2)
 
+    def test_my_list_features_first_visible_title_or_playlist_without_extra_focus(self):
+        home, library, search, _ = self.tabs
+        options = self.panel(library).findall('control[@type="button"]')
+        self.assertEqual(len(self.buttons), 17)
+
+        def feature(focus):
+            return [node.findtext('label') for node in self.labels(focus)
+                    if 234 <= int(node.findtext('top')) < 505]
+
+        for focus in [library] + options[:3]:
+            name, kind = self.cards(focus)[0]
+            title, info, story = feature(focus)
+            self.assertEqual(title, name)
+            self.assertTrue(info.startswith(kind))
+            self.assertTrue(story)
+            if kind == 'Series':
+                self.assertEqual(feature(focus), feature(self.panel(search).findall('control[@type="button"]')[2]))
+            else:
+                self.assertEqual(' '.join(info.split()), dict(self.cards(home))[title])
+                self.assertNotIn('left', info)
+        for focus, playlist in zip(options[3:], ('Coastal stories', 'Sunday picks')):
+            title, metadata = feature(focus)
+            self.assertEqual(title, playlist)
+            self.assertIn('titles', metadata)
+
     def test_search_feature_tracks_first_match_and_agrees_with_home(self):
         home, _, search, _ = self.tabs
         filters = self.panel(search).findall('control[@type="button"]')
