@@ -1,0 +1,66 @@
+"""Share one offline Video recording session across the four-tab rehearsal."""
+
+from tools.skin_remote import HomeRemote
+from tools.skin_resume import observe_landing
+from tools.skin_search_remote import SearchRemote
+from tools.skin_source import SkinSource
+from tools.skin_source_picker import source_picker
+from tools.skin_startup import choose_startup
+from tools.skin_subtitles import SubtitleView, search_subtitles
+
+
+class TabVideo:
+    """One recorder per tab bar. Never infer a callback from a file or title."""
+
+    def __init__(self, tabs, cancelled):
+        self._tabs = tabs
+        self._source = SkinSource(tabs._editor.rows, cancelled)
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_video')
+
+    def request(self, panel, *, requested, prompt, local=None, supplied=None, cloud=None, scope=None):
+        """Only an accepted choice returns a new handle to the recording harness."""
+        if requested is not True:
+            return 'ignored', None
+        remote = self._tabs.active
+        if self._tabs._busy:
+            return 'busy', None
+        if type(remote) not in (HomeRemote, SearchRemote) or not callable(prompt):
+            return 'invalid', None
+        self._tabs._busy = True
+        try:
+            status = remote.request_sources(panel, self._source, requested=True, local=local,
+                                            supplied=supplied, cloud=cloud, scope=scope,
+                                            picker=source_picker(self._source, prompt))
+            if status != 'accepted':
+                return status, None
+            _, handle = remote._pending
+            return status, handle
+        finally:
+            self._tabs._busy = False
+
+    def _current(self, handle):
+        remote = self._tabs.active
+        return (type(remote) in (HomeRemote, SearchRemote) and remote._pending is not None
+                and remote._pending[0] is self._source and remote._pending[1] is handle)
+
+    def startup(self, handle, *, started_ns, as_of, read, picker):
+        if not self._current(handle):
+            return 'stale', None
+        return choose_startup(self._source, handle, started_ns=started_ns, as_of=as_of,
+                              read=read, picker=picker)
+
+    def landing(self, handle, at_ns):
+        return self._current(handle) and observe_landing(self._source, handle, at_ns)
+
+    def subtitles(self, handle, dialog, *, requested):
+        if not self._current(handle):
+            return SubtitleView('stale')
+        return search_subtitles(self._source, handle, dialog, requested=requested)
+
+    def take_focus(self, handle):
+        """Only retire the pending interaction when its origin consumes the return."""
+        if not self._current(handle):
+            return None
+        return self._tabs.active.take_focus(handle)

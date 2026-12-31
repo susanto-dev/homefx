@@ -23,6 +23,14 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Cross-tab resume
+
+[One recorder across tabs](skin-plan.md#one-recorder-across-tabs) connects
+Home and Search. Two explicit selections read local sources twice in total.
+A late stop cannot redirect the second return. S04 and playback estimates
+hold until device navigation and callback delivery can be verified.
+The optional skin stays outside the critical path.
+
 ### Large list navigation
 
 [Find and position a list](skin-plan.md#find-and-position-a-list) covers

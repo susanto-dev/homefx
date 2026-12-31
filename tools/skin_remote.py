@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from tools.skin_details import CardDetails
 from tools.skin_episodes import choose_episode
 from tools.skin_home import HomeRows
+from tools.skin_next import choose_next
 from tools.skin_panel import DetailsPanel, details_panel
 from tools.skin_playlists import PlaylistError
 from tools.skin_source import SkinSource
@@ -113,12 +114,18 @@ class HomeRemote:
 
     def choose_episode(self, panel, read, picker, *, season_picker=None):
         """Choose an aired episode for this panel only. Back clears an earlier choice."""
+        return self._choose(panel, choose_episode, read, picker, season_picker=season_picker)
+
+    def choose_next(self, panel, read, confirm):
+        """Confirm a fresh successor for the current panel without opening sources."""
+        return self._choose(panel, choose_next, read, confirm)
+
+    def _choose(self, panel, choose, read, prompt, **options):
         if self._busy or panel is None or panel is not self._details:
             return False
         self._busy = True
         try:
-            self._episode = choose_episode(self._rows, self._trail[-1].details, read, picker,
-                                           season_picker=season_picker)
+            self._episode = choose(self._rows, self._trail[-1].details, read, prompt, **options)
             return self._episode is not None
         finally:
             self._busy = False

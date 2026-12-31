@@ -633,6 +633,28 @@ callback before it can restore the exact card once. Losing access clears
 the return. This rehearsal uses recording fixtures. Real callback delivery,
 device navigation and recovery from a missing stop remain unverified.
 
+[Confirm Next](../tests/test_skin_remote_next.py) on either remote to
+choose an aired episode. Declining clears the choice. A change in history
+during confirmation prevents handoff. Source choice stays separate.
+
+### One recorder across tabs
+
+[Home and Search](../tests/test_skin_video.py) share a recorder when
+the offline tab bar receives a cancellation probe. Select details, then
+request sources. The [picker](../tests/test_skin_source_picker.py) shows
+numbered local files and supplied links, check times and separate notices
+for unsupported matches and failed checks. Back keeps details open.
+
+[Recording status](../tests/test_recording_status.py) reports AV start
+and terminal events separately per attempt. An unseen event becomes
+pending on capture, even if never delivered. Completed deliveries without
+acceptance leave it unconfirmed. Later duplicates cannot undo acceptance.
+Only a matching accepted terminal event permits return. In the fixture,
+stop at 65 minutes on Home, select the same movie in Search and choose
+the newer Trakt position at 40 minutes. The recorder checks the landing
+before a separate subtitle request. Switching tabs reads no new sources.
+These observations cover one editor session, without Kodi or live Trakt.
+
 ### Compare saved positions
 
 After a separate local source choice and recorded AV start, the

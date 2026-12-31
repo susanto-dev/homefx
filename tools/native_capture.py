@@ -1,9 +1,33 @@
 """Bind simulated notifications to one recording attempt at capture time."""
+from dataclasses import dataclass
 from threading import Lock
+from typing import NamedTuple
 
 from tools.native_callbacks import NativeCallbacks, _EVENTS
 from tools.native_playback import EventResult, LocalSelection, PlaybackEvents
 from resources.lib.playback_events import MAX_ID, _integer
+
+
+class RecordingStatus(NamedTuple):
+    """Delivery evidence from one capture handle, independent of player state."""
+
+    startup: str
+    terminal: str
+
+
+@dataclass(slots=True)
+class _Delivery:
+    captured: bool = False
+    pending: int = 0
+    accepted: bool = False
+
+    def label(self):
+        # Late or duplicate callbacks cannot undo a confirmed observation.
+        if self.accepted:
+            return 'accepted'
+        if self.pending:
+            return 'pending'
+        return 'unconfirmed' if self.captured else 'unseen'
 
 
 class CapturedCallbacks:
@@ -66,8 +90,17 @@ class CapturedCallbacks:
         else:
             self._lock = self._selection._lock
         self._closed = False
-        self._terminal_captured = False
-        self._terminal_accepted = False
+        self._startup = _Delivery()
+        self._terminal = _Delivery()
+
+    def status(self):
+        """Read both outcomes atomically without polling or consuming events.
+
+        Pending includes captures the caller never delivers. Unconfirmed means
+        all captured deliveries returned without acceptance or raised.
+        """
+        with self._lock:
+            return RecordingStatus(self._startup.label(), self._terminal.label())
 
     @property
     def _counter(self):
@@ -81,13 +114,13 @@ class CapturedCallbacks:
     @property
     def terminal_captured(self):
         with self._lock:
-            return self._terminal_captured
+            return self._terminal.captured
 
     @property
     def terminal_accepted(self):
         """Remember a proven finish even if a later account change hides the snapshot."""
         with self._lock:
-            return self._terminal_accepted
+            return self._terminal.accepted
 
     def _record_fixture(self, items, item):
         return self._record(items, item, 'waiting')
@@ -101,7 +134,7 @@ class CapturedCallbacks:
         if type(items) is not list or not self._lock.acquire(blocking=False):
             return False
         try:
-            if self._closed or self._terminal_captured:
+            if self._closed or self._terminal.captured:
                 return False
             if self._selection is not None and (not self._selection._check_recording()
                                                 or not self._selection._selected._still_observed(*states)):
@@ -147,16 +180,21 @@ class CapturedCallbacks:
                 return lambda: EventResult.INVALID
             # A queued notification can veto a control even if delivery
             # later returns BUSY or STALE. Only delivery can finish a play.
-            terminal = event in {'stopped', 'ended', 'error'}
-            if terminal:
-                self._terminal_captured = True
+            delivery = None
+            if event in {'stopped', 'ended', 'error'}:
+                delivery = self._terminal
+            elif event == 'av_started':
+                delivery = self._startup
+            if delivery is not None:
+                delivery.captured = True
+                delivery.pending += 1
             if selection is not None and event != 'av_started':
                 # A reading during a seek may still describe the old position.
                 # Reject at capture so delayed delivery cannot revive it.
                 if event == 'sample' and selection._seeking:
                     return lambda: EventResult.STALE
                 selection._resume_closed = True
-                if self._terminal_captured:
+                if self._terminal.captured:
                     selection._terminal_captured = True
             # The original player could be restored before delivery. Retire
             # the evidence now, but preserve sequencing and tagged cleanup.
@@ -173,10 +211,15 @@ class CapturedCallbacks:
             if send is None:
                 return EventResult.STALE
             # Consume before calling the observer, even when it reports BUSY.
-            result = send(*args, attempt_id=attempt, generation=generation, sequence=sequence)
-            if terminal and result == EventResult.ACCEPTED:
-                with self._lock:
-                    self._terminal_accepted = True
-            return result
+            result = None
+            try:
+                result = send(*args, attempt_id=attempt, generation=generation, sequence=sequence)
+                return result
+            finally:
+                if delivery is not None:
+                    with self._lock:
+                        delivery.pending -= 1
+                        if result == EventResult.ACCEPTED:
+                            delivery.accepted = True
 
         return deliver
