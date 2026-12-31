@@ -293,9 +293,14 @@ class SkinSource:
                         return None
                     return reader(item)
 
+                check = read
                 if group is None and (type(identity) is not EpisodeChoice or type(reader) is _PreparedLocal):
-                    return grants.wrap(origin, reader)
-                return grants.wrap(origin, read)
+                    check = reader
+                if origin == 'local' and type(identity) is EpisodeChoice:
+                    from tools.skin_saved_next import _SavedNext
+                    if type(identity._read) is _SavedNext:
+                        return grants.wrap(origin, lambda item: identity._read.local(check(item)))
+                return grants.wrap(origin, check)
 
             self._check = lambda: not withdrawn and current()
             recorder.confirm = media.confirm = confirmed

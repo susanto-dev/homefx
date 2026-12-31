@@ -1,6 +1,7 @@
 """Share one offline Video recording session across the four-tab rehearsal."""
 
 from tools.skin_playlists import _identifier
+from tools.skin_saved_next import _SavedNext
 from tools.skin_saved_startup import choose_saved
 from tools.skin_saved_stop import save_stop
 from tools.skin_remote import HomeRemote
@@ -66,6 +67,9 @@ class TabVideo:
     def _binding(self, handle, list_id):
         if not self._current(handle):
             return None
+        return self._pin(list_id)
+
+    def _pin(self, list_id):
         chosen = None
         if type(self._tabs.active) is SearchRemote:
             chosen = self._tabs.active._saved_pin
@@ -79,6 +83,35 @@ class TabVideo:
         elif list_id is not None:
             return None
         return chosen, list_id
+
+    def saved_next(self, panel, *, requested, restart, reporting, successor, series, confirm,
+                   home_scope, snapshot, read_list, grant, edition, duration, as_of, list_id=None,
+                   read_trakt=None):
+        """Confirm the successor of the selected saved episode. Never open a source.
+
+        Supply the complete synthetic SeriesSnapshot for the same observation
+        time and a known successor. As for saved startup, read_trakt, home_scope,
+        journal owners and library guards must be pure local fixture probes.
+        They also run during recorder entry and a later saved stop's final veto.
+        """
+        remote = self._tabs.active
+        if (requested is not True or self._tabs._busy or type(remote) not in (HomeRemote, SearchRemote)
+                or panel is None or remote.panel is not panel or remote._episode is None
+                or not callable(series) or not callable(confirm)):
+            return False
+        binding = self._pin(list_id)
+        if binding is None:
+            return False
+        chosen, key = binding
+        read = _SavedNext(self._tabs._editor, remote._episode, chosen, restart, reporting,
+                          successor, series, self._source._cancelled, home_scope=home_scope,
+                          snapshot=snapshot, read_list=read_list, grant=grant, edition=edition,
+                          duration=duration, as_of=as_of, list_id=key, read_trakt=read_trakt)
+        self._tabs._busy = True
+        try:
+            return remote.choose_next(panel, read, confirm)
+        finally:
+            self._tabs._busy = False
 
     def save_stop(self, handle, *, restart, edition, at, home_scope, snapshot, read_list, grant, list_id=None):
         """Persist only a measured local pause under the original synthetic profile."""

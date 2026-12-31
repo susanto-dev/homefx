@@ -5,6 +5,7 @@ from tools.skin_home import HomeRows
 from tools.skin_panel import details_panel
 from tools.skin_playlists import Title
 from tools.skin_progress import _project
+from tools.skin_saved_next import _SavedNext
 from tools.skin_search_details import search_panel
 from tools.skin_unified_search import SearchDetails
 
@@ -26,9 +27,14 @@ def _offer(rows, details, read):
     snapshot = read()
     render = search_panel if type(details) is SearchDetails else details_panel
     panel = render(rows, details, snapshot)
-    if panel.state == 'next':
-        return title, snapshot, panel
-    return None
+    if panel.state != 'next':
+        return None
+    if type(read) is _SavedNext:
+        pair = _pair(snapshot)
+        if (not read.current(details, pair[0]) or _project(title, snapshot).state != 'next'
+                or _pair(snapshot) != pair):
+            return None
+    return title, snapshot, panel
 
 
 def choose_next(rows, details, read, confirm):
@@ -62,8 +68,9 @@ def choose_next(rows, details, read, confirm):
 
             def retained():
                 # The last shutdown or card probe may correct the retained series.
-                # Reconcile locally, with no reader or account callback after it.
-                return _project(title, view).state == 'next' and _pair(view) == (completed, episode)
+                # Finish with a local projection after any pure saved probes.
+                return ((type(read) is not _SavedNext or read.retained())
+                        and _project(title, view).state == 'next' and _pair(view) == (completed, episode))
 
             return retained
 
