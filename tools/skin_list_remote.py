@@ -176,7 +176,12 @@ class ListRemote:
     def _clear_preview(self):
         self._current = self._selected = None
         self._preview = self._display = self._focused_view = None
-        self._needle = self._focus = self._matched = None
+        self._focus = None
+        self._reset_find()
+
+    def _reset_find(self):
+        self._needle = self._matched = None
+        self._first_hit = self._last_hit = ()
 
     @property
     def pending(self):
@@ -237,7 +242,7 @@ class ListRemote:
         if slot is None:
             return False
         self._focus = slot
-        self._needle = self._matched = None
+        self._reset_find()
         return True
 
     def _select_match(self, control):
@@ -460,14 +465,19 @@ class ListRemote:
 
     def _find_title(self, needle):
         row = self._entries[self._index]
-        after = (self._page - 1) * 20 + self._focus if needle == self._needle else -1
-        index = self._rows._read(lambda source: source._preview_match(row, self._kind(), needle, after))
-        if index is None:
+        if needle != self._needle:
+            self._reset_find()
+        hit = self._rows._read(lambda source: source._preview_match(row, self._kind(), needle, self._last_hit))
+        if hit is None:
             raise PlaylistError('selection_lost')
-        self._matched = index >= 0
-        self._needle = needle if self._matched else None
+        # Positions are valid only within this guarded preview. At the end
+        # wrap directly to the first hit without reading its prefix again.
+        self._first_hit = self._first_hit or hit
+        self._last_hit = hit or self._first_hit
+        self._matched = bool(self._last_hit)
         if self._matched:
-            page, self._focus = divmod(index, 20)
+            self._needle = needle
+            page, self._focus = divmod(self._last_hit[1], 20)
             if page + 1 != self._page:
                 return self._load_preview(page + 1)
         return self._preview_view()
@@ -491,7 +501,8 @@ class ListRemote:
             step = {'left': -1, 'right': 1}.get(key, 0)
             page = max(1, min(self._page + step, (count + 19) // 20))
         if page != self._page:
-            self._needle = self._focus = self._matched = None
+            self._focus = None
+            self._reset_find()
         return self._load_preview(page)
 
     def _load_preview(self, page):
