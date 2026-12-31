@@ -11,6 +11,9 @@ from tools.source_handoff import SourceHandoff, _observe_grants
 from resources.lib.playback_events import _integer
 
 
+_FINISH = object()
+
+
 @dataclass(frozen=True)
 class DiscoveryTiming:
     """Cumulative reader time only. A match is not selectable until the picker opens.
@@ -36,7 +39,8 @@ class SourceDiscovery(SourceHandoff):
     Omit scope for the combined menu. local_only remains a legacy shortcut.
     In the offline personal menu, when_ready receives the remaining group
     names once a local or direct choice is available. Return 0 to skip
-    them, 1 to keep checking, or any other reply to cancel.
+    them, 1 to keep checking, or any other reply to cancel. Only the
+    early picker may return _FINISH to resume the same reader pass.
     view_current is a local view check and must not switch accounts or
     pump player events. Check shutdown separately before sharing a title.
     """
@@ -194,6 +198,60 @@ class SourceDiscovery(SourceHandoff):
 
             self.timing = DiscoveryTiming(total_ns=0)
             snapshots = dict(local=[], supplied=[], cloud=[])
+            manual = False
+            finish = False
+
+            def external(request):
+                return self._read('external', search, request, identity, manual=manual,
+                                  view_current=view_current)
+
+            def guarded_picker(labels, unknown, can_search):
+                nonlocal manual, finish
+                if self._interruption is not None or _title(identity) != title:
+                    return -1
+                # View preparation can change ownership. The ownership probe
+                # can in turn withdraw the saved view. Finish with a view-only
+                # check so no further player poll precedes display.
+                if before_picker is not None and (self._observe(before_picker) is not True
+                                                  or self._blocked() is not None):
+                    return -1
+                if self._view_blocked(view_current):
+                    return -1
+                if _title(identity) != title:
+                    return -1
+                if labels and self.timing.first_selectable_ns is None:
+                    personal = any(origin != 'external' for origin, _, _ in labels)
+                    self.timing = replace(self.timing, first_selectable_ns=self.timing.total_ns,
+                                          first_personal_ns=self.timing.total_ns if personal else None)
+                answer = self._observe(picker, labels, unknown, can_search)
+                if _title(identity) != title:
+                    return -1
+                if answer is _FINISH:
+                    # Leave the handoff without selecting. Only the early
+                    # menu can resume the loop, under the same discovery lock.
+                    finish = True
+                    return -1
+                manual = can_search and type(answer) is str and answer == 'search'
+                return answer
+
+            handoff = super()._choose
+
+            def present(*, early=False):
+                for group, rows in self._empty.items():
+                    if rows is None:
+                        snapshots[group] = None
+
+                result = handoff(
+                    identity, **snapshots, picker=guarded_picker, confirm=confirm, confirm_cloud=confirm_cloud,
+                    search=external if callable(search) and scope is None else None,
+                    reviewed=reviewed, configured=configured, enabled=enabled,
+                    local_origin=local_origin, local_grants=self._local_grants, local_view=view_current)
+                if self._interruption is not None:
+                    return self._interruption.value, None
+                if early and finish and result == ('cancelled', None):
+                    return None
+                return result
+
             for origin, reader in readers.items():
                 if scope is not None and origin != scope:
                     continue
@@ -243,48 +301,11 @@ class SourceDiscovery(SourceHandoff):
                         # an automatic search. Require an explicit choice.
                         for group in remaining:
                             snapshots[group] = None
-                        break
+                        result = present(early=True)
+                        if result is not None:
+                            return result
 
-            for group, rows in self._empty.items():
-                if rows is None:
-                    snapshots[group] = None
-
-            manual = False
-
-            def external(request):
-                return self._read('external', search, request, identity, manual=manual,
-                                  view_current=view_current)
-
-            def guarded_picker(labels, unknown, can_search):
-                nonlocal manual
-                if self._interruption is not None or _title(identity) != title:
-                    return -1
-                # View preparation can change ownership. The ownership probe
-                # can in turn withdraw the saved view. Finish with a view-only
-                # check so no further player poll precedes display.
-                if before_picker is not None and (self._observe(before_picker) is not True
-                                                  or self._blocked() is not None):
-                    return -1
-                if self._view_blocked(view_current):
-                    return -1
-                if _title(identity) != title:
-                    return -1
-                if labels and self.timing.first_selectable_ns is None:
-                    personal = any(origin != 'external' for origin, _, _ in labels)
-                    self.timing = replace(self.timing, first_selectable_ns=self.timing.total_ns,
-                                          first_personal_ns=self.timing.total_ns if personal else None)
-                answer = self._observe(picker, labels, unknown, can_search)
-                if _title(identity) != title:
-                    return -1
-                manual = can_search and type(answer) is str and answer == 'search'
-                return answer
-
-            result = super()._choose(
-                identity, **snapshots, picker=guarded_picker, confirm=confirm, confirm_cloud=confirm_cloud,
-                search=external if callable(search) and scope is None else None,
-                reviewed=reviewed, configured=configured, enabled=enabled,
-                local_origin=local_origin, local_grants=self._local_grants, local_view=view_current)
-            return (self._interruption.value, None) if self._interruption is not None else result
+            return present()
         finally:
             self._local_grants = None
             self._empty.clear()

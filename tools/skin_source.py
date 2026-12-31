@@ -14,7 +14,7 @@ from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
 from tools.skin_tracks import TrackCatalogue
 from tools.skin_unified_search import SearchDetails
-from tools.source_discovery import SourceDiscovery
+from tools.source_discovery import SourceDiscovery, _FINISH
 from tools.widget_subtitles import TrackRecorder
 
 
@@ -335,6 +335,8 @@ class SkinSource:
                 if not confirmed():
                     return -1
                 answer = picker(labels, unknown, can_search)
+                if answer is _FINISH:
+                    return _FINISH if confirmed() else -1
                 if type(answer) is _RetryGroup:
                     if type(answer.origin) is str and answer.origin in unknown and callable(answer.picker):
                         retry = answer
