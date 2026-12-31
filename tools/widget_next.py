@@ -24,7 +24,7 @@ class WidgetSeries:
     guard: Callable
 
 
-def _series_rows(snapshot, show_id, *, detach):
+def _series_rows(snapshot, show_id, *, detach, evidence):
     """Validate every row. Only outgoing evidence needs a detached projection."""
     if (type(snapshot.as_of) is not datetime or snapshot.as_of.tzinfo is not timezone.utc
             or type(snapshot.rows) is not list or len(snapshot.rows) > 5000):
@@ -54,16 +54,16 @@ def _series_rows(snapshot, show_id, *, detach):
             if 'id' in row:
                 item['id'] = row['id']
             result.append(item)
+        else:
+            item = row
+        if evidence is not None:
+            # Keep the exact scalars sent to reconciliation. The optional
+            # parent is validated here but omitted from the native view.
+            evidence.append((item['kind'], item['show_id'], item['season'], item['episode'], item['trakt_id'],
+                             item['release_at'], item['release_status'], item['watched'], item['aired_unwatched'],
+                             item['progress'], item.get('last_played'), 'id' in item, item.get('id'),
+                             parent if 'show_trakt_id' in row else None))
     return result
-
-
-def _evidence(row):
-    # Only scalar inputs of _series_rows and reconcile_snapshot. Presence
-    # matters for optional IDs because explicit None is not a valid ID.
-    return (row['kind'], row['show_id'], row['season'], row['episode'], row['trakt_id'],
-            row['release_at'], row['release_status'], row['watched'], row['aired_unwatched'],
-            row['progress'], row.get('last_played'), 'id' in row, row.get('id'),
-            'show_trakt_id' in row, row.get('show_trakt_id'), row.get('playable', False))
 
 
 def _unchanged(rows, saved):
@@ -78,8 +78,8 @@ def _unchanged(rows, saved):
                 or row['release_status'] is not old[6] or row['watched'] is not old[7]
                 or row['aired_unwatched'] is not old[8] or row['progress'] is not old[9]
                 or row.get('last_played') is not old[10] or ('id' in row) != old[11]
-                or row.get('id') is not old[12] or ('show_trakt_id' in row) != old[13]
-                or row.get('show_trakt_id') is not old[14] or row.get('playable', False) is not old[15]):
+                or row.get('id') is not old[12] or ('show_trakt_id' in row) != (old[13] is not None)
+                or row.get('show_trakt_id') is not old[13] or row.get('playable', False) is not False):
             return False
     return True
 
@@ -102,7 +102,6 @@ class WidgetNext:
         self._completed, self._successor = completed, following
         self._read, self._lock = read, Lock()
         self._latest = self._evidence = None
-        self._passes = 0
 
     def __reduce__(self):
         raise TypeError('noncopyable_next')
@@ -119,23 +118,19 @@ class WidgetNext:
     def successor(self):
         return dict(self._successor)
 
-    def _checked(self, snapshot, *, detach=False):
+    def _checked(self, snapshot, *, detach=False, remember=True):
         if snapshot.guard() is not None:
             raise ValueError
         if (not detach and snapshot is self._latest and self._evidence is not None
                 and _unchanged(snapshot.rows, self._evidence)):
             return None
         self._evidence = None
-        rows = _series_rows(snapshot, self._completed['show_trakt_id'], detach=detach)
+        evidence = [] if remember else None
+        rows = _series_rows(snapshot, self._completed['show_trakt_id'], detach=detach, evidence=evidence)
         pair = reconcile_snapshot(self._completed, self._successor, self._generation, rows)
         if pair is None or pair[1] != self._ids:
             raise ValueError
-        # The first two veto checks can overlap a detached result in
-        # saved Next. Delay allocating a second series-sized structure
-        # until repeated checks make reuse worthwhile.
-        self._passes = 0 if detach or snapshot is not self._latest else self._passes + 1
-        if self._passes >= 3:
-            self._evidence = [_evidence(row) for row in rows]
+        self._evidence = evidence
         return rows if detach else None
 
     def retained(self):
@@ -211,12 +206,12 @@ class WidgetNext:
         finally:
             self._lock.release()
 
-    def _retain(self, snapshot, *, detach=False):
+    def _retain(self, snapshot, *, detach=False, remember=True):
         # A refresh or view probe can invalidate the evidence the viewer saw.
         # Check it before replacement, scanning a shared snapshot only once.
         if self._latest is not None and self._latest is not snapshot:
             self._checked(self._latest)
-        rows = self._checked(snapshot, detach=detach)
+        rows = self._checked(snapshot, detach=detach, remember=remember)
         self._latest = snapshot
         return rows
 
@@ -246,7 +241,9 @@ class WidgetNext:
             if (self._read is None or not _integer(show_id, 1) or show_id != self._completed['show_trakt_id']
                     or check_origin is not None and not check_origin()):
                 raise ValueError
-            return self._retain(self._fresh(show_id, exclusive), detach=True)
+            # Saved review rechecks the very first projection. Ordinary
+            # row consumers need no second series-sized allocation.
+            return self._retain(self._fresh(show_id, exclusive), detach=True, remember=exclusive is not None)
         except Exception:
             self._read = self._latest = self._evidence = None
             return None

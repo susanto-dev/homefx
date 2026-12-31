@@ -102,25 +102,24 @@ hours changed.
 
 ### Rechecking a long series
 
-The [saved Next journey](../tests/test_widget_tagged_next.py) still reads
-the series three times and checks its revision 15 times. When the same
-snapshot is checked repeatedly, comparing the validated scalar fields
-of every row reduced full widget reconciliations from 15 to 11. A changed
-field requires a full check. New projections always validate afresh.
+The [saved Next journey](../tests/test_widget_tagged_next.py) retains
+validated row fields from the first reconciliation. A replacement field
+forces full validation. Each new series read still gets its own projection
+and independent native reconciliation. The long cases keep three reads,
+three native checks and two recordings.
 
-With 5,000 episodes the median host CPU time fell from 311.8 to 270.3 ms
-against `7be78f2`. Peak traced allocations rose from 2.99 to 3.33 MB.
-With two episodes the medians were 39.6 and 40.5 ms. P06 stays at 60%
-pending hardware timing and memory checks.
+| 5,000 episodes against `cace726` | Revision probes | Full widget checks | Median host CPU | Peak traced MB |
+|---|---:|---:|---:|---:|
+| New series wrapper per read with optional IDs | 17 | 12 → 3 | 228.88 → 144.14 ms | 3.46 → 3.93 |
+| Same wrapper without optional IDs | 15 | 11 → 3 | 179.41 → 137.36 ms | 3.46 → 3.93 |
 
-To repeat, set up a fresh `TaggedNextWidgetTests` for each run. Append
-4,998 unwatched season-three rows numbered 1–4,998 with IDs 1001–5998
-to the two existing rows, or leave the short fixture unchanged. Call
-`finish()` before timing `offer()` and `choose()` together. Require approval,
-three reads and two recordings. Alternate the two versions of
-`WidgetNext._checked` in the same process in ABBA order for 32 rounds,
-using process CPU time. Trace peak Python allocations separately once
-per case. Host variance and fixture costs limit comparisons.
+For each run use a fresh TaggedNextWidgetTests with the long series
+fixture or the original two episodes (23.55 → 22.39 ms). For the reused
+wrapper add only the 4,998 season-three rows. Run finish and garbage
+collection before timing offer and choose together. Alternate old and
+new order in CPython 3.12.14 for 32 samples per version using process
+CPU time. Trace peak allocations separately. P06 stays at 60% pending
+TV measurements, especially the extra 0.46 MB at peak.
 
 ### Next from a saved episode
 

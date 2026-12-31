@@ -2,10 +2,11 @@
 from datetime import datetime, timezone
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 from test_native_playback import RecordingPlayer
 from test_native_series import row
+from tools import native_session, widget_next
 from tools.episode_origin import EpisodeOrigin
 from tools.local_restart import LocalRestart
 from tools.native_playback import EventResult, PlaybackResult
@@ -121,6 +122,37 @@ class TaggedNextWidgetTests(TestCase):
         self.assertEqual(self.widget.take_focus(read, origins=tags), 0)
         self.assertIsNone(self.widget.take_focus(read, origins=tags))
         read.assert_called_once_with(*TARGET)
+
+    def test_long_series_reconciles_each_fresh_read_and_keeps_all_revision_checks(self):
+        self.rows.extend(row(dict(NEXT, season=3, episode=n), False, 1000 + n) for n in range(1, 4999))
+        for item in self.rows:
+            item.update(id=f"trakt:episode:{item['trakt_id']}", show_trakt_id=22, playable=False)
+        self.series.side_effect = lambda _: WidgetSeries(4, NOW, self.rows, self.revision)
+        self.finish()
+        with (patch.object(widget_next, 'reconcile_snapshot', wraps=widget_next.reconcile_snapshot) as view,
+              patch.object(native_session, 'reconcile_snapshot', wraps=native_session.reconcile_snapshot) as native):
+            self.assertEqual(self.offer(), ('watched', False, True))
+            self.assertEqual(self.choose(), 'accepted')
+        self.assertEqual(self.series.call_args_list, [call(22)] * 3)
+        self.assertEqual(self.revision.call_count, 17)
+        self.assertEqual((view.call_count, native.call_count), (3, 3))
+        self.assertEqual(self.record.call_count, 2)
+        self.assertEqual(self.record.call_args.args[0], SECOND)
+
+    def test_last_row_correction_in_prompt_stops_before_second_read(self):
+        earlier = row(dict(CURRENT, episode=1), True, 101)
+        self.rows.append(earlier)
+        self.finish()
+
+        def correct(_):
+            earlier.update(watched=False, aired_unwatched=True)
+            return True
+
+        self.assertEqual(self.offer(prompt=correct), ('watched', False, False))
+        self.series.assert_called_once_with(22)
+        self.assertEqual(self.choose(), 'stale')
+        self.local.assert_not_called()
+        self.record.assert_called_once()
 
     def test_successor_uses_same_reporter_with_its_own_attempt_and_evidence(self):
         self.approve()

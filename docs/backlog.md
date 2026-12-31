@@ -63,7 +63,7 @@ Check [concurrent pauses](progress.md#reopen-a-saved-episode-and-keep-a-resume-c
 P05 and P06 require [completion evidence](playback-plan.md#completion-from-a-saved-video-row)
 from the original recorder. Reject detached readers through acknowledgement.
 [Personal](progress.md#next-from-a-personal-source) and [saved Next](progress.md#next-from-a-saved-episode) recheck both episodes.
-Check [Video cost](progress.md#rechecking-a-long-series) and [Home focus](skin-plan.md#confirm-next) on TV. No autoplay.
+Check [Next memory](progress.md#rechecking-a-long-series) and [Home focus](skin-plan.md#confirm-next) on TV. No autoplay.
 D05 rechecks the saved row and grant before Cloud recording.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
