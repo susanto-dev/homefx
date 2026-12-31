@@ -29,7 +29,7 @@ class _Focus:
 
 
 class HomeRemote:
-    """Keep one visible window. Store only coordinates for earlier rows.
+    """Keep one visible window. Store only coordinates for other visited rows.
 
     Down enters mixed rows directly. Select on Home or Up above the first
     row reaches filters. Back from cards returns to Home. Left and Right on the
@@ -42,6 +42,7 @@ class HomeRemote:
         self._rows = rows
         self._control = 101
         self._trail = []
+        self._below = []
         self._window = None
         self._details = None
         self._episode = None
@@ -76,10 +77,12 @@ class HomeRemote:
                 return self._panel()
             if key == 'back':
                 self._trail.clear()
+                self._below.clear()
                 self._control = 101
                 return RemoteView('tab')
             if key == 'up' and len(self._trail) == 1:
                 self._trail.pop()
+                self._below.clear()
                 return RemoteView('filter', self._control)
             return self._move(key, window)
         except PlaylistError:
@@ -94,16 +97,18 @@ class HomeRemote:
     def _lost(self):
         self._close_panel()
         self._trail.clear()
+        self._below.clear()
         self._control = 101
         return RemoteView('selection_lost')
 
-    def choose_episode(self, panel, read, picker):
+    def choose_episode(self, panel, read, picker, *, season_picker=None):
         """Choose an aired episode for this panel only. Back clears an earlier choice."""
         if self._busy or panel is None or panel is not self._details:
             return False
         self._busy = True
         try:
-            self._episode = choose_episode(self._rows, self._trail[-1].details, read, picker)
+            self._episode = choose_episode(self._rows, self._trail[-1].details, read, picker,
+                                           season_picker=season_picker)
             return self._episode is not None
         finally:
             self._busy = False
@@ -216,9 +221,17 @@ class HomeRemote:
     def _move(self, key, window):
         focus = self._trail[-1]
         row, card = focus.row, focus.card
-        if key == 'up':
-            self._trail.pop()
-            if row == 0:
+        revisit = key == 'up' or (key == 'down' and bool(self._below))
+        if revisit:
+            if key == 'up':
+                self._below.append(self._trail.pop())
+            else:
+                self._trail.append(self._below.pop())
+            # Paging either row can split a previously shared window.
+            # Only reuse a window with the exact saved bounds and page.
+            target = self._trail[-1].details
+            if (target._first != window.rows[0].list_id or target._count != len(window.rows)
+                    or target._page != window.page):
                 return self._restore()
 
         # The catalogue can only lose lists. A refresh or edit changes the
@@ -229,7 +242,7 @@ class HomeRemote:
         self._rows._read(lambda source: source._checked_remaining())
         if not self._rows._snapshot()._retains_all(self._rows._pins):
             raise PlaylistError('selection_lost')
-        if key == 'up':
+        if revisit:
             return self._display(window)
 
         item = window.rows[row]

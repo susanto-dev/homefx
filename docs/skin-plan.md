@@ -666,3 +666,36 @@ Deep-page peak allocation fell 30% for this mix. The saving depends on
 how many series match. First-page and miss allocations rose slightly and
 misses were slower. The [alias check](../tests/test_skin_deep_search.py)
 covers a later name for an earlier title and withdrawal during the read.
+
+### Choose a season and return to a saved title
+
+[Search details](../tests/test_skin_search_info.py) format the selected
+fixture's optional overview and Trakt rating with vote count. Local and
+explicit results keep separate descriptions. Cards do not format the
+description. The panel reuses the same fresh selection read for metadata.
+
+[Saved Video progress](../tests/test_skin_saved_search.py) requires an
+independent match to a saved visible pin, the current mixed list page and
+the exact authorized file. A match on Search page one can belong to page
+two of the list. An episode also requires a current explicit choice.
+Retyping during the check discards the panel.
+
+The [season picker](../tests/test_skin_seasons.py) lets Home and Search
+present 50 seasons and then 24 episode labels in the 1,200-episode case.
+It costs one additional local series read to recheck a selected season.
+A single eligible season skips that menu. Episode and source selection
+remain explicit. Older series snapshots invalidate the choice.
+
+With 100 visible pins, revisiting cards 43 and 26 of the last two Series
+rows from row 98 took two Down presses instead of 69 directional presses
+in the [remote model](../tests/test_skin_remote.py). Each saved page needs
+one preview. A shared visible window needs none. Leaving for Home or
+filters clears the remembered positions.
+
+One paired run of the unified Search benchmark against e2256ff used
+101 timings and five peak samples on 10,000 titles without descriptions.
+Local details and Back still needed three title reads and seven probes.
+Median CPU time rose from 2.050 to 2.128 ms and peak allocation from
+11,280 to 11,872 bytes. The explicit response retained index 15 without
+another scan. Its details and Back rose from 0.068 to 0.074 ms. These
+costs exclude fixture setup, rendering and service latency.

@@ -116,17 +116,54 @@ def _still_listed(rows, details, read, episode, final_check):
                  and episode in _episodes(view, details._title_id)))
 
 
-def choose_episode(rows, details, read, picker):
+def _season_options(rows, details, read, picker, options):
+    """Keep the selected season fixed even if earlier seasons appear or disappear."""
+    seasons = tuple(dict.fromkeys(item[0] for item in options))
+    if len(seasons) == 1:
+        return options
+    index = picker(tuple(f'Season {number}' for number in seasons))
+    if type(index) is not int or not 0 <= index < len(seasons):
+        return ()
+    season = seasons[index]
+    selected = [item for item in options if item[0] == season]
+    fresh = _episodes(_read_series(rows, details, read), details._title_id)
+    return selected if selected == sorted(item for item in fresh if item[0] == season) else ()
+
+
+def _ordered_reader(read):
+    """Reject a rollback between dialogs or during subsequent source selection."""
+    latest = None
+
+    def current():
+        nonlocal latest
+        view = read()
+        if type(view) is not SeriesSnapshot or latest is not None and view.as_of < latest:
+            return None
+        latest = view.as_of
+        return view
+
+    return current
+
+
+def choose_episode(rows, details, read, picker, *, season_picker=None):
     """Present known aired episodes in story order. Back or stale data returns None.
 
     Unlike a Next offer, an explicit choice can revisit watched episodes.
+    Supply season_picker to narrow multiple aired seasons before choosing
+    an episode. Even a single episode requires a separate selection.
     Read and picker are synchronous offline fixture callbacks only.
     """
     if (type(rows) is not HomeRows or type(details) not in (CardDetails, SearchDetails)
-            or not callable(read) or not callable(picker) or not rows._dialog_lock.acquire(blocking=False)):
+            or not callable(read) or not callable(picker)
+            or season_picker is not None and not callable(season_picker)
+            or not rows._dialog_lock.acquire(blocking=False)):
         return None
     try:
+        if season_picker is not None:
+            read = _ordered_reader(read)
         options = sorted(_episodes(_read_series(rows, details, read), details._title_id))
+        if options and season_picker is not None:
+            options = _season_options(rows, details, read, season_picker, options)
         if not options:
             return None
         labels = tuple(f"S{season}E{number} · {'Watched' if watched else 'Unwatched'}"

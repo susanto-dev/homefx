@@ -80,6 +80,51 @@ class RemoteTests(TestCase):
             self.assertEqual(self.press('up'), previous)
             self.assertEqual([call.args[0] for call in read.call_args_list], [1, 2])
 
+    def test_down_revisits_long_rows_in_one_press_each_without_reading_intermediate_pages(self):
+        self.load([Playlist(i, f'Row {i}', 'viewer', True, self.items) for i in range(1, 101)])
+        self.press('select', 'left', *(['down'] * 98))
+        middle = self.press('down', *(['right'] * 42))
+        last = self.press('down', *(['right'] * 25))
+        self.assertEqual(self.position(last), (203, 100, 2, 5, 'show', 26))
+        self.assertEqual(self.press('up'), middle)
+        self.press('up', 'right')
+        with patch.object(self.catalogue, 'preview', wraps=self.catalogue.preview) as read:
+            self.assertEqual(self.press('down'), middle)
+            read.assert_called_once_with(99, 'show', page=3)
+            read.reset_mock()
+            self.assertEqual(self.press('down'), last)
+            read.assert_called_once_with(100, 'show', page=2)
+
+    def test_revisiting_a_visible_card_rechecks_access_without_previewing_again(self):
+        first = self.press('down')
+        second = self.press('down', 'right', 'right')
+        self.assertEqual(self.press('up'), first)
+        with (patch.object(self.catalogue, 'preview') as read,
+              patch.object(self.catalogue, '_probe', wraps=self.catalogue._probe) as probe):
+            self.assertEqual(self.press('down'), second)
+            self.assertEqual(probe.call_count, 2)
+            read.assert_not_called()
+        # Paging the upper row changes the window containing the current card.
+        upper = self.press('up', *(['right'] * 20))
+        self.assertEqual(self.press('down'), second)
+        self.assertEqual(self.press('up'), upper)
+
+    def test_leaving_cards_clears_remembered_rows(self):
+        for exit_key in ('up', 'back'):
+            with self.subTest(exit_key=exit_key):
+                self.remote = HomeRemote(self.rows)
+                second = self.press('down', 'down')
+                self.press('right', 'up', exit_key)
+                self.assertEqual(self.press('down', 'down'), second)
+
+    def test_hiding_a_remembered_row_retires_all_positions(self):
+        self.press('down', 'down', *(['right'] * 22), 'up')
+        self.rows.hide(2)
+        with patch.object(self.catalogue, 'preview') as read:
+            self.assertEqual(self.press('down'), RemoteView('selection_lost'))
+            read.assert_not_called()
+        self.assertEqual(self.position(self.press('down', 'down')), (201, 3, 1, 0, 'movie', 1))
+
     def test_display_changes_cannot_supply_a_label_or_target_for_the_next_arrow(self):
         first = self.press('down')
         object.__setattr__(first.window.rows[0], 'heading', 'Changed')

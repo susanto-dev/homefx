@@ -8,7 +8,7 @@ from weakref import ReferenceType
 
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError, Title, _identifier
-from tools.skin_search import _FILTERS, title_search
+from tools.skin_search import _FILTERS, _matches
 from tools.skin_view import _plain
 
 
@@ -96,13 +96,14 @@ class _Origin:
         return self.display()
 
     def display(self):
-        return SearchResults(self, tuple((item.kind, item.id, _plain(item.title)) for item in self.items))
+        return SearchResults(self, tuple((item.kind, item.id, _plain(item.title)) for item in self.items), self.items)
 
 
 @dataclass(frozen=True, slots=True, repr=False)
 class SearchResults:
     _origin: _Origin
     cards: tuple
+    _items: tuple = field(default=(), compare=False)
 
     def __reduce__(self):
         raise TypeError('noncopyable_search')
@@ -209,5 +210,6 @@ def local_search(rows, control, query, *, page=1):
     """Type locally. Cancel or submit blank input to exit without a profile read."""
     if query is None or type(query) is str and len(query) <= 128 and query.isprintable() and not query.strip():
         return None
-    result = title_search(rows, control, query, page=page)
-    return SearchResults(_Origin(rows.revision, control, query, page), result.cards)
+    items = tuple(item for item, _ in _matches(rows, control, query, page))
+    cards = tuple((item.kind, item.id, _plain(item.title)) for item in items)
+    return SearchResults(_Origin(rows.revision, control, query, page), cards, items)

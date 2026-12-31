@@ -26,10 +26,19 @@ def _name(value):
 
 
 @dataclass(frozen=True, slots=True, repr=False)
+class ListingInfo:
+    """Optional public metadata supplied by a synthetic list, never a source grant."""
+    overview: str = ''
+    rating: float | None = None
+    votes: int | None = None
+
+
+@dataclass(frozen=True, slots=True, repr=False)
 class Title:
     kind: str
     id: int
     title: str
+    info: ListingInfo | None = None
 
     def __post_init__(self):
         if (type(self.kind) is not str or self.kind not in ('movie', 'show')
@@ -245,6 +254,22 @@ class PlaylistCatalogue:
         if not _identifier(id):
             raise PlaylistError('invalid_identifier')
         return self._read(lambda: self._rows[id][0] if id in self._rows else None)
+
+    def _containing_page(self, list_id, title):
+        """Locate a Search hit in the original mixed list, independent of result order."""
+        if not _identifier(list_id) or type(title) is not Title:
+            raise PlaylistError('invalid_selection')
+
+        def project():
+            if list_id in self._rows:
+                items = self._rows[list_id][1]
+                for index, item in enumerate(items):
+                    if item.kind == title.kind and item.id == title.id:
+                        start = index // 20 * 20
+                        return index // 20 + 1, tuple((t.kind, t.id) for t in items[start:start + 20])
+            raise PlaylistError('selection_lost')
+
+        return self._read(project)
 
     def preview(self, id, kind='all', *, page=1):
         """Return up to 20 titles after filtering. None means no accessible list."""

@@ -3,10 +3,12 @@ from dataclasses import dataclass
 
 from tools.skin_episodes import EpisodeChoice
 from tools.skin_home import HomeRows
-from tools.skin_playlists import PlaylistError, Title
+from tools.skin_playlists import ListingInfo, PlaylistError, Title
 from tools.skin_progress import _request, progress_for
 from tools.skin_source import SkinSource
 from tools.skin_unified_search import SearchDetails
+from tools.skin_view import _plain
+from resources.lib.trakt_widget_ui import _description
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -19,6 +21,7 @@ class SearchPanel:
     episode: str = ''
     progress: str = ''
     actions: tuple = ()
+    description: str = ''
 
 
 _UNAVAILABLE = SearchPanel('unavailable')
@@ -31,7 +34,17 @@ def search_panel(rows, selection, snapshot=None, *, episode=None):
         return _UNAVAILABLE
     try:
         request = _request(snapshot)
-        title = Title(*selection.card(rows))
+        result, index = selection.return_focus(rows)
+        title = Title(*result.cards[index])
+        # Format only the current result from the fresh, scoped projection.
+        info = result._items[index].info
+        description = ''
+        if type(info) is ListingInfo:
+            overview = info.overview
+            row = dict(trakt_rating=info.rating, trakt_votes=info.votes)
+            if type(overview) is str and len(overview) <= 4096 and overview.strip():
+                row['overview'] = overview
+            description = _plain(_description(row))
         view = None
 
         def project():
@@ -53,7 +66,7 @@ def search_panel(rows, selection, snapshot=None, *, episode=None):
             return _UNAVAILABLE
         if title.kind == 'movie' or episode is not None:
             actions += ('Choose personal source',)
-        return SearchPanel(view.state, title.kind, title.id, title.title, label, view.label, actions)
+        return SearchPanel(view.state, title.kind, title.id, title.title, label, view.label, actions, description)
     except PlaylistError:
         return _UNAVAILABLE
 
