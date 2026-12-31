@@ -1,11 +1,12 @@
 """Explicit regular-episode choices for a synthetic Home or Search show card."""
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from weakref import ref
 
 from tools.native_series import _identity
 from tools.skin_details import CardDetails
 from tools.skin_home import HomeRows
-from tools.skin_playlists import _identifier
+from tools.skin_playlists import _identifier, _scope
 from tools.skin_unified_search import SearchDetails
 from resources.lib import trakt_views
 
@@ -17,6 +18,63 @@ class SeriesSnapshot:
     generation: int
     as_of: datetime
     series: list
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _EpisodeRevision:
+    owner: object
+    account: str
+    generation: int
+    show: int
+    as_of: datetime
+    options: tuple
+
+    def __reduce__(self):
+        raise TypeError('private_series')
+
+
+class EpisodeIndex:
+    """One local, replace-only series source for explicit episode selection.
+
+    Publish a complete synthetic snapshot on refresh. Never use this with
+    in-place updates. The index owns detached options, not the input list.
+    Failed refreshes withdraw the published revision, including during a
+    card or cancellation callback. Use the ordinary reader for mutable data.
+    """
+
+    def __init__(self, account, generation, show):
+        if not _scope(account, generation) or not _identifier(show):
+            raise ValueError('invalid_series_scope')
+        self._scope = account, generation, show
+        self._latest = self._revision = None
+
+    def __reduce__(self):
+        raise TypeError('private_series')
+
+    def __call__(self):
+        return self._revision
+
+    def withdraw(self):
+        self._revision = None
+
+    def publish(self, view):
+        self.withdraw()
+        account, generation, show = self._scope
+        if (type(view) is not SeriesSnapshot or not _scope(view.account, view.generation)
+                or (view.account, view.generation) != (account, generation)
+                or type(view.as_of) is not datetime or view.as_of.tzinfo is not timezone.utc
+                or type(view.series) is not list
+                or self._latest is not None and view.as_of < self._latest):
+            return False
+        try:
+            options = tuple(sorted(_episodes(view, show)))
+        except Exception:
+            return False
+        if not options:
+            return False
+        self._latest = view.as_of
+        self._revision = _EpisodeRevision(ref(self), account, generation, show, view.as_of, options)
+        return True
 
 
 def _valid_airing(item, as_of):
@@ -34,8 +92,9 @@ def _read_series(rows, details, read):
     if kind != 'show':
         return None
     view = read()
-    if (type(view) is not SeriesSnapshot or type(view.as_of) is not datetime
-            or view.as_of.tzinfo is not timezone.utc or type(view.series) is not list
+    if (type(view) not in (SeriesSnapshot, _EpisodeRevision) or type(view.as_of) is not datetime
+            or view.as_of.tzinfo is not timezone.utc
+            or type(view) is SeriesSnapshot and type(view.series) is not list
             or not rows._read(lambda source: source.belongs_to(view.account, view.generation))):
         return None
     # Reading series or probing the profile may withdraw the original card.
@@ -49,6 +108,9 @@ def _option(item):
 
 def _episodes(view, show):
     """Validate the whole series before projecting any selectable labels."""
+    if type(view) is _EpisodeRevision:
+        owner = view.owner()
+        return view.options if owner is not None and owner() is view and view.show == show else ()
     if view is None or len(view.series) > 5000:
         return ()
     for item in view.series:
@@ -165,7 +227,7 @@ def _ordered_reader(read):
     def current():
         nonlocal latest
         view = read()
-        if type(view) is not SeriesSnapshot or latest is not None and view.as_of < latest:
+        if type(view) not in (SeriesSnapshot, _EpisodeRevision) or latest is not None and view.as_of < latest:
             return None
         latest = view.as_of
         return view

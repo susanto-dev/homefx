@@ -30,6 +30,9 @@ P03 moves from 60% to 65% after covering paused rewinds, delayed callbacks
 and stop before landing. P05 also moves from 60% to 65% after comparing
 a saved local position with a separate Trakt pause and completion across
 Video, Home and Search. Both use fabricated evidence.
+The [long-season comparison](skin-plan.md#reuse-a-validated-episode-list)
+reuses validated options through recording while preserving all nine
+local series reads. This does not remove any device checks.
 
 Allow one fewer hour at the high end for each item. P03 shortens the
 local rehearsal path. P05 shortens the full path to 35–62 hours because
