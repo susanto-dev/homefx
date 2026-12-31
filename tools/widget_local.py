@@ -5,7 +5,7 @@ from time import monotonic_ns
 from weakref import ref
 
 from tools.episode_origin import EpisodeOrigin
-from tools.list_origin import ListOrigin
+from tools.list_origin import ListOrigin, SavedListChoices
 from tools.local_restart import LocalRestart, _target
 from tools.native_origin import ContinueOrigin, _rows as _continue_rows, _unchanged as _same_continue
 from tools.native_playback import _blocked_owner
@@ -59,7 +59,12 @@ class ReturnedFolder:
         self._guard, self._retained = view['guard'], retained
         self._lock = Lock()
         self._route = origin._source
-        if type(origin) is ContinueOrigin:
+        self._choices = None
+        if type(origin) is ListOrigin and origin._page is None:
+            self._choices = SavedListChoices(self._route, view)
+            self._rows = self._choices._snapshot[2]
+            self._same = self._choices._same
+        elif type(origin) is ContinueOrigin:
             self._rows = rows = _continue_rows(view)
             self._same = lambda: _same_continue(view, rows)
         else:
@@ -79,10 +84,10 @@ class ReturnedFolder:
         finally:
             self._lock.release()
 
-    def _season_current(self):
-        # The first return already located the episode by ID and coordinates.
+    def _ordered_current(self):
+        # The first return already located the row by its complete identity.
         # Equal ordered rows preserve those bounds and uniqueness. Keep the
-        # same checkpoints as locate without rebuilding the series indexes.
+        # same checkpoints as locate without rebuilding membership indexes.
         origin = self._origin
 
         def same():
@@ -102,8 +107,8 @@ class ReturnedFolder:
     def _current(self):
         origin = self._origin
         try:
-            if type(origin) is EpisodeOrigin:
-                return self._season_current()
+            if type(origin) is EpisodeOrigin or self._choices is not None:
+                return self._ordered_current()
             return (self._view.get('guard') is self._guard and self._same()
                     and origin.locate(origin._source, self._view, final_check=self._retained) == self._index
                     and self._same())
@@ -118,7 +123,12 @@ class ReturnedFolder:
         try:
             if not self._current():
                 return None
-            selected = type(self._origin)(self._origin._source, self._view, index)
+            if self._choices is None:
+                selected = type(self._origin)(self._origin._source, self._view, index)
+            else:
+                selected = self._choices.select(index, requested=True)
+                if selected is None:
+                    return None
             if type(selected) is ListOrigin and selected._page != self._origin._page:
                 return None
             if selected._item == self._rows[index] and selected._guard is self._guard and self._current():
@@ -399,9 +409,9 @@ class WidgetLocal:
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins)
 
     def take_folder(self, read, *, requested, origins=()):
-        """Restore Continue or a saved season instead of consuming only its index.
+        """Restore Continue, a full saved list or a season with its focused row.
 
-        Supply the same widget_continue or widget_episodes reader as for
+        Supply the same widget_continue, widget_list or widget_episodes reader as for
         take_focus. A removed title leaves no target and never changes routes.
         """
         if requested is not True or not callable(read):
@@ -464,7 +474,8 @@ class WidgetLocal:
         origin = session._origin
         if origin is None or session._pending is not None:
             return None
-        if folder is ReturnedFolder and type(origin) not in (ContinueOrigin, EpisodeOrigin):
+        if (folder is ReturnedFolder and type(origin) not in (ContinueOrigin, EpisodeOrigin)
+                and not (type(origin) is ListOrigin and origin._page is None)):
             return None
         if folder is ReturnedPage and (type(origin) is not ListOrigin or origin._page is None):
             return None
@@ -488,7 +499,10 @@ class WidgetLocal:
             result = None
         index = adapter.return_index(source, result, origins=origins)
         if folder is not None and index is not None:
-            return folder(origin, result, index, retained)
+            try:
+                return folder(origin, result, index, retained)
+            except ValueError:
+                return None
         if details:
             # The adapter checks both views and the exact item reference,
             # title and episode coordinates under the same return reservation.

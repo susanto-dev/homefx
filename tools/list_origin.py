@@ -63,7 +63,7 @@ class _GuardedOrigin:
         try:
             if not self._valid_source(source_ref) or type(index) is not int or index < 0:
                 raise ValueError
-            snapshot = self._snapshot(source_ref, result)
+            result, snapshot = self._selection(source_ref, result)
             item = snapshot[2][index]
             guard = result['guard']
             if (item[0] != self._kind or guard() is not None or result['guard'] is not guard
@@ -74,6 +74,9 @@ class _GuardedOrigin:
         self._source, self._page, self._item = source_ref, snapshot[0], item
         self._guard, self._lock = guard, Lock()
         self._library_guard = guard
+
+    def _selection(self, source_ref, result):
+        return result, self._snapshot(source_ref, result)
 
     def _unchanged(self, source_ref, result, snapshot):
         return snapshot == self._snapshot(source_ref, result)
@@ -148,6 +151,13 @@ class _GuardedList(_GuardedOrigin):
     _valid_source = staticmethod(_reference)
     _snapshot = staticmethod(_snapshot)
 
+    def _selection(self, source_ref, result):
+        if type(result) is SavedListChoices:
+            if source_ref != result._source or not result._same():
+                raise ValueError
+            return result._view, result._snapshot
+        return super()._selection(source_ref, result)
+
     @staticmethod
     def _unchanged(source_ref, result, snapshot):
         # Ordered equality preserves uniqueness and both validated strings
@@ -183,3 +193,44 @@ class ShowOrigin(_GuardedList):
 
     _kind = 'show'
     _error = 'invalid_show_origin'
+
+
+class SavedListChoices:
+    """Reuse the validated order of one open unfiltered saved list.
+
+    Discard on refresh. Each explicit choice checks the complete order
+    before and after the original guard. Never reuse this for a fresh
+    membership read or infer an episode from a whole show.
+    """
+
+    def __init__(self, source_ref, view):
+        try:
+            if not _reference(source_ref):
+                raise ValueError
+            self._source, self._view, self._guard = source_ref, view, view['guard']
+            self._snapshot = _snapshot(source_ref, view)
+            if self._guard() is not None or not self._same():
+                raise ValueError
+        except Exception:
+            raise ValueError('invalid_saved_list') from None
+        self._lock = Lock()
+
+    def __reduce__(self):
+        raise TypeError('private_saved_list')
+
+    def _same(self):
+        return (self._view.get('guard') is self._guard
+                and _GuardedList._unchanged(self._source, self._view, self._snapshot))
+
+    def select(self, index, *, requested):
+        rows = self._snapshot[2]
+        if (requested is not True or type(index) is not int or not 0 <= index < len(rows)
+                or not self._lock.acquire(blocking=False)):
+            return None
+        try:
+            origin = ListOrigin if rows[index][0] == 'movie' else ShowOrigin
+            return origin(self._source, self, index)
+        except ValueError:
+            return None
+        finally:
+            self._lock.release()
