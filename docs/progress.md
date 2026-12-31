@@ -212,6 +212,10 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Media switching](remote-journeys.md#keep-a-title-when-switching-media)
+kept movie 999 in one action across Home, My List and Search. No second
+Trakt lookup was needed. S04 and S07 still require Kodi focus checks.
+
 [Find](remote-journeys.md#find-in-the-active-section) reached page 100
 in one Home preview read. [Directional hints](remote-journeys.md#show-useful-directions)
 now follow all 17 focus positions. Keyboard and rendering costs still

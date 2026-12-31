@@ -506,6 +506,37 @@ class SearchRemote:
             raise PlaylistError('selection_lost')
         return self._page._origin.check(self._rows)
 
+    def filter_results(self, control):
+        """Refilter open cards without a new query. Leave focus on the
+        filter if the title is excluded or the previous Find was a miss.
+        """
+        return self._turn(self._filter_results, control)
+
+    def _filter_results(self, control):
+        if (self._state != 'card' or self._details is not None or self._empty_lists
+                or self._lists is not None or type(control) is not int or control not in (401, 402, 403)):
+            return SearchView('invalid')
+        page = self._page
+        kind = _FILTERS[control]
+        if kind == _FILTERS[page.control]:
+            return self._navigate('refresh', None)
+        card = page.cards[self._index]
+        keep = kind in ('all', card[0]) and (self._find is None or self._find.last is not None)
+        if page.source == 'local':
+            if keep:
+                result = self._typing._filter_local_card(control, card, self._remaining)
+            else:
+                page._origin.check(self._rows)
+                self._typing.edit(control, page.query)
+                result = self._typing.flush()
+                if self._rows._snapshot()._remaining() != self._remaining:
+                    raise PlaylistError('selection_lost')
+        else:
+            result = self._typing._filter_response_card(control, card if keep else None)
+        if not keep:
+            return self._show(result, 'filter')
+        return self._show(result, index=result._index(*card[:2]))
+
     def _filter(self, step):
         page = self._page
         control = 401 if page.control == 103 else page.control

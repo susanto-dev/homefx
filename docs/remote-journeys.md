@@ -291,3 +291,30 @@ bytes. Median Python ElementTree process CPU across 101 parses stayed
 near 0.65 ms. Median traced peak memory across five parses grew from
 300,480 to 312,937 bytes. Check font fit and actual rendering on Kodi
 before drawing device performance conclusions.
+
+## Keep a title when switching media
+
+With an open row, list preview or result, choose All, Movies or Series.
+The [shared remote command](../tests/test_skin_tab_filter.py) retires
+queued artwork. Follow the current title by media type and ID. If the
+new filter hides it, choose again before opening details. An empty Home
+or My List destination keeps the previous list. Switching the Home filter
+starts a fresh row trail at that pin. Search keeps the query. Filtering
+a Trakt result only examines the original response.
+
+Each trial switched movie 999 from mixed page 100, slot 18 to Movies
+page 50, slot 19. The old Home route reopened pin 100 and used Find.
+Search used Up, Right, Down and Find. The new route took one command
+in each section. Profile checks are local, separate from service calls.
+
+| Context | Actions before | Profile checks before → after | Preview reads before → after |
+|---|---:|---:|---:|
+| [Home](../tests/test_skin_home_filter_row.py) | 6 | 22 → 10 | 2 → 1 |
+| [My List](#change-media-inside-my-list) | 8 | 20 → 8 | 2 → 1 |
+| [Local Search](../tests/test_skin_search_filter.py) | 4 | 10 → 2 | 0 → 0 |
+| [Explicit Trakt response](../tests/test_skin_search_filter.py) | 4 | 10 → 2 | 0 → 0 |
+
+In a separate 2,000-title fixture with one mixed list, median process
+CPU over 31 switches was 0.32 ms on Home, 0.39 ms on My List, 0.54 ms
+in local Search and 0.28 ms in the explicit response. Each response
+trial used one initial fixture read and zero further queries.

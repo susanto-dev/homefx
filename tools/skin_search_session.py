@@ -6,6 +6,15 @@ from tools.skin_search import _FILTERS
 from tools.skin_unified_search import SearchResults
 
 
+def _focused_page(items, card):
+    """Locate an existing title by media type and ID, never by display text."""
+    kind, title_id = card[:2]
+    for position, item in enumerate(items):
+        if item.kind == kind and item.id == title_id:
+            return position // 20 + 1
+    raise PlaylistError('selection_lost')
+
+
 class SearchSession:
     """One UI interaction. Discard returned pages and details on exit or error.
 
@@ -64,7 +73,7 @@ class SearchSession:
             return self.back(rows)
         return self._move(rows, local.control, 1, fixture=fixture)
 
-    def _move(self, rows, control, page, *, fixture=None):
+    def _move(self, rows, control, page, focus=None, *, fixture=None):
         local = self._local
         if self._busy or local is None or fixture is None and self._matches is None:
             raise PlaylistError('invalid_search')
@@ -87,6 +96,8 @@ class SearchSession:
                 kind = _FILTERS[control]
                 self._visible = (matches if kind == 'all' else
                                  tuple(item for item in matches if item.kind == kind))
+            if focus is not None:
+                page = _focused_page(self._visible, focus)
             self._control, self._page = control, page
             items = self._visible[(page - 1) * 20:page * 20]
             result = local.trakt_result(control, page, items, session=ref(self))
