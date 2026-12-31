@@ -809,7 +809,11 @@ excluding text entry. Page steps took 14 keys and single steps 103.
 Finding a match scanned headers once and opened
 no titles. Select read one preview. Pin checked the same preview again.
 The full sequence made two header scans and 14 profile checks. Back
-again clears the query. The Search tab still offers preview only for lists.
+again clears the query. Search cannot pin a list. In its preview, Select after
+[Find](progress-workloads.md#open-a-match-and-retry-one-reader) or
+[choose a visible title](progress-workloads.md#choose-a-visible-title-without-typing)
+to see details. Opening details reads no sources. Back first restores
+the selected title, then the list header and the original search.
 
 In Settings, [remove local pins](../tests/test_skin_unpin.py) from Display.
 Check rows across filters and review them in Home order, ten at a time.
