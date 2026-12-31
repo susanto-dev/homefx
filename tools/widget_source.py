@@ -26,7 +26,8 @@ class WidgetSource:
 
     The caller supplies trusted guarded library results and fabricated source
     readers. Only a separate host action may resolve a supplied fixture through
-    the memory-backed provider. No Kodi calls, external search or real URLs.
+    the memory-backed provider. External results are display-only fixtures.
+    No Kodi calls, live searches or real URLs.
     """
 
     def __init__(self, generation, cancelled, current_generation, *, clock=monotonic_ns, account=None, tracks=None,
@@ -79,6 +80,11 @@ class WidgetSource:
     @property
     def timing(self):
         return self._menu.timing
+
+    @property
+    def waits_ns(self):
+        """Snapshot of reader waits for the current or most recent discovery."""
+        return self._menu.waits_ns.copy()
 
     @property
     def local_callbacks(self):
@@ -329,7 +335,14 @@ class WidgetSource:
         return None
 
     def discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
-                 confirm_cloud=None, confirm_host=None):
+                 confirm_cloud=None, confirm_host=None, search=None, reviewed=False,
+                 configured=False, enabled=False):
+        """Rehearse one saved-row menu with optional, fabricated alternatives.
+
+        Only a combined search with all three gates can call the injected
+        fixture reader, on confirmed absence or an explicit picker request.
+        External labels cannot dispatch or prepare a provider ticket.
+        """
         if requested is not True:
             return 'ignored'
         if type(origin) not in (ListOrigin, EpisodeOrigin) or not callable(picker):
@@ -338,12 +351,14 @@ class WidgetSource:
             return 'busy'
         try:
             return self._discover(origin, requested=requested, local=local, supplied=supplied, cloud=cloud,
-                                  picker=picker, scope=scope, confirm_cloud=confirm_cloud, confirm_host=confirm_host)
+                                  picker=picker, scope=scope, confirm_cloud=confirm_cloud, confirm_host=confirm_host,
+                                  search=search, reviewed=reviewed, configured=configured, enabled=enabled)
         finally:
             self._lock.release()
 
     def _discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
-                  confirm_cloud=None, confirm_host=None, next_guard=None, next_finish=None):
+                  confirm_cloud=None, confirm_host=None, next_guard=None, next_finish=None,
+                  search=None, reviewed=False, configured=False, enabled=False):
         """Run under the existing dialog reservation, including a separate Next choice."""
         if requested is not True:
             return 'ignored'
@@ -399,7 +414,7 @@ class WidgetSource:
                     return -1
                 labels = args[0]
                 if (self._sink is not None and type(answer) is int and 0 <= answer < len(labels)
-                        and labels[answer][1] in ('cloud', 'host')):
+                        and labels[answer][0] != 'external' and labels[answer][1] in ('cloud', 'host')):
                     self._preparing = origin
                 return answer
 
@@ -456,6 +471,10 @@ class WidgetSource:
                 title, local=reader('local', local), supplied=reader('supplied', supplied),
                 cloud=reader('cloud', cloud), picker=pick, scope=scope, before_picker=confirmed,
                 view_current=view_current,
+                # SourceDiscovery checks the saved view and shutdown immediately
+                # before counting an external read. Retain its mutable grants too.
+                search=self._grants.wrap('external', search) if callable(search) else None,
+                reviewed=reviewed, configured=configured, enabled=enabled,
                 confirm=approve_host if callable(confirm_host) else None,
                 confirm_cloud=approve if callable(confirm_cloud) else None)
             if status == 'ready' and ticket is not None:
