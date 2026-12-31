@@ -348,10 +348,14 @@ class SearchRemote:
         """
         return self._turn(self._pick_page, prompt)
 
-    def _pick_page(self, prompt):
+    def jump_menu(self, prompt):
+        """Include list headers when navigating the local playlist matches."""
+        return self._turn(self._pick_page, prompt, True)
+
+    def _pick_page(self, prompt, headers=False):
         if self._lists is not None:
-            result = self._lists.pick_page(prompt)
-            if result.state == 'preview':
+            result = self._lists.jump_menu(prompt) if headers else self._lists.pick_page(prompt)
+            if result.state in ('list', 'preview'):
                 return result
             if result.state == 'invalid':
                 return SearchView('invalid')

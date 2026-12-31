@@ -23,6 +23,28 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Choosing from a long menu
+
+[Remote list and source choices](progress-workloads.md#remote-list-and-source-choices)
+cover a 100-list jump and a 40-source choice without reading neighbouring
+previews or rescanning groups. P01, S04 and S07 still need hardware,
+permission and remote checks. Estimates and critical path hold.
+
+### Limit a large Home in Settings
+
+[Keep through here](skin-plan.md#choose-a-last-home-row) trims the
+visible rows in pin order, including across pages. S03 remains at 75%.
+The local edit reuses existing persisted checks. Storage isolation and
+remote usability still need device evidence. The critical path holds.
+
+### Rewind before returning
+
+[Measured rewinds and source selection](progress-workloads.md#tagged-rewinds-and-personal-sources)
+connect P03 and S04 to independent Home and Search timer pairs. P01
+avoids repeating title validation for every menu item. Estimates and
+dependencies hold. The next evidence needs actual callback attribution,
+device timing and authorized media.
+
 ### Visible cards and saved Next
 
 [Public preview, artwork and Next](progress-workloads.md#visible-cards-and-saved-next)

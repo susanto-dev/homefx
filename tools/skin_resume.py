@@ -43,7 +43,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, confirm):
         # A capture can precede delivery. Only AV start authorizes the
         # choice. Only the next independent sample can attest its landing.
         nonlocal withdrawn
-        if not withdrawn and (not current() or callbacks.sequence != expected):
+        if not withdrawn and (not current() or callbacks.sequence != expected or callbacks._seek_captured):
             withdrawn = True
         return not withdrawn
 
@@ -122,10 +122,10 @@ def observe_landing(source, callbacks, at_ns):
     # the original card and account again inside the one-shot verifier.
     try:
         current = source._recording_guard(callbacks)
-        if (source._menu.observe_local_landing(callbacks, at_ns)
-                and current is not None and current()
-                and (source._saved_guard is None or source._saved_guard())
-                and callbacks.sequence == 2):
+        if (current is not None and not callbacks._seek_captured
+                and source._menu.observe_local_landing(callbacks, at_ns)
+                and current() and (source._saved_guard is None or source._saved_guard())
+                and callbacks.sequence == 2 and not callbacks._seek_captured):
             source._landed = True
             return True
         return False

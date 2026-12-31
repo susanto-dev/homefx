@@ -234,6 +234,9 @@ class LocalSelection:
         self._resume_closed = False
         self._seeking = False
         self._pending_seek = None
+        # None accepts ordinary tagged observations. Timer-bound fixtures
+        # use zero for idle or the exact sample awaiting final pair checks.
+        self._pending_timer = None
         self._terminal_captured = False
         self._finished = False
 
@@ -353,6 +356,11 @@ class LocalSelection:
                 blocked = self._check_file()
                 if blocked is not None:
                     return blocked
+                if event == 'sample' and self._pending_timer is not None:
+                    # Hide the new position before the observer can publish
+                    # it. A final guard may reject the pair after delivery.
+                    with self._lock:
+                        self._pending_timer = sequence
         result = self._selected.observe(attempt_id, generation, sequence, event, position, duration)
         # A pause/resume pair can restore "playing" while a prompt is open.
         # Once the viewer interacts or we sample progress, never rewind them.
@@ -372,8 +380,9 @@ class LocalSelection:
 
     def snapshot(self):
         sample = self._selected.snapshot() if self._selected is not None else None
-        # Never offer the position from before a scrub as the final stop.
-        if self._pending_seek is not None and sample.state in ('stopped', 'ended'):
+        # The observer can accept a pair before the recorder validates its
+        # readers. Never export it or a pre-scrub stop as verified progress.
+        if self._pending_timer or (self._pending_seek is not None and sample.state in ('stopped', 'ended')):
             return Observation(sample.state)
         return sample
 

@@ -6,9 +6,13 @@
 
 ## Owner rulings and next work
 
+- **P01, S04, S07** — Compare [compact and default menus](progress-workloads.md#remote-list-and-source-choices)
+  on a remote. Include early choices and cancellation alongside the last choice.
+  Verify actual focus before selecting a title or source.
+
 Follow [product boundaries](decisions.md#2026-12-29--product-and-distribution-boundaries)
 without downloads.
-[Movie return and account recovery](progress.md#returning-to-a-saved-movie)
+[Movie recovery](progress.md#returning-to-a-saved-movie) · [Rewind](progress.md#rewind-before-returning) · [Limit Home](progress.md#limit-a-large-home-in-settings)
 
 - **P01, P03–P06** — Add the [Galaxy S23 airplane mode check](playback-plan.md#phone-airplane-mode-check)
   to the authorized local milestone. Keep managed offline copies deferred.
@@ -244,49 +248,7 @@ The [item mapping](#what-remains-across-the-41-active-items) counts each item
 once. No further policy choice blocks offline work. Device evidence, service
 consent and rights clearance remain separate from passing automated tests.
 
-- **R5** — [Source menu scenarios](../tests/test_personal_sources.py) cover
-  personal checks. Matches and unknown Cloud results block automatic
-  external search. [Timed local-only selection](../tests/test_source_discovery.py)
-  skips other readers. [Cloud selection](../tests/test_cloud_selection.py)
-  checks the download before and after confirmation. [Cloud callbacks](../tests/test_cloud_handoff.py)
-  survive menu row reuse after dispatch while owner and rights checks continue.
-  [Supplied synthetic media](../tests/test_direct_media.py) goes directly
-  to a recorder. Host links require separate confirmation.
-  [Provider rehearsals](playback-plan.md#provider-handoff-rehearsals)
-  check existing cloud media in a recorder and block replay of an
-  uncertain host request after restart. Live cloud playback remains off.
-  Reconciliation still needs reliable provider evidence. Measure end-to-end latency separately on TV.
-- **R2** — [List recovery](../tests/test_list_recovery.py) covers explicit
-  movie and show changes. The [destination picker](../tests/test_list_prompt.py)
-  excludes followed lists and shows owned IDs to distinguish duplicate names.
-  Fresh membership must match both the media
-  type and Trakt ID before manual retry. The
-  [restart rehearsal](../tests/test_list_restart.py) checks pending changes
-  in a private fixture without resending them. Verify durable storage and
-  account isolation on the device before enabling writes.
-- **R1 and R3** — [Reporting](../tests/test_session_reporting.py) guards
-  file identity and [corrections](../tests/test_history_correction.py)
-  preserve earlier plays. [History recovery](../tests/test_history_restart.py)
-  checks a private checkpoint against fresh history after restart. Never
-  replay an uncertain mark. The optional [reporting checkpoint](../tools/reporting_restart.py)
-  blocks further reports across a restart after an uncertain acknowledgement.
-  It keeps no media details. [Conflicting changes](../tests/test_completion_restart.py)
-  stay blocked across restarts. Manual review remains necessary.
-- **R8B and R9C** — [Recorded stops](../tests/test_completion_review.py) at
-  identical progress follow the simulated Trakt reply. [Resume choices](../tests/test_resume_choice.py)
-  cover rewinds, clock conflicts and later completion. The [prompt](../tests/test_resume_prompt.py)
-  discards changed positions. [Restart checks](../tests/test_completion_restart.py)
-  keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
-  excludes tagged seek gaps and pauses. Verify Trakt’s exact
-  boundary and the cross-device prompt before live use.
-- **R7** — All 111 published packages use MIT. The [source comparison](licence-review.md#retained-source-comparison)
-  matched 4,454 members and identifies the earlier source for Preview 0.8.0. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
-  covers add-on names and publisher identification. HomeFX rights remain open. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
-  covers all 32 locked names, including separate terms for bundled data. Verify historical notices
-  independently of future licence text before considering relicensing.
-  The [distribution review](licence-review.md#future-release-notices-and-source-access)
-  found project-level links. Check exact release source access and mark
-  permissions before any transition.
+[Earlier playback and rights checks](progress-workloads.md#earlier-playback-and-rights-checks) cover personal sources, restart recovery, history, resume and distribution terms.
 
 ## Source checkpoint after PR #234
 

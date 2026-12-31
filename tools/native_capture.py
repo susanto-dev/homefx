@@ -30,6 +30,11 @@ class _Delivery:
         return 'unconfirmed' if self.captured else 'unseen'
 
 
+@dataclass(slots=True)
+class _Seek:
+    delivered: bool = False
+
+
 class CapturedCallbacks:
     """One handle per selection, supplied to the recorder for that dispatch.
 
@@ -90,6 +95,7 @@ class CapturedCallbacks:
         else:
             self._lock = self._selection._lock
         self._closed = False
+        self._seek_captured = False
         self._startup = _Delivery()
         self._terminal = _Delivery()
 
@@ -150,6 +156,56 @@ class CapturedCallbacks:
             if self._counter._sequence:
                 return False
             self._closed = True
+            return True
+
+    def _capture_seek(self):
+        # A seek has no measured position. Reserve the next timer pair at
+        # capture, even if delivery is delayed or the viewer scrubs again.
+        marker = _Seek()
+        selection = self._selection
+        if selection is None:
+            return lambda: EventResult.INVALID
+
+        def eligible():
+            # The capture handle shares the selection lock. A queued AV
+            # start establishes ordering only. The sampler still requires
+            # a delivered start before reading the recorder.
+            if self._closed or selection._selected is None:
+                return False
+            state = selection._selected._events._state
+            return (not selection._terminal_captured and not selection._finished
+                    and (state in ('playing', 'paused') or state == 'waiting' and self._startup.pending > 0)
+                    and selection._check_recording())
+
+        with selection._lock:
+            # A snapshot's owner probe can capture a seek while holding
+            # the observer lock. Record the interruption without polling it.
+            if not eligible():
+                return lambda: EventResult.STALE
+            self._seek_captured = True
+            selection._resume_closed = True
+            selection._pending_seek = marker
+
+        def deliver():
+            with selection._lock:
+                if marker.delivered or selection._pending_seek is not marker or not eligible():
+                    return EventResult.STALE
+                marker.delivered = True
+                return EventResult.ACCEPTED
+
+        return deliver
+
+    def _accept_timer(self, marker, *, sequence=None):
+        """Only the sampler that saw this exact interruption can clear it."""
+        with self._lock:
+            selection = self._selection
+            if selection._pending_seek is not marker:
+                return False
+            if sequence is not None:
+                if selection._sequence != sequence or selection._pending_timer != sequence:
+                    return False
+                selection._pending_timer = 0
+            selection._pending_seek = None
             return True
 
     def callback(self, name):

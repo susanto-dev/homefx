@@ -128,7 +128,8 @@ class SkinTabs:
             view = choose_row(self._active)
             if view.state != 'invalid':
                 return view
-        return self._active.pick_page(prompt)
+            return self._active.pick_page(prompt)
+        return self._active.jump_menu(prompt)
 
     def artwork(self, view, *, first, count, read, cancelled):
         """Decorate the visible strip once navigation settles.

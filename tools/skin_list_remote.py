@@ -43,16 +43,17 @@ def _label(row):
     return f'{_plain(row.name)} · {_plain(row.creator)} · {visibility}{owner}'
 
 
+def _prompt_index(prompt, verify, labels, focus):
+    try:
+        answer = prompt(labels, focus)
+    except Exception:
+        answer = None
+    verify()
+    return answer if type(answer) is int and 0 <= answer < len(labels) else None
+
+
 def _pick_page(total, current, prompt, verify, *, compact=False):
     """Choose a one-based page of twenty items after the caller checks access."""
-    def choose(labels, focus):
-        try:
-            answer = prompt(labels, focus)
-        except Exception:
-            answer = None
-        verify()
-        return answer if type(answer) is int and 0 <= answer < len(labels) else None
-
     def label(index):
         return f'Page {index + 1} · {index * 20 + 1}–{min(total, (index + 1) * 20)}'
 
@@ -67,7 +68,7 @@ def _pick_page(total, current, prompt, verify, *, compact=False):
         labels = tuple(label(i) if compact and i + 1 == end else f'Pages {i + 1}–{min(i + step, end)}'
                        for i in range(start, end, step))
         focus = (current - 1 - start) // step if start < current <= end else 0
-        group = choose(labels, focus)
+        group = _prompt_index(prompt, verify, labels, focus)
         if group is None:
             return None
         start += group * step
@@ -75,7 +76,7 @@ def _pick_page(total, current, prompt, verify, *, compact=False):
     if compact and end == start + 1:
         return end
     labels = tuple(label(i) for i in range(start, end))
-    index = choose(labels, current - start - 1 if start < current <= end else 0)
+    index = _prompt_index(prompt, verify, labels, current - start - 1 if start < current <= end else 0)
     return None if index is None else start + index + 1
 
 
@@ -155,6 +156,12 @@ class ListRemote:
         """Accept only the currently displayed preview, once per explicit choice."""
         return self._run('pin', preview)
 
+    def jump_menu(self, prompt):
+        """Jump between matching headers or within the current preview."""
+        if self._page:
+            return self.pick_page(prompt)
+        return self._run('pick_header', prompt=prompt)
+
     def pick_page(self, prompt):
         """From a preview, ask prompt(labels, focus) for a zero-based choice."""
         return self._run('pick_page', prompt=prompt)
@@ -175,6 +182,10 @@ class ListRemote:
                 return ListView('pinned', self._control)
             if self._revision is not None and self._revision is not self._rows.revision:
                 raise PlaylistError('stale')
+            if key == 'pick_header':
+                if not self._entries or not callable(prompt):
+                    return ListView('invalid')
+                return self._pick_header(prompt)
             if key == 'reference':
                 if self._preview_only or self._control != 304 or self._entries:
                     return ListView('invalid')
@@ -275,12 +286,41 @@ class ListRemote:
             return ListView('filter', self._control)
         step = {'up': -1, 'down': 1, 'left': -10, 'right': 10}.get(key, 0)
         index = max(0, min(self._index + step, len(self._entries) - 1))
-        page, focus = divmod(index, 10)
+        page = index // 10
         if not self._labels or page != self._index // 10:
             start = page * 10
             self._labels = tuple(_label(row) for row in self._entries[start:start + 10])
         self._index = index
+        return self._display_headers()
+
+    def _display_headers(self):
+        page, focus = divmod(self._index, 10)
         return ListView('list', self._control, self._labels, focus, page=page + 1)
+
+    def _pick_header(self, prompt):
+        # The displayed order must survive each prompt. Never interpret
+        # a reply against a shorter list, even after an unrelated removal.
+        def verify():
+            if (self._rows.revision is not self._revision
+                    or self._rows._read(lambda source: source._checked_remaining()) != self._remaining):
+                raise PlaylistError('selection_lost')
+
+        verify()
+        count = len(self._entries)
+        start = 0
+        if count > 10:
+            groups = tuple(f'Lists {i + 1}–{min(i + 10, count)}' for i in range(0, count, 10))
+            group = _prompt_index(prompt, verify, groups, self._index // 10)
+            if group is None:
+                return self._display_headers()
+            start = group * 10
+        labels = tuple(_label(row) for row in self._entries[start:start + 10])
+        focus = self._index - start
+        selected = _prompt_index(prompt, verify, labels, focus if 0 <= focus < len(labels) else 0)
+        if selected is not None:
+            self._index = start + selected
+            self._labels = labels
+        return self._display_headers()
 
     def _open(self, key, prompt=None):
         row = self._entries[self._index]

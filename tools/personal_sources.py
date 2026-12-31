@@ -7,9 +7,13 @@ snapshots on profile changes and supply Enter-a-link input before this pass.
 """
 import re
 
-from tools.direct_selection import _title, selection_title
-from tools.native_playback import _blocked_owner, _candidate_files
+from tools.direct_selection import _fixture_link, _title
+from tools.native_playback import _blocked_owner, _check_fixture
 from resources.lib.playback_events import _integer
+
+
+_CLOUD = re.compile(r'cloud:[A-Za-z0-9_-]{1,64}')
+_DIRECT = re.compile(r'https://media\.example/[A-Za-z0-9_-]{1,64}\.(mp4|mkv)')
 
 
 def _same_title(identity, title):
@@ -53,17 +57,19 @@ def _group(origin, rows, title, generation):
     for row in tuple(rows):
         item = _grant(row, title, generation)
         fixture = item['fixture']
+        # Every caller supplies a detached _title. _grant compared every
+        # field and scalar type, so only the route-specific fixture check
+        # remains here. The selected recorder still validates its own input.
         if origin == 'local':
-            del item['generation']
-            _candidate_files([item], title)
+            _check_fixture(fixture)
             route = 'local'
-        elif re.fullmatch(r'cloud:[A-Za-z0-9_-]{1,64}', fixture):
+        elif _CLOUD.fullmatch(fixture):
             route = 'cloud'
         elif origin == 'cloud':
             raise ValueError
-        elif selection_title(title, fixture) is not None:
+        elif _fixture_link(fixture):
             route = 'host'
-        elif re.fullmatch(r'https://media\.example/[A-Za-z0-9_-]{1,64}\.(mp4|mkv)', fixture):
+        elif _DIRECT.fullmatch(fixture):
             route = 'direct'
         else:
             raise ValueError

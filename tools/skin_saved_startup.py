@@ -41,7 +41,7 @@ def _choose(source, callbacks, home, restart, started_ns, as_of, picker, confirm
         if not withdrawn:
             try:
                 withdrawn = (not current() or not same_pin() or callbacks.sequence != expected
-                             or initial is not None and not retained()
+                             or initial is not None and not retained() or callbacks._seek_captured
                              or _grant(grant, selection._identity, selection._generation)['fixture'] != fixture)
             except (OSError, ValueError):
                 withdrawn = True

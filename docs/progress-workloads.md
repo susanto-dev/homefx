@@ -425,3 +425,100 @@ dispatch. Choose a separate authorized file and record a 67-second stop.
 Reopen that episode and verify landing independently. The earlier
 completion survives. A new rewind, correction or withdrawal cancels
 the stale offer. No service report or player activation is involved.
+
+## Tagged rewinds and personal sources
+
+The [recording timer](../tests/test_skin_timer.py) pairs two synthetic
+readers at source selection. A seek notification interrupts startup but
+provides no position. Deliver it, then poll position and duration on the
+same handle. A newer seek supersedes the pair. A raw offset cannot prove
+a resume landing or replace the saved pause after a seek.
+
+On a later Home page, land at 127 seconds, pause and rewind to 25 seconds
+with two timer pairs in total. In Search, queue a scrub before delivering
+the episode start and save 240 seconds after one pair. A stopped attempt
+cannot supply a timer reading to a replay. There is no scheduled timer
+or Kodi player in this exercise.
+
+For [personal sources](../tests/test_personal_source_cost.py), compare the
+previous and current group checks in alternating order on the same host.
+Warm up with 11 pairs and measure 101 pairs with 20 authorized movie
+fixtures in each requested group. Time to enter the picker fell from
+714 to 598 µs for local Video, 2,542 to 2,349 µs for combined Video
+and 2,405 to 2,217 µs for combined Home (medians). Use the movie fixture
+in `tools.discovery_performance` and the combined Home setup in
+`test_skin_discovery`. These figures cover host work only. A bad final
+grant still invalidates its group without automatically searching elsewhere.
+
+## Earlier playback and rights checks
+
+[Backlog context](backlog.md#reconciliation-after-pr-240) · Historical evidence, including the package counts at the time of review.
+
+- **R5** — [Source menu scenarios](../tests/test_personal_sources.py) cover
+  personal checks. Matches and unknown Cloud results block automatic
+  external search. [Timed local-only selection](../tests/test_source_discovery.py)
+  skips other readers. [Cloud selection](../tests/test_cloud_selection.py)
+  checks the download before and after confirmation. [Cloud callbacks](../tests/test_cloud_handoff.py)
+  survive menu row reuse after dispatch while owner and rights checks continue.
+  [Supplied synthetic media](../tests/test_direct_media.py) goes directly
+  to a recorder. Host links require separate confirmation.
+  [Provider rehearsals](playback-plan.md#provider-handoff-rehearsals)
+  check existing cloud media in a recorder and block replay of an
+  uncertain host request after restart. Live cloud playback remains off.
+  Reconciliation still needs reliable provider evidence. Measure end-to-end latency separately on TV.
+- **R2** — [List recovery](../tests/test_list_recovery.py) covers explicit
+  movie and show changes. The [destination picker](../tests/test_list_prompt.py)
+  excludes followed lists and shows owned IDs to distinguish duplicate names.
+  Fresh membership must match both the media
+  type and Trakt ID before manual retry. The
+  [restart rehearsal](../tests/test_list_restart.py) checks pending changes
+  in a private fixture without resending them. Verify durable storage and
+  account isolation on the device before enabling writes.
+- **R1 and R3** — [Reporting](../tests/test_session_reporting.py) guards
+  file identity and [corrections](../tests/test_history_correction.py)
+  preserve earlier plays. [History recovery](../tests/test_history_restart.py)
+  checks a private checkpoint against fresh history after restart. Never
+  replay an uncertain mark. The optional [reporting checkpoint](../tools/reporting_restart.py)
+  blocks further reports across a restart after an uncertain acknowledgement.
+  It keeps no media details. [Conflicting changes](../tests/test_completion_restart.py)
+  stay blocked across restarts. Manual review remains necessary.
+- **R8B and R9C** — [Recorded stops](../tests/test_completion_review.py) at
+  identical progress follow the simulated Trakt reply. [Resume choices](../tests/test_resume_choice.py)
+  cover rewinds, clock conflicts and later completion. The [prompt](../tests/test_resume_prompt.py)
+  discards changed positions. [Restart checks](../tests/test_completion_restart.py)
+  keep an uncertain completion from starting the next episode. [Played time](../tests/test_viewing_evidence.py)
+  excludes tagged seek gaps and pauses. Verify Trakt’s exact
+  boundary and the cross-device prompt before live use.
+- **R7** — All 111 published packages use MIT. The [source comparison](licence-review.md#retained-source-comparison)
+  matched 4,454 members and identifies the earlier source for Preview 0.8.0. The [Kodi branding review](licence-review.md#kodi-branding-and-distribution)
+  covers add-on names and publisher identification. HomeFX rights remain open. [Tool notice sampling](licence-review.md#remaining-release-file-notices)
+  covers all 32 locked names, including separate terms for bundled data. Verify historical notices
+  independently of future licence text before considering relicensing.
+  The [distribution review](licence-review.md#future-release-notices-and-source-access)
+  found project-level links. Check exact release source access and mark
+  permissions before any transition.
+
+## Remote list and source choices
+
+In [My List or local playlist matches](../tests/test_skin_header_jump.py),
+use Jump to focus a header by range and name. For 100 lists, the journey
+from header one to 100 used two dialog replies, excluding movement within
+the dialogs. The jump used six local profile probes and reused the opening
+header scan. Only Select opened a preview. Back restored header 100. Search
+also restored the exact local result without contacting Trakt. Arrow keys
+remain available for shorter moves. A withdrawal invalidates the old ranges.
+
+For [compact source selection](../tests/test_skin_compact_sources.py),
+offer a range first only when more than ten choices are available. Keep
+source check times and failure notices on both dialogs. Recheck access
+before showing a second dialog and again before dispatch. A range with
+only one item still requires explicit selection.
+
+With 20 local files and 20 supplied links, start on the first choice and
+use Down and Select without wrapping. The final link took 12 Down and
+two Select presses in compact mode, versus 39 Down and one Select in
+the default menu. Early choices can take an extra press. Both routes
+used one read per group. The first simulated match arrived at 4 ms and
+the menu at 100 ms, including the failed Cloud check. Choosing Supplied
+alone used one 6 ms fixture read. No dialog time entered these totals.
+These counts do not establish a Kodi key binding or network latency.
