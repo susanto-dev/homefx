@@ -162,7 +162,12 @@ def _card_access(home, selection, restart, episode, search_list, home_scope, sna
             page, expected = catalogue._containing_page(key, title)
         if title.kind != ('movie' if episode is None else 'show'):
             return None
-        header = next(item for item in rows.home() if item.id == key)
+        # Resolve only this pin. The window still detects withdrawals
+        # elsewhere in the layout, including hidden rows.
+        headers = rows._window_headers('all', key, 1)
+        if not headers or headers[0].id != key:
+            return None
+        header = headers[0]
         namespace, version, pins = home._store.load()
         if (version != revision or [_digest(namespace, header), True] not in pins
                 or not restart._owns(account, generation)):
