@@ -869,7 +869,7 @@ from beginning need no second prompt. A suggestion never issues a seek.
 After a separately measured landing, request an [embedded track](../tests/test_skin_tracks.py)
 by index. Numbered language codes distinguish duplicates. Unrecognized
 stream names display as Unknown. A preferred language is only a hint.
-The synthetic tracks belong to the first accepted local title and file.
+A single stream list belongs to the first accepted local title and file.
 A different recording cannot inherit them. A recorded selection does not
 confirm visible subtitles. There is no retry or automatic subtitle search.
 
@@ -933,3 +933,15 @@ and one scan. Selecting Local media and recording took 1.79 ms with one
 local read and no other provider reads. Stop restored the ninth result
 on page two. Back and Up restored the second local card. These timings
 exclude user input, network waits, device rendering and real playback.
+
+### Switch subtitle menus across recordings
+
+For [successive local recordings](../tests/test_skin_track_fixtures.py),
+supply a tuple of `LocalTracks` as `track_fixtures` on the offline tab
+bar. Each entry pairs a movie or exact episode with one fabricated local
+file and its ordered streams. This replaces the single stream list option.
+The title alone or the same file on another title cannot select a menu.
+Changing a stream during selection withdraws the choice. Missing entries
+clear the previous menu. Returning to an earlier recording requires a
+fresh handle and a new explicit track choice. Supplied links and Cloud
+results never receive local tracks.

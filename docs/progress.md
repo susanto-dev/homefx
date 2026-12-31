@@ -28,7 +28,8 @@ future maintenance and major rework. No release date follows from these figures.
 [Filter Home and choose a source group](skin-plan.md#limit-home-and-search-work).
 S03 stays at 75% because storage checks still need a device. S07 moves
 from 75% to 80% with cancellation, retry and scoped selection rehearsed
-through return. Allow 4–8 hours instead of 4–9 for S07. The skin totals
+through return. [Per-file track menus](skin-plan.md#switch-subtitle-menus-across-recordings)
+also follow successive movie and episode recordings. Allow 4–8 hours instead of 4–9 for S07. The skin totals
 450 points across nine items, taking B10 from 49.44% to 50% and overall
 progress from 63.28% to 63.29%. The same P06 → S07 → S09 sequence sets
 the upper estimate, now 63 hours instead of 64. Hardware timing remains open.
