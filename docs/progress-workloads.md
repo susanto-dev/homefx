@@ -718,3 +718,29 @@ original card on return. This covers one transition. Reporting again
 from a successor tied to a previous journal revision remains unverified.
 It also leaves resumed mid-file completion, live service behavior and
 device callback attribution open.
+
+## Return from local title details
+
+Keep just the current local result page in the typing session. Select
+and Back still check the profile. The catalogue cannot add or replace a
+list in place. If a list disappears, recompute the page because a duplicate
+title may move or use another name. A new edit, explicit Trakt action or
+exit releases the old projection. No query or title is saved to disk.
+
+For the [large Search rehearsal](../tests/test_skin_search_remote.py),
+build five lists of 2,000 distinct movies named Night 1 through Night
+10000. Search for “night” in Movies. Open details on the first card
+and press Back. Time just those two commands with perf_counter_ns,
+excluding typing and the jump. Repeat on page 500. Use two batches of
+101 fresh searches per version in baseline, new, new, baseline order.
+
+| Page | Median per batch at d4aaa11 | With one active projection |
+|---|---:|---:|
+| 1 | 0.155 and 0.133 ms | 0.042 and 0.042 ms |
+| 500 | 9.29 and 9.08 ms | 0.118 and 0.104 ms |
+
+Select and Back no longer rescan all titles three times. In the same
+fixture, opening details again, selecting an explicit local fixture,
+stopping and returning to the same card added one local source read,
+zero title scans and zero Trakt requests. Hardware rendering and real
+controller input are outside these host timings.

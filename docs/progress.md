@@ -204,6 +204,12 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+### Keep local Search responsive
+
+[B07 and S06](progress-workloads.md#return-from-local-title-details) avoid
+three repeat scans for details and Back. Page 500 took under 0.12 ms at
+the median in two host runs. On-device display work still needs timing.
+
 ### Completion from Search to Home
 
 P05 moves from 65% to 70%. Earlier runs compared saved observations.

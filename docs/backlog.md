@@ -6,6 +6,10 @@
 
 ## Owner rulings and next work
 
+- **B07, S06** — Time [local details and Back](progress-workloads.md#return-from-local-title-details)
+  on both the first and last page. Verify the selected alias after a list
+  disappears and count source reads separately from title scans.
+
 - **P05, P06** — [Search completion and Home restart](progress.md#completion-from-search-to-home)
   now share the same offline checkpoint. Check one reporter, independent
   playback time and corrected history on device before trusting Next.
