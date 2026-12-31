@@ -7,6 +7,7 @@ from tools.native_origin import _reference
 from tools.selection_lists import _SelectionLists
 from tools.widget_source import WidgetSource
 from tools.widget_target import WidgetTarget
+from resources.lib.trakt_actions import _ident
 from resources.lib.trakt_preferences import account_uuid
 from resources.lib.trakt_views import list_members
 
@@ -23,14 +24,32 @@ class WidgetLists(_SelectionLists):
 
 
 def check_saved_list(profile, source, ref, *, session, preferences):
+    """Read back from a saved folder while its widget reference remains selected."""
+    if not _reference(ref):
+        return 'invalid'
+    return _check_list(profile, source, session, ref=ref, preferences=preferences)
+
+
+def check_owned_list(profile, source, list_id, *, session):
+    """Check a destination chosen independently of saved widgets or title tiles.
+
+    Pass the ID from the chosen list. It must match the pending destination.
+    Recheck ownership without pinning the list. Watchlist has no corresponding
+    fixture client operation.
+    """
+    if not _ident(list_id):
+        return 'invalid'
+    return _check_list(profile, source, session, list_id=list_id)
+
+
+def _check_list(profile, source, session, *, list_id=None, ref=None, preferences=None):
     """Explicit readback from the destination folder even if the tile has gone.
 
-    The fixture supplies a synthetic Video session and its preferences. Bind
-    the recorder to that session's generation. Use uncached, pinned reads so
-    a stale directory or a single browse page cannot establish absence.
-    Watchlist and unselected destinations still require title-based recovery.
+    Bind the recorder to the synthetic Video session's generation. Use
+    uncached reads at one revision so a stale directory or a single browse
+    page cannot establish absence.
     """
-    if type(source) is not WidgetSource or not _reference(ref):
+    if type(source) is not WidgetSource:
         return 'invalid'
     if not source._lock.acquire(blocking=False):
         return 'busy'
@@ -57,10 +76,13 @@ def check_saved_list(profile, source, ref, *, session, preferences):
             nonlocal selection
             if type(change.destination) is not ListRef:
                 return None
-            selection = preferences.widget_snapshot(account)
-            _, keys, refs = selection
             key = change.destination.key
-            if key not in keys or not compare_digest(refs[keys.index(key)], ref):
+            if list_id is None:
+                selection = preferences.widget_snapshot(account)
+                _, keys, refs = selection
+                if key not in keys or not compare_digest(refs[keys.index(key)], ref):
+                    return None
+            elif change.destination.trakt_id != list_id:
                 return None
             if account_uuid(read('settings')) != account:
                 return None
