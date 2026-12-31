@@ -108,7 +108,7 @@ govern S07. The local-only rehearsal can skip D06.
 
 [Earlier validation](progress-workloads.md#validation-through-the-first-roadmap-review)
 and [sprint evidence](#sprint-evidence) separate prior measurements from
-the current estimates. [Automatic Pages verification for #374](https://github.com/susanto-dev/homefx/actions/runs/53041368708)
+the current estimates. [Automatic Pages verification for #375](https://github.com/susanto-dev/homefx/actions/runs/53044204876)
 matched 466 public files and 63,407,656 bytes. The dependency graph
 included all 37 local pins and another filelock version. Private alerts
 remained inaccessible.
@@ -211,6 +211,10 @@ owner choices in [decisions](decisions.md).
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
 
 ## Sprint evidence
+
+[Keeping checked matches](remote-journeys.md#narrow-home-without-restoring-hidden-lists)
+cut Display edits from 14 replies to three. [Early Video choice](remote-journeys.md#choose-a-saved-source-early)
+opened the local picker after one reader. Hardware latency remains open.
 
 [Back before a source group](remote-journeys.md#cancel-before-the-next-source-group) now avoids the last reader on saved Video journeys.
 

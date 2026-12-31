@@ -12,6 +12,9 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| B03, S07 | Compare [episode name and number entry](remote-journeys.md#choose-an-episode-by-title) with remote keyboard time and check return focus. |
+| S03 | Check [narrowing and hidden pin review](remote-journeys.md#narrow-home-without-restoring-hidden-lists) after restart with the same list order. |
+| P01, B02 | Time [early choice and Finish checking](remote-journeys.md#choose-a-saved-source-early) from a saved row, including focus after reorder. |
 | P01, P03 | Check [source cancellation](remote-journeys.md#cancel-before-the-next-source-group) under slow reads, then verify focus after an explicit local retry. |
 | B07, S01, S06 | Measure [My List](remote-journeys.md#preview-a-title-on-my-list) text fit and [strip scrolling](remote-journeys.md#slide-a-strip-of-posters) on the target device. Verify [Find and Back](remote-journeys.md#find-a-title-inside-an-explicit-trakt-result) with the remote keyboard. |
 | S01, S03 | Compare [named row selection and swaps](remote-journeys.md) with direct page entry including keyboard time on a remote. |

@@ -75,6 +75,23 @@ class CompactEpisodeTests(TestCase):
         self.assertEqual(search.press('up'), local_card)
         lookup.assert_called_once_with('Moon', 403)
 
+    def test_home_can_find_a_named_episode_and_decline_before_confirming_it(self):
+        rows = [dict(aired(2, i), title=f'Part {i}', title_unknown=False) for i in range(1, 5001)]
+        rows[-1]['title'] = 'Last Light'
+        self.assertTrue(self.index.publish(SeriesSnapshot(*self.scope, NOW, rows)))
+        ranges = Mock(side_effect=AssertionError)
+        for answer in (-1, 0):
+            choose = Mock(return_value=answer)
+            self.series.reset_mock()
+            self.assertEqual(self.home.choose_episode(self.panel, self.series, choose, range_picker=ranges,
+                                                      compact=True, title_query='last light'), answer == 0)
+            choose.assert_called_once_with(('S2E5000 · Unwatched · Last Light',))
+            self.assertEqual(self.series.call_count, 1 if answer == -1 else 2)
+            self.assertEqual(self.source.recorded, ())
+        ranges.assert_not_called()
+        self.assertEqual(self.home.refresh_details(self.panel).episode, 'S2E5000')
+        self.assertEqual(self.home.press('back'), self.card)
+
     def test_maximum_season_navigation_is_bounded_and_preserves_watch_state(self):
         snapshot = SeriesSnapshot(*self.scope, NOW, [aired(i, 2, True) for i in range(999, 0, -1)])
         self.assertTrue(self.index.publish(snapshot))

@@ -127,3 +127,52 @@ both after confirmed absence and after requesting alternatives. Going
 ahead kept the total at 808 even when each progress prompt advanced the
 fake clock by 30,000. These values test which waits are counted. They
 do not predict service latency.
+
+## Narrow Home without restoring hidden lists
+
+In Display, filter by name or composition. Check the count of matching
+rows already selected. Keep those matches to narrow the draft without
+restoring hidden rows. Replacing the selection with every match remains
+available. Neither operation creates a rule for future pins.
+
+The [100-pin fixture](../tests/test_skin_display_narrow.py) started with
+91 visible lists. Of 25 mixed lists, nine were hidden. Keeping the 16
+checked matches took three replies and seven profile checks. Replacing
+the selection and hiding nine exceptions again took 14 replies and 18
+checks. Each path read two header sets and zero previews. A separate
+Save kept the original order and all 100 pins after restart.
+
+To remove local pins instead, [show hidden pins](../tests/test_skin_unpin_hidden.py)
+before checking individual rows. Finding hidden pins two and 99, selecting
+both and reaching a decision on review took five replies versus 13
+through sequential pages. Review still includes every checked pin even
+when the filter changes. Apply stages removal. Saving left 98 pins,
+the same visible Home rows and all 100 playlists in the catalogue.
+
+## Choose a saved source early
+
+A [saved Video row](../tests/test_widget_discovery_early.py) can offer
+a confirmed personal match while later groups remain unchecked. The
+local movie choice used one reader instead of three. Stop returned
+focus once to the reordered movie. Only the matching delivered callback
+allowed the return.
+
+For an episode, Finish checking read the two remaining groups once and
+kept the original local result. The fake clock showed the first menu at
+three nanoseconds and all reads at 100. This measures accounting only.
+The second menu required an explicit selection. Stop restored episode
+three. The early menu operates within personal sources only.
+
+## Choose an episode by title
+
+From [Home](../tests/test_skin_compact_episodes.py) or a
+[Search result](../tests/test_skin_episode_find.py), narrow the chooser
+to a known aired episode name. A miss opens no substitute. Even a single
+match needs confirmation. Choosing a source remains separate.
+
+In a 5,000-episode season, choosing the last episode by number took four
+menus of five, ten, ten and ten options and five series reads. Searching
+by name took a single confirmation and two reads, excluding typing.
+Cancel used one read. The Search journey used one original Trakt fixture
+lookup. Stop restored the selected result, then Back and Up returned to
+the search action and original local card.
