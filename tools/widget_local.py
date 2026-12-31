@@ -299,8 +299,34 @@ class WidgetLocal:
         # callback can still arrive, but another menu cannot take this slot.
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins)
 
+    def take_continue_details(self, read, *, requested, origins=()):
+        """Instead of take_focus, reopen just the original read-only Continue detail.
+
+        Supply widget_continue_details(source_ref, item_ref) bound to the
+        original synthetic folder. Return its single guarded view, or None.
+        The display must still invoke the guard before using the view. Never
+        retry a failed detail through the full feed or infer a seek offset.
+        """
+        return self._details(ContinueOrigin, read, requested, origins)
+
+    def take_list_details(self, read, *, requested, origins=()):
+        """Reopen one movie from an unfiltered, unpaged saved list via widget_details.
+
+        This replaces take_focus for a single return. The trusted reader
+        verifies full membership before projecting the selected movie.
+        Invoke the returned view's guard again at display. Paged origins
+        keep their page-bound take_focus route and cannot use this shortcut.
+        """
+        return self._details(ListOrigin, read, requested, origins)
+
+    def _details(self, route, read, requested, origins):
+        if requested is not True or not callable(read):
+            return None
+        tagged = self._menu.local_adapter
+        return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, details=route)
+
     @staticmethod
-    def _refresh(adapter, read, origins):
+    def _refresh(adapter, read, origins, *, details=None):
         dispatch = adapter._resolve(origins)
         if dispatch is None or not dispatch.callbacks.terminal_accepted or not adapter._attached(dispatch):
             return None
@@ -308,14 +334,32 @@ class WidgetLocal:
         origin = session._origin
         if origin is None or session._pending is not None:
             return None
+        if details is not None and (type(origin) is not details
+                                    or details is ListOrigin and origin._page is not None):
+            return None
 
         def retained():
             return session._returnable(dispatch.selection) and adapter._attached(dispatch)
 
         source = origin._source
+        result = None
         try:
-            result = read(*_arguments(origin)) if retained() and _current(origin, retained) else None
+            if retained() and _current(origin, retained):
+                if details is not None:
+                    item_ref = origin._item[2] if details is ListOrigin else origin._item[0]
+                    args = source, item_ref
+                else:
+                    args = _arguments(origin)
+                result = read(*args)
+                if details and (type(result) is not dict or type(result.get('items')) is not list
+                                or len(result['items']) != 1):
+                    result = None
         except Exception:
             # Spend the return without exposing private fixture errors.
             result = None
-        return adapter.return_index(source, result, origins=origins)
+        index = adapter.return_index(source, result, origins=origins)
+        if details:
+            # The adapter checks both views and the exact item reference,
+            # title and episode coordinates under the same return reservation.
+            return result if index == 0 else None
+        return index

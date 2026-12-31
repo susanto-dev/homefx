@@ -25,7 +25,8 @@ class PositionSampler:
             raise ValueError('file_checked_recording_required')
         self._callbacks = callbacks
 
-    def sample(self):
+    def sample(self, *, guard=None):
+        """An optional passive binding check must also hold between recorder reads."""
         callbacks = self._callbacks
         selection, player, probe, owner = callbacks._timer_binding
 
@@ -60,7 +61,7 @@ class PositionSampler:
                 return EventResult.INVALID
 
             def bound():
-                return (attached() and selection._pending_seek is marker
+                return ((guard is None or guard() is True) and attached() and selection._pending_seek is marker
                         and getattr_static(player, 'getTime', None) is time_source
                         and getattr_static(player, 'getTotalTime', None) is total_source)
 

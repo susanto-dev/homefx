@@ -42,6 +42,40 @@ def _label(number, value, preferred):
     return f"{number}. {code or 'Unknown'}{suffix}"
 
 
+_STALE = object()
+
+
+def _compact_track(picker, labels, streams, preferred, attached):
+    """Navigate a single guarded snapshot. Only the final reply names a stream."""
+    codes = tuple(_language(value) or 'Unknown' for value in streams)
+    hint = preferred.lower() if preferred else None
+
+    def ask(options, focus):
+        index = picker(options, focus)
+        if index is None or type(index) is int and index == -1:
+            return -1
+        # An invalid visible index might be a valid index in the full menu.
+        return index if type(index) is int and 0 <= index < len(options) else None
+
+    start = 0
+    if len(labels) > 10:
+        ranges = []
+        for offset in range(0, len(labels), 10):
+            group = codes[offset:offset + 10]
+            end = offset + len(group)
+            span = f'Tracks {offset + 1}–{end}' if len(group) > 1 else f'Track {end}'
+            ranges.append(f'{span} · {", ".join(dict.fromkeys(group))}')
+        choice = ask(tuple(ranges), codes.index(hint) // 10 if hint in codes else 0)
+        if choice is None or choice == -1:
+            return choice
+        if not attached():
+            return _STALE
+        start = choice * 10
+    group = codes[start:start + 10]
+    index = ask(labels[start:start + 10], group.index(hint) if hint in group else 0)
+    return index if index is None or index == -1 else start + index
+
+
 def _same_control(original, current):
     # Python creates a fresh bound method on each lookup.
     return original is current or (
@@ -51,7 +85,7 @@ def _same_control(original, current):
     )
 
 
-def pick_track(player, picker, active, preferred=None, *, prepare=None):
+def pick_track(player, picker, active, preferred=None, *, prepare=None, compact=False):
     """Require an explicit index, then recheck the same list and playback.
 
     Equal language lists cannot prove track identity. Binding checks detect
@@ -59,6 +93,8 @@ def pick_track(player, picker, active, preferred=None, *, prepare=None):
     prove identity behind an unchanged callable. A normal void
     return records dispatch only. Never retry a possibly issued selection.
     """
+    if type(compact) is not bool:
+        return 'invalid'
     if preferred is not None:
         if type(preferred) is not str or not re.fullmatch('[a-zA-Z]{2,3}', preferred):
             return 'invalid'
@@ -102,8 +138,16 @@ def pick_track(player, picker, active, preferred=None, *, prepare=None):
         if not streams:
             return 'unavailable'
         labels = tuple(_label(i, value, preferred) for i, value in enumerate(streams, 1))
-        choice = picker(labels)
-        if active() is not True:
+        if compact:
+            # Recorder readers may return detached lists. Recheck the raw
+            # streams after range selection, even if both labels say Unknown.
+            def unchanged():
+                return current() and _streams(player, current) == streams
+
+            choice = _compact_track(picker, labels, streams, preferred, unchanged)
+        else:
+            choice = picker(labels)
+        if choice is _STALE or active() is not True:
             return 'stale'
         if type(choice) is not int or not -1 <= choice < len(streams):
             return 'invalid'
