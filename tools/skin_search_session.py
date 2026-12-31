@@ -37,15 +37,17 @@ class SearchSession:
     def _back_from_page(self, rows):
         return self.back(rows)
 
+    def _read_local(self, rows):
+        return self._local.read(rows)
+
     def back(self, rows):
         """Cancel or leave Trakt. Recheck the original local page for withdrawals."""
-        local = self._local
-        if self._busy or local is None:
+        if self._busy or self._local is None:
             self.close()
             raise PlaylistError('stale')
         self._busy = True
         try:
-            result = local.read(rows)
+            result = self._read_local(rows)
             if self._local is None:
                 raise PlaylistError('stale')
             return result

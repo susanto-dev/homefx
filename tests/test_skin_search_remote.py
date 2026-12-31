@@ -69,13 +69,13 @@ class SearchRemoteTests(TestCase):
             self.assertEqual(self.press('up'), card)
             self.assertEqual(self.press('back'), SearchView('input'))
             self.assertEqual(self.press('back'), SearchView('closed'))
-            self.assertEqual(read.call_count, 2)
+            read.assert_called_once()
             scan.assert_called_once()
         self.reader.assert_not_called()
         self.assertEqual(self.source.recorded, ())
         self.assertFalse(self.remote.edit(401, 'Night'))
 
-    def test_last_page_details_source_stop_and_return_do_not_scan_the_catalogue_again(self):
+    def test_last_page_details_stop_and_explicit_search_return_without_rescanning(self):
         titles = tuple(Title('movie', i, f'Night {i}') for i in range(1, 10001))
         lists = [Playlist(i + 1, 'Film', 'viewer', True, titles[i:i + 2000])
                  for i in range(0, len(titles), 2000)]
@@ -96,6 +96,18 @@ class SearchRemoteTests(TestCase):
             self.assertEqual(self.remote.take_focus(callbacks), card)
             scan.assert_not_called()
             lookup.assert_not_called()
+        card = self.press('right')
+        action = self.press('down')
+        read = Mock(return_value=self.fixture)
+        with patch.object(catalogue, 'search_titles', wraps=catalogue.search_titles) as scan:
+            response = self.remote.search_trakt(read=read, cancelled=lambda: False)
+            self.assertEqual(response.source, 'trakt')
+            self.probe.reset_mock()
+            self.assertEqual(self.press('back'), action)
+            self.assertEqual(self.probe.call_count, 2)
+            self.assertEqual(self.press('up'), card)
+            scan.assert_not_called()
+        read.assert_called_once_with('Night', 402)
 
     def test_filtered_page_two_stop_restores_exact_card_once_and_can_continue(self):
         with patch.object(search, '_trakt_page', wraps=search._trakt_page) as scan:
