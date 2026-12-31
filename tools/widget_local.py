@@ -59,6 +59,17 @@ def _failure(error):
     return 'failed'
 
 
+def _selected_episode(route, view, index):
+    """Bind a single row between the caller's two full ordered season checks.
+
+    The open season already established unique IDs and coordinates. Keep
+    its guard and filter, and let EpisodeOrigin validate the selected row
+    across that guard. No sibling index is needed until the next refresh.
+    """
+    selected = dict(items=[view['items'][index]], unsupported_count=view['unsupported_count'], guard=view['guard'])
+    return EpisodeOrigin(route, selected, 0)
+
+
 class ReturnedFolder:
     """Retain one ordered read-only folder, never a locator or source grant.
 
@@ -144,8 +155,10 @@ class ReturnedFolder:
         """Keep the parent reserved across a selection and any child read."""
         if not self._current():
             return None
-        if self._choices is None:
-            selected = type(self._origin)(self._origin._source, self._view, index)
+        if type(self._origin) is EpisodeOrigin:
+            selected = _selected_episode(self._route, self._view, index)
+        elif self._choices is None:
+            selected = ContinueOrigin(self._route, self._view, index)
         else:
             selected = self._choices.select(index, requested=True)
             if selected is None or selected._page != self._origin._page:
@@ -244,7 +257,7 @@ class _Season:
         try:
             if not self._current() or self._view['items'][index]['release_status'] != 'aired':
                 return None
-            episode = EpisodeOrigin(self._route, self._view, index)
+            episode = _selected_episode(self._route, self._view, index)
             if (episode._item == self._rows[index] and episode._guard is self._guard and self._current()
                     and self._view['items'][index]['release_status'] == 'aired'):
                 return episode
