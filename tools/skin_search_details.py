@@ -22,6 +22,7 @@ class SearchPanel:
     progress: str = ''
     actions: tuple = ()
     description: str = ''
+    episode_title: str = ''
 
 
 _UNAVAILABLE = SearchPanel('unavailable')
@@ -69,7 +70,8 @@ def search_panel(rows, selection, snapshot=None, *, episode=None):
             return _UNAVAILABLE
         if title.kind == 'movie' or episode is not None:
             actions += ('Choose personal source',)
-        return SearchPanel(view.state, title.kind, title.id, title.title, label, view.label, actions, description)
+        return SearchPanel(view.state, title.kind, title.id, title.title, label, view.label, actions, description,
+                           episode._title_label() if episode is not None else '')
     except PlaylistError:
         return _UNAVAILABLE
 

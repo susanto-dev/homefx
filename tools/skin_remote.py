@@ -1,5 +1,5 @@
 """Single-threaded remote rehearsal for pinned Home rows. No Kodi input or playback."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from tools.skin_artwork import Artwork, artwork
 from tools.skin_details import CardDetails
@@ -29,6 +29,10 @@ class RemoteView:
     series: bool = False
     episode: str = ''
     matched: bool | None = None
+
+    @property
+    def episode_title(self):
+        return self.panel.episode_title if self.panel is not None else ''
 
     @property
     def actions(self):
@@ -619,6 +623,9 @@ class HomeRemote:
         if self._shows_episode:
             season, number = self._episode._episode[:2]
             label = f'S{season}E{number}'
+            name = self._episode._title_label()
+            if name:
+                self._details = replace(self._details, episode_title=name)
         return RemoteView('details', self._control, panel=self._details,
                           series=self._trail[-1].details._kind == 'show', episode=label)
 

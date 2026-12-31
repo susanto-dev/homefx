@@ -12,6 +12,7 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| S07, P04 | Verify [details and subtitle return](remote-journeys.md#return-from-a-named-episode) on device. Confirm the displayed language, timing, pause state and both Search positions. |
 | S01, S04, S07 | Verify [poster focus](remote-journeys.md#move-focus-across-posters) during rapid and settled moves. Check [episode names](remote-journeys.md#check-a-name-before-choosing-an-episode), missing titles and Back in Video and the skin on TV. |
 | S04, S07 | Time [filter switches](remote-journeys.md#switch-filters-on-large-results) on device with 100 lists. Compare focus, memory and rendering with the offline figures. |
 | Skin and Video | Check [Find Next](remote-journeys.md#advance-without-retyping) after changing sections and [first N and range correction](remote-journeys.md#limit-home-and-correct-a-source-range) with a remote. Include digit entry, focus after Apply and cancellation on the replacement page. |

@@ -253,17 +253,19 @@ class TabVideo:
     def landing(self, handle, at_ns):
         return self._current(handle) and observe_landing(self._source, handle, at_ns)
 
-    def track(self, handle, picker, *, requested, preferred=None, compact=False):
+    def track(self, handle, picker, *, requested, preferred=None, compact=False, language=None):
         """Select one embedded track on the original local recording only.
 
         With compact=True the picker takes (labels, focus) and returns a
         zero-based visible index or Back. More than ten tracks need a range
-        first. A language preference moves focus but never selects a track.
+        first. Set language to a two- or three-letter code to show only
+        exact matches, preserving original track numbers. The separate
+        preferred hint moves focus but never selects a track.
         """
         if not self._current(handle):
             return SubtitleView('stale')
         return select_subtitle(self._source, handle, picker, requested=requested, preferred=preferred,
-                               compact=compact)
+                               compact=compact, language=language)
 
     def set_subtitle_visibility(self, handle, visible, *, requested):
         """Record show or hide on the current local file, without selecting or searching."""

@@ -653,6 +653,14 @@ class SearchRemote:
         self._shows_episode = self._episode is not None
         return SearchView('details', control=self._page.control, panel=panel)
 
+    def refresh_details(self, panel):
+        """Redraw this current show or movie without moving focus or selecting a source."""
+        if self.busy:
+            return SearchView('busy')
+        if panel is None or panel is not self._panel:
+            return SearchView('invalid')
+        return self._turn(self._display_details)
+
     def saved_details(self, panel, home, restart, *, list_id=None, pin_prompt=None, home_scope, snapshot,
                       read_list, grant, edition, duration, as_of, read_trakt=None, use_preview=False):
         """Explicitly refresh the current details from independently authorized fixtures.

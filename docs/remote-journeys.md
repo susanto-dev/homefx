@@ -133,6 +133,26 @@ ElementTree took 0.740 ms median process CPU versus 0.684 ms before,
 over 101 alternating trials after two warmups. This measures parsing
 only. Confirm font fit, focus transitions and frame time on a device.
 
+## Return from a named episode
+
+With `show_titles=True`, refresh the current Home or Search details
+after choosing an episode. A verified name appears alongside the number.
+Only the identity goes to the source reader. Keep the returned panel for
+the next action. Back clears the choice.
+
+The [recording journey](../tests/test_skin_episode_track_return.py) uses
+one explicit Trakt fixture request and one local source read. Confirm
+S2E3, check “Orbit” in details, choose the local file and confirm Resume.
+After landing at 2,400 seconds, pause and narrow the embedded tracks to
+`id`. One menu offers tracks 63 and 64 from 64 streams. Choosing the
+second records index 63 and leaves the recorder paused. Stop restores
+the selected Trakt card. Back and Up restore the local card.
+
+The optional language filter is for a single compact menu. It matches
+two or three ASCII letters without regard to case. A preferred language
+only sets focus. A filter miss selects nothing and starts no external
+search. Changing tracks on a TV still requires device verification.
+
 ## Move focus across posters
 
 The [adjacent movement rehearsal](../tests/test_skin_adjacent_artwork.py)

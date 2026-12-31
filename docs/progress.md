@@ -217,7 +217,8 @@ The optional skin and Search work leaves the critical path unchanged.
 
 - [Five Right presses](remote-journeys.md#move-focus-across-posters)
   used 10 swatch reads instead of 30 with stable colours. [Episode menus](remote-journeys.md#check-a-name-before-choosing-an-episode)
-  in Video, Home and Search show optional names before confirmation.
+  in Video, Home and Search show optional names. [Resume and return](remote-journeys.md#return-from-a-named-episode)
+  preserved focus through a manual track choice.
 - [Find Next](remote-journeys.md#advance-without-retyping) advances within
   Home, My List or Search without another keyboard submission.
 - [Display](remote-journeys.md#limit-home-and-correct-a-source-range)

@@ -178,13 +178,17 @@ def _episodes(view, show, titles=None):
 class EpisodeChoice:
     """Recheck a selected episode, never infer a successor or grant playback."""
 
-    __slots__ = ('_checking', '_details', '_episode', '_read', '_verify')
+    __slots__ = ('_checking', '_details', '_episode', '_read', '_verify', '_menu_title')
 
     def __init__(self):
         raise TypeError('use_choose_episode')
 
     def __reduce__(self):
         raise TypeError('noncopyable_episode_choice')
+
+    def _title_label(self):
+        """Project only after the current redraw has verified this exact choice."""
+        return _plain(self._menu_title) if self._read is not None and self._menu_title is not None else ''
 
     def identity(self, rows, details, *, final_check=None):
         """Return detached playback metadata only while the exact choice remains valid."""
@@ -218,10 +222,11 @@ class EpisodeChoice:
         return None
 
 
-def _bind_episode(rows, details, read, episode, verify):
+def _bind_episode(rows, details, read, episode, verify, *, menu_title=None):
     """Keep the original selection rule active through source dispatch."""
     choice = object.__new__(EpisodeChoice)
     choice._details, choice._episode = details, episode
+    choice._menu_title = menu_title
     choice._read, choice._checking, choice._verify = read, False, verify
     return choice if choice.identity(rows, details) is not None else None
 
@@ -377,7 +382,7 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
         chosen = options[index]
         title = titles.get(chosen[2]) if titles is not None else None
         verify = _still_listed if title is None else partial(_still_listed, title=title)
-        return _bind_episode(rows, details, read, chosen[:5], verify)
+        return _bind_episode(rows, details, read, chosen[:5], verify, menu_title=title if show_titles else None)
     except Exception:  # Omit private fixture errors.
         return None
     finally:
