@@ -234,9 +234,15 @@ class RecordingAdapter:
             elif event == 'start':
                 coverage.started_ns = at_ns
                 coverage.eligible = True
-                # A synchronous AV start inside play() precedes dispatch
-                # acknowledgement. Defer its observation until resume or sample.
-                if dispatch.selection._dispatched:
+                # The recorder may announce AV start inside play(). Queue
+                # the original observation for acknowledgement so a pause
+                # before the first timer cannot overtake it.
+                if at_ns is not None:
+                    selection = dispatch.selection
+                    with selection._lock:
+                        if not selection._dispatched:
+                            selection._pending_start = lambda: self._start(dispatch)
+                            return result
                     self._start(dispatch)
             elif event is None:
                 self._terminal = dispatch
