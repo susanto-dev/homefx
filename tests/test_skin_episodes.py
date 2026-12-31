@@ -111,3 +111,30 @@ class EpisodeChoiceTests(TestCase):
         self.read.reset_mock()
         self.assertIsNone(choice.identity(self.rows, self.details))
         self.read.assert_not_called()
+
+
+class RemotePrivacyTests(TestCase):
+    def test_first_picker_cancel_after_profile_change_retires_private_panel(self):
+        from tools.skin_remote import HomeRemote
+        from tools.skin_search_remote import SearchRemote
+
+        for controller in (HomeRemote, SearchRemote):
+            with self.subTest(controller=controller):
+                case = EpisodeChoiceTests()
+                case.setUp()
+                remote = controller(case.rows)
+                if controller is HomeRemote:
+                    remote.press('down')
+                else:
+                    remote.edit(403, 'Private show')
+                    remote.flush()
+                panel = remote.press('select').panel
+                self.assertEqual(panel.title, 'Private show')
+
+                def cancel(_):
+                    case.scope = ('other', 2)
+                    return -1
+
+                self.assertFalse(remote.choose_episode(panel, case.read, cancel))
+                case.read.assert_called_once()
+                self.assertIsNone(remote.panel)

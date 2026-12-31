@@ -309,6 +309,8 @@ class SearchRemote:
             self._episode = choose(self._rows, self._details, read, prompt, **options)
             if self._shows_episode:
                 self._display_details()
+            elif self._episode is None:
+                self._details.return_focus(self._rows)
             return self._episode is not None
         except PlaylistError:
             self._clear()

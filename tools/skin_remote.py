@@ -165,6 +165,8 @@ class HomeRemote:
             if self._saved and details._kind == 'show':
                 # Even a decline retires the previous episode and its label.
                 self._panel()
+            elif episode is None:
+                details.return_focus(self._rows)
             self._episode = episode
             return self._episode is not None
         except PlaylistError:
