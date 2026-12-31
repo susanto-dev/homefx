@@ -27,6 +27,30 @@ class _SavedPin:
             return False
 
 
+def _preview_pin(home, selection, lists):
+    """Bind the list explicitly opened before details, never the displayed labels.
+
+    This only names a candidate. The saved progress reader independently
+    checks the persisted pin, mixed page, Video grant and current checkpoint.
+    """
+    rows = home.rows
+    preview = lists._preview
+    if (selection._origin.check(rows, selection) is not lists or preview is None
+            or preview._revision is not rows.revision or preview._list_id != lists._entries[lists._index].id
+            or preview._page != lists._page or preview._kind != lists._kind()):
+        raise PlaylistError('selection_lost')
+    key = preview._list_id
+    if not rows._pins.get(key):
+        # No evidence read follows a hidden pin. Recheck access before
+        # giving the existing preview panel back to the viewer.
+        selection.card(rows)
+        return None
+    try:
+        return _SavedPin(home, key, home._revision, _pin_revision(home))
+    except OSError:
+        raise PlaylistError('unavailable') from None
+
+
 def choose_pin(home, selection, prompt):
     """Ask even for a single match. The selection alone grants no access.
 

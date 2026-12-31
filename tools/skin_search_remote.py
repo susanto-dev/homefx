@@ -6,7 +6,7 @@ from tools.skin_episodes import choose_episode
 from tools.skin_folder import _visit_preview
 from tools.skin_list_remote import ListRemote, _pick_page, _title_slot
 from tools.skin_local_progress import saved_search_panel
-from tools.skin_saved_pin import choose_pin
+from tools.skin_saved_pin import _preview_pin, choose_pin
 from tools.skin_next import choose_next
 from tools.skin_playlists import PlaylistError, _identifier
 from tools.skin_saved_next import _SavedNext
@@ -531,16 +531,25 @@ class SearchRemote:
         return SearchView('details', control=self._page.control, panel=panel)
 
     def saved_details(self, panel, home, restart, *, list_id=None, pin_prompt=None, home_scope, snapshot,
-                      read_list, grant, edition, duration, as_of, read_trakt=None):
-        """Explicitly refresh the current details from independently authorized fixtures."""
+                      read_list, grant, edition, duration, as_of, read_trakt=None, use_preview=False):
+        """Explicitly refresh the current details from independently authorized fixtures.
+
+        Set use_preview=True to request the exact list already open in
+        local Search. Never select another pin or open a picker on a miss.
+        """
         if self.busy:
             return SearchView('busy')
         if (panel is None or panel is not self._panel or type(home) is not SavedHome
                 or home.rows is not self._rows):
             return SearchView('invalid')
 
-        if pin_prompt is not None and (list_id is not None or not callable(pin_prompt)):
+        if (type(use_preview) is not bool
+                or pin_prompt is not None and (list_id is not None or not callable(pin_prompt))
+                or use_preview and (self._lists is None or list_id is not None or pin_prompt is not None)):
             return SearchView('invalid')
+
+        if use_preview and self._rows._dialog_lock.locked():
+            return SearchView('busy')
 
         def refresh():
             bound = self._successor_pin()
@@ -548,13 +557,16 @@ class SearchRemote:
             key = list_id
             if bound is not None and not bound.current(home):
                 raise PlaylistError('selection_lost')
-            if pin_prompt is not None:
+            if use_preview or pin_prompt is not None:
                 if self._details._kind == 'show' and self._episode is None:
                     return SearchView('invalid')
-                chosen = choose_pin(home, self._details, pin_prompt)
+                chosen = (_preview_pin(home, self._details, self._lists) if use_preview
+                          else choose_pin(home, self._details, pin_prompt))
                 if chosen is None:
                     return SearchView('details', control=self._page.control, panel=panel)
                 key = chosen.list_id
+            if self._lists is not None and key is None and bound is None:
+                return SearchView('invalid')
             if bound is not None:
                 if key is not None and (not _identifier(key) or key != bound.list_id):
                     return SearchView('invalid')
