@@ -238,8 +238,12 @@ class LocalRestart(PrivateCheckpoint):
         except OSError:
             return None
 
-    def read(self, account, generation, identity, fixture, edition, *, episode_id=None):
-        """Rebuild only the exact local observation, without guessing a different cut."""
+    def read(self, account, generation, identity, fixture, edition, *, episode_id=None, include_completion=False):
+        """Rebuild a pause for the exact recording.
+
+        Restart comparisons can also request the verified completion that
+        retired that pause. A completion has a time but never an offset.
+        """
         if not self._owns(account, generation):
             return None
 
@@ -250,10 +254,11 @@ class LocalRestart(PrivateCheckpoint):
             if row is None:
                 return None
             at = _stamp(owner, row)
-            if (row[0] == 'v1' and owner == self._owner and self._owns(account, generation)
-                    and row[3] == target):
-                return Activity(account, generation, identity, edition, row[6], at, row[5], True)
-            return None
+            completed = row[0] == 'v1-retired'
+            if (row[3] != target or owner != self._owner or not self._owns(account, generation)
+                    or completed and include_completion is not True):
+                return None
+            return Activity(account, generation, identity, edition, row[6], at, row[5], True, completed=completed)
 
         result = self._transaction(inspect)
         return result if type(result) is Activity else None

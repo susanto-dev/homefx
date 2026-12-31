@@ -58,10 +58,10 @@ def _view(progress, source, selection, previous, as_of, route):
 def resume_local(source, callbacks, *, started_ns, as_of, read, prompt, restart=None, read_trakt=None):
     """Offer R9C after AV start. On restart, read supplies media facts only.
 
-    The first local attempt can recover one measured stop from a private
-    checkpoint. Optional read_trakt is a pure local probe of an independent
-    verified synthetic snapshot. None means unavailable. Never fetch or
-    refresh from this probe, including during the final comparison.
+    The first local attempt can compare an exact saved pause or its
+    confirmed completion. Optional read_trakt is a pure local probe of
+    an independent verified synthetic snapshot. None means unavailable.
+    Never fetch or refresh from this probe, including at final comparison.
     """
     return _resume(source, callbacks, started_ns, as_of, read, prompt, provider=False,
                    restart=restart, read_trakt=read_trakt)
@@ -192,7 +192,8 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
 
         def checkpoint():
             return restart.read(account, selection._generation, dict(selection._identity),
-                                view.fixture, view.edition, episode_id=episode)
+                                view.fixture, view.edition, episode_id=episode,
+                                include_completion=read_trakt is not None)
 
         def restart_read():
             nonlocal observation

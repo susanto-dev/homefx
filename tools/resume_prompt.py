@@ -67,10 +67,10 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
         local = None
         if restart_read is not None:
             # The saved Video adapter reopens private evidence with each view.
-            # A fresh recorder has no in-memory predecessor.
+            # A completion can precede a rewatch. Let recommend compare
+            # the two clocks after matching the exact local recording.
             local = restart_read()
-            if (source is not None or type(local) is not Activity
-                    or local.completed is not False or not _utc(local.at) or local.at > as_of
+            if (source is not None or type(local) is not Activity or not _utc(local.at) or local.at > as_of
                     or local.edition != view.edition or local.duration != view.duration):
                 return None
         elif (bookmark and bookmark['identity'] == selection._identity

@@ -74,7 +74,7 @@ The successful rehearsal checks each record four times through consent
 and twice more through landing. These are local comparisons with no
 service requests. Explicit absence leaves the local pause eligible.
 A failed probe or a changed snapshot withdraws the decision. The tagged
-path still needs an exact local stop. It cannot establish cross-device
+path needs an exact local pause or confirmed completion. It cannot establish cross-device
 freshness or verify real seeks.
 
 ### Keep separate pauses
@@ -146,6 +146,21 @@ the second file out of the recorder.
 P06 stays at 60%. The independent episode relationship, callback tag
 and series freshness are fixture inputs. Kodi focus and end-to-end
 latency remain unmeasured. Hours and dependencies are unchanged.
+
+### Resume a rewatch after completion
+
+Both saved Video recorders can compare a confirmed completion with
+a newer verified Trakt pause for the same recording. Older progress
+stays suppressed. A tie or missing Trakt time requires a choice.
+The completion itself has no offset and remains hidden from Home.
+
+The [tagged movie](../tests/test_widget_tagged_retirement.py) retires
+75 seconds, offers a newer 40-second rewind once and verifies landing
+with a separate timer sample. Six private reads and six synthetic
+activity probes cover the choice and landing without a service call.
+Manual subtitles remain selectable. Only a later measured stop saves
+55 seconds. The [episode](../tests/test_widget_retirement.py) reopens
+at 12 seconds. P05 still needs device and reporting evidence.
 
 ### Retire a completed pause
 
