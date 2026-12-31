@@ -7,7 +7,8 @@ from tools.skin_list_remote import ListRemote, _pick_page
 from tools.skin_local_progress import saved_search_panel
 from tools.skin_saved_pin import choose_pin
 from tools.skin_next import choose_next
-from tools.skin_playlists import PlaylistError
+from tools.skin_playlists import PlaylistError, _identifier
+from tools.skin_saved_next import _SavedNext
 from tools.skin_restart import SavedHome
 from tools.skin_search import _FILTERS
 from tools.skin_view import _plain
@@ -421,11 +422,17 @@ class SearchRemote:
             return self._show(result, index=min(self._index, len(result.cards) - 1))
         return self._show(result, index=0 if result.page > page.page else len(result.cards) - 1)
 
+    def _successor_pin(self):
+        # Only saved Next rechecks the completed episode's pin through
+        # dispatch. A manual choice, even of the same episode, starts over.
+        read = self._episode._read if self._episode is not None else None
+        return read._chosen if type(read) is _SavedNext else None
+
     def _display_details(self):
         panel = search_panel(self._rows, self._details, episode=self._episode)
         if panel.state == 'unavailable':
             raise PlaylistError('selection_lost')
-        self._saved_pin = None
+        self._saved_pin = self._successor_pin()
         self._panel = panel
         self._shows_episode = self._episode is not None
         return SearchView('details', control=self._page.control, panel=panel)
@@ -443,8 +450,11 @@ class SearchRemote:
             return SearchView('invalid')
 
         def refresh():
-            chosen = None
+            bound = self._successor_pin()
+            chosen = bound
             key = list_id
+            if bound is not None and not bound.current(home):
+                raise PlaylistError('selection_lost')
             if pin_prompt is not None:
                 if self._details._kind == 'show' and self._episode is None:
                     return SearchView('invalid')
@@ -452,6 +462,10 @@ class SearchRemote:
                 if chosen is None:
                     return SearchView('details', control=self._page.control, panel=panel)
                 key = chosen.list_id
+            if bound is not None:
+                if key is not None and (not _identifier(key) or key != bound.list_id):
+                    return SearchView('invalid')
+                key = bound.list_id
             verified = saved_search_panel(home, self._details, restart, episode=self._episode,
                                           list_id=key, home_scope=home_scope, snapshot=snapshot,
                                           read_list=read_list, grant=grant, edition=edition,
