@@ -535,14 +535,8 @@ class SearchRemote:
         card = page.cards[self._index]
         keep = kind in ('all', card[0]) and (self._find is None or self._find.last is not None)
         if page.source == 'local':
-            if keep:
-                result = self._typing._filter_local_card(control, card, self._remaining)
-            else:
-                page._origin.check(self._rows)
-                self._typing.edit(control, page.query)
-                result = self._typing.flush()
-                if self._rows._snapshot()._remaining() != self._remaining:
-                    raise PlaylistError('selection_lost')
+            page._origin.check(self._rows)
+            result = self._typing._filter_local_card(control, card if keep else None, self._remaining)
         else:
             result = self._typing._filter_response_card(control, card if keep else None)
         if not keep:
@@ -589,6 +583,9 @@ class SearchRemote:
 
         if local:
             # Keep one integer for this local query. No memberships or extra pages.
+            order = self._typing._order
+            if order is not None and order.complete:
+                self._local_total = len(order.titles)
             if self._local_total is None:
                 page._origin.check(self._rows)
                 self._local_total = self._rows._read(

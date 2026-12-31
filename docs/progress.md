@@ -228,20 +228,17 @@ The optional skin and Search work leaves the critical path unchanged.
   one Home read. [Hints](remote-journeys.md#show-useful-directions) cover
   all 17 focus positions.
 
-[My List](remote-journeys.md#change-media-inside-my-list) now changes media
-in one action. [Saved seasons](remote-journeys.md#choose-from-a-long-season)
-avoid a repeated check. [Subtitle changes](remote-journeys.md#preserve-next-during-a-subtitle-change)
-preserve Next during verified pauses.
-
-[Remote journey measurements](remote-journeys.md) cover Home, My List,
-Search and Settings. The large-list rehearsals reached movie 1,981
-in one Find and moved 49 pins in four replies. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
-found episode 500 in one confirmation. [Early source choice](remote-journeys.md#choose-a-saved-source-early)
-needed just the local reader. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)
-kept that result. [Search](progress-workloads.md#preview-the-first-local-search-match)
-retains all 17 focus stops. [Next and subtitle timing](remote-journeys.md#confirm-next-from-the-open-list)
-still need device checks for callback identity, episode freshness and
-focus. The 41-item estimate and critical path remain unchanged.
+- [Filter performance](remote-journeys.md#switch-filters-on-large-results)
+  improved from seven order reads to one over six switches on 10,000 titles.
+- [My List](remote-journeys.md#change-media-inside-my-list) changes media
+  in one action. [Long seasons](remote-journeys.md#choose-from-a-long-season)
+  avoid a repeated check. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
+  found episode 500 in one confirmation.
+- [Early choice](remote-journeys.md#choose-a-saved-source-early) needed
+  only the local reader. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)
+  retained the result. [Next](remote-journeys.md#preserve-next-during-a-subtitle-change)
+  survived subtitle changes during a verified pause. Device checks still
+  need callback identity, episode freshness and focus.
 
 ### Check progress in the open list
 

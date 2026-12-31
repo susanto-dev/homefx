@@ -12,6 +12,7 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| S04, S07 | Time [filter switches](remote-journeys.md#switch-filters-on-large-results) on device with 100 lists. Compare focus, memory and rendering with the offline figures. |
 | Skin and Video | Check [Find Next](remote-journeys.md#advance-without-retyping) after changing sections and [first N and range correction](remote-journeys.md#limit-home-and-correct-a-source-range) with a remote. Include digit entry, focus after Apply and cancellation on the replacement page. |
 | B03, B04, S07 | Compare [episode number entry](remote-journeys.md#choose-a-known-episode-number) with range menus including keypad time. Verify separate saved stops after restart. |
 | P04, S04 | Confirm [Search preview resume](remote-journeys.md#resume-from-the-open-search-preview) and return to the correct list after playback. |

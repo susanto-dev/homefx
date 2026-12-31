@@ -22,6 +22,7 @@ from tools.skin_performance import _catalogue, _fixtures
 from tools.skin_playlists import PlaylistCatalogue, Title
 from tools.skin_search import title_search
 from tools.skin_search_details import search_panel
+from tools.skin_search_remote import SearchRemote
 from tools.skin_unified_search import local_search
 
 
@@ -33,6 +34,11 @@ def _rows(lists, counts):
         counts['title_reads'] += 1
         return PlaylistCatalogue.search_titles(source, *args, **kwargs)
 
+    def order(*args, **kwargs):
+        counts['order_reads'] += 1
+        return PlaylistCatalogue._browse_order(source, *args, **kwargs)
+
+    catalogue._browse_order = order
     catalogue.search_titles = search
     return HomeRows(catalogue)
 
@@ -86,6 +92,18 @@ def _visit(rows, results):
     return (panel.kind, panel.title_id, panel.title), restored.cards, focus
 
 
+def _switch_media(rows):
+    """Include initial typing, Find and three round trips, with fresh state each run."""
+    search = SearchRemote(rows)
+    search.edit(401, 'Title')
+    search.flush()
+    views = [search.find_title('Title 9998')]
+    for _ in range(3):
+        views.append(search.filter_results(402))
+        views.append(search.filter_results(401))
+    return tuple((v.control, v.page, v.card, v.cards[v.card][:2]) for v in views)
+
+
 def _cards(items):
     return tuple((item.kind, item.id, item.title) for item in items)
 
@@ -122,6 +140,10 @@ def _measure(counts, timings, peaks):
                  'unified': partial(_page, local_search, rows, query, page)}
         report[label] = dict(matches=len(expected), **compare(cases, expected))
 
+    all_hit = (401, 500, 17, ('movie', 9998))
+    movie_hit = (402, 250, 18, ('movie', 9998))
+    report['filter_cycle'] = compare({'local': partial(_switch_media, rows)},
+                                     (all_hit,) + (movie_hit, all_hit) * 3)['local']
     local = local_search(rows, 401, 'Title')
     last = _cards(fixture[-20:])
 

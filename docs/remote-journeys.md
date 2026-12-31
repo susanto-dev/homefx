@@ -5,6 +5,22 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Switch filters on large results
+
+Run `python3 -m tools.benchmark_unified_search` and inspect `filter_cycle`.
+The local Search fixture has 100 lists and 10,000 titles. Submit “Title”,
+find movie 9998, then switch from All to Movies and back three times.
+Each switch keeps that exact movie on page 250 or 500. The complete mixed
+order is reused only within the current query. A partial result cannot
+stand in for the full catalogue. No list memberships are saved.
+
+Across 31 timed runs and three separate allocation runs per version,
+median CPU fell from 22.99 to 8.87 ms for the entire sequence. Median
+peak traced allocation fell from 521,988 to 467,564 bytes. Title order
+reads fell from seven to one with the same 18 profile probes, one initial
+title read and no Trakt requests. These are local Python measurements.
+They exclude keyboard time, drawing and catalogue setup.
+
 ## Advance without retyping
 
 Choose Find Next after a successful title Find. It moves focus within the
