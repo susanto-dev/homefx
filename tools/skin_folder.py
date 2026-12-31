@@ -1,5 +1,5 @@
 """Synchronous Home to Video folder visit with fabricated readers only."""
-from tools.list_origin import _identity, _page
+from tools.list_origin import _GuardedList, _identity, _page, _snapshot
 from tools.native_origin import _reference
 from tools.skin_home import HomeRows
 from tools.skin_playlists import _identifier, _name
@@ -16,18 +16,20 @@ def _resolve(snapshot, account, list_id):
     return refs[keys.index(key)]
 
 
-def _cards(result, kind, page):
+def _items(result):
     # Video's mixed pages cannot be filtered after slicing. Start with its
     # guarded unfiltered list, then use the same window as the Home row.
     number, _, items = _page(result)
     if number is not None or len(items) > 2000:
         raise ValueError
+    return items
+
+
+def _checked(items):
     # Check the complete list, including hidden kinds and later pages.
     # Keep only duplicate indexes and the requested display window.
     refs = set()
     seen = {'movie': set(), 'show': set()}
-    cards = []
-    offset = (page - 1) * 20
     for item in items:
         media, ident, ref, _ = _identity(item)
         ids = seen[media]
@@ -35,6 +37,14 @@ def _cards(result, kind, page):
             raise ValueError
         refs.add(ref)
         ids.add(ident)
+        yield item
+
+
+def _window(items, kind, page):
+    cards = []
+    offset = (page - 1) * 20
+    for item in items:
+        media, ident = item['kind'], item['trakt_id']
         if kind == 'all' or media == kind:
             title = item['title']
             if offset:
@@ -43,7 +53,29 @@ def _cards(result, kind, page):
                 cards.append((media, ident, title))
     if any(not _name(title) for _, _, title in cards):
         raise ValueError
-    return tuple((media, ident, _plain(title)) for media, ident, title in cards)
+    return cards
+
+
+def _cards(result, kind, page):
+    window = _window(_checked(_items(result)), kind, page)
+    return tuple((media, ident, _plain(title)) for media, ident, title in window)
+
+
+def _saved_window(ref, result, kind, page, expected):
+    # Reuse only validated identities during one guarded Video read. Still
+    # inspect every item after callbacks, including hidden kinds and pages.
+    order = None
+
+    def matches():
+        nonlocal order
+        items = _items(result)
+        if order is None or not _GuardedList._unchanged(ref, result, order):
+            order = _snapshot(ref, result)
+        # Titles are mutable and outside the identity check. Validate the
+        # live window without formatting Video labels for a Home display.
+        return tuple(card[:2] for card in _window(items, kind, page)) == expected
+
+    return matches
 
 
 def visit_folder(rows, selection, *, snapshot, read_list, show, page=1):

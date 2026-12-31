@@ -10,7 +10,7 @@ from tools.resume_choice import _edition, _utc
 from tools.resume_prompt import ResumeView
 from tools.skin_details import CardDetails
 from tools.skin_episodes import EpisodeChoice
-from tools.skin_folder import _cards, _resolve
+from tools.skin_folder import _resolve, _saved_window
 from tools.skin_layout import _digest
 from tools.skin_playlists import PlaylistCatalogue, Title, _identifier, _scope
 from tools.skin_progress import ProgressSnapshot, _UNAVAILABLE, progress_for
@@ -179,10 +179,11 @@ def _card_access(home, selection, restart, episode, search_list, home_scope, sna
         ref = _resolve(snapshot, account, key)
         result = read_list(ref)
         guard = result['guard']
+        matches = _saved_window(ref, result, kind, page, expected)
 
         def retained():
             return (restart._owns(account, generation) and _resolve(snapshot, account, key) == ref
-                    and current() and tuple(card[:2] for card in _cards(result, kind, page)) == expected)
+                    and current() and matches())
 
         def guarded():
             return result['guard'] is guard and guard() is None and result['guard'] is guard and retained()
