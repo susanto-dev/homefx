@@ -23,6 +23,13 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Choosing from a long menu
+
+[Remote list and source choices](progress-workloads.md#remote-list-and-source-choices)
+cover a 100-list jump and a 40-source choice without reading neighbouring
+previews or rescanning groups. P01, S04 and S07 still need hardware,
+permission and remote checks. Estimates and critical path hold.
+
 ### Limit a large Home in Settings
 
 [Keep through here](skin-plan.md#choose-a-last-home-row) trims the

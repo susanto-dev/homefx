@@ -6,6 +6,10 @@
 
 ## Owner rulings and next work
 
+- **P01, S04, S07** — Compare [compact and default menus](progress-workloads.md#remote-list-and-source-choices)
+  on a remote. Include early choices and cancellation alongside the last choice.
+  Verify actual focus before selecting a title or source.
+
 Follow [product boundaries](decisions.md#2026-12-29--product-and-distribution-boundaries)
 without downloads.
 [Movie recovery](progress.md#returning-to-a-saved-movie) · [Rewind](progress.md#rewind-before-returning) · [Limit Home](progress.md#limit-a-large-home-in-settings)

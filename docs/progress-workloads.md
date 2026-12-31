@@ -497,3 +497,28 @@ grant still invalidates its group without automatically searching elsewhere.
   The [distribution review](licence-review.md#future-release-notices-and-source-access)
   found project-level links. Check exact release source access and mark
   permissions before any transition.
+
+## Remote list and source choices
+
+In [My List or local playlist matches](../tests/test_skin_header_jump.py),
+use Jump to focus a header by range and name. For 100 lists, the journey
+from header one to 100 used two dialog replies, excluding movement within
+the dialogs. The jump used six local profile probes and reused the opening
+header scan. Only Select opened a preview. Back restored header 100. Search
+also restored the exact local result without contacting Trakt. Arrow keys
+remain available for shorter moves. A withdrawal invalidates the old ranges.
+
+For [compact source selection](../tests/test_skin_compact_sources.py),
+offer a range first only when more than ten choices are available. Keep
+source check times and failure notices on both dialogs. Recheck access
+before showing a second dialog and again before dispatch. A range with
+only one item still requires explicit selection.
+
+With 20 local files and 20 supplied links, start on the first choice and
+use Down and Select without wrapping. The final link took 12 Down and
+two Select presses in compact mode, versus 39 Down and one Select in
+the default menu. Early choices can take an extra press. Both routes
+used one read per group. The first simulated match arrived at 4 ms and
+the menu at 100 ms, including the failed Cloud check. Choosing Supplied
+alone used one 6 ms fixture read. No dialog time entered these totals.
+These counts do not establish a Kodi key binding or network latency.
