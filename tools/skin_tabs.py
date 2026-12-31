@@ -1,6 +1,7 @@
 """Offline tab bar over one synthetic saved editor. No Kodi registration."""
 from dataclasses import dataclass
 
+from tools.skin_artwork import Artwork
 from tools.skin_list_remote import ListRemote
 from tools.skin_order import edit_order
 from tools.skin_playlists import PlaylistError
@@ -128,6 +129,22 @@ class SkinTabs:
             if view.state != 'invalid':
                 return view
         return self._active.pick_page(prompt)
+
+    def artwork(self, view, *, first, count, read, cancelled):
+        """Decorate the visible strip once navigation settles.
+
+        Supply a zero-based first card and display capacity, including
+        the focused slot. Leave the rest of the page as placeholders.
+        """
+        if self._busy:
+            return Artwork('busy')
+        if type(self._active) not in (HomeRemote, SearchRemote):
+            return Artwork('stale')
+        self._busy = True
+        try:
+            return self._active.artwork(view, read=read, cancelled=cancelled, viewport=(first, count))
+        finally:
+            self._busy = False
 
     def reorder(self, prompt):
         """Stage one move in Display. Never persist on dialog exit."""
