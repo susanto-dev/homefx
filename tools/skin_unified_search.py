@@ -211,5 +211,9 @@ def local_search(rows, control, query, *, page=1):
     if query is None or type(query) is str and len(query) <= 128 and query.isprintable() and not query.strip():
         return None
     items = tuple(item for item, _ in _matches(rows, control, query, page, memberships=False))
+    return _local_result(rows, control, query, page, items)
+
+
+def _local_result(rows, control, query, page, items):
     cards = tuple((item.kind, item.id, _plain(item.title)) for item in items)
     return SearchResults(_Origin(rows.revision, control, query, page), cards, items)

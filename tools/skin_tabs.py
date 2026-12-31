@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from weakref import ref
 
-from tools.skin_artwork import Artwork
+from tools.skin_artwork import Artwork, _Viewport
 from tools.skin_list_remote import ListRemote
 from tools.skin_order import edit_order
 from tools.skin_playlists import PlaylistError
@@ -10,7 +10,7 @@ from tools.skin_remote import HomeRemote, RemoteView
 from tools.skin_restart import SavedHome
 from tools.skin_search_remote import SearchRemote
 from tools.skin_unpin import edit_unpin
-from tools.skin_visibility import edit_visible
+from tools.skin_visibility import edit_display
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +36,7 @@ class SkinTabs:
             from tools.skin_video import TabVideo
             self._video = TabVideo(self, cancelled, tracks=tracks, track_fixtures=track_fixtures)
         self._control = 101
+        self._artwork_limit = 20
         self._active = None
         self._strip = None
         self._busy = False
@@ -80,7 +81,8 @@ class SkinTabs:
                 elif key in ('left', 'right'):
                     self._control = 502 if self._control == 501 else 501
                 elif key == 'select' and self._control == 501 and prompt is not None:
-                    return TabView(edit_visible(self._editor, prompt), 501)
+                    state, self._artwork_limit = edit_display(self._editor, prompt, self._artwork_limit)
+                    return TabView(state, 501)
                 if self._control != 104:
                     return TabView('settings', self._control)
             elif key in ('left', 'right'):
@@ -134,6 +136,17 @@ class SkinTabs:
             return self._active.pick_page(prompt)
         return self._active.jump_menu(prompt)
 
+    def set_artwork_limit(self, limit):
+        """In Display, cap swatch reads per settled strip for this tab session.
+
+        Zero keeps captions only. One decorates just the featured title.
+        The default permits the whole visible strip. No pin or file edits.
+        """
+        if self._busy or self._control != 501 or type(limit) is not int or not 0 <= limit <= 20:
+            return False
+        self._artwork_limit = limit
+        return True
+
     def queue_artwork(self, view, *, first, count):
         """Keep only the latest viewport for this UI turn. No work on input.
 
@@ -180,13 +193,14 @@ class SkinTabs:
             return Artwork('stale')
         self._busy = True
         try:
-            return self._active.artwork(view, read=read, cancelled=cancelled, viewport=(first, count),
+            viewport = _Viewport(first, count, self._artwork_limit)
+            return self._active.artwork(view, read=read, cancelled=cancelled, viewport=viewport,
                                         featured=featured)
         finally:
             self._busy = False
 
     def reorder(self, prompt):
-        """Stage one move in Display. Never persist on dialog exit."""
+        """Stage moves in Display. Never persist on dialog exit."""
         return self._display_edit(edit_order, prompt)
 
     def unpin(self, prompt):

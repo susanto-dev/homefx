@@ -5,6 +5,13 @@ from tools.skin_playlists import _identifier
 
 
 @dataclass(frozen=True, slots=True, repr=False)
+class _Viewport:
+    first: int
+    count: int
+    limit: int
+
+
+@dataclass(frozen=True, slots=True, repr=False)
 class PosterRow:
     """Display labels and palette indices only. Focus is relative to this strip."""
     posters: tuple
@@ -41,7 +48,12 @@ def artwork(cards, index, read, cancelled, current, *, viewport=None, featured=F
             or type(featured) is not bool or not callable(cancelled) or not callable(current)
             or not callable(read) and not (featured and read is None)):
         return stale
-    first, end = 0, len(cards)
+    first, end, limit = 0, len(cards), len(cards)
+    if type(viewport) is _Viewport:
+        limit = viewport.limit
+        if type(limit) is not int or not 0 <= limit <= 20:
+            return stale
+        viewport = (viewport.first, viewport.count)
     if viewport is not None:
         if (type(viewport) is not tuple or len(viewport) != 2
                 or any(type(value) is not int for value in viewport)):
@@ -60,10 +72,13 @@ def artwork(cards, index, read, cancelled, current, *, viewport=None, featured=F
     try:
         if current() is not True:
             return stale
-        positions = range(first, end) if read is not None else ()
+        positions = range(first, end) if read is not None and limit else ()
         for position in sorted(positions, key=lambda n: abs(n - index)):
             key = cards[position][:2]
             if key not in results:
+                # A miss spends a read too. Keep every caption in the strip.
+                if len(results) >= limit:
+                    continue
                 stop = cancelled()
                 if current() is not True:
                     return stale

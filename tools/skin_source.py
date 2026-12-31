@@ -38,6 +38,13 @@ class _GroupPrompt:
 
 
 @dataclass(frozen=True, slots=True, repr=False)
+class _LoadingPicker:
+    """Keep the optional progress view with this request across a scoped retry."""
+    picker: Callable
+    update: Callable[[str, bool], bool]
+
+
+@dataclass(frozen=True, slots=True, repr=False)
 class _SourceRange:
     """A range is not a source. Defer its dialog until grants are rechecked."""
     choose: Callable[[], int]
@@ -283,6 +290,9 @@ class SkinSource:
         """
         if requested is not True:
             return 'ignored'
+        loading = picker if type(picker) is _LoadingPicker else None
+        if loading is not None:
+            picker = loading.picker
         if type(selection) not in (CardDetails, SearchDetails) or not callable(picker):
             return 'invalid'
         if not self._lock.acquire(blocking=False):
@@ -382,10 +392,14 @@ class SkinSource:
             recorder.confirm = media.confirm = confirmed
             previous = self.media_callbacks
 
+            def before_group(origin):
+                return loading.update(origin, retry is not None)
+
             def choose():
                 status, _ = menu.choose(
                     title, scope=scope, local=guarded('local', local),
-                    supplied=guarded('supplied', supplied), cloud=guarded('cloud', cloud), picker=pick)
+                    supplied=guarded('supplied', supplied), cloud=guarded('cloud', cloud), picker=pick,
+                    before_group=before_group if loading is not None else None)
                 return status
 
             status = choose()
