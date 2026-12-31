@@ -474,3 +474,32 @@ dataset. Limit artwork work to visible cards. Never start source discovery
 on focus. Retain a lightweight display if artwork is slow or unavailable.
 Investigate regressions before rollout. These host checks exclude Kodi
 rendering, network waits, file access and TV input.
+
+### Browse one response
+
+The [session](../tools/skin_search_session.py) keeps references to the
+matching titles for one explicit synthetic response. Use Next, Previous
+or a media filter without repeating the lookup. Up to 2,000 titles can
+match. Only the visible page needs display labels. A different filter
+returns to page one. Back rechecks the original local filter and page.
+Close and discard pages and details on exit, access loss or cancellation.
+
+[Paging tests](../tests/test_skin_search_session.py) cover a series search
+from local page two, overlapping movie and series IDs, a withdrawn list
+and all 100 synthetic pages. With 2,000 hits the first screen formats
+20 labels. The full traversal formats 2,000 in total.
+
+### Measure the layout study
+
+The [four-tab XML](../skin/1080i/Home.xml) uses plain text captions
+and a filter-specific feature while artwork is unavailable. Only tabs
+and filters receive focus. The Search example illustrates a local result.
+The XML does not invoke the Python rehearsal or send a query.
+
+On CPython 3.12, parse the in-memory XML bytes with ElementTree.fromstring
+101 times, timing each with process_time_ns. Separately trace five parses
+with garbage collection before each and compare the median peak. The
+37-control baseline at 754c9bb took about 0.19 ms and 124 KB. The
+73-control version took about 0.38 ms and 224 KB. The prototype costs
+more to parse even without textures. Keep that cost out of installed
+Video and compare rendering and navigation on Kodi before acceptance.

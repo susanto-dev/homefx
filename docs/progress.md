@@ -23,6 +23,16 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Filter an explicit search without another request
+
+[Browse one response](skin-plan.md#browse-one-response) now covers 100
+pages from one simulated lookup. Only the current page formats labels.
+The [four-tab study](skin-plan.md#measure-the-layout-study) adds a featured
+title and horizontal captions. Its XML took about 0.19 ms more CPU to parse
+on the host. Kodi focus and artwork costs are still unknown. S01, S04 and
+S07 remain at 60% pending integration. No change to the 164–292 hours or
+38–68 hour critical path.
+
 ### Unified Search and Video details
 
 [Search and return](skin-plan.md#unified-search-and-return) now connects

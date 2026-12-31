@@ -12,15 +12,16 @@ from tools.skin_view import _plain
 
 
 def _trakt_page(fixture, query, control, page):
-    """Check even the hidden tail. Keep just the requested mixed or filtered page."""
+    """Validate the hidden tail. A browsing session requests all matches once."""
     needle, kind = query.strip().casefold(), _FILTERS[control]
-    skip = (page - 1) * 20
+    skip = 0 if page is None else (page - 1) * 20
+    limit = len(fixture) if page is None else 20
     seen, selected = set(), []
     for item in fixture:
         if type(item) is not Title or (item.kind, item.id) in seen:
             raise PlaylistError('invalid_fixture')
         seen.add((item.kind, item.id))
-        if (len(selected) == 20 or kind != 'all' and item.kind != kind
+        if (len(selected) == limit or kind != 'all' and item.kind != kind
                 or needle not in item.title.casefold()):
             continue
         if skip:
@@ -38,6 +39,7 @@ class _Origin:
     local_page: int
     trakt_page: int = 0
     items: tuple = ()
+    local_control: int | None = None
 
     def __reduce__(self):
         raise TypeError('noncopyable_search')
@@ -45,6 +47,29 @@ class _Origin:
     def check(self, rows):
         if type(rows) is not HomeRows or rows.revision is not self.revision:
             raise PlaylistError('stale')
+
+    def lookup(self, rows, fixture, *, page=1, browse=False):
+        self.check(rows)
+        if self.trakt_page:
+            raise PlaylistError('invalid_search')
+        if (type(fixture) is not tuple or len(fixture) > 2000
+                or type(page) is not int or not 1 <= page <= 100):
+            raise PlaylistError('invalid_fixture')
+        control = 401 if browse else self.control
+        items = None
+
+        def project():
+            # A local withdrawal can repeat the projection during a profile
+            # check. The public fixture does not depend on local membership.
+            nonlocal items
+            if items is None:
+                items = _trakt_page(fixture, self.query, control, None if browse else page)
+            return items
+
+        return rows._read(lambda source: source._read(project))
+
+    def trakt_result(self, control, page, items):
+        return _Origin(self.revision, control, self.query, self.local_page, page, items, self.control).display()
 
     def read(self, rows):
         self.check(rows)
@@ -85,24 +110,17 @@ class SearchResults:
     def search_trakt(self, rows, fixture, *, page=1):
         """Explicit lookup from local results, including a miss. None cancels."""
         origin = self._origin
-        origin.check(rows)
-        if origin.trakt_page:
-            raise PlaylistError('invalid_search')
-        if fixture is None:
+        if fixture is None and not origin.trakt_page:
             return origin.read(rows)
-        if (type(fixture) is not tuple or len(fixture) > 2000
-                or type(page) is not int or not 1 <= page <= 100):
-            raise PlaylistError('invalid_fixture')
-        items = rows._read(lambda source: source._read(
-            lambda: _trakt_page(fixture, self.query, self.control, page)))
-        return _Origin(origin.revision, self.control, self.query, origin.local_page, page, items).display()
+        items = origin.lookup(rows, fixture, page=page)
+        return origin.trakt_result(self.control, page, items)
 
     def back(self, rows):
         """Leave Trakt for the fresh local page or end a local search."""
         if not self._origin.trakt_page:
             return None
         self._origin.check(rows)
-        return local_search(rows, self.control, self.query, page=self._origin.local_page)
+        return local_search(rows, self._origin.local_control, self.query, page=self._origin.local_page)
 
     def select(self, rows, kind, title_id):
         """Open an exact visible result only after rechecking the original page."""

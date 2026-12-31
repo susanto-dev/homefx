@@ -66,9 +66,9 @@ from the original recorder. Reject detached readers through acknowledgement.
 Check [Next memory](progress.md#rechecking-a-long-series) and [Home focus](skin-plan.md#confirm-next) on TV. No autoplay.
 D05 rechecks the saved row and grant before Cloud recording.
 
-[HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
-[skin track](skin-plan.md#parallel-batches). S01–S03 run offline.
-[A2/B2/C2](progress.md#unified-search-and-video-details) link Search to Video.
+[Skin R10/R11](decisions.md#2026-12-29--homefx-skin) add a
+[skin track](skin-plan.md#parallel-batches).
+[Search to Video](skin-plan.md#unified-search-and-return) and [paging](skin-plan.md#browse-one-response).
 S04 [opens folders](skin-plan.md#open-a-saved-video-folder) and [compares pauses](progress.md#compare-progress-on-saved-home-cards). [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
 cover previews, [saved refresh](skin-plan.md#reopen-a-saved-home) and visible rows.
 [Home windows](skin-plan.md#measure-the-first-home-row) scan headers once while stable.
