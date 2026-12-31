@@ -50,10 +50,10 @@ and D05 grants after the final Video probe. R9C rehearses [Trakt resume](playbac
 on both routes. Recheck saved rows and recorder identity before reads, prompts and landing.
 P04 and P05 cover [local stops](playback-plan.md#reopen-a-local-recording-after-restart)
 and [rewatch](progress.md#resume-a-rewatch-after-completion).
-Verify landing, subtitles, focus and cancellation on Android.
+Verify landing, subtitle visibility, focus and cancellation on Android.
 [Last-view checks](../tests/test_widget_target.py) block stale history, list,
-subtitle, stop and resume actions after profile changes. Verify offline resume on the Galaxy S23
-after approval. Managed copies remain deferred.
+subtitle, stop and resume actions after profile changes. Check S23 offline resume
+after approval. Managed copies stay deferred.
 R9C compares a saved pause with fabricated Trakt activity on the
 [original](../tests/test_widget_restart_comparison.py) and
 [tagged](progress.md#compare-activity-on-restart) recorders.
