@@ -72,6 +72,12 @@ P06 playback and conditional D06 trial to join at S07. S08 runs alongside
 S07. Both must finish before S09. These milestone times overlap. Do not
 add them to the project hours. T04 ties T02 on the path into T06.
 
+[Search return](progress-workloads.md#return-from-explicit-trakt-search),
+[saved resume](progress-workloads.md#resume-from-a-saved-result) and
+[delayed pause delivery](progress-workloads.md#wait-for-a-captured-pause)
+reduce offline work or restore continuity. The same device, account
+and release checks remain on the critical path.
+
 **Full-scope constraint.** The account and history branch reaches P05 later
 than the local player branch in this model. S07 then waits for P06 and the
 provider branch for full coverage. S09 also needs working Kodi windows,

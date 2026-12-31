@@ -1114,3 +1114,42 @@ two rows and 72 more rows on demand. Keeping only series-only lists
 changed that to two cards and 23 later rows. Save and reopen confirmed
 the two cards. The dialog used two header reads and zero previews,
 with no extra prompt. This measures local work, not startup time.
+
+## Return from explicit Trakt search
+
+The keyboard retains one local page while the explicit fixture results
+are open. Back checks access and the catalogue revision. If nothing
+has changed, it restores the page without scanning local titles again.
+A withdrawal still requires a fresh projection. No query goes online.
+
+| Back and Up | Before | After | Restored focus |
+|---|---:|---:|---|
+| [Search through Video](../tests/test_benchmark_skin_journey.py) | 0.156 ms | 0.084 ms | Local result two after fixture result nine on page two |
+| [Deep local page](../tests/test_skin_typing.py) | 3.194 ms | 0.032 ms | Second card on page 500 |
+
+Each figure is the median of three alternating runs of 31 synthetic
+visits per revision against `3a5636a`. The first workload uses
+`python3 -m tools.benchmark_skin_journey`. The second uses five
+2,000-movie lists matching a single query and 2,000 fixture results.
+The first workload went from one local scan to zero during Back and
+Up. Both exclude device input, rendering and network latency.
+
+## Resume from a saved result
+
+[Home and Search](../tests/test_skin_saved_startup_cost.py) check the
+recording and account once after reading the two halves of a resume
+choice. Confirmation retains its own check. Across 17 alternating
+samples with 2,000 fabricated entries, a 127-second local stop and a
+40-second Trakt stop, median Home decision CPU time fell from 56.01
+to 47.60 ms. Through landing, activity probes fell from 17 to 14.
+The decision still reads the list twice and landing once. Back uses
+one list read and five activity probes, with no landing.
+
+## Wait for a captured pause
+
+[Two delayed pauses](../tests/test_native_adapter_waiting_pause.py)
+interrupted a 100-second episode for 120 seconds. Six intervening
+polls read no position. After both tagged callbacks arrived, 95
+measured seconds of play led to one Next offer. An undelivered pause
+alone cannot confirm a stop or add time. Disordered polls and an
+ambiguous queue still prevent completion credit.
