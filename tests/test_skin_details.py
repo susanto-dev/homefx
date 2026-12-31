@@ -89,8 +89,8 @@ class DetailsTests(TestCase):
         details = self.select()
         original = self.rows.open_row
 
-        def withdraw(key, kind):
-            result = original(key, kind)
+        def withdraw(key, kind, *, page=1):
+            result = original(key, kind, page=page)
             if key == 3:
                 self.catalogue.revoke(3)
             return result

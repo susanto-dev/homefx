@@ -23,6 +23,15 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Return to a later page on Home
+
+On page two, [movie](../tests/test_skin_local_progress.py) and
+[episode](../tests/test_skin_local_episode.py) details restore focus and
+show the local 2:07 stop with one guarded Video list read per label.
+The same show is second in the mixed row and first after filtering.
+A reordered movie page withholds the stop. This expands S04 and S07
+offline coverage. TV navigation and rendering still gate both estimates.
+
 ### Reopen a saved episode and keep a resume choice
 
 On a pinned show, [selecting an aired episode](../tests/test_skin_local_episode.py)

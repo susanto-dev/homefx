@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import test_local_restart as video
 from tools.skin_details import open_details
 from tools.skin_local_progress import saved_movie_progress
-from tools.skin_playlists import Playlist, PlaylistCatalogue, Title
+from tools.skin_playlists import Playlist, PlaylistCatalogue, PlaylistError, Title
 from tools.skin_progress import ProgressView
 from tools.skin_restart import SavedHome
 from tools.skin_view import home_window
@@ -104,6 +104,36 @@ class SavedMovieProgressTests(TestCase):
         self.select()
         self.assertEqual(self.view(), DENIED)
         self.read.assert_not_called()
+
+    def test_second_movie_page_survives_back_and_rechecks_order_before_read(self):
+        prefix = tuple(Title('movie', i, 'Other') for i in range(100, 120))
+        extra = Title('movie', 120, 'Last')
+        self.pin = replace(self.pin, items=prefix + self.pin.items + (extra,))
+        self.video.items[:0] = [dict(type='movie', movie=dict(ids=dict(trakt=t.id), title=t.title))
+                                for t in prefix]
+        self.video.items.append(dict(type='movie', movie=dict(ids=dict(trakt=120), title='Last')))
+        self.home = SavedHome(self.video.path, self.catalogue())
+        rows = self.home.rows
+        with self.assertRaises(PlaylistError):
+            open_details(rows, home_window(rows, 202), 1, 'movie', 10)
+        for control in (201, 202):
+            window = home_window(rows, control, first=1, count=1, page=2)
+            self.selection = open_details(rows, window, 1, 'movie', 10)
+            self.assertEqual(self.selection.return_focus(rows), (window, 0, 0))
+            self.assertEqual(self.view(), ProgressView('resume', 'Resume at 2:07 · Local'))
+        self.assertEqual(self.read.call_count, 2)
+        self.video.items[-3:] = reversed(self.video.items[-3:])
+        self.read = Mock(wraps=self.video.reopen().widget_list)
+        self.restart.read = Mock()
+        self.assertEqual(self.view(), DENIED)
+        self.restart.read.assert_not_called()
+
+    def test_missing_page_cannot_redirect_to_a_first_page_card(self):
+        rows = self.home.rows
+        for page in (True, 0, 101, 2.0):
+            self.assertEqual(home_window(rows, 202, first=1, count=1, page=page).state, 'invalid')
+        self.assertEqual(home_window(rows, 202, page=2).state, 'invalid')
+        self.assertEqual(home_window(rows, 202, first=1, count=1, page=2).state, 'selection_lost')
 
     def test_ordered_movie_page_must_match_before_read(self):
         self.video.items.append(dict(type='movie', movie=dict(ids=dict(trakt=99), title='Extra')))

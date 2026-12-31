@@ -71,16 +71,19 @@ class HomeWindow:
     next_id: int | None = None
     revision: object = None
     control: int | None = None
+    page: int = 1
 
 
-def home_window(rows, control, *, first=None, count=2):
-    """Prepare one screen of first pages. Discard the whole screen on drift.
+def home_window(rows, control, *, first=None, count=2, page=1):
+    """Prepare first pages or a later page of one explicit row. Discard the whole screen on drift.
 
     first is a list ID, not a position. The caller replaces all previous
     rows even on failure. This local prototype has no background worker.
     """
     if (type(rows) is not HomeRows or type(control) is not int or control not in (101, 201, 202, 203)
-            or first is not None and not _identifier(first) or type(count) is not int or not 1 <= count <= 4):
+            or type(page) is not int or not 1 <= page <= 100
+            or first is not None and not _identifier(first) or type(count) is not int or not 1 <= count <= 4
+            or page > 1 and (first is None or count != 1)):
         return HomeWindow('invalid')
     kind = {202: 'movie', 203: 'show'}.get(control, 'all')
     try:
@@ -94,9 +97,11 @@ def home_window(rows, control, *, first=None, count=2):
             return HomeWindow('selection_lost')
         visible = []
         for header in headers[start:start + count]:
-            items = rows.open_row(header.id, kind)
+            items = rows.open_row(header.id, kind, page=page)
             if rows.revision is not revision:
                 return HomeWindow('unavailable')
+            if page > 1 and not items:
+                return HomeWindow('selection_lost')
             cards = tuple((item.kind, item.id, _plain(item.title)) for item in items)
             visibility = 'Private' if header.private else 'Public'
             label = f'{_plain(header.name)} · {_plain(header.creator)} · {visibility}'
@@ -110,4 +115,4 @@ def home_window(rows, control, *, first=None, count=2):
         return HomeWindow('unavailable')
     end = start + len(visible)
     return HomeWindow('ready', tuple(visible), headers[end].id if end < len(headers) else None,
-                      revision, control)
+                      revision, control, page)

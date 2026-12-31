@@ -23,6 +23,7 @@ class CardDetails:
     _row_id: int
     _kind: str
     _title_id: int
+    _page: int = 1
 
     def __reduce__(self):
         raise TypeError('noncopyable_details')
@@ -33,7 +34,7 @@ class CardDetails:
                 or not _identifier(self._row_id) or not _identifier(self._title_id)
                 or type(self._kind) is not str or self._kind not in ('movie', 'show')):
             raise PlaylistError('selection_lost')
-        window = home_window(rows, self._control, first=self._first, count=self._count)
+        window = home_window(rows, self._control, first=self._first, count=self._count, page=self._page)
         if window.state != 'ready' or window.revision is not self._revision:
             raise PlaylistError('selection_lost')
         row = _only_index(i for i, item in enumerate(window.rows) if item.list_id == self._row_id)
@@ -63,7 +64,7 @@ def open_details(rows, window, row_id, kind, title_id):
             or not all(_valid_row(row) for row in window.rows)):
         raise PlaylistError('selection_lost')
     details = CardDetails(window.revision, window.control, window.rows[0].list_id,
-                          len(window.rows), row_id, kind, title_id)
+                          len(window.rows), row_id, kind, title_id, window.page)
     current, _, _ = details.return_focus(rows)
     if current != window:
         raise PlaylistError('selection_lost')
