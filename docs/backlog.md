@@ -59,8 +59,7 @@ R9C compares a saved pause with fabricated Trakt activity on the
 [tagged](progress.md#compare-activity-on-restart) recorders.
 Changed activity cancels the choice or landing. Both paths can
 [retire a completed pause](progress.md#retire-a-completed-pause).
-Verify [separate pauses](progress.md#keep-separate-pauses), storage
-errors and cross-device freshness on TV.
+Check [concurrent pauses](progress.md#reopen-a-saved-episode-and-keep-a-resume-choice), storage and freshness on TV.
 P05 and P06 require [completion evidence](playback-plan.md#completion-from-a-saved-video-row)
 from the original recorder. Reject detached readers through acknowledgement.
 [Personal](progress.md#next-from-a-personal-source) and [saved Next](progress.md#next-from-a-saved-episode) recheck both episodes.
@@ -70,7 +69,7 @@ D05 rechecks the saved row and grant before Cloud recording.
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 run offline.
 [Local Search](skin-plan.md#search-a-title-and-preview-its-lists) previews by ID.
-S04 [opens saved folders](skin-plan.md#open-a-saved-video-folder) and [shows a saved movie pause](skin-plan.md#show-a-saved-movie-pause). [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
+S04 [opens folders](skin-plan.md#open-a-saved-video-folder) and [shows saved pauses](skin-plan.md#show-a-saved-movie-pause). [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
 cover previews, [saved refresh](skin-plan.md#reopen-a-saved-home) and visible rows.
 [Home windows](skin-plan.md#measure-the-first-home-row) scan headers once while stable.
 [Search](skin-plan.md#measure-local-title-search) now uses 38% less peak

@@ -1,9 +1,10 @@
-"""One saved Home movie's display-only pause from a synthetic Video restart."""
+"""Display a synthetic Video pause on a saved movie or explicitly selected episode."""
 from tools.local_restart import LocalRestart
 from tools.native_playback import _check_fixture
 from tools.personal_sources import _grant
 from tools.resume_choice import _edition, _utc
 from tools.skin_details import CardDetails
+from tools.skin_episodes import EpisodeChoice
 from tools.skin_folder import _cards, _resolve
 from tools.skin_layout import _digest
 from tools.skin_playlists import Title, _identifier, _scope
@@ -20,6 +21,22 @@ def _pin_revision(home):
 
 def saved_movie_progress(home, selection, restart, *, home_scope, snapshot, read_list, grant,
                          edition, duration, as_of):
+    """Display only the matching saved movie's measured local stop."""
+    return _saved_progress(home, selection, restart, None, home_scope, snapshot, read_list, grant,
+                           edition, duration, as_of)
+
+
+def saved_episode_progress(home, selection, restart, *, episode, home_scope, snapshot, read_list, grant,
+                           edition, duration, as_of):
+    """Require a current episode choice from this show card, never infer one from the grant."""
+    if type(episode) is not EpisodeChoice:
+        return _UNAVAILABLE
+    return _saved_progress(home, selection, restart, episode, home_scope, snapshot, read_list, grant,
+                           edition, duration, as_of)
+
+
+def _saved_progress(home, selection, restart, episode, home_scope, snapshot, read_list, grant,
+                    edition, duration, as_of):
     """Supply trusted fixture widget_snapshot, widget_list and one explicit local grant.
 
     Supply a pure home_scope flag read independent of the interactive Home
@@ -39,8 +56,16 @@ def saved_movie_progress(home, selection, restart, *, home_scope, snapshot, read
     try:
         account, generation = home._scope
         # Bind the requested file before the first Home probe can change
-        # a mutable grant. The actual movie still has to be visible.
-        identity = dict(kind='movie', trakt_id=selection._title_id)
+        # a mutable grant. The visible card and episode still need validation.
+        if episode is None:
+            identity = dict(kind='movie', trakt_id=selection._title_id)
+        else:
+            chosen = episode._episode
+            season, number, episode_id, _, release_at = chosen
+            if (episode._details is not selection or not _identifier(episode_id)
+                    or not _utc(release_at) or release_at > as_of):
+                return _UNAVAILABLE
+            identity = dict(kind='episode', show_trakt_id=selection._title_id, season=season, episode=number)
         fixture = _grant(grant, identity, generation)['fixture']
         _check_fixture(fixture)
 
@@ -57,7 +82,7 @@ def saved_movie_progress(home, selection, restart, *, home_scope, snapshot, read
         window, row, index = selection.return_focus(rows)
         visible = window.rows[row]
         title = Title(*visible.cards[index])
-        if title.kind != 'movie':
+        if title.kind != ('movie' if episode is None else 'show'):
             return _UNAVAILABLE
         key = visible.list_id
         header = next(item for item in rows.home() if item.id == key)
@@ -76,10 +101,10 @@ def saved_movie_progress(home, selection, restart, *, home_scope, snapshot, read
         ref = _resolve(snapshot, account, key)
         result = read_list(ref)
         guard = result['guard']
-        kind = 'movie' if window.control == 202 else 'all'
+        kind = {202: 'movie', 203: 'show'}.get(window.control, 'all')
         expected = tuple(card[:2] for card in visible.cards)
 
-        def authorized():
+        def accessible():
             # A Home probe can disconnect Video without editing the pin.
             # Recheck the original local library guard after that probe.
             return (guard() is None and catalogue.current() and result['guard'] is guard
@@ -87,10 +112,19 @@ def saved_movie_progress(home, selection, restart, *, home_scope, snapshot, read
                     and restart._owns(account, generation) and _resolve(snapshot, account, key) == ref
                     and current() and tuple(card[:2] for card in _cards(result, kind, 1)) == expected)
 
+        def authorized():
+            if episode is None:
+                return accessible()
+            # Recheck the retained series after the last interactive guard.
+            # A replacement at the same season and number is a different stop.
+            return (episode.identity(rows, selection, final_check=accessible) == identity
+                    and episode._episode is chosen)
+
         stop = restart._revision()
         if stop is None or not authorized():
             return _UNAVAILABLE
-        local = restart.read(account, generation, identity.copy(), fixture, edition)
+        options = {} if episode is None else dict(episode_id=episode_id)
+        local = restart.read(account, generation, identity.copy(), fixture, edition, **options)
         if local is None or not current():
             return _UNAVAILABLE
         progress = ProgressSnapshot(account, generation, identity, edition, duration, as_of, local=local)

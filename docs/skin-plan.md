@@ -130,6 +130,13 @@ This adapter only returns a display value. Kodi rendering, startup
 latency and changes during asynchronous display still need device checks.
 It does not prompt, seek or create a new playback route.
 
+For a show in the first window, [choose an aired episode](../tests/test_skin_local_episode.py)
+before requesting a label. The series filter and mixed window check
+the original show card against the saved Video list. Reopen the measured
+pause for the chosen episode ID and exact local grant. Recheck series
+membership before returning the label. The show alone never selects an
+episode or authorizes a file.
+
 ## Return from details
 
 S07 uses the [original visible card](../tools/skin_details.py) to open a
