@@ -1,4 +1,4 @@
-"""One offline Home personal source rehearsal per synthetic profile."""
+"""One offline Home and Search personal source rehearsal per synthetic profile."""
 from inspect import getattr_static
 from time import monotonic_ns
 
@@ -8,10 +8,18 @@ from tools.skin_details import CardDetails
 from tools.skin_episodes import EpisodeChoice
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
+from tools.skin_unified_search import SearchDetails
 from tools.source_discovery import SourceDiscovery
 
 
 _READ_FILE = FixtureRecorder.getPlayingFile
+
+
+def _retained(rows, selection):
+    """Final local veto after cancellation probes, without another profile callback."""
+    if type(selection) is SearchDetails:
+        return selection._retained(rows)
+    return rows.revision is selection._revision and rows._snapshot()._retains(selection._row_id)
 
 
 class SkinSource:
@@ -101,9 +109,7 @@ class SkinSource:
             try:
                 if not self.active(callbacks) or self._cancelled() is not False:
                     return False
-                if self._rows is not rows or rows.revision is not card._revision:
-                    return False
-                if not rows._snapshot()._retains(card._row_id):
+                if self._rows is not rows or not _retained(rows, card):
                     return False
             except Exception:
                 return False
@@ -166,7 +172,7 @@ class SkinSource:
         """
         if requested is not True:
             return 'ignored'
-        if type(selection) is not CardDetails or not callable(picker):
+        if type(selection) not in (CardDetails, SearchDetails) or not callable(picker):
             return 'invalid'
         if not self._lock.acquire(blocking=False):
             return 'busy'
@@ -183,8 +189,7 @@ class SkinSource:
                 # No callback after the final cancellation probe.
                 return (self._menu is menu and self._recorder is recorder is menu._local._player
                         and self._media is media is menu._media_player is menu._media._player._player
-                        and self._rows.revision is selection._revision
-                        and self._rows._snapshot()._retains(selection._row_id)
+                        and _retained(self._rows, selection)
                         and (type(identity) is EpisodeChoice or _title(identity) == title)
                         and grants.current())
 

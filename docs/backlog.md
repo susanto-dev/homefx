@@ -1,6 +1,6 @@
 # Complete project backlog
 
-[63% across 41 items · 152–268 hours left](progress.md)
+[63% across 41 items · 164–292 hours left](progress.md)
 
 ## Owner rulings and next work
 
@@ -68,7 +68,7 @@ D05 rechecks the saved row and grant before Cloud recording.
 
 [HomeFX Skin R10 and R11](decisions.md#2026-12-29--homefx-skin) add a parallel
 [skin track](skin-plan.md#parallel-batches). S01–S03 run offline.
-[Local Search](skin-plan.md#search-a-title-and-preview-its-lists) previews by ID.
+[A2/B2/C2](progress.md#unified-search-and-video-details) link Search to Video.
 S04 [opens folders](skin-plan.md#open-a-saved-video-folder) and [compares pauses](progress.md#compare-progress-on-saved-home-cards). [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
 cover previews, [saved refresh](skin-plan.md#reopen-a-saved-home) and visible rows.
 [Home windows](skin-plan.md#measure-the-first-home-row) scan headers once while stable.

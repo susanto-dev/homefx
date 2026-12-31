@@ -429,3 +429,48 @@ Keep the [phone trial](playback-plan.md#phone-airplane-mode-check) in Video.
 If later approved, expose its Downloads or Offline Library folder through
 an optional My List shortcut. Keep all four existing tabs. Do not scan
 storage or start transfers when Home or a widget loads.
+
+## Unified Search and return
+
+[A2, B2 and C2](decisions.md#2026-12-31--search-to-video-and-cinematic-home)
+keep the installed skin independent. The current XML remains a layout
+study. The following Python journeys exercise the proposed interaction.
+
+1. [Type locally](../tools/skin_unified_search.py) against the prepared
+   catalogue. Cancelling or submitting a blank query needs no account read.
+   Keep movie and series IDs distinct. Display at most 20 titles per page.
+2. Only Search Trakt examines a separate in-memory fixture of up to 2,000
+   titles. The explicit lookup keeps the query and media filter. It does
+   not simulate network timing or guarantee that a live search is complete.
+3. [Open details](../tools/skin_search_details.py). Recheck the profile and
+   exact title. Progress can inform the display but cannot select an episode.
+   Choose an aired episode before requesting a personal source for a show.
+4. [Exercise Video](../tests/test_skin_search_details.py) with a recording
+   player. Keep the source request separate from the resume choice. Return
+   to the original page and title. Discard stale or withdrawn selections.
+
+### Measure the new Search path
+
+Run `python3 -m tools.benchmark_unified_search` from the repository root.
+Three offline CPython 3.12.14 trials used 101 timings and five separate
+allocation samples per case. Each path used one catalogue read and two
+profile checks on 100 lists containing 10,000 synthetic titles.
+
+| Query | Previous CPU median range | Unified CPU median range | Median peak bytes for both |
+|---|---:|---:|---:|
+| First page | 0.572–0.701 ms | 0.554–0.786 ms | 8,542 |
+| Page 500 | 2.016–3.176 ms | 1.994–3.172 ms | 531,478 |
+| No match | 0.512–0.603 ms | 0.518–0.587 ms | 2,765 |
+
+The first page took 0.085 ms more CPU in one trial. The other two
+trials were slightly faster. No consistent speed change is established.
+An explicit fixture search on page 100 scanned once. Opening details
+and returning restored index 15 without rescanning that fixture.
+Local details and return used three catalogue reads to recheck access.
+
+Before accepting C2, compare cold and warm first usable rows, input to
+focus, artwork memory, cancellation and Back on the same device and
+dataset. Limit artwork work to visible cards. Never start source discovery
+on focus. Retain a lightweight display if artwork is slow or unavailable.
+Investigate regressions before rollout. These host checks exclude Kodi
+rendering, network waits, file access and TV input.

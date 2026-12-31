@@ -1,4 +1,4 @@
-"""Explicit regular-episode choices for a synthetic Home show card."""
+"""Explicit regular-episode choices for a synthetic Home or Search show card."""
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -6,6 +6,7 @@ from tools.native_series import _identity
 from tools.skin_details import CardDetails
 from tools.skin_home import HomeRows
 from tools.skin_playlists import _identifier
+from tools.skin_unified_search import SearchDetails
 from resources.lib import trakt_views
 
 
@@ -121,7 +122,7 @@ def choose_episode(rows, details, read, picker):
     Unlike a Next offer, an explicit choice can revisit watched episodes.
     Read and picker are synchronous offline fixture callbacks only.
     """
-    if (type(rows) is not HomeRows or type(details) is not CardDetails
+    if (type(rows) is not HomeRows or type(details) not in (CardDetails, SearchDetails)
             or not callable(read) or not callable(picker) or not rows._dialog_lock.acquire(blocking=False)):
         return None
     try:
