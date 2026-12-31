@@ -137,7 +137,7 @@ class SearchResults:
             return None
         owner = self._origin.check(rows)
         if owner is not None:
-            return owner.back(rows)
+            return owner._back_from_page(rows)
         return local_search(rows, self._origin.local_control, self.query, page=self._origin.local_page)
 
     def select(self, rows, kind, title_id):

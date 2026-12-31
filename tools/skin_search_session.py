@@ -34,6 +34,9 @@ class SearchSession:
         self._local = self._matches = self._current = self._selected = None
         self._visible = ()
 
+    def _back_from_page(self, rows):
+        return self.back(rows)
+
     def back(self, rows):
         """Cancel or leave Trakt. Recheck the original local page for withdrawals."""
         local = self._local

@@ -230,3 +230,18 @@ class TypingSearchTests(TestCase):
         with self.assertRaises(PlaylistError):
             page.select(self.rows, 'movie', 1)
         self.assertEqual(selected[0].return_focus(self.rows), (page, 1))
+
+    def test_back_from_fixture_page_binds_restored_local_results_to_next_edit(self):
+        tab = self.tab
+        tab.edit(401, 'Sand')
+        tab.flush()
+        response = tab.search_trakt(self.fixture)
+        restored = response.back(self.rows)
+        details = restored.select(self.rows, 'movie', 1)
+        self.assertEqual(details.return_focus(self.rows), (restored, 0))
+        tab.edit(401, 'Rain')
+        self.assertEqual(tab.flush().cards, ())
+        with self.assertRaises(PlaylistError):
+            restored.select(self.rows, 'movie', 1)
+        with self.assertRaises(PlaylistError):
+            details.return_focus(self.rows)

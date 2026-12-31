@@ -29,6 +29,22 @@ class _TypedOrigin(_Origin):
         raise PlaylistError('invalid_search')
 
 
+class _TypedSession(SearchSession):
+    """Route result-level Back through the current keyboard interaction."""
+
+    __slots__ = ('_tab',)
+
+    def __init__(self, local, tab):
+        super().__init__(local)
+        self._tab = ref(tab)
+
+    def _back_from_page(self, rows):
+        tab = self._tab()
+        if tab is None or tab._session is not self or rows is not tab._rows:
+            raise PlaylistError('stale')
+        return tab.back()
+
+
 class TypingSearch:
     """Queue edits, then flush once per UI turn. Each edit clears the screen.
 
@@ -79,7 +95,7 @@ class TypingSearch:
     def _publish_local(self, result):
         # Keep the original local query for Back. The displayed page has
         # a shorter lifetime and expires as soon as focus leaves local search.
-        self._session = SearchSession(result)
+        self._session = _TypedSession(result, self)
         self._current = _TypedOrigin(self._revision, result.control, result.query,
                                      result.page, session=ref(self))
         return replace(result, _origin=self._current)
