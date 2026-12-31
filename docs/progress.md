@@ -204,6 +204,13 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+### Reopen a reordered feed
+
+[B04 and Q04](progress-workloads.md#reopen-continue-watching-after-a-reorder)
+now cover a mixed episode moving from first to last. Binding and return
+avoid 150 identity builds together. The unchanged 58 reads per open
+still need device measurements.
+
 ### Find within a list
 
 [Preview, artwork and track counts](progress-workloads.md#find-a-title-and-choose-a-track)

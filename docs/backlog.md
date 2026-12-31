@@ -6,6 +6,10 @@
 
 ## Owner rulings and next work
 
+- **B04, Q04** — Compare [local focus recovery](progress-workloads.md#reopen-continue-watching-after-a-reorder)
+  with total wait on a 50-item feed. Check the selected episode after
+  a reorder and keep account reads separate from display work.
+
 - **B07, S06, S07** — Measure [preview search and visible artwork](progress-workloads.md#find-a-title-and-choose-a-track)
   including typing and rendering. Compare subtitle menus for early and
   late matches, confirming both track identity and return focus.

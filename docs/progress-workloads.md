@@ -677,3 +677,27 @@ resume, Next and personal discovery.
 verified 466 files. There were 112 of 128 retained package slots in use.
 The [security run](https://github.com/susanto-dev/homefx/actions/runs/52701941070)
 covered 32 tooling dependencies. Private alerts were inaccessible.
+
+## Reopen Continue Watching after a reorder
+
+The [50-item mixed feed](../tests/test_continue_origin_cost.py) uses
+two synthetic sessions and one temporary account profile. Move the first
+episode to last place by changing its pause timestamp before reopening.
+Both opens use 58 simulated reads each. Binding the original selection
+and locating it again add zero reads. The viewer returns to the episode
+in slot 50. A changed identity on an unselected row during either
+ownership check blocks the return.
+
+Compare with 14ea7a8 on the same preloaded views. Alternate old and new
+calls, with a positive owner check on return. After 11 warmup pairs,
+101 pairs timed with perf_counter_ns gave these host medians.
+
+| Step | Identity builds before → after | Local time before → after |
+|---|---:|---:|
+| Select | 100 → 50 | 666 → 563 µs |
+| Return | 150 → 50 | 1,740 → 1,488 µs |
+
+Each snapshot builds its identity and uniqueness indexes once. After
+each guard the reader still compares every typed identity in order.
+These savings cover local work only. Network waits and device rendering
+remain separate checks.
