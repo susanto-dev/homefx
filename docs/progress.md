@@ -204,6 +204,13 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+### Verify two episodes separately
+
+[P05, P06 and S07](progress-workloads.md#complete-the-chosen-successor)
+cover a second completion and an explicit third offer. Home retains the
+episode label across redraws. The same hardware and account checks remain.
+The estimates and dependency order hold.
+
 ### Keep local Search responsive
 
 [B07 and S06](progress-workloads.md#return-from-local-title-details) avoid

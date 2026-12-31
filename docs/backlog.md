@@ -6,6 +6,10 @@
 
 ## Owner rulings and next work
 
+- **P05, P06, S07** — Verify [two separate completions](progress-workloads.md#complete-the-chosen-successor)
+  after restart. Check the episode on every Home redraw, then confirm
+  that a third offer leaves the source picker closed.
+
 - **B07, S06** — Time [local details and Back](progress-workloads.md#return-from-local-title-details)
   on both the first and last page. Verify the selected alias after a list
   disappears and count source reads separately from title scans.

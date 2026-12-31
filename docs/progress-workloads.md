@@ -714,10 +714,10 @@ keeps resume available. A lost response blocks replay after restart.
 
 Restart Home before confirming the next episode. Verify that confirmation
 alone records nothing. Choose another file explicitly and check the
-original card on return. This covers one transition. Reporting again
-from a successor tied to a previous journal revision remains unverified.
-It also leaves resumed mid-file completion, live service behavior and
-device callback attribution open.
+original card on return. This covers one transition. See the
+[successor check](#complete-the-chosen-successor) for the second.
+Mid-file resumed completion, live service behavior and device callback
+attribution remain open.
 
 ## Return from local title details
 
@@ -744,3 +744,23 @@ fixture, opening details again, selecting an explicit local fixture,
 stopping and returning to the same card added one local source read,
 zero title scans and zero Trakt requests. Hardware rendering and real
 controller input are outside these host timings.
+
+## Complete the chosen successor
+
+On [Home episode details](../tests/test_skin_home_episode_actions.py),
+choose an aired episode. Refresh details after selection and check the
+episode number before asking for sources. One redraw and three keys
+produce four local series checks, no saved-list reads and no source
+requests. Changing the episode retires its previous progress label.
+Back forgets the choice. A corrected Next offer loses its action.
+
+The [two-episode rehearsal](../tests/test_skin_successor_completion.py)
+starts with separate pauses on two files. Finish S1E2, reopen Search,
+confirm S2E1 and choose another authorized local fixture. Observe from
+zero to 6,900 seconds, then deliver the end event and a separate synthetic
+scrobble reply. Neither elapsed time nor the end event decides completion.
+
+The original Next offer expires when reporting starts. Only the terminal
+review follows its own pending and cleared checkpoint replacements.
+Reopen the profile and check both completions independently. On Home,
+confirm S2E2 with fresh series evidence. This does not start a recording.
