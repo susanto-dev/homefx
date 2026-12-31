@@ -212,15 +212,15 @@ Hours and dependencies hold.
 
 - [Home](progress-workloads.md#read-settings-and-choose-a-home-title)
   uses 15 profile checks instead of 47 for title 20.
-  [Display](progress-workloads.md#review-rows-and-artwork-together)
+  [Display](progress-workloads.md#review-rows-and-artwork-together) supports [direct pages](progress-workloads.md#jump-within-display) and
   combines rows and [artwork limits](progress-workloads.md#choose-how-much-artwork-to-load).
 - [Saved folders](progress-workloads.md#switch-titles-after-a-saved-stop)
   and [page return](progress-workloads.md#reuse-a-restored-video-page)
   avoid a second library read. [Episode return](progress-workloads.md#keep-the-selected-episode-filter)
   retains the filter.
 - [Saved Next](progress-workloads.md#reuse-an-episode-index-for-saved-next)
-  keeps seven freshness reads. [Source checks](progress-workloads.md#show-the-current-source-check)
-  allow cancellation between readers.
+  keeps seven freshness reads. [Personal choices](progress-workloads.md#choose-available-personal-sources)
+  can open after one local read. [Compact episodes](progress-workloads.md#choose-from-a-long-show) cap prompts at ten rows.
 - [Ordering](progress-workloads.md#reorder-visible-home-rows) preserves hidden slots.
   [Typing](progress-workloads.md#narrow-a-local-title-search), [Search](progress-workloads.md#browse-a-local-query),
   [paging](progress-workloads.md#page-through-a-mixed-list) and

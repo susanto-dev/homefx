@@ -62,6 +62,18 @@ class EarlySourceTests(TestCase):
                                                'Supplied host links unavailable here (1)'))
         self.assertEqual(flow.source.media_recorded, (flow.links[-1]['fixture'],))
 
+    def test_only_configured_readers_are_reported_as_skipped(self):
+        flow = self.flow
+        flow.case.open()
+        for absent, notices in (
+                ('supplied', ('Could not check supplied links', 'Skipped RD Cloud')),
+                ('cloud', ('Skipped supplied links', 'Could not check RD Cloud'))):
+            self.assertEqual(flow.request(None, ready_prompt=self.ready, retry_failed=True,
+                                          **{absent: None}), ('cancelled', None))
+            self.assertEqual(flow.views[-1].notices, notices)
+            self.assertFalse(flow.views[-1].retries)
+        self.assertEqual(flow.calls, ['local', 'local'])
+
     def test_only_unavailable_links_or_no_later_reader_never_offer_early_choice(self):
         flow = self.flow
         flow.case.open(402)

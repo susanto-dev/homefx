@@ -83,7 +83,7 @@ class TabVideo:
             if self._tabs.active is not remote or remote.panel is not panel:
                 return None
             if type(answer) is int and answer == 0:
-                skipped.update(remaining)
+                skipped.update(name for name in remaining if callable(readers[name]))
             return answer
 
         def loading(origin, retry):

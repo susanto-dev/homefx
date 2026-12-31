@@ -1118,3 +1118,44 @@ instead of six. A narrower first page can reuse matching titles when
 none drops out. A lost match can require another scan for a later alias.
 A withdrawal during a profile probe adds two probes for a fresh search.
 Editing starts no Trakt request and stores no search history.
+
+## Jump within Display
+
+[Settings page selection](../tests/test_skin_display_pages.py) counts
+from one within the current filter. With 100 pins, hiding the final row
+took three replies instead of eleven with successive Next actions. Both
+routes need a separate Save. The direct route read headers twice and
+loaded no previews. Reordering visible rows kept hidden slots intact.
+Removal review still visits every checked page in order. Back discards
+pending edits. Count button presses inside the dialog on hardware.
+
+## Choose available personal sources
+
+With the [optional early menu](../tests/test_skin_source_ready.py), a
+viewer on Home can see local choices after one 4 ms fixture read.
+Continuing through supplied links and Cloud took three reads and
+100 ms. Both figures exclude prompt time. The default still completes
+all checks. Opening the menu early skips later readers without selecting
+a source. Skipped groups stay distinct from failed and unconfigured
+ones. Only failed configured groups offer retry. Back or withdrawal
+prevents dispatch. No unchecked result proves absence.
+
+## Choose from a long show
+
+[Compact episode menus](../tests/test_skin_compact_episodes.py) keep
+each prompt to ten rows or fewer. For 50 seasons of 24 episodes, the
+default showed 50 seasons then 24 episodes. Compact mode showed 5, 10,
+3 and 4 choices with five local reads instead of three. The explicit
+Trakt fixture was queried once through selection, separate local source
+choice and recording return. A 5,000-episode rehearsal kept five reads
+and reduced the largest menu from 25 entries to ten.
+
+## Choose again from a mixed list
+
+Ten [explicit selections](../tests/test_widget_saved_choices.py) from a
+2,000-title list validated 2,000 canonical IDs and locators instead of
+20,000. Both routes rechecked order and access. Across 21 alternating
+trials per version with a no-op guard, median host CPU time including
+setup fell from 42.92 to 19.44 ms. No library requests were needed
+after loading. Choosing a whole show still requires a separate episode.
+Page-bound returns keep the original page.
