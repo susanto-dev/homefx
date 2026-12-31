@@ -1,10 +1,15 @@
 # Complete project backlog
 
-[63.62% · 41 items · 154–277 h](progress.md)
+[63.74% · 41 items · 154–277 h](progress.md)
 
 [Skin 53.33% · 36–71 h](progress.md#visible-cards-and-saved-next) · [Critical path 34–62 h](progress.md#critical-path)
 
 ## Owner rulings and next work
+
+- **P05, P06** — [Search completion and Home restart](progress.md#completion-from-search-to-home)
+  now share the same offline checkpoint. Check one reporter, independent
+  playback time and corrected history on device before trusting Next.
+  Real reporting still requires separate approval.
 
 - **B04, Q04** — Compare [local focus recovery](progress-workloads.md#reopen-continue-watching-after-a-reorder)
   with total wait on a 50-item feed. Check the selected episode after

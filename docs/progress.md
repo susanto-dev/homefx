@@ -2,7 +2,7 @@
 
 31 December 2026 · [Sprint baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
-**63.62% estimated engineering progress across 41 items.** The next device
+**63.74% estimated engineering progress across 41 items.** The next device
 milestone is one saved widget row that survives restart. Native playback
 starts with one authorized local movie and one aired episode. Neither
 milestone needs the optional HomeFX skin or a provider account.
@@ -12,7 +12,7 @@ milestone needs the optional HomeFX skin or a provider account.
 | [Browsing and personal library](#browsing-and-personal-library) | 11 | 70% | 61–115 including skin |
 | [Trakt and account data](#trakt-and-account-data) | 8 | 65% | 25–43 |
 | [Real-Debrid](#real-debrid) | 6 | 47% | 22–37 |
-| [Sources and playback](#sources-and-playback) | 6 | 53% | 25–42 |
+| [Sources and playback](#sources-and-playback) | 6 | 54% | 25–42 |
 | [Distribution, quality and governance](#distribution-quality-and-governance) | 10 | 72% | 21–40 |
 | [Optional skin](#optional-skin) | 9 under B10 | 53% | 36–71 |
 | **All work counting B10 once** | **41** | **64%** | **154–277** |
@@ -100,7 +100,7 @@ govern S07. The local-only rehearsal can skip D06.
 
 [Earlier validation](progress-workloads.md#validation-through-the-first-roadmap-review)
 and [sprint evidence](#sprint-evidence) separate prior measurements from
-the estimates above. [Automatic Pages verification for #367](https://github.com/susanto-dev/homefx/actions/runs/53018630294)
+the current estimates. [Automatic Pages verification for #367](https://github.com/susanto-dev/homefx/actions/runs/53018630294)
 matched 466 public files and 63,407,656 bytes. The dependency graph
 included all 37 local pins and another filelock version. Private alerts
 remained inaccessible.
@@ -166,7 +166,7 @@ owner choices in [decisions](decisions.md).
 | P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
 | P03 Native callbacks | 65% | 6–9 | P01, B01 | P02, P04 | **Offline** · [Tagged manual seeks](#seek-and-restart-evidence) and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
 | P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · [Show and hide subtitles](subtitle-feasibility.md#offline-manual-controls), seek and stop on the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
-| P05 Resume and reporting | 65% | 4–7 | P04, B06 | P06 | **Offline** · [Saved pauses and completions](#seek-and-restart-evidence), measured coverage and Next | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
+| P05 Resume and reporting | 70% | 4–7 | P04, B06 | P06 | **Offline** · [Confirmed completion across tabs](#completion-from-search-to-home) and independent timer evidence | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
 | P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · Successor, series revision and original play method checked through dispatch | Check verified completion, seek-only stop, cancellation and failure before Next. |
 
 ## Distribution, quality and governance
@@ -203,6 +203,22 @@ owner choices in [decisions](decisions.md).
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
 
 ## Sprint evidence
+
+### Completion from Search to Home
+
+P05 moves from 65% to 70%. Earlier runs compared saved observations.
+The [current rehearsal](../tests/test_skin_completion.py) produces the
+completion from a tagged Search recording, retires the exact saved pause
+and checks it after restarting in Home. Independent timer evidence and
+one confirmed synthetic response are required. A missing response leaves
+reporting pending across restart. It cannot trigger another submission.
+
+Confirm S2E1 separately and then choose an authorized fixture. P06 stays
+at 60% until callback identity, episode freshness and remote focus can
+be checked on hardware. No service or device check has been removed.
+The 40 rows excluding B10 now total 2,560 points. With B10 at
+480 ÷ 9, the project moves from 63.62% to 63.74%, still 64% rounded.
+The 154–277 hours, dependencies and 34–62 hour critical path hold.
 
 ### Reopen a reordered feed
 
