@@ -60,6 +60,11 @@ class SearchRemote:
     def busy(self):
         return self._busy or self.pending
 
+    @property
+    def panel(self):
+        """Replace an episode-specific display after choosing again, even on Back."""
+        return self._panel
+
     def _clear(self):
         self._leave_lists()
         self._typing.cancel()
@@ -264,6 +269,7 @@ class SearchRemote:
         if panel.state == 'unavailable':
             raise PlaylistError('selection_lost')
         self._panel = panel
+        self._shows_episode = self._episode is not None
         return SearchView('details', control=self._page.control, panel=panel)
 
     def saved_details(self, panel, home, restart, *, list_id, home_scope, snapshot,
@@ -283,6 +289,7 @@ class SearchRemote:
             if verified.state == 'unavailable':
                 raise PlaylistError('selection_lost')
             self._panel = verified
+            self._shows_episode = self._episode is not None
             return SearchView('details', control=self._page.control, panel=verified)
 
         return self._turn(refresh)
@@ -300,7 +307,14 @@ class SearchRemote:
         self._busy = True
         try:
             self._episode = choose(self._rows, self._details, read, prompt, **options)
+            if self._shows_episode:
+                self._display_details()
+            elif self._episode is None:
+                self._details.return_focus(self._rows)
             return self._episode is not None
+        except PlaylistError:
+            self._clear()
+            return False
         finally:
             self._busy = False
 

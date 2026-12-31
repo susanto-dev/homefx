@@ -32,6 +32,10 @@ class ListView:
         raise TypeError('private_page')
 
 
+def _valid_query(query):
+    return type(query) is str and len(query) <= 128 and query.isprintable() and bool(query.strip())
+
+
 def _label(row):
     visibility = 'Private' if row.private else 'Public'
     owner = ' · Yours' if row.owned else ''
@@ -51,17 +55,17 @@ class ListRemote:
         self._rows = rows
         self._control = 102
         self._busy = False
-        self._query = ''
+        self._preview_only = False
         self._clear()
 
     @classmethod
     def for_search(cls, rows, query, control):
         """Open a preview-only search. Leaving the results ends this interaction."""
         filters = {103: 301, 401: 301, 402: 302, 403: 303}
-        if (type(control) is not int or control not in filters or type(query) is not str
-                or len(query) > 128 or not query.isprintable() or not query.strip()):
+        if type(control) is not int or control not in filters or not _valid_query(query):
             raise PlaylistError('invalid_search')
         remote = cls(rows)
+        remote._preview_only = True
         remote._revision = rows.revision
         remote._query = query
         remote._control = filters[control]
@@ -71,9 +75,9 @@ class ListRemote:
         raise TypeError('noncopyable_remote')
 
     def _clear(self):
-        if self._query:
+        if self._preview_only:
             self._rows = None
-            self._query = ''
+        self._query = ''
         self._revision = None
         self._entries = self._labels = ()
         self._remaining = self._index = 0
@@ -96,11 +100,20 @@ class ListRemote:
             raise PlaylistError('invalid_key')
         return self._run(key)
 
+    def find(self, query):
+        """Submit completed name or creator text from My List filters or headers.
+
+        Back from the matches clears the text and returns to the same filter.
+        """
+        if not _valid_query(query):
+            raise PlaylistError('invalid_query')
+        return self._run('find', query=query)
+
     def pin(self, preview):
         """Accept only the currently displayed preview, once per explicit choice."""
         return self._run('pin', preview)
 
-    def _run(self, key, preview=None):
+    def _run(self, key, preview=None, *, query=None):
         if self._busy:
             return ListView('busy')
         if self._rows is None:
@@ -108,7 +121,7 @@ class ListRemote:
         self._busy = True
         try:
             if key == 'pin':
-                if self._query or preview is None or preview is not self._display:
+                if self._preview_only or preview is None or preview is not self._display:
                     return ListView('invalid')
                 self._preview.pin(self._rows)
                 self._revision = self._rows.revision
@@ -116,6 +129,12 @@ class ListRemote:
                 return ListView('pinned', self._control)
             if self._revision is not None and self._revision is not self._rows.revision:
                 raise PlaylistError('stale')
+            if key == 'find':
+                if self._preview_only or self._control == 102 or self._page:
+                    return ListView('invalid')
+                self._clear()
+                self._query = query
+                return self._headers()
             if not self._entries:
                 return self._menu(key)
             if self._page:
@@ -137,7 +156,7 @@ class ListRemote:
             self._busy = False
 
     def _menu(self, key):
-        if self._query and key not in ('down', 'select'):
+        if self._preview_only and key not in ('down', 'select'):
             self._clear()
             return ListView('filter', self._control)
         if self._control == 102:

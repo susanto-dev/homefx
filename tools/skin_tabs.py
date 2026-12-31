@@ -7,6 +7,7 @@ from tools.skin_playlists import PlaylistError
 from tools.skin_remote import HomeRemote
 from tools.skin_restart import SavedHome
 from tools.skin_search_remote import SearchRemote
+from tools.skin_unpin import edit_unpin
 from tools.skin_visibility import edit_visible
 
 
@@ -94,11 +95,18 @@ class SkinTabs:
 
     def reorder(self, prompt):
         """Stage one move in Display. Never persist on dialog exit."""
+        return self._display_edit(edit_order, prompt)
+
+    def unpin(self, prompt):
+        """Review selected pins before staging local removal in Display."""
+        return self._display_edit(edit_unpin, prompt)
+
+    def _display_edit(self, action, prompt):
         if self._busy or self._control != 501:
             return 'invalid'
         self._busy = True
         try:
-            return edit_order(self._editor, prompt)
+            return action(self._editor, prompt)
         finally:
             self._busy = False
 
