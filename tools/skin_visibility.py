@@ -16,6 +16,7 @@ class PinPage:
     can_edit_matches: bool = False
     can_trim: bool = False
     composition: str = 'all'
+    checked_only: bool = False
 
     def __reduce__(self):
         raise TypeError('private_page')
@@ -38,6 +39,8 @@ def edit_visible(editor, prompt):
     'mixed'/'movies_only'/'series_only'/'all'). Empty pins remain under all.
     With a filter and hits, only_matches replaces the checked set, show_matches
     adds the matches and hide_matches subtracts them across all pages.
+    'checked_only' reviews just staged rows, 'all_pins' returns to
+    the full layout. Both clear the text and composition filters.
     Outside both filters, ('keep_through',
     checked_id) hides later rows in Home order. Back, None or errors cancel.
     Only editor.save() persists the staged layout.
@@ -51,6 +54,7 @@ def edit_visible(editor, prompt):
         catalogue = rows._snapshot()
         chosen = {key for key, _, visible in options if visible}
         matches = options
+        checked_only = False
         needle = ''
         composition = 'all'
         page = 1
@@ -58,14 +62,22 @@ def edit_visible(editor, prompt):
             if (not catalogue.current() or rows.revision is not revision
                     or not catalogue._retains_all(rows._pins)):
                 return None
+            if checked_only:
+                matches = tuple(row for row in options if row[0] in chosen)
+                page = min(page, max(1, (len(matches) + 9) // 10))
             start = (page - 1) * 10
             items = tuple((key, label, key in chosen) for key, label, _ in matches[start:start + 10])
             filtered = bool(needle) or composition != 'all'
             can_edit_matches = filtered and bool(matches)
             can_trim = not filtered and any(checked for _, _, checked in items)
-            reply = prompt(PinPage(items, page, len(matches), len(chosen), can_edit_matches, can_trim, composition))
+            reply = prompt(PinPage(items, page, len(matches), len(chosen), can_edit_matches, can_trim, composition,
+                                   checked_only))
             pair = type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
-            if pair and reply[0] in ('filter', 'composition'):
+            if type(reply) is str and reply in ('checked_only', 'all_pins'):
+                checked_only = reply == 'checked_only'
+                needle, composition, page, matches = '', 'all', 1, options
+            elif pair and reply[0] in ('filter', 'composition'):
+                checked_only = False
                 text = reply[1]
                 if type(text) is not str or len(text) > 128 or not text.isprintable():
                     return None
@@ -85,7 +97,7 @@ def edit_visible(editor, prompt):
                             if checked and key == reply[1]), None)
                 if end is None:
                     return None
-                chosen.difference_update(key for key, _, _ in options[end:])
+                chosen.difference_update(key for key, _, _ in matches[end:])
             elif _identifier(reply) and any(key == reply for key, _, _ in items):
                 chosen.symmetric_difference_update((reply,))
             elif type(reply) is not str:
