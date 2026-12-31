@@ -44,6 +44,9 @@ class PositionSampler:
         if not selection._offer_lock.acquire(blocking=False):
             return EventResult.BUSY
         try:
+            marker = selection._pending_seek
+            if marker is not None and not marker.delivered:
+                return EventResult.STALE
             sequence = callbacks.sequence
             if not attached():
                 return EventResult.STALE
@@ -57,7 +60,7 @@ class PositionSampler:
                 return EventResult.INVALID
 
             def bound():
-                return (attached()
+                return (attached() and selection._pending_seek is marker
                         and getattr_static(player, 'getTime', None) is time_source
                         and getattr_static(player, 'getTotalTime', None) is total_source)
 

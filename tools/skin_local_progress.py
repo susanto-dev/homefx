@@ -2,7 +2,9 @@
 from tools.local_restart import LocalRestart
 from tools.native_playback import _check_fixture
 from tools.personal_sources import _grant
-from tools.resume_choice import Activity, _edition, _utc, recommend
+from tools.restart_progress import restart_view
+from tools.resume_choice import _edition, _utc
+from tools.resume_prompt import ResumeView
 from tools.skin_details import CardDetails
 from tools.skin_episodes import EpisodeChoice
 from tools.skin_folder import _cards, _resolve
@@ -152,14 +154,12 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
         def activity():
             # Validate both probes independently. A malformed value can
             # compare equal to valid evidence (for example 1 and True).
-            item = read_trakt()
-            if item is None:
-                return None
-            if (type(item) is not Activity or item.at is not None and not _utc(item.at)
-                    or recommend(identity, account, generation, edition, duration,
-                                 as_of=as_of, trakt=item).state == 'unavailable'):
+            media = ResumeView(account, fixture, edition, duration, None, None)
+            evidence = restart_view(media, read_trakt(), identity, generation,
+                                    episode_id if episode is not None else None, as_of)
+            if evidence is None:
                 raise ValueError('invalid_activity')
-            return item
+            return evidence.trakt, evidence.trakt_completion
 
         stop = restart._revision()
         if stop is None or not authorized():
@@ -170,19 +170,21 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
         local = restart.read(account, generation, identity.copy(), fixture, edition, **options)
         if local is None or not current():
             return _UNAVAILABLE
-        trakt = None
+        trakt, completion = None, None
         if read_trakt is not None:
             if not authorized() or restart._revision() != stop:
                 return _UNAVAILABLE
-            trakt = activity()
-        progress = ProgressSnapshot(account, generation, identity, edition, duration, as_of, local=local, trakt=trakt)
+            trakt, completion = activity()
+        progress = ProgressSnapshot(account, generation, identity, edition, duration, as_of, local=local,
+                                    trakt=trakt, trakt_completion=completion)
         if search_list is None:
             view = progress_for(catalogue, title, progress)
         else:
             view = search_panel(rows, selection, progress, episode=episode)
         if not authorized() or restart._revision() != stop:
             return _UNAVAILABLE
-        if read_trakt is not None and (activity() != trakt or not retained() or restart._revision() != stop):
+        if read_trakt is not None and (activity() != (trakt, completion) or not retained()
+                                       or restart._revision() != stop):
             return _UNAVAILABLE
         return view
     except Exception:

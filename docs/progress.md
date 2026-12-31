@@ -2,7 +2,7 @@
 
 31 December 2026 · [Sprint baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
-**63.31% estimated engineering progress across 41 items.** The next device
+**63.55% estimated engineering progress across 41 items.** The next device
 milestone is one saved widget row that survives restart. Native playback
 starts with one authorized local movie and one aired episode. Neither
 milestone needs the optional HomeFX skin or a provider account.
@@ -12,16 +12,30 @@ milestone needs the optional HomeFX skin or a provider account.
 | [Browsing and personal library](#browsing-and-personal-library) | 11 | 70% | 63–116 including skin |
 | [Trakt and account data](#trakt-and-account-data) | 8 | 65% | 25–43 |
 | [Real-Debrid](#real-debrid) | 6 | 47% | 22–37 |
-| [Sources and playback](#sources-and-playback) | 6 | 52% | 25–44 |
+| [Sources and playback](#sources-and-playback) | 6 | 53% | 25–42 |
 | [Distribution, quality and governance](#distribution-quality-and-governance) | 10 | 72% | 21–40 |
 | [Optional skin](#optional-skin) | 9 under B10 | 51% | 38–72 |
-| **All work counting B10 once** | **41** | **63%** | **156–280** |
+| **All work counting B10 once** | **41** | **63%** | **156–278** |
 
-Allow **118–208 hours** outside the skin and **38–72 hours** for the
+Allow **118–206 hours** outside the skin and **38–72 hours** for the
 skin. Together that is roughly **20–35 eight-hour days** for one engineer.
 This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
+
+### Seek and restart evidence
+
+[Separate a manual seek from a measured landing](playback-plan.md#manual-seeks-and-saved-activity).
+P03 moves from 60% to 65% after covering paused rewinds, delayed callbacks
+and stop before landing. P05 also moves from 60% to 65% after comparing
+a saved local position with a separate Trakt pause and completion across
+Video, Home and Search. Both use fabricated evidence.
+
+Allow one fewer hour at the high end for each item. P03 shortens the
+local rehearsal path. P05 shortens the full path to 35–62 hours because
+the history branch still reaches P05 later. Overall progress moves from
+63.31% to 63.55%, with 156–278 hours remaining. Real callback attribution,
+device timing and service permissions remain open.
 
 ### Focused artwork rehearsal
 
@@ -782,13 +796,13 @@ below are elapsed working time under those assumptions, excluding waits.
 | Milestone | Longest chain of remaining checks | Hours |
 |---|---|---:|
 | Widget restart and timing | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → T07 → Q04 | 19–32 |
-| Local movie and episode | Q01 → R02 → R01 → B01 → P03 → P04 | 16–28 |
-| Conditional provider trial | Q01 → R02 → R01 → B01 → P03 → P04 → D06 | 21–37 |
-| Reporting through Next | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 | 27–47 |
+| Local movie and episode | Q01 → R02 → R01 → B01 → P03 → P04 | 16–27 |
+| Conditional provider trial | Q01 → R02 → R01 → B01 → P03 → P04 → D06 | 21–36 |
+| Reporting through Next | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 | 27–46 |
 | Conditional public access review | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → T07 → Q04 → T08 | 22–38 |
 | Search controls and guarded results | Q01 → R02 → R01 → B01 → T01 → T03 → B02 → B07 → S04 | 18–33 |
-| Search through playback and return | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 | 31–55 |
-| Full scope including skin | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 → S09 | 35–63 |
+| Search through playback and return | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 | 31–54 |
+| Full scope including skin | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 → S09 | 35–62 |
 
 **Search to playback.** B07 now explicitly feeds S04. Search can be
 rehearsed separately while the full interaction waits for the S04 adapter,
@@ -897,9 +911,9 @@ owner choices in [decisions](decisions.md).
 |---|---:|---:|---|---|---|---|
 | P01 Personal sources | 60% | 4–7 | — | P03 | **Offline** · Measured reader waits and cancellation before title disclosure | Verify authorized local input and measured waits. Errors block automatic search. External sources remain gated. |
 | P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
-| P03 Native callbacks | 60% | 6–10 | P01, B01 | P02, P04 | **Offline** · Tagged callbacks and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
+| P03 Native callbacks | 65% | 6–9 | P01, B01 | P02, P04 | **Offline** · [Tagged manual seeks](#seek-and-restart-evidence) and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
 | P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · Subtitle, seek and stop choices tied to the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
-| P05 Resume and reporting | 60% | 4–8 | P04, B06 | P06 | **Offline** · Separate title pauses, measured coverage and completion through Next | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
+| P05 Resume and reporting | 65% | 4–7 | P04, B06 | P06 | **Offline** · [Saved pauses and completions](#seek-and-restart-evidence), measured coverage and Next | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
 | P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · Successor, series revision and original play method checked through dispatch | Check verified completion, seek-only stop, cancellation and failure before Next. |
 
 ## Distribution, quality and governance

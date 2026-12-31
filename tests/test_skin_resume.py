@@ -255,3 +255,9 @@ class SkinResumeTests(TestCase):
         else:
             self.assertEqual(self.decide(), ('stale', None))
             self.prompt.assert_not_called()
+
+    def test_saved_display_with_independent_completion_cannot_supply_live_startup(self):
+        done = replace(REMOTE, position=None, completed=True)
+        self.view = replace(self.view, trakt_completion=done)
+        self.assertIsNone(self.decide()[1])
+        self.prompt.assert_not_called()

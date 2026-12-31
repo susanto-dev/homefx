@@ -17,6 +17,7 @@ class ResumeView:
     stopped_at: datetime | None
     trakt: Activity | None
     stopped_edition: str | None = None  # Attested for the predecessor, never inferred.
+    trakt_completion: Activity | None = None  # Independent evidence on saved Video restart only.
 
 
 def _recordable_view(view):
@@ -24,8 +25,8 @@ def _recordable_view(view):
     return (type(view) is ResumeView and type(view.account) is str and type(view.fixture) is str
             and (view.stopped_edition is None or _edition(view.stopped_edition))
             and (view.stopped_at is None or _utc(view.stopped_at))
-            and (view.trakt is None or type(view.trakt) is Activity
-                 and (view.trakt.at is None or _utc(view.trakt.at))))
+            and all(item is None or type(item) is Activity and (item.at is None or _utc(item.at))
+                    for item in (view.trakt, view.trakt_completion)))
 
 
 def prompt_resume(session, selection, *, account, as_of, read, prompt):
@@ -61,6 +62,8 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
         if (type(view) is not ResumeView or type(view.account) is not str or view.account != account
                 or type(view.fixture) is not str or view.fixture != selection._selected._fixture):
             return None
+        if view.trakt_completion is not None and restart_read is None:
+            return None
         if recording is not None and not _recordable_view(view):
             return None
         bookmark = previous.stopped_bookmark() if previous is not None else None
@@ -80,7 +83,8 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
             local = Activity(account, selection._generation, selection._identity, view.stopped_edition,
                              bookmark['duration'], view.stopped_at, bookmark['position'], True)
         choice = recommend(selection._identity, account, selection._generation,
-                           view.edition, view.duration, as_of=as_of, local=local, trakt=view.trakt, review=True)
+                           view.edition, view.duration, as_of=as_of, local=local, trakt=view.trakt, review=True,
+                           trakt_completion=view.trakt_completion)
         return (view, local, choice) if active() else None
 
     result = stale

@@ -33,6 +33,11 @@ class _Coverage:
     eligible: bool = False
 
 
+@dataclass(slots=True)
+class _Seek:
+    delivered: bool = False
+
+
 class _Dispatch(NamedTuple):
     callbacks: CapturedCallbacks
     sampler: PositionSampler
@@ -174,15 +179,44 @@ class RecordingAdapter:
         dispatch = self._resolve(origins)
         return dispatch.callbacks.status() if dispatch is not None else None
 
+    @staticmethod
+    def _capture_seek(selection):
+        # A seek has no measured position. Reserve the next timer pair at
+        # capture, even if delivery is delayed or the viewer scrubs again.
+        marker = _Seek()
+        with selection._lock:
+            # A snapshot's owner probe can capture a seek while holding
+            # the observer lock. Record the interruption without polling it.
+            if (selection._terminal_captured or selection._finished
+                    or selection._selected._events._state not in ('playing', 'paused')
+                    or not selection._check_recording()):
+                return lambda: EventResult.STALE
+            selection._resume_closed = True
+            selection._pending_seek = marker
+
+        def deliver():
+            with selection._lock:
+                if (marker.delivered or selection._pending_seek is not marker
+                        or selection._terminal_captured or selection._finished):
+                    return EventResult.STALE
+                marker.delivered = True
+                return EventResult.ACCEPTED
+
+        return deliver
+
     def capture(self, name, *, origins=(), at_ns=None):
         """Supply monotonic capture times for AV start, pause and resume.
 
         Delivery still reports the callback result. Missing observations leave
         gaps in coverage. A terminal callback never supplies a timer reading.
+        onPlayBackSeek marks an interruption only. The next timer pair
+        supplies both the landing position and the observation timestamp.
         """
         dispatch = self._resolve(origins)
         if dispatch is None or type(name) is not str:
             return lambda: EventResult.INVALID
+        if name == 'onPlayBackSeek':
+            return self._capture_seek(dispatch.selection)
         event = {'onAVStarted': 'start', 'onPlayBackPaused': 'pause', 'onPlayBackResumed': 'resume'}.get(name)
         if event and at_ns is not None and not _integer(at_ns):
             # A malformed pause cannot disappear between valid timer pairs.
@@ -215,7 +249,7 @@ class RecordingAdapter:
         return deliver
 
     def sample(self, *, origins=(), at_ns=None, seek=False):
-        """Read an independent timer pair. Mark every manual seek landing explicitly."""
+        """Read a timer pair. Use seek=True for landings without a tagged seek notification."""
         dispatch = self._resolve(origins)
         if dispatch is None:
             return EventResult.INVALID
@@ -225,6 +259,10 @@ class RecordingAdapter:
         if type(seek) is not bool or at_ns is not None and not _integer(at_ns):
             dispatch.coverage.eligible = False
             return EventResult.INVALID
+        selection = dispatch.selection
+        marker = selection._pending_seek
+        if marker is not None and not marker.delivered:
+            return EventResult.STALE
         coverage = dispatch.coverage
         if at_ns is not None and coverage.eligible and self._same_profile(dispatch):
             self._start(dispatch)
@@ -232,6 +270,12 @@ class RecordingAdapter:
             coverage.eligible = False
         result = dispatch.sampler.sample()
         if result == EventResult.ACCEPTED:
+            with selection._lock:
+                if selection._pending_seek is not marker:
+                    coverage.eligible = False
+                    return EventResult.STALE
+                selection._pending_seek = None
+            seek = seek or marker is not None
             self._observe(dispatch, 'seek' if seek else 'sample', at_ns)
         else:
             # A failed timer pair cannot bridge two successful observations.
@@ -270,8 +314,8 @@ class RecordingAdapter:
             accepted = withdrawn = False
 
             def current(sequence):
-                return (not withdrawn and self._attached(dispatch) and self.session._origin is origin
-                        and self._player is selection._player
+                return (not withdrawn and selection._pending_seek is None and self._attached(dispatch)
+                        and self.session._origin is origin and self._player is selection._player
                         and type(self._resume_account) is str and self._resume_account == account
                         and dispatch.callbacks.sequence == sequence and not dispatch.callbacks.terminal_captured
                         and (accepted or not selection._resume_closed))

@@ -1,9 +1,10 @@
 """One synthetic resume offer from a guarded Video widget. No seek or write."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 
 from tools.direct_selection import _title
 from tools.native_playback import _playback_interruption
+from tools.restart_progress import restart_view
 from tools.resume_choice import Activity, _utc, recommend
 from tools.resume_prompt import ResumeView
 from tools.source_grants import FixtureRecorder
@@ -60,7 +61,7 @@ def resume_local(source, callbacks, *, started_ns, as_of, read, prompt, restart=
 
     The first local attempt can compare an exact saved pause or its
     confirmed completion. Optional read_trakt is a pure local probe of
-    an independent verified synthetic snapshot. None means unavailable.
+    a fabricated Activity or TraktProgress pair. None means unavailable.
     Never fetch or refresh from this probe, including at final comparison.
     """
     return _resume(source, callbacks, started_ns, as_of, read, prompt, provider=False,
@@ -165,12 +166,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
                 activity = read_trakt()
                 if not owns_progress():
                     return None
-                if activity is not None and (type(activity) is not Activity
-                                             or activity.at is not None and not _utc(activity.at)):
-                    return None
-                choice = recommend(selection._identity, account, selection._generation,
-                                   media.edition, media.duration, as_of=as_of, trakt=activity)
-                return None if choice.state == 'unavailable' else replace(media, trakt=activity)
+                return restart_view(media, activity, selection._identity, selection._generation, episode, as_of)
             except Exception:
                 return None
 

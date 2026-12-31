@@ -1028,3 +1028,26 @@ interruption, cancellation, expiry and reconciliation. Remove only the managed
 copy and verify the original survives. Keep R1, R4–R6, R8B and R9C in force.
 Provider downloads, remote Trakt writes, DRM and expiry handling each require
 separate clearance. Never bypass account, IP, copyright or provider restrictions.
+
+### Manual seeks and saved activity
+
+The [tagged recorder](../tests/test_native_adapter_evidence.py) accepts
+a manual seek notification only for one identified recording. Its target
+cannot prove the new position. Wait for delivery and then use the next
+independent timer pair as a landing. A second scrub replaces the previous
+pending one. Never credit the skipped interval. Stopping before a measured
+landing withholds the old pause. A manual seek cannot verify a pending
+resume even if the reported position matches.
+
+On [saved Video restart](../tests/test_restart_progress.py), a fixture
+can now supply both a verified Trakt pause and an independently confirmed
+completion. Require the exact episode ID for the pair. Compare both with
+the local record under R9C. A newer completion retires an older pause.
+A later rewatch can provide a new position. Keep ambiguous clocks visible
+as a choice and recheck the evidence before accepting a landing.
+
+[Home and Search](../tests/test_skin_saved_search.py) use the same comparison
+for saved labels. Changing even the older record during the check withdraws
+the label. The display cannot initiate playback, authorize a seek or change
+the checkpoint. This remains a synchronous rehearsal with fabricated
+records. It does not establish Kodi callback attribution or service access.
