@@ -1,6 +1,5 @@
 """Synthetic Trakt playlist discovery for an offline skin rehearsal only."""
 from dataclasses import dataclass
-from itertools import islice
 import re
 from threading import Lock
 
@@ -73,6 +72,28 @@ class Summary:
     shows: int
 
 
+class _FilteredPages:
+    """Walk a mixed row once, only as far as its requested pages require."""
+
+    __slots__ = ('_rest', '_groups')
+
+    def __init__(self, items):
+        self._rest = iter(items)
+        self._groups = {'movie': [], 'show': []}
+
+    def __reduce__(self):
+        raise TypeError('private_preview')
+
+    def page(self, kind, start, end):
+        selected = self._groups[kind]
+        if len(selected) < end:
+            for item in self._rest:
+                self._groups[item.kind].append(item)
+                if len(selected) == end:
+                    break
+        return tuple(selected[start:end])
+
+
 class PlaylistCatalogue:
     """One bounded, memory-only snapshot. Supply (account, generation) on each probe.
 
@@ -91,6 +112,7 @@ class PlaylistCatalogue:
         self._probe = current
         self._lock = Lock()
         self._rows = {}
+        self._filtered = {}
         self._expired = False
         seen, total = set(), 0
         for row in tuple(playlists):
@@ -120,6 +142,7 @@ class PlaylistCatalogue:
             if not valid:
                 self._expired = True
                 self._rows.clear()
+                self._filtered.clear()
             return not self._expired
 
     def belongs_to(self, account, generation):
@@ -131,6 +154,7 @@ class PlaylistCatalogue:
             raise PlaylistError('invalid_identifier')
         with self._lock:
             self._rows.pop(id, None)
+            self._filtered.pop(id, None)
 
     def _remaining(self):
         """Local change detector only. A snapshot can lose rows but never gain them."""
@@ -363,8 +387,19 @@ class PlaylistCatalogue:
         def project():
             if id not in self._rows:
                 return None
-            items = self._rows[id][1]
-            matches = (item for item in items if kind == 'all' or item.kind == kind)
-            return tuple(islice(matches, (page - 1) * 20, page * 20))
+            row, items = self._rows[id]
+            start = (page - 1) * 20
+            if kind == 'all':
+                return items[start:start + 20]
+            total = row.movies if kind == 'movie' else row.shows
+            if start >= total:
+                return ()
+            if total == len(items):
+                return items[start:start + 20]
+            # Only immutable mixed rows need an index. Both filters share
+            # one pass and at most one extra reference per catalogue item.
+            if id not in self._filtered:
+                self._filtered[id] = _FilteredPages(items)
+            return self._filtered[id].page(kind, start, min(start + 20, total))
 
         return self._read(project)
