@@ -1,4 +1,7 @@
-"""Compare saved Video progress with optional synthetic Trakt activity for display or startup."""
+"""Check one saved Video card for local stop storage, display or startup."""
+from collections.abc import Callable
+from dataclasses import dataclass
+
 from tools.local_restart import LocalRestart
 from tools.native_playback import _check_fixture
 from tools.personal_sources import _grant
@@ -9,7 +12,7 @@ from tools.skin_details import CardDetails
 from tools.skin_episodes import EpisodeChoice
 from tools.skin_folder import _cards, _resolve
 from tools.skin_layout import _digest
-from tools.skin_playlists import Title, _identifier, _scope
+from tools.skin_playlists import PlaylistCatalogue, Title, _identifier, _scope
 from tools.skin_progress import ProgressSnapshot, _UNAVAILABLE, progress_for
 from tools.skin_restart import SavedHome
 from tools.skin_search_details import SearchPanel, search_panel
@@ -86,8 +89,26 @@ def _saved_evidence(home, selection, restart, *, episode, list_id, home_scope, s
                        grant, edition, duration, as_of, read_trakt, display=False)
 
 
-def _read_saved(home, selection, restart, episode, search_list, home_scope, snapshot, read_list,
-                grant, edition, duration, as_of, read_trakt, *, display):
+@dataclass(frozen=True, slots=True, repr=False)
+class _CardAccess:
+    account: str
+    generation: int
+    identity: dict
+    fixture: str
+    episode_id: int | None
+    catalogue: PlaylistCatalogue
+    title: Title
+    stamp: tuple
+    stop: tuple | None
+    current: Callable
+    retained: Callable
+    guarded: Callable
+    authorized: Callable
+    same_episode: Callable
+
+
+def _card_access(home, selection, restart, episode, search_list, home_scope, snapshot, read_list,
+                 grant, edition, as_of, *, bind_stop):
     try:
         details_type = CardDetails if search_list is None else SearchDetails
         if (type(home) is not SavedHome or type(selection) is not details_type
@@ -96,7 +117,6 @@ def _read_saved(home, selection, restart, episode, search_list, home_scope, snap
                 or not _identifier(selection._title_id)
                 or type(restart) is not LocalRestart or not _edition(edition) or not _utc(as_of)
                 or not callable(snapshot) or not callable(read_list) or not callable(home_scope)
-                or read_trakt is not None and not callable(read_trakt)
                 or home._store._path.parent != restart._path.parent):
             return None
         rows = home.rows
@@ -127,7 +147,7 @@ def _read_saved(home, selection, restart, episode, search_list, home_scope, snap
         stamp = _pin_revision(home)
         # Bind startup to the journal before interactive card and list
         # probes. Display continues to use the latest stop at read time.
-        stop = None if display else restart._revision()
+        stop = restart._revision() if bind_stop else None
         catalogue = rows._snapshot()
         if search_list is None:
             window, row, index = selection.return_focus(rows)
@@ -186,6 +206,50 @@ def _read_saved(home, selection, restart, episode, search_list, home_scope, snap
             actual, series_check = checked
             return actual == identity and episode._episode is chosen
 
+        def same_episode():
+            return episode is None or series_check()
+
+        return _CardAccess(account, generation, identity, fixture, episode_id, catalogue, title, stamp, stop,
+                           current, retained, guarded, authorized, same_episode)
+    except Exception:
+        return None
+
+
+def _stop_access(home, selection, restart, *, episode, list_id, home_scope, snapshot, read_list,
+                 grant, edition, at):
+    """Prepare under the dialog lock before taking the private journal reservation.
+
+    A first stop needs no earlier checkpoint. Only pure account, layout, grant,
+    guarded Video data and retained series checks may run during commit.
+    """
+    access = _card_access(home, selection, restart, episode, list_id, home_scope, snapshot, read_list,
+                          grant, edition, at, bind_stop=False)
+    try:
+        if access is None or not access.authorized():
+            return None
+    except Exception:
+        return None
+
+    def final_check():
+        try:
+            return access.guarded() and access.same_episode()
+        except Exception:
+            return False
+
+    return access.identity.copy(), access.fixture, access.episode_id, final_check
+
+
+def _read_saved(home, selection, restart, episode, search_list, home_scope, snapshot, read_list,
+                grant, edition, duration, as_of, read_trakt, *, display):
+    if read_trakt is not None and not callable(read_trakt):
+        return None
+    access = _card_access(home, selection, restart, episode, search_list, home_scope, snapshot, read_list,
+                          grant, edition, as_of, bind_stop=not display)
+    if access is None:
+        return None
+    account, generation = access.account, access.generation
+    identity, fixture, episode_id = access.identity, access.fixture, access.episode_id
+    try:
         def activity():
             # Validate both probes independently. A malformed value can
             # compare equal to valid evidence (for example 1 and True).
@@ -195,33 +259,32 @@ def _read_saved(home, selection, restart, episode, search_list, home_scope, snap
                 raise ValueError('invalid_activity')
             return evidence.trakt, evidence.trakt_completion
 
-        if display:
-            stop = restart._revision()
-        if stop is None or not authorized() or not display and restart._revision() != stop:
+        stop = restart._revision() if display else access.stop
+        if stop is None or not access.authorized() or not display and restart._revision() != stop:
             return None
         options = {} if episode is None else dict(episode_id=episode_id)
         if not display or read_trakt is not None:
             options['include_completion'] = True
         local = restart.read(account, generation, identity.copy(), fixture, edition, **options)
-        if local is None or not current():
+        if local is None or not access.current():
             return None
         trakt, completion = None, None
         if read_trakt is not None:
-            if not authorized() or restart._revision() != stop:
+            if not access.authorized() or restart._revision() != stop:
                 return None
             trakt, completion = activity()
         progress = ProgressSnapshot(account, generation, identity, edition, duration, as_of, local=local,
                                     trakt=trakt, trakt_completion=completion)
         if not display or search_list is None:
-            view = progress_for(catalogue, title, progress)
+            view = progress_for(access.catalogue, access.title, progress)
         else:
-            view = search_panel(rows, selection, progress, episode=episode)
-        if not authorized() or restart._revision() != stop:
+            view = search_panel(home.rows, selection, progress, episode=episode)
+        if not access.authorized() or restart._revision() != stop:
             return None
         if read_trakt is not None:
             # Display readers are pure. Startup must also recheck the
             # selected episode and Video guard after the last observation.
-            check = retained if display else authorized
+            check = access.retained if display else access.authorized
             if activity() != (trakt, completion) or not check() or restart._revision() != stop:
                 return None
         if display:
@@ -233,15 +296,15 @@ def _read_saved(home, selection, restart, episode, search_list, home_scope, snap
             # The recorder's shutdown probe can pump a withdrawal. Use only
             # retained data and pure profile, list and journal checks here.
             try:
-                if not guarded() or restart._revision() != stop:
+                if not access.guarded() or restart._revision() != stop:
                     return False
                 if read_trakt is not None and (activity() != (trakt, completion)
-                                               or not guarded() or restart._revision() != stop):
+                                               or not access.guarded() or restart._revision() != stop):
                     return False
-                return episode is None or series_check()
+                return access.same_episode()
             except Exception:
                 return False
 
-        return progress, fixture, episode_id, (stamp, stop), final_check
+        return progress, fixture, episode_id, (access.stamp, stop), final_check
     except Exception:
         return None

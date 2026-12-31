@@ -47,8 +47,10 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, confirm):
             withdrawn = True
         return not withdrawn
 
+    media = None
+
     def fresh():
-        nonlocal initial
+        nonlocal initial, media
         if not eligible():
             return None
         view = read()
@@ -79,6 +81,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, confirm):
                 initial = evidence, local
             elif initial != (evidence, local):
                 return None
+        media = view.edition, view.duration
         return evidence
 
     def guarded_prompt(choice, actions, times):
@@ -101,6 +104,8 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, confirm):
         return ('confirm', answer) if approved is True else None
 
     decision = menu.resume_local(callbacks, started_ns=started_ns, as_of=as_of, read=fresh, prompt=guarded_prompt)
+    if decision[0] in ('resume', 'beginning'):
+        source._resume_media = media
     # A final card veto must also invalidate the pending landing, even
     # if a transient cancellation has cleared by the next observation.
     if not eligible():
@@ -117,9 +122,12 @@ def observe_landing(source, callbacks, at_ns):
     # the original card and account again inside the one-shot verifier.
     try:
         current = source._recording_guard(callbacks)
-        return (source._menu.observe_local_landing(callbacks, at_ns)
+        if (source._menu.observe_local_landing(callbacks, at_ns)
                 and current is not None and current()
                 and (source._saved_guard is None or source._saved_guard())
-                and callbacks.sequence == 2)
+                and callbacks.sequence == 2):
+            source._landed = True
+            return True
+        return False
     finally:
         source._lock.release()
