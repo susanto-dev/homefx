@@ -23,6 +23,31 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Saved Video alternatives
+
+[Movies and episodes](../tests/test_widget_discovery.py) can now show
+fabricated alternatives in a combined menu. Search defaults off. The
+fixture requires review, configuration and explicit enablement. Only
+confirmed absence triggers automatic search. A timeout leaves the
+decision to the viewer. External choices are display-only. They cannot
+issue a provider ticket or start a recording. Scoped and Next menus
+stay personal.
+
+Run `python3 -m tools.discovery_performance` for seven samples per case.
+These virtual reader times exclude host work and 30 seconds of
+simulated deliberation.
+
+| Combined menu | First picker | Total reader time | Searches |
+|---|---:|---:|---|
+| Personal matches | 100 ms | 100 ms | None |
+| Confirmed absence | 800 ms | 800 ms | One automatic |
+| Cloud timeout without a match | 510 ms | 510 ms | None |
+| 60 personal choices then manual request | 100 ms | 800 ms | One manual |
+| Timeout then manual request | 510 ms | 1,210 ms | One manual |
+
+In the last case, the first selectable result arrives at 1,210 ms.
+P01 remains at 60% pending device timing and provider review.
+
 ### Return to a later page on Home
 
 On page two, [movie](../tests/test_skin_local_progress.py) and

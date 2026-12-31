@@ -555,7 +555,7 @@ real network and TV rendering from these figures.
 The [offline Video adapter](../tools/widget_source.py) accepts an explicit
 movie or episode from the two routes above without a skin dependency.
 A directory open never triggers discovery. A separate request can limit
-the search to one personal group or combine Local, Supplied and Cloud.
+the search to one group or [combine personal sources with synthetic alternatives](progress.md#saved-video-alternatives).
 The [fixture tests](../tests/test_widget_discovery.py) inject waits of
 3, 7 and 90 ns. A supplied-only menu waits 7 ns and the combined menu
 waits 100 ns before selection. These are synthetic costs, excluding

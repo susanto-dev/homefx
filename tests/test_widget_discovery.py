@@ -535,3 +535,101 @@ class WidgetDiscoveryTests(WidgetDirectoryFixture, TestCase):
         self.assertEqual(menu.recorded, (FILE,))
         self.assertEqual(menu.media_recorded, ())
         self.assertEqual(self.calls, [])
+
+    def test_episode_absence_offers_one_external_result_without_dispatch_or_ticket(self):
+        data, _, episode = self.episode_view()
+        data.calls.clear()
+        absent = Mock(return_value=[])
+        menu = self.source_menu
+        self.assertEqual(self.discover(episode, local=absent, supplied=absent, cloud=absent,
+                                       search=self.reader('external', 700, MEDIA),
+                                       reviewed=True, configured=True, enabled=True), 'unavailable')
+        self.assertEqual(absent.call_count, 3)
+        self.assertEqual(self.reads, [('external', episode.identity)])
+        self.picker.assert_called_once_with((('external', 'direct', 0),), (), False)
+        self.assertEqual(menu.timing, DiscoveryTiming(first_selectable_ns=700, total_ns=700, automatic_calls=1))
+        self.assertEqual(menu.waits_ns, dict(local=0, supplied=0, cloud=0, external=700))
+        self.assertEqual((menu.recorded, menu.media_recorded, menu.cloud_recorded, menu.host_recorded), ((),) * 4)
+        self.assertIsNone(menu.host_ticket)
+        self.assertEqual(data.calls, [])
+
+    def test_manual_alternatives_preserve_original_personal_choice_and_saved_focus(self):
+        menu = self.source_menu
+        self.picker.side_effect = ['search', 0]
+        self.assertEqual(self.discover(search=self.reader('external', 700, 'cloud:extra'),
+                                       reviewed=True, configured=True, enabled=True), 'accepted')
+        self.assertEqual(self.reads, [(group, self.movie.identity) for group in
+                                      ('local', 'supplied', 'cloud', 'external')])
+        labels = (('local', 'local', 0), ('supplied', 'direct', 1), ('cloud', 'cloud', 2))
+        self.assertEqual([call.args for call in self.picker.call_args_list],
+                         [(labels, (), True), (labels + (('external', 'cloud', 3),), (), False)])
+        self.assertEqual(menu.timing, DiscoveryTiming(3, 100, 100, 800, manual_calls=1))
+        self.assertEqual(menu.recorded, (FILE,))
+        handle = menu.local_callbacks
+        handle.callback('onAVStarted')()
+        handle.callback('onPlayBackStopped')()
+        self.items.reverse()
+        self.assertEqual(menu.take_focus(handle, self.ref, self.reopen().widget_list(self.ref)), 1)
+
+    def test_search_requires_each_gate_and_never_broadens_a_scope(self):
+        absent, search = Mock(return_value=[]), Mock(return_value=[])
+        gates = dict(reviewed=True, configured=True, enabled=True)
+        for option in (*gates, 'scope'):
+            with self.subTest(option=option):
+                options = dict(gates, **{option: 'local' if option == 'scope' else 1})
+                self.assertEqual(self.discover(local=absent, supplied=absent, cloud=absent,
+                                               search=search, **options), 'empty')
+                search.assert_not_called()
+                self.picker.assert_not_called()
+                self.assert_no_recording()
+
+    def test_withdrawal_during_manual_request_stops_before_sharing_the_title(self):
+        def request(*_):
+            self.preferences.save('synthetic-a', [])
+            return 'search'
+
+        search = Mock(return_value=[])
+        self.picker.side_effect = request
+        self.assertEqual(self.discover(search=search, reviewed=True, configured=True, enabled=True), 'cancelled')
+        self.picker.assert_called_once()
+        search.assert_not_called()
+        self.assertNotIn('external', self.source_menu.waits_ns)
+        self.assert_no_recording()
+
+    def test_lost_saved_view_during_automatic_read_keeps_cost_but_hides_results(self):
+        def search(title):
+            self.preferences.save('synthetic-a', [])
+            return self.reader('external', 700, MEDIA)(title)
+
+        absent = Mock(return_value=[])
+        self.assertEqual(self.discover(local=absent, supplied=absent, cloud=absent, search=search,
+                                       reviewed=True, configured=True, enabled=True), 'cancelled')
+        self.picker.assert_not_called()
+        self.assertEqual(self.source_menu.timing, DiscoveryTiming(total_ns=700, automatic_calls=1))
+        self.assertEqual(self.source_menu.media_recorded, ())
+
+    def test_withdrawn_alternative_invalidates_the_combined_menu_before_local_dispatch(self):
+        extra = [dict(identity=self.movie.identity, authorized=True, fixture=MEDIA, generation=4)]
+
+        def pick(labels, unavailable, can_search):
+            if can_search:
+                return 'search'
+            extra[0]['authorized'] = False
+            return 0
+
+        search = Mock(return_value=extra)
+        self.assertEqual(self.discover(supplied=lambda _: [], picker=pick, search=search,
+                                       reviewed=True, configured=True, enabled=True), 'cancelled')
+        search.assert_called_once_with(self.movie.identity)
+        self.assertFalse(extra[0]['authorized'])
+        self.assertEqual(self.source_menu.recorded, ())
+
+    def test_manual_search_failure_preserves_personal_selection_without_retry(self):
+        search = Mock(side_effect=TimeoutError)
+        self.picker.side_effect = ['search', 1]
+        self.assertEqual(self.discover(search=search, reviewed=True, configured=True, enabled=True), 'accepted')
+        search.assert_called_once_with(self.movie.identity)
+        self.picker.assert_called_with((('local', 'local', 0), ('supplied', 'direct', 1),
+                                        ('cloud', 'cloud', 2)), ('external',), False)
+        self.assertEqual(self.source_menu.media_recorded, (MEDIA,))
+        self.assertEqual(self.source_menu.recorded, ())

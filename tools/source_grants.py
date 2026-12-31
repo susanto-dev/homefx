@@ -26,8 +26,8 @@ class SourceGrants:
         raise TypeError('noncopyable_source_grants')
 
     def wrap(self, origin, reader):
-        """Return a reader for one personal group. Errors cannot establish absence."""
-        if type(origin) is not str or origin not in ('local', 'supplied', 'cloud'):
+        """Return a reader for one group. Errors cannot establish absence."""
+        if type(origin) is not str or origin not in ('local', 'supplied', 'cloud', 'external'):
             raise ValueError('invalid_source_group')
 
         def read(title):
