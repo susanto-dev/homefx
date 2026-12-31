@@ -274,3 +274,81 @@ class SkinTimerTests(TestCase):
                                             local=reader, position=self.position), ('invalid', None))
         reader.assert_not_called()
         self.position.assert_not_called()
+
+    def test_timer_replaced_during_final_probe_cannot_be_saved_even_if_restored(self):
+        for previous in (False, True):
+            with self.subTest(previous=previous):
+                replaced = []
+                target = 3 if previous else 2
+                armed = False
+
+                def cancel():
+                    if armed and not replaced and self.handle._selection._selected._events._sequence == target:
+                        recorder = self.video._source._recorder
+                        replaced.append(recorder.getTime)
+                        recorder.getTime = lambda: 100
+                    return False
+
+                self.open(cancelled=cancel)
+                armed = True
+                if previous:
+                    self.sample(45)
+                self.assertEqual(self.video.sample(self.handle), EventResult.STALE)
+                self.assertEqual(len(replaced), 1)
+                self.video._source._recorder.getTime = replaced[0]
+                self.event('onPlayBackStopped')
+                self.assertFalse(self.save())
+                self.assertIsNone(self.handle._selection.stopped_bookmark())
+                self.assertEqual(self.case.restart._path.read_bytes(), self.flow.before)
+                self.focus()
+
+    def test_stale_pair_at_requested_position_cannot_attest_landing(self):
+        replaced = []
+
+        def cancel():
+            if (not replaced and hasattr(self, 'handle')
+                    and self.handle._selection._selected._events._sequence == 2):
+                recorder = self.video._source._recorder
+                replaced.append(recorder.getTotalTime)
+                recorder.getTotalTime = lambda: 7200
+            return False
+
+        self.open(cancelled=cancel)
+        self.assertEqual(self.flow.decide(), ('resume', 127))
+        self.position.return_value = 127
+        self.assertEqual(self.video.sample(self.handle), EventResult.STALE)
+        self.video._source._recorder.getTotalTime = replaced[0]
+        self.assertFalse(self.video.landing(self.handle, 1))
+        self.event('onPlayBackStopped')
+        self.assertFalse(self.save())
+        self.focus()
+
+    def test_timer_bound_recording_cannot_use_a_raw_sample_as_its_pair(self):
+        self.open()
+        self.assertEqual(self.flow.decide(), ('resume', 127))
+        self.assertEqual(self.handle.sample(127, 7200)(), EventResult.ACCEPTED)
+        self.assertFalse(self.video.landing(self.handle, 1))
+        self.event('onPlayBackStopped')
+        self.assertFalse(self.save())
+        self.focus()
+
+    def test_pause_and_resume_preserve_a_verified_timer_position_across_stop(self):
+        self.open()
+        self.sample(90)
+        self.event('onPlayBackPaused')
+        self.event('onPlayBackResumed')
+        self.event('onPlayBackStopped')
+        self.assertTrue(self.save())
+        self.assertEqual(self.case.video.load().position, 90)
+        self.focus()
+
+    def test_new_timer_pair_recovers_after_unverified_equal_raw_sample(self):
+        self.open()
+        self.sample(24)
+        self.assertEqual(self.handle.sample(24, 7200)(), EventResult.ACCEPTED)
+        self.assertIsNone(self.handle._selection.snapshot().position)
+        self.sample(55)
+        self.event('onPlayBackStopped')
+        self.assertTrue(self.save())
+        self.assertEqual(self.case.video.load().position, 55)
+        self.focus()

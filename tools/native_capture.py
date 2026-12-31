@@ -199,9 +199,12 @@ class CapturedCallbacks:
         """Only the sampler that saw this exact interruption can clear it."""
         with self._lock:
             selection = self._selection
-            if (selection._pending_seek is not marker
-                    or sequence is not None and selection._sequence != sequence):
+            if selection._pending_seek is not marker:
                 return False
+            if sequence is not None:
+                if selection._sequence != sequence or selection._pending_timer != sequence:
+                    return False
+                selection._pending_timer = 0
             selection._pending_seek = None
             return True
 

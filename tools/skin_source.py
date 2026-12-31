@@ -61,7 +61,7 @@ class SkinSource:
         self._return = None
         self._episode = None
         self._saved_guard = None
-        self._timer = self._measured = None
+        self._timer = None
         self._resume_media = None
         self._landed = self._saved_stop = False
         self._track_catalogue = None
@@ -190,6 +190,7 @@ class SkinSource:
                 return reader()
             return read
 
+        handle._selection._pending_timer = 0
         recorder.getTime, recorder.getTotalTime = guarded(position), guarded(duration)
         self._timer = handle, PositionSampler(handle), recorder, recorder.getTime, recorder.getTotalTime, current
 
@@ -215,11 +216,8 @@ class SkinSource:
             result = sampler.sample()
             if result != EventResult.ACCEPTED:
                 return result
-            sample = selection.snapshot()
-            if (sample.state not in ('playing', 'paused') or not bound()
-                    or not handle._accept_timer(marker, sequence=sequence + 1)):
+            if not bound() or not handle._accept_timer(marker, sequence=sequence + 1):
                 return EventResult.STALE
-            self._measured = handle, sample.position, sample.duration
             return EventResult.ACCEPTED
         except Exception:
             return EventResult.INVALID
@@ -398,7 +396,7 @@ class SkinSource:
             if self._timer is not None:
                 recorder = self._timer[2]
                 recorder.getTime = recorder.getTotalTime = None
-                self._timer = self._measured = None
+                self._timer = None
             self._return = None
             self._episode = None
             self._saved_guard = None
