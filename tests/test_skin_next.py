@@ -17,7 +17,10 @@ from tools.skin_next import choose_next
 from tools.skin_panel import DetailsPanel
 from tools.skin_playlists import Playlist, PlaylistCatalogue, Title
 from tools.skin_progress import ProgressSnapshot
+from tools.skin_search_details import request_sources, search_panel
+from tools.skin_search_session import SearchSession
 from tools.skin_source import SkinSource
+from tools.skin_unified_search import local_search
 from tools.skin_view import home_window
 
 
@@ -48,6 +51,50 @@ class HomeNextTests(TestCase):
     def record(self, choice, requested=True):
         return self.source.choose(self.card, choice, requested=requested,
                                   local=[local(NEXT), local(NEXT, SECOND)], picker=self.pick)
+
+    def search(self):
+        self.session = SearchSession(local_search(self.rows, 103, 'Series'))
+        show = EPISODE['show_trakt_id']
+        page = self.session.search_trakt(self.rows, (Title('show', show, 'Series'),))
+        self.card = page.select(self.rows, 'show', show)
+        return page
+
+    def test_search_next_needs_confirmation_then_an_explicit_video_choice(self):
+        page = self.search()
+        self.confirm.return_value = False
+        self.assertIsNone(self.choose())
+        self.assertEqual(self.confirm.call_args.args[0].progress, 'Next · S3E1')
+        self.confirm.return_value = True
+        choice = self.choose()
+        self.assertEqual(self.source.recorded, ())
+        panel = search_panel(self.rows, self.card, episode=choice)
+        self.assertEqual(panel.episode, 'S3E1')
+        self.assertIn('Choose personal source', panel.actions)
+        reader = Mock(return_value=[local(NEXT)])
+        status = request_sources(self.source, self.card, requested=True, episode=choice,
+                                 local=reader, supplied=None, cloud=None, scope='local', picker=lambda *_: 0)
+        self.assertEqual(status, 'accepted')
+        reader.assert_called_with(NEXT)
+        handle = self.source.local_callbacks
+        handle.callback('onAVStarted')()
+        handle.callback('onPlayBackStopped')()
+        self.assertEqual(self.source.take_focus(handle), (page, 0))
+        self.assertIsNone(self.source.take_focus(handle))
+
+    def test_search_back_during_confirmation_retires_next(self):
+        self.search()
+        self.confirm.side_effect = lambda _: bool(self.session.back(self.rows))
+        self.assertIsNone(self.choose())
+        self.read.assert_called_once_with()
+
+    def test_search_filter_change_during_source_choice_cancels_recording(self):
+        self.search()
+        choice = self.choose()
+        self.assertIsNotNone(choice)
+        self.pick.side_effect = lambda *_: 0 if self.session.change_filter(self.rows, 402) else 1
+        self.assertNotEqual(self.record(choice), 'accepted')
+        self.pick.assert_called_once()
+        self.assertEqual(self.source.recorded, ())
 
     def test_separate_confirmations_and_one_filtered_return(self):
         choice = self.choose()

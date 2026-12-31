@@ -1,10 +1,12 @@
-"""Confirm the current synthetic Home Next panel before choosing any source."""
+"""Confirm the current synthetic Home or Search Next panel before choosing any source."""
 from tools.skin_details import CardDetails
 from tools.skin_episodes import _bind_episode, _option
 from tools.skin_home import HomeRows
 from tools.skin_panel import details_panel
 from tools.skin_playlists import Title
 from tools.skin_progress import _project
+from tools.skin_search_details import search_panel
+from tools.skin_unified_search import SearchDetails
 
 
 def _pair(snapshot):
@@ -22,7 +24,8 @@ def _offer(rows, details, read):
     if title.kind != 'show':
         return None
     snapshot = read()
-    panel = details_panel(rows, details, snapshot)
+    render = search_panel if type(details) is SearchDetails else details_panel
+    panel = render(rows, details, snapshot)
     if panel.state == 'next':
         return title, snapshot, panel
     return None
@@ -34,7 +37,7 @@ def choose_next(rows, details, read, confirm):
     Read a complete ProgressSnapshot on each check. Replacing either episode
     under the same displayed number requires a new confirmation.
     """
-    if (type(rows) is not HomeRows or type(details) is not CardDetails
+    if (type(rows) is not HomeRows or type(details) not in (CardDetails, SearchDetails)
             or not callable(read) or not callable(confirm) or not rows._dialog_lock.acquire(blocking=False)):
         return None
     try:

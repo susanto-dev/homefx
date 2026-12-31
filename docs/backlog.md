@@ -1,8 +1,8 @@
 # Complete project backlog
 
-[63.21% · 41 items · 159–285 h](progress.md)
+[63.22% · 41 items · 158–284 h](progress.md)
 
-[Skin 46.67% · 41–77 h](progress.md#choose-what-appears-on-home) · [Critical path 36–65 h](progress.md#critical-path)
+[Skin 47.22% · 40–76 h](progress.md#from-typing-to-video) · [Critical path 36–65 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 

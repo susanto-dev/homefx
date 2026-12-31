@@ -530,7 +530,7 @@ still focuses the filters and does not dispatch actions.
 Down into a mixed window reads at most two pages of 20 cards each.
 Hidden pins still need membership checks to handle withdrawn access.
 The header projection walks the pins in order and retrieves only visible
-headers. A cold restore still checks the full catalogue. Do not assume
+headers. Restoring nonempty pins still collects all headers. Do not assume
 constant cost for arbitrary list counts.
 
 ### Cost of the first row
@@ -606,3 +606,29 @@ fixture. A matching stop restores that selection once. Page three uses
 the same response. Back from either the result or session rechecks local
 page two and closes the session. Changing the page or selection retires
 the previous return target. No focus change starts playback.
+
+### Type locally and choose an episode
+
+The [Search controller](../tools/skin_typing.py) keeps the latest text and
+filter until the interface calls flush once per input turn. It introduces
+no timer. In the [typing tests](../tests/test_skin_typing.py), five edits
+in one turn need one local read and two profile checks. Search Trakt
+adds two checks and one synthetic scan. Filtering and paging reuse the
+response. Back reads the local page again. New text retires earlier cards
+and details. This measures calls, not hardware keyboard latency.
+
+On a Search series, [Next](../tools/skin_next.py) now offers the same
+verified successor as Home. Explicit confirmation chooses the episode.
+The viewer can still decline or pick manually. A separate Video action
+is required to choose a personal source. Changing the filter while the
+source picker is open prevents recording.
+
+### Choose a source with the remote
+
+[From Home](../tests/test_skin_remote_source.py), press Down and Select
+for details. Only the current panel accepts a source request. A series
+requires a separate aired episode selection. Cancelling leaves the panel
+available. After acceptance the model waits for the matching terminal
+callback before it can restore the exact card once. Losing access clears
+the return. This rehearsal uses recording fixtures. Real callback delivery,
+device navigation and recovery from a missing stop remain unverified.
