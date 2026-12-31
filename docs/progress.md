@@ -23,6 +23,13 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Limit a large Home in Settings
+
+[Keep through here](skin-plan.md#choose-a-last-home-row) trims the
+visible rows in pin order, including across pages. S03 remains at 75%.
+The local edit reuses existing persisted checks. Storage isolation and
+remote usability still need device evidence. The critical path holds.
+
 ### Rewind before returning
 
 [Measured rewinds and source selection](progress-workloads.md#tagged-rewinds-and-personal-sources)

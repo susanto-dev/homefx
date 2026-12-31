@@ -1129,3 +1129,17 @@ revision, median local time fell from 1.012 to 0.085 ms and Back from
 once. Cancelling before lookup read nothing. Explicit lookup made one
 fixture request. Returning restored result nine on page two and then
 local result two. These host timings exclude device rendering and input.
+
+### Choose a last Home row
+
+In Settings → Display, clear the text filter and choose **Keep through
+here** on a checked row. Review the checked count and adjust individual
+rows before Apply. Save separately. Earlier hidden pins stay hidden and
+later rows remain available in Settings. The edit only changes current
+checks. It sets no permanent cap on future pins.
+
+In the [remote rehearsal](../tests/test_skin_trim.py), 100 pins with
+99 visible rows became three visible rows in two replies, including
+Apply. Settings made two header reads and no title previews. Reopening
+after Save retained the custom order and all 100 pins. Cancelling the
+review left the prior selection intact.
