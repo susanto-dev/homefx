@@ -98,7 +98,13 @@ def _same_control(original, current):
     )
 
 
-def pick_track(player, picker, active, preferred=None, *, prepare=None, compact=False):
+def _valid_track_filter(compact, language):
+    if type(compact) is not bool:
+        return False
+    return language is None or (compact and type(language) is str and _language(language) is not None)
+
+
+def pick_track(player, picker, active, preferred=None, *, prepare=None, compact=False, language=None):
     """Require an explicit index, then recheck the same list and playback.
 
     Equal language lists cannot prove track identity. Binding checks detect
@@ -106,7 +112,7 @@ def pick_track(player, picker, active, preferred=None, *, prepare=None, compact=
     prove identity behind an unchanged callable. A normal void
     return records dispatch only. Never retry a possibly issued selection.
     """
-    if type(compact) is not bool:
+    if not _valid_track_filter(compact, language):
         return 'invalid'
     if preferred is not None:
         if type(preferred) is not str or not re.fullmatch('[a-zA-Z]{2,3}', preferred):
@@ -157,7 +163,8 @@ def pick_track(player, picker, active, preferred=None, *, prepare=None, compact=
             def unchanged():
                 return current() and _streams(player, current) == streams
 
-            choice = _compact_track(picker, labels, streams, preferred, unchanged)
+            choice = _compact_track(picker, labels, streams, preferred, unchanged,
+                                    language=language.lower() if language is not None else None)
         else:
             choice = picker(labels)
         if choice is _STALE or active() is not True:

@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 
 from tools.direct_selection import _title
-from tools.native_tracks import _compact_track, _language, _snapshot
+from tools.native_tracks import _compact_track, _snapshot, _valid_track_filter
 from tools.skin_source import SkinSource
 from tools.widget_subtitles import TrackRecorder, _bound
 
@@ -33,11 +33,9 @@ def select_subtitle(source, callbacks, picker, *, requested, preferred=None, com
     """
     if requested is not True:
         return SubtitleView('ignored')
-    if type(compact) is not bool:
+    if not _valid_track_filter(compact, language):
         return SubtitleView('invalid')
     if language is not None:
-        if not compact or type(language) is not str or not _language(language):
-            return SubtitleView('invalid')
         language = language.lower()
     if type(source) is not SkinSource:
         return SubtitleView('stale')

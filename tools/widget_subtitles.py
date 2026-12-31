@@ -1,7 +1,7 @@
 """Embedded subtitle choice and local-only search for synthetic Video widget recordings."""
 from inspect import getattr_static
 
-from tools.native_tracks import _snapshot
+from tools.native_tracks import _compact_track, _snapshot, _valid_track_filter
 from tools.source_grants import FixtureRecorder
 
 
@@ -33,9 +33,20 @@ def _bound(player):
             and getattr_static(player, 'setSubtitleStream') is _SETTER)
 
 
-def select_subtitle(source, callbacks, picker, *, requested, preferred=None):
-    """Rehearse one embedded track choice. No automatic search or second attempt."""
-    return _manual(source, callbacks, picker, requested, track=True, preferred=preferred)
+def select_subtitle(source, callbacks, picker, *, requested, preferred=None, compact=False, language=None):
+    """Rehearse one embedded track choice. No automatic search or second attempt.
+
+    Compact pickers receive (labels, focus) and reply within the visible menu.
+    A language filter narrows that menu without changing the recorded index.
+    """
+    if requested is not True:
+        return 'ignored'
+    if not _valid_track_filter(compact, language):
+        return 'invalid'
+    if language is not None:
+        language = language.lower()
+    return _manual(source, callbacks, picker, requested, track=True, preferred=preferred,
+                   compact=compact, language=language)
 
 
 def search_subtitles(source, callbacks, open_dialog, *, requested):
@@ -52,7 +63,8 @@ def set_subtitle_visibility(source, callbacks, visible, *, requested):
     return _manual(source, callbacks, None, requested, track=False, visible=visible)
 
 
-def _manual(source, callbacks, dialog, requested, *, track, preferred=None, visible=None):
+def _manual(source, callbacks, dialog, requested, *, track, preferred=None, visible=None,
+            compact=False, language=None):
     from tools.widget_source import WidgetSource
 
     if requested is not True:
@@ -132,7 +144,12 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None, visi
             if not current():
                 vetoed = True
                 return None
-            answer = dialog(*args)
+            if compact:
+                # Keep both menus under the same handoff reservation. Recheck
+                # the saved row, rights and all streams before the final menu.
+                answer = _compact_track(dialog, args[0], streams, preferred, current, language=language)
+            else:
+                answer = dialog(*args)
             if track and type(answer) is int and 0 <= answer < len(streams):
                 def accept(index):
                     nonlocal dispatched, vetoed

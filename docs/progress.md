@@ -212,13 +212,14 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Remote checks](remote-journeys.md) still exclude device latency.
-The optional skin and Search work leaves the critical path unchanged.
+[Offline measurements](remote-journeys.md) exclude device latency.
 
-- [Five Right presses](remote-journeys.md#move-focus-across-posters)
-  used 10 swatch reads instead of 30 with stable colours. [Episode menus](remote-journeys.md#check-a-name-before-choosing-an-episode)
-  in Video, Home and Search show optional names. [Resume and return](remote-journeys.md#return-from-a-named-episode)
-  preserved focus through a manual track choice.
+- [Embedded tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu)
+  took one reply instead of two in Video and the native adapter.
+- [Poster movement](remote-journeys.md#move-focus-across-posters) took
+  10 reads instead of 30. [Episode menus](remote-journeys.md#check-a-name-before-choosing-an-episode)
+  show optional names. [Resume](remote-journeys.md#return-from-a-named-episode)
+  kept focus after a track change.
 - [Find Next](remote-journeys.md#advance-without-retyping) advances within
   Home, My List or Search without another keyboard submission.
 - [Display](remote-journeys.md#limit-home-and-correct-a-source-range)

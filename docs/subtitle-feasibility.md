@@ -51,6 +51,28 @@ path and query markers that credentials and private links cannot reach
 search requests, diagnostics or cached results. Keep that trial deferred
 if this cannot be verified.
 
+## Narrow the embedded track menu
+
+For the offline recorder, pass `compact=True` and a two- or three-letter
+language code to narrow the numbered menu. For example, `language="id"`
+includes ID and id. It does not infer aliases or read a filename as a
+language. The preferred code alone only sets focus. Duplicate entries
+keep their original stream numbers. Even one match requires confirmation.
+A miss never starts external search.
+
+| 64-stream fixture | Before filtering | After filtering |
+|---|---|---|
+| [Native adapter](../tests/test_native_track_language.py) | Seven ranges then four rows, eight stream reads | Two rows, six reads |
+| [Saved Video](../tests/test_widget_compact_tracks.py) | Seven ranges then four rows, six stream reads | Two rows, six reads |
+
+Counts exclude entering a code. Both selected stream 64 at index 63.
+The native recorder kept its 25-second bookmark. Saved Video restored
+the reordered row once after stop. A miss needed two stream reads and
+no selection. The [source menu](../tests/test_source_track_language.py)
+also checks that changing the supplied file before a second prompt
+blocks selection and that choosing a host track performs no additional
+resolution. These checks use fabricated local fixtures only.
+
 ## Offline manual controls
 
 After a verified AV start, the [source menu](../tools/source_handoff.py)

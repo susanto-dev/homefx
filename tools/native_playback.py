@@ -13,7 +13,7 @@ from threading import Lock
 from types import MethodType
 
 from tools.native_next import next_identity
-from tools.native_tracks import _same_control, pick_track
+from tools.native_tracks import _same_control, _valid_track_filter, pick_track
 
 _ADDON = str(Path(__file__).resolve().parents[1] / 'addons/plugin.video.homefx')
 if _ADDON not in sys.path:
@@ -463,15 +463,19 @@ class LocalSelection:
             self._offer_lock.release()
 
     def select_subtitle(self, picker, *, attempt_id, generation, requested, preferred=None,
-                        guard=None, prepare=None, compact=False):
+                        guard=None, prepare=None, compact=False, language=None):
         """Choose a simulated local track. A missing track never opens search."""
+        if requested is True and language is not None and not _valid_track_filter(compact, language):
+            return 'invalid'
+
         def active():
             # Check any adapter binding inside each stream probe, before
             # pick_track compares the mutable values with its snapshot.
             return self._subtitle_active() and (guard is None or guard() is True)
 
         def choose():
-            return pick_track(self._player, picker, active, preferred, prepare=prepare, compact=compact)
+            return pick_track(self._player, picker, active, preferred, prepare=prepare,
+                              compact=compact, language=language)
 
         return self._manual_subtitles(requested, attempt_id, generation, choose, track=True)
 

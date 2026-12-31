@@ -11,7 +11,7 @@ from tools.direct_session import DirectRecordingSession
 from tools.native_adapter import RecordingAdapter
 from tools.native_playback import EventError, EventResult, PlaybackResult, _blocked_owner
 from tools.native_session import RecordingSession
-from tools.native_tracks import pick_track
+from tools.native_tracks import _valid_track_filter, pick_track
 from tools.personal_sources import choose_source
 from tools.resume_handoff import _record_resume
 from tools.resume_prompt import ResumeView
@@ -410,7 +410,7 @@ class SourceHandoff:
         finally:
             self._lock.release()
 
-    def select_subtitle(self, callbacks, picker, *, requested, preferred=None):
+    def select_subtitle(self, callbacks, picker, *, requested, preferred=None, compact=False, language=None):
         """Use the original event handle, even when replaying the same item.
 
         Hold the menu reservation until the dialog and setter finish. A stop
@@ -418,15 +418,18 @@ class SourceHandoff:
         """
         if requested is not True:
             return 'ignored'
+        if not _valid_track_filter(compact, language):
+            return 'invalid'
+        options = dict(compact=compact, language=language)
         if not self._lock.acquire(blocking=False):
             return 'busy'
         try:
             if callbacks is None:
                 return 'stale'
             if callbacks is self.host_callbacks:
-                return self._host.tracks.select_subtitle(picker, requested=True, preferred=preferred)
+                return self._host.tracks.select_subtitle(picker, requested=True, preferred=preferred, **options)
             if callbacks is self.local_callbacks:
-                return self._local.controls.select_subtitle(picker, requested=True, preferred=preferred)
+                return self._local.controls.select_subtitle(picker, requested=True, preferred=preferred, **options)
             if callbacks is self.media_callbacks:
                 selection, player = self._media.current, self._media_player
             elif callbacks is self.cloud_callbacks:
@@ -437,7 +440,7 @@ class SourceHandoff:
             # Use the underlying recorder's streams with the native guards.
             return selection._manual_subtitles(
                 True, selection._attempt_id, selection._generation,
-                lambda: pick_track(player, picker, selection._subtitle_active, preferred), track=True)
+                lambda: pick_track(player, picker, selection._subtitle_active, preferred, **options), track=True)
         finally:
             self._lock.release()
 
