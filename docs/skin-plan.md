@@ -828,3 +828,30 @@ On either remote, read the current panel again after changing an episode
 or cancelling the picker. The old episode's saved label disappears.
 [Search checks](../tests/test_skin_saved_search.py) cover both changing
 from episode two to one and cancelling without leaving the result.
+
+### Reach a distant result
+
+[Home details](../tests/test_skin_rich_home.py) format the selected
+overview, rating and votes on Select. In a 100-pin fixture with 100 titles
+per list, Down, Down, Select and Back used two, zero, two and two local
+preview reads respectively. Only Select formatted a description. A saved
+position refresh keeps it while access remains valid.
+
+[Jump](../tests/test_skin_search_jump.py) takes a page number from a
+focused result. With 1,983 matches, reaching result 1,981 from the first
+card took one jump command instead of 1,980 Right presses. Local scans
+fell from 99 to one. This excludes page entry. For a response already
+opened with Search Trakt, [pick_page](../tests/test_skin_page_picker.py)
+offers up to ten ranges and then up to ten pages. A short final page
+keeps the closest available slot. Back from the prompt keeps focus after
+an access check. The picker makes no additional fixture request.
+
+Run `python3 -m tools.benchmark_skin_journey` for the [full rehearsal](../tests/test_benchmark_skin_journey.py).
+In 31 runs with 10,000 loaded local titles and a 2,000-title fixture,
+median wall times were 0.85 ms for coalesced typing, 0.69 ms for explicit
+fixture lookup, 0.12 ms for details, 0.62 ms for cancelling a source choice
+and 1.46 ms for choosing and recording. Each source prompt used one reader.
+Cancellation recorded nothing. Stop restored Movies page two, ninth card,
+once. Back and Up restored the second local card. There was one local scan
+during typing, one on return and one explicit fixture scan. These are model
+measurements excluding user input time, network, playback and Kodi rendering.

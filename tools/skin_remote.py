@@ -114,6 +114,7 @@ class HomeRemote:
     def _close_panel(self):
         self._details = None
         self._title = None
+        self._description = None
         self._saved = False
         self._episode = None
 
@@ -145,7 +146,7 @@ class HomeRemote:
                 view = saved_episode_progress(home, details, restart, episode=self._episode, **options)
             if view.state == 'unavailable':
                 return self._lost()
-            self._details = DetailsPanel(view.state, self._title, view.label)
+            self._details = DetailsPanel(view.state, self._title, view.label, self._description)
             self._saved = True
             return RemoteView('details', self._control, panel=self._details)
         finally:
@@ -283,8 +284,10 @@ class HomeRemote:
         if panel.state == 'unavailable':
             raise PlaylistError('selection_lost')
         self._details = panel
-        # Keep the sanitized title independent of the caller's display object.
+        # Saved refresh revalidates this immutable catalogue revision. Never
+        # copy labels back from the caller's display object.
         self._title = panel.title
+        self._description = panel.description
         self._saved = False
         self._episode = None
         return RemoteView('details', self._control, panel=panel)

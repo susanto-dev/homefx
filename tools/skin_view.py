@@ -80,28 +80,37 @@ def home_window(rows, control, *, first=None, count=2, page=1):
     first is a list ID, not a position. The caller replaces all previous
     rows even on failure. This local prototype has no background worker.
     """
+    window, _ = _home_window(rows, control, first=first, count=count, page=page)
+    return window
+
+
+def _home_window(rows, control, *, first, count, page, selected=None):
+    """Return only the selected card's metadata alongside a successful window."""
     if (type(rows) is not HomeRows or type(control) is not int or control not in (101, 201, 202, 203)
             or type(page) is not int or not 1 <= page <= 100
             or first is not None and not _identifier(first) or type(count) is not int or not 1 <= count <= 4
             or page > 1 and (first is None or count != 1)):
-        return HomeWindow('invalid')
+        return HomeWindow('invalid'), None
     kind = {202: 'movie', 203: 'show'}.get(control, 'all')
     try:
         remaining = rows._snapshot()._remaining()
         headers = rows.home(kind)
         if not headers:
-            return HomeWindow('empty')
+            return HomeWindow('empty'), None
         revision = rows.revision
         start = 0 if first is None else next((i for i, row in enumerate(headers) if row.id == first), None)
         if start is None:
-            return HomeWindow('selection_lost')
+            return HomeWindow('selection_lost'), None
         visible = []
+        info = None
         for header in headers[start:start + count]:
             items = rows.open_row(header.id, kind, page=page)
             if rows.revision is not revision:
-                return HomeWindow('unavailable')
+                return HomeWindow('unavailable'), None
             if page > 1 and not items:
-                return HomeWindow('selection_lost')
+                return HomeWindow('selection_lost'), None
+            if selected is not None and selected[0] == header.id:
+                info = next((item.info for item in items if (item.kind, item.id) == selected[1:]), None)
             cards = tuple((item.kind, item.id, _plain(item.title)) for item in items)
             visibility = 'Private' if header.private else 'Public'
             label = f'{_plain(header.name)} · {_plain(header.creator)} · {visibility}'
@@ -110,9 +119,9 @@ def home_window(rows, control, *, first=None, count=2, page=1):
         # withdrawal, including one pumped by the final profile check.
         changed = rows._read(lambda source: source._checked_remaining()) != remaining
         if (changed and rows.home(kind) != headers) or rows.revision is not revision:
-            return HomeWindow('unavailable')
+            return HomeWindow('unavailable'), None
     except PlaylistError:
-        return HomeWindow('unavailable')
+        return HomeWindow('unavailable'), None
     end = start + len(visible)
     return HomeWindow('ready', tuple(visible), headers[end].id if end < len(headers) else None,
-                      revision, control, page)
+                      revision, control, page), info

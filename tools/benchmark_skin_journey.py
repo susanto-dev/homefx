@@ -1,0 +1,129 @@
+"""Run python3 -m tools.benchmark_skin_journey in a standalone process.
+
+Time one Search interaction per fresh tab bar over a loaded synthetic catalogue.
+Exclude setup, user think time, network, media and Kodi rendering. Report median
+wall nanoseconds and per-interaction reads, including a picker cancellation.
+"""
+from collections import Counter, defaultdict
+from contextlib import contextmanager
+import json
+from statistics import median
+from tempfile import TemporaryDirectory
+from time import perf_counter_ns
+from unittest.mock import patch
+
+from tools import skin_unified_search
+from tools.skin_performance import _fixtures, _SCOPE
+from tools.skin_playlists import PlaylistCatalogue, Title
+from tools.skin_restart import SavedHome
+from tools.skin_tabs import SkinTabs
+
+
+_FILE = '/homefx-rehearsal/one.mkv'
+
+
+def _counted(counts, key, read):
+    def counted(*args, **kwargs):
+        counts[key] += 1
+        return read(*args, **kwargs)
+    return counted
+
+
+def _visit(editor, fixture, counts, phase):
+    tabs = SkinTabs(editor, cancelled=lambda: False)
+    video = tabs.video
+    tabs.press('right')
+    tabs.press('right')
+    tabs.press('down')
+    with phase('local'):
+        for query in ('T', 'Ti', 'Title'):
+            tabs.active.edit(402, query)
+        tabs.active.flush()
+        local = tabs.press('right')
+    if local.source != 'local' or local.card != 1 or len(local.cards) != 20:
+        raise ValueError('missing_local_results')
+
+    with phase('explicit_trakt'):
+        action = tabs.press('down')
+        first = tabs.press('select', fixture=fixture)
+    if action.state != 'search_trakt' or first.source != 'trakt':
+        raise ValueError('missing_fixture_results')
+    with phase('navigate'):
+        for _ in range(28):
+            card = tabs.press('right')
+    if (card.query, card.control, card.page, card.card) != ('Title', 402, 2, 8):
+        raise ValueError('wrong_selection')
+    with phase('details'):
+        panel = tabs.press('select').panel
+    if panel is None or (panel.kind, panel.title_id) != ('movie', 10029):
+        raise ValueError('wrong_details')
+
+    def read(identity):
+        counts['provider_reads'] += 1
+        if identity != dict(kind='movie', trakt_id=10029):
+            return []
+        return [dict(identity=identity.copy(), authorized=True,
+                     fixture=_FILE, generation=_SCOPE[1])]
+
+    def request(choice):
+        return video.request(panel, requested=True, scope='local', local=read, prompt=lambda menu: choice)
+
+    with phase('cancel'):
+        cancelled = request(-1)
+    if cancelled != ('cancelled', None) or video._source.recorded or tabs.active.pending:
+        raise ValueError('failed_cancel')
+    with phase('record'):
+        status, handle = request(0)
+    if status != 'accepted' or handle is None or video._source.recorded != (_FILE,):
+        raise ValueError('missing_recording')
+    with phase('start'):
+        handle.callback('onAVStarted')()
+    if video.take_focus(handle) is not None:
+        raise ValueError('early_return')
+    with phase('stop'):
+        handle.callback('onPlayBackStopped')()
+    with phase('return'):
+        restored = video.take_focus(handle)
+    if restored != card or video.take_focus(handle) is not None:
+        raise ValueError('lost_focus')
+    with phase('back'):
+        previous = tabs.press('back')
+        original = tabs.press('up')
+    if previous != action or original != local:
+        raise ValueError('lost_local_focus')
+    return dict(page=restored.page, index=restored.card, control=restored.control, local_index=original.card)
+
+
+def measure(*, repetitions=31):
+    if type(repetitions) is not int or repetitions < 1:
+        raise ValueError('invalid_sample_count')
+    lists, _ = _fixtures()
+    fixture = tuple(Title(kind, i, f'Title {i}') for i in range(10001, 11001)
+                    for kind in ('movie', 'show'))
+    samples = defaultdict(list)
+    counts, reads = Counter(), {}
+
+    @contextmanager
+    def phase(name):
+        counts.clear()
+        start = perf_counter_ns()
+        yield
+        samples[name].append(perf_counter_ns() - start)
+        if reads.setdefault(name, dict(counts)) != counts:
+            raise ValueError('inconsistent_reads')
+
+    catalogue = PlaylistCatalogue(*_SCOPE, lists, lambda: _SCOPE)
+    search = _counted(counts, 'local_scans', catalogue.search_titles)
+    scan = _counted(counts, 'fixture_scans', skin_unified_search._trakt_page)
+    with (TemporaryDirectory() as folder, patch.object(catalogue, 'search_titles', search),
+          patch.object(skin_unified_search, '_trakt_page', scan)):
+        editor = SavedHome(folder, catalogue)
+        for _ in range(repetitions):
+            focus = _visit(editor, fixture, counts, phase)
+    phases = {name: dict(median_ns=median(values), reads=reads[name]) for name, values in samples.items()}
+    return dict(synthetic=True, playlists=len(lists), titles=sum(len(row.items) for row in lists),
+                fixture_titles=len(fixture), repetitions=repetitions, focus=focus, phases=phases)
+
+
+if __name__ == '__main__':
+    print(json.dumps(measure(), indent=2))

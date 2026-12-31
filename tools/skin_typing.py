@@ -128,6 +128,9 @@ class TypingSearch:
         self._current = self._selected = None
         return self._browse(SearchSession.search_trakt, fixture)
 
+    def jump(self, page):
+        return self._browse(SearchSession.jump, page)
+
     def next_page(self):
         return self._browse(SearchSession.next_page)
 

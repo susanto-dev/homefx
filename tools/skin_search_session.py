@@ -104,6 +104,14 @@ class SearchSession:
         same_kind = _FILTERS[control] == _FILTERS.get(self._control)
         return self._move(rows, control, self._page if same_kind else 1)
 
+    def jump(self, rows, page):
+        """Recheck the profile and display a page of the existing response."""
+        if type(page) is not int or not 1 <= page <= 100:
+            raise PlaylistError('invalid_search')
+        if (page - 1) * 20 >= len(self._visible):
+            page = self._page
+        return self._move(rows, self._control, page)
+
     def next_page(self, rows):
         page = self._page + 1 if self._page * 20 < len(self._visible) else self._page
         return self._move(rows, self._control, page)

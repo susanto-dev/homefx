@@ -220,7 +220,7 @@ class SearchRemote:
                 if 0 <= index + step < len(page.cards):
                     index += step
                 elif (step < 0 and page.page > 1) or (step > 0 and len(page.cards) == 20):
-                    return self._adjacent(step)
+                    return self._move_page(page.page + step)
         elif key == 'up':
             state = 'card' if state == 'search_trakt' and page.cards else 'filter'
         elif key == 'down' or key == 'select' and state == 'filter':
@@ -248,21 +248,83 @@ class SearchRemote:
             result = self._typing.change_filter(control)
         return self._show(result, 'filter')
 
-    def _adjacent(self, step):
+    def pick_page(self, prompt):
+        """Choose among at most ten ranges then ten pages of an explicit response.
+
+        Prompt receives labels and the focused zero-based index. Back or a
+        failed dialog retains the current card only after rechecking access.
+        """
+        return self._turn(self._pick_page, prompt)
+
+    def _pick_page(self, prompt):
+        if (not callable(prompt) or self._state != 'card' or self._details is not None
+                or self._page.source != 'trakt'):
+            return SearchView('invalid')
+        page = self._page
+
+        def verify():
+            self._rows._read(lambda source: source._checked_remaining())
+            return page._origin.check(self._rows)
+
+        def choose(labels, focus):
+            try:
+                answer = prompt(labels, focus)
+            except Exception:
+                return None
+            return answer if type(answer) is int and 0 <= answer < len(labels) else None
+
+        total = len(verify()._visible)
+        pages = (total + 19) // 20
+        if pages <= 1:
+            return self._show(page, index=self._index)
+        offset = 0
+        if pages > 10:
+            labels = tuple(f'Pages {i + 1}–{min(i + 10, pages)}' for i in range(0, pages, 10))
+            group = choose(labels, (page.page - 1) // 10)
+            if group is None:
+                return self._jump(None)
+            verify()
+            offset = group * 10
+        labels = tuple(f'Page {i + 1} · {i * 20 + 1}–{min(total, (i + 1) * 20)}'
+                       for i in range(offset, min(offset + 10, pages)))
+        focus = page.page - offset - 1
+        index = choose(labels, focus if 0 <= focus < len(labels) else 0)
+        return self._jump(None if index is None else offset + index + 1)
+
+    def jump(self, page):
+        """From a title card, jump to a one-based page. None cancels.
+
+        Keep the same slot where possible. An absent page leaves focus
+        unchanged. Use through SkinTabs.active like matching_lists.
+        """
+        return self._turn(self._jump, page)
+
+    def _jump(self, target):
+        if (self._state != 'card' or self._details is not None
+                or self._empty_lists or self._lists is not None):
+            return SearchView('invalid')
+        limit = 500 if self._page.source == 'local' else 100
+        if target is not None and (type(target) is not int or not 1 <= target <= limit):
+            return SearchView('invalid')
+        if target is None or target == self._page.page:
+            return self._navigate('refresh', None)
+        return self._move_page(target, keep_slot=True)
+
+    def _move_page(self, target, *, keep_slot=False):
         page = self._page
         if page.source == 'trakt':
-            result = self._typing.next_page() if step > 0 else self._typing.previous_page()
+            result = self._typing.jump(min(100, target))
         else:
             # A full local page need not have a successor. Reopen the old
             # page if the probe misses, since local_page retired its origin.
-            result = self._typing.local_page(min(500, page.page + step))
+            result = self._typing.local_page(min(500, target))
             if not result.cards:
                 result = self._typing.local_page(page.page)
             if self._rows._snapshot()._remaining() != self._remaining:
                 raise PlaylistError('selection_lost')
-        if result.page == page.page:
-            return self._show(result, index=self._index)
-        return self._show(result, index=0 if step > 0 else len(result.cards) - 1)
+        if keep_slot or result.page == page.page:
+            return self._show(result, index=min(self._index, len(result.cards) - 1))
+        return self._show(result, index=0 if result.page > page.page else len(result.cards) - 1)
 
     def _display_details(self):
         panel = search_panel(self._rows, self._details, episode=self._episode)
