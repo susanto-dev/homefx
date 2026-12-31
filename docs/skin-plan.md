@@ -1102,3 +1102,30 @@ initialization marker from a competing widget save. Recheck membership,
 permission and recording identity before committing. Failure leaves
 return available. This exercise uses temporary local files only. It
 sends no service updates and makes no claim about device storage.
+
+### Jump and return with a remote
+
+From Home, use [Jump](../tests/test_skin_tab_jump.py) to choose a visible
+row without opening its neighbours. From a card, use Jump again to choose
+a page. My List previews and Search results share the page command. Each
+dialog shows at most ten choices. Back from a cancelled row picker leaves
+the Home tab focused. Settings still determines which pins appear.
+
+With 100 visible pins and 1,983 movies in the last pin, reaching the first
+card on page 100 took two commands, four dialog replies and two previews.
+The same destination took 100 Down and 1,980 Right events with 199 previews.
+Replies exclude movement within dialogs. No hardware key is assigned.
+
+Unified Search now [stops collecting cards](../tests/test_skin_card_projection.py)
+at the requested window. It skips playlist membership collection until
+needed. A late matching alias can still require checking the full catalogue.
+A second profile probe checks access before display.
+
+Run `python3 -m tools.benchmark_skin_journey` on the saved-stop baseline
+and this change. Across three alternating runs of 31 synthetic visits per
+revision, median local time fell from 1.012 to 0.085 ms and Back from
+1.060 to 0.128 ms (medians of run medians). The workload used 100 lists,
+10,000 local titles and 2,000 fixture titles. Local and Back each scanned
+once. Cancelling before lookup read nothing. Explicit lookup made one
+fixture request. Returning restored result nine on page two and then
+local result two. These host timings exclude device rendering and input.

@@ -23,6 +23,14 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Remote navigation and local Search
+
+[Jump and return](skin-plan.md#jump-and-return-with-a-remote) cut preview
+reads from 199 to two on the long Home path. Local Search now skips
+membership work, saving about 0.93 ms per first window in the rehearsal.
+S06 and S07 retain their estimates. Hardware latency, licensed artwork,
+remote bindings and device focus checks remain. Dependencies are unchanged.
+
 ### Save and reopen a local stop
 
 [The local round trip](skin-plan.md#save-a-measured-stop) covers a first

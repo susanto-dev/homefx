@@ -2,7 +2,7 @@
 
 [63.58% · 41 items · 155–277 h](progress.md)
 
-[Skin 51.67% · 37–71 h](progress.md#save-and-reopen-a-local-stop) · [Critical path 35–62 h](progress.md#critical-path)
+[Skin 51.67% · 37–71 h](progress.md#remote-navigation-and-local-search) · [Critical path 35–62 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 
