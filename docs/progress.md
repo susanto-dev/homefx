@@ -108,7 +108,7 @@ govern S07. The local-only rehearsal can skip D06.
 
 [Earlier validation](progress-workloads.md#validation-through-the-first-roadmap-review)
 and [sprint evidence](#sprint-evidence) separate prior measurements from
-the current estimates. [Automatic Pages verification for #372](https://github.com/susanto-dev/homefx/actions/runs/53034989588)
+the current estimates. [Automatic Pages verification for #373](https://github.com/susanto-dev/homefx/actions/runs/53038423005)
 matched 466 public files and 63,407,656 bytes. The dependency graph
 included all 37 local pins and another filelock version. Private alerts
 remained inaccessible.
@@ -211,6 +211,33 @@ owner choices in [decisions](decisions.md).
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
 
 ## Sprint evidence
+
+The [Search feature](progress-workloads.md#preview-the-first-local-search-match)
+keeps all 17 focus stops. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)
+avoids a second local read. The 41-item score and critical path hold
+pending device timing, rendering and account checks.
+
+### Open a season after a saved movie
+
+The [page two rehearsal](../tests/test_widget_returned_show.py) took
+four fixture reads to restore the movie with its 75-second stop.
+Opening a season of the adjacent show with the same numeric ID took
+three more. Selecting episode three, choosing a source and resuming
+at its own 143-second stop added no reads. After a stop and cache
+clear, seven reads followed the episode from slot one to three while
+the parent retained the movie in slot two. The viewer chooses both
+the season and an aired episode.
+
+### Pause a saved title for subtitles
+
+A [manual subtitle dialog](../tests/test_skin_completion_subtitles.py)
+on a Home movie or Search episode lasted 60 seconds. Three idle polls
+read neither timer. After 7,000 measured seconds of play over 7,060
+elapsed seconds the rehearsal retired the saved stop and restored the
+original card once. Counting paused time or reversing the poll order
+left completion unverified.
+
+### My List artwork and saved page return
 
 S06 moves from 70% to 75% because [My List](progress-workloads.md#decorate-a-my-list-preview)
 now respects the same focused artwork budget as Home and Search.

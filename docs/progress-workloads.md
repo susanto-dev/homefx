@@ -1200,3 +1200,14 @@ time rose from 0.561 to 0.597 ms. Median traced peak over five parses
 with garbage collection before each rose from 243,519 to 258,035 bytes.
 These costs exclude drawing and font metrics. Check that both lines
 beside the filters fit on Kodi before accepting the layout.
+
+## Finish the remaining personal checks
+
+[Finish checking](../tests/test_skin_source_finish.py) lets a viewer
+who opened available results early check the remaining groups without
+closing the picker. In the 40-choice rehearsal, the first local choice
+was available at 4 ms. Finishing used three fixture reads and 100 ms
+total reader time. Back and reopen took four reads and 104 ms. Both
+exclude viewer time and still require choosing the final source.
+A failed reader stays failed until explicitly retried. A restricted
+scope cannot expand and no external search starts.
