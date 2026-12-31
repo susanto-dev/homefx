@@ -17,7 +17,7 @@ from tools.skin_source import SkinSource
 from tools.skin_typing import TypingSearch
 
 
-@dataclass(frozen=True, slots=True, repr=False)
+@dataclass(frozen=True, slots=True, repr=False, weakref_slot=True)
 class SearchView:
     """Replace the display after each key. Card indices are zero based."""
     state: str
