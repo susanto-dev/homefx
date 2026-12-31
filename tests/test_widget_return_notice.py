@@ -19,6 +19,20 @@ class ReturnNoticeTests(TestCase):
         case.stop(tags)
         return case, tags
 
+    def test_withdrawal_during_folder_construction_explains_spent_return_once(self):
+        case, tags = self.stopped()
+        view = case.refresh(case.ref)
+        current = view['guard']
+        guard = Mock(side_effect=lambda: 'changed' if guard.call_count >= 3 else current())
+        view['guard'] = guard
+        read = Mock(return_value=view)
+        self.assertIsNone(case.widget.take_folder(read, requested=True, origins=tags))
+        self.assertEqual(guard.call_count, 3)
+        self.assertEqual(case.widget.take_return_notice(origins=tags), ListResult('unavailable'))
+        self.assertIsNone(case.widget.take_return_notice(origins=tags))
+        self.assertIsNone(case.widget.take_folder(read, requested=True, origins=tags))
+        read.assert_called_once_with(case.ref)
+
     def test_abandoned_refresh_explains_wait_then_login_without_replaying_any_read(self):
         for expired in (False, True):
             with self.subTest(expired=expired):

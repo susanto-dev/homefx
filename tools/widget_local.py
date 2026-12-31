@@ -546,13 +546,13 @@ class WidgetLocal:
             if type(error) is ApiError and type(getattr(error, 'kind', None)) is str:
                 state = _error_state(error)
         index = adapter.return_index(source, result, origins=origins)
-        if index is None and session._origin is None and retained():
-            self._notice = ref(dispatch.callbacks), state
         if folder is not None and index is not None:
             try:
                 return folder(origin, result, index, retained)
             except ValueError:
-                return None
+                index = None
+        if index is None and session._origin is None and retained():
+            self._notice = ref(dispatch.callbacks), state
         if details:
             # The adapter checks both views and the exact item reference,
             # title and episode coordinates under the same return reservation.
