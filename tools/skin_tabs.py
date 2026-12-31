@@ -1,0 +1,94 @@
+"""Offline tab bar over one synthetic saved editor. No Kodi registration."""
+from dataclasses import dataclass
+
+from tools.skin_list_remote import ListRemote
+from tools.skin_playlists import PlaylistError
+from tools.skin_remote import HomeRemote
+from tools.skin_restart import SavedHome
+from tools.skin_search_remote import SearchRemote
+from tools.skin_visibility import edit_visible
+
+
+@dataclass(frozen=True, slots=True)
+class TabView:
+    state: str
+    control: int
+
+
+class SkinTabs:
+    """Route keys only to the active section. Replace the display after each key.
+
+    Use active for section-specific inputs such as keyboard edits and delivered
+    callbacks. Route directional keys and Back here. Settings edits are staged
+    on the shared editor and need a separate explicit save.
+    """
+
+    def __init__(self, editor):
+        if type(editor) is not SavedHome:
+            raise PlaylistError('invalid_home')
+        self._editor = editor
+        self._control = 101
+        self._active = None
+        self._busy = False
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_tabs')
+
+    @property
+    def active(self):
+        return self._active
+
+    def press(self, key, *, fixture=None, prompt=None):
+        if type(key) is not str or key not in ('left', 'right', 'down', 'up', 'select', 'back'):
+            raise PlaylistError('invalid_key')
+        if self._busy:
+            return TabView('busy', self._control)
+        self._busy = True
+        try:
+            if self._active is not None:
+                if type(self._active) is SearchRemote:
+                    view = self._active.press(key, fixture=fixture)
+                else:
+                    view = self._active.press(key)
+                if view.state in ('closed', 'tab'):
+                    self._active.close()
+                    self._active = None
+                    if view.state == 'tab':
+                        self._control = view.control
+                    return TabView('tab', self._control)
+                return view
+            if self._control in (501, 502):
+                if key in ('up', 'back'):
+                    self._control = 104
+                elif key in ('left', 'right'):
+                    self._control = 502 if self._control == 501 else 501
+                elif key == 'select' and self._control == 501 and prompt is not None:
+                    return TabView(edit_visible(self._editor, prompt), 501)
+                if self._control != 104:
+                    return TabView('settings', self._control)
+            elif key in ('left', 'right'):
+                self._control = 101 + (self._control - 101 + (1 if key == 'right' else -1)) % 4
+            elif key in ('down', 'select'):
+                if self._control == 104:
+                    self._control = 501
+                    return TabView('settings', 501)
+                if self._control == 103:
+                    self._active = SearchRemote(self._editor.rows)
+                    return TabView('input', 103)
+                controller = HomeRemote if self._control == 101 else ListRemote
+                self._active = controller(self._editor.rows)
+                return self._active.press(key)
+            return TabView('tab', self._control)
+        finally:
+            self._busy = False
+
+    def save(self):
+        """Persist local changes only from the Display control."""
+        if self._busy or self._control != 501:
+            return False
+        self._busy = True
+        try:
+            self._editor.save()
+            return True
+        finally:
+            self._busy = False

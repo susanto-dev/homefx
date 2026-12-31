@@ -1,8 +1,8 @@
 # Complete project backlog
 
-[63.24% · 41 items · 158–284 h](progress.md)
+[63.25% · 41 items · 157–283 h](progress.md)
 
-[Skin 47.78% · 40–76 h](progress.md#saved-progress-in-search) · [Critical path 36–65 h](progress.md#critical-path)
+[Skin 48.33% · 39–75 h](progress.md#four-tab-remote-navigation) · [Critical path 36–65 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 

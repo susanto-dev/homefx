@@ -52,6 +52,16 @@ class HomeRemote:
     def __reduce__(self):
         raise TypeError('noncopyable_remote')
 
+    def close(self):
+        """Retire an inactive section without abandoning a pending recording."""
+        if self._busy or self._pending is not None:
+            return False
+        self._close_panel()
+        self._window = self._rows = None
+        self._trail.clear()
+        self._below.clear()
+        return True
+
     def press(self, key):
         """Only Select on a focused card opens its details."""
         if self._busy or self._pending is not None:

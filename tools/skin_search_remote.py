@@ -1,0 +1,252 @@
+"""Single-threaded offline remote for one transient Search interaction."""
+from dataclasses import dataclass
+
+from tools.skin_episodes import choose_episode
+from tools.skin_playlists import PlaylistError
+from tools.skin_search_details import SearchPanel, request_sources, search_panel
+from tools.skin_source import SkinSource
+from tools.skin_typing import TypingSearch
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class SearchView:
+    """Replace the display after each key. Card indices are zero based."""
+    state: str
+    query: str = ''
+    control: int = 103
+    source: str = ''
+    page: int = 0
+    cards: tuple = ()
+    card: int | None = None
+    panel: SearchPanel | None = None
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_search')
+
+
+class SearchRemote:
+    """Flush once per keyboard turn. Left and Right traverse cards and pages.
+
+    Up reaches filters. Down from local cards reaches Search Trakt. Only
+    Select there can read a fixture. Back unwinds details, the response,
+    the local page and finally the input. Ignore nested keys during dialogs.
+    """
+
+    def __init__(self, rows):
+        self._typing = TypingSearch(rows)
+        self._rows = rows
+        self._busy = False
+        self._pending = None
+        self._clear()
+
+    def __reduce__(self):
+        raise TypeError('noncopyable_remote')
+
+    @property
+    def pending(self):
+        return self._pending is not None
+
+    @property
+    def busy(self):
+        return self._busy or self.pending
+
+    def _clear(self):
+        self._typing.cancel()
+        self._state = 'input'
+        self._page = self._local_card = None
+        self._index = self._remaining = 0
+        self._details = self._panel = self._episode = None
+
+    def close(self):
+        if self.busy:
+            return False
+        self._clear()
+        self._state = 'closed'
+        return True
+
+    def edit(self, control, query):
+        """Discard earlier cards and queue only the latest local edit."""
+        if self.busy or self._state == 'closed':
+            return False
+        self._clear()
+        self._typing.edit(control, query)
+        return True
+
+    def flush(self):
+        return self._turn(self._flush)
+
+    def _flush(self):
+        if self._page is not None:
+            return self._navigate('refresh', None)
+        page = self._typing.flush()
+        return self._show(page) if page is not None else SearchView('input')
+
+    def press(self, key, *, fixture=None):
+        if type(key) is not str or key not in ('up', 'down', 'left', 'right', 'select', 'back'):
+            raise PlaylistError('invalid_key')
+        return self._turn(self._navigate, key, fixture)
+
+    def _turn(self, action, *args):
+        if self.busy:
+            return SearchView('busy')
+        if self._state == 'closed':
+            return SearchView('closed')
+        self._busy = True
+        try:
+            return action(*args)
+        except PlaylistError:
+            self._clear()
+            return SearchView('selection_lost')
+        finally:
+            self._busy = False
+
+    def _show(self, page, state='card', index=0):
+        if state == 'card' and not page.cards:
+            state = 'search_trakt' if page.source == 'local' else 'filter'
+        self._page, self._state, self._index = page, state, index
+        self._remaining = self._rows._snapshot()._remaining()
+        self._details = self._panel = self._episode = None
+        return SearchView(state, page.query, page.control, page.source, page.page,
+                          page.cards, index if state == 'card' else None)
+
+    def _local_return(self, page):
+        index = 0
+        if self._local_card is not None:
+            if self._local_card not in page.cards:
+                raise PlaylistError('selection_lost')
+            index = page.cards.index(self._local_card)
+        self._local_card = None
+        return self._show(page, 'search_trakt', index)
+
+    def _restore(self, restored):
+        if restored is None:
+            raise PlaylistError('selection_lost')
+        page, index = restored
+        return self._show(page, index=index)
+
+    def _navigate(self, key, fixture):
+        page, state, index = self._page, self._state, self._index
+        if page is None:
+            if key == 'back':
+                self._clear()
+                self._state = 'closed'
+            return SearchView(self._state)
+        if self._details is not None:
+            if key == 'back':
+                return self._restore(self._details.return_focus(self._rows))
+            return self._display_details()
+        if key == 'back':
+            if page.source == 'trakt':
+                return self._local_return(self._typing.back())
+            self._clear()
+            return SearchView('input')
+        if state == 'card' and key == 'select':
+            self._details = page.select(self._rows, *page.cards[index][:2])
+            return self._display_details()
+        if state == 'search_trakt' and key == 'select':
+            self._local_card = page.cards[index] if page.cards else None
+            result = self._typing.search_trakt(fixture)
+            return self._local_return(result) if result.source == 'local' else self._show(result)
+        if key in ('left', 'right'):
+            step = 1 if key == 'right' else -1
+            if state == 'filter':
+                return self._filter(step)
+            if state == 'card':
+                if 0 <= index + step < len(page.cards):
+                    index += step
+                elif (step < 0 and page.page > 1) or (step > 0 and len(page.cards) == 20):
+                    return self._adjacent(step)
+        elif key == 'up':
+            state = 'card' if state == 'search_trakt' and page.cards else 'filter'
+        elif key == 'down' or key == 'select' and state == 'filter':
+            if state == 'filter':
+                state = 'card'
+            elif page.source == 'local':
+                state = 'search_trakt'
+
+        # Moving within a page needs no new title scan. Local membership
+        # can only shrink until the revision changes, including during a probe.
+        remaining = self._rows._read(lambda source: source._checked_remaining())
+        page._origin.check(self._rows)
+        if page.source == 'local' and remaining != self._remaining:
+            raise PlaylistError('selection_lost')
+        return self._show(page, state, index)
+
+    def _filter(self, step):
+        page = self._page
+        control = 401 if page.control == 103 else page.control
+        control = 401 + (control - 401 + step) % 3
+        if page.source == 'local':
+            self._typing.edit(control, page.query)
+            result = self._typing.flush()
+        else:
+            result = self._typing.change_filter(control)
+        return self._show(result, 'filter')
+
+    def _adjacent(self, step):
+        page = self._page
+        if page.source == 'trakt':
+            result = self._typing.next_page() if step > 0 else self._typing.previous_page()
+        else:
+            # A full local page need not have a successor. Reopen the old
+            # page if the probe misses, since local_page retired its origin.
+            result = self._typing.local_page(min(500, page.page + step))
+            if not result.cards:
+                result = self._typing.local_page(page.page)
+            if self._rows._snapshot()._remaining() != self._remaining:
+                raise PlaylistError('selection_lost')
+        if result.page == page.page:
+            return self._show(result, index=self._index)
+        return self._show(result, index=0 if step > 0 else len(result.cards) - 1)
+
+    def _display_details(self):
+        panel = search_panel(self._rows, self._details, episode=self._episode)
+        if panel.state == 'unavailable':
+            raise PlaylistError('selection_lost')
+        self._panel = panel
+        return SearchView('details', control=self._page.control, panel=panel)
+
+    def choose_episode(self, panel, read, picker, *, season_picker=None):
+        if self.busy or panel is None or panel is not self._panel:
+            return False
+        self._busy = True
+        try:
+            self._episode = choose_episode(self._rows, self._details, read, picker,
+                                           season_picker=season_picker)
+            return self._episode is not None
+        finally:
+            self._busy = False
+
+    def request_sources(self, panel, source, *, requested, picker, local=None, supplied=None,
+                        cloud=None, scope=None):
+        """Dispatch exclusively from the current selection, never a display ID."""
+        if requested is not True:
+            return 'ignored'
+        if self.busy:
+            return 'busy'
+        if (panel is None or panel is not self._panel
+                or type(source) is not SkinSource or source._rows is not self._rows):
+            return 'invalid'
+        self._busy = True
+        try:
+            status = request_sources(source, self._details, requested=requested, episode=self._episode,
+                                     local=local, supplied=supplied, cloud=cloud, picker=picker, scope=scope)
+            if status == 'accepted':
+                self._pending = source, source._return[0]
+                self._details = self._episode = self._panel = None
+            return status
+        finally:
+            self._busy = False
+
+    def take_focus(self, callbacks):
+        """Only a matching delivered terminal event consumes the pending return."""
+        if self._busy or not self.pending:
+            return None
+        source, handle = self._pending
+        if callbacks is not handle or not handle.terminal_accepted or self._rows._dialog_lock.locked():
+            return None
+        self._pending = None
+        return self._turn(self._return_from_video, source, handle)
+
+    def _return_from_video(self, source, handle):
+        return self._restore(source.take_focus(handle))
