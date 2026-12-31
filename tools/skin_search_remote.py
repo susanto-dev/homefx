@@ -2,7 +2,10 @@
 from dataclasses import dataclass
 
 from tools.skin_episodes import choose_episode
+from tools.skin_local_progress import saved_search_panel
 from tools.skin_playlists import PlaylistError
+from tools.skin_restart import SavedHome
+from tools.skin_view import _plain
 from tools.skin_search_details import SearchPanel, request_sources, search_panel
 from tools.skin_source import SkinSource
 from tools.skin_typing import TypingSearch
@@ -19,6 +22,11 @@ class SearchView:
     cards: tuple = ()
     card: int | None = None
     panel: SearchPanel | None = None
+
+    @property
+    def query_label(self):
+        """Display label only. Keep query unmodified for the keyboard."""
+        return _plain(self.query)
 
     def __reduce__(self):
         raise TypeError('noncopyable_search')
@@ -205,6 +213,27 @@ class SearchRemote:
             raise PlaylistError('selection_lost')
         self._panel = panel
         return SearchView('details', control=self._page.control, panel=panel)
+
+    def saved_details(self, panel, home, restart, *, list_id, home_scope, snapshot,
+                      read_list, grant, edition, duration, as_of, read_trakt=None):
+        """Explicitly refresh the current details from independently authorized fixtures."""
+        if self.busy:
+            return SearchView('busy')
+        if (panel is None or panel is not self._panel or type(home) is not SavedHome
+                or home.rows is not self._rows):
+            return SearchView('invalid')
+
+        def refresh():
+            verified = saved_search_panel(home, self._details, restart, episode=self._episode,
+                                          list_id=list_id, home_scope=home_scope, snapshot=snapshot,
+                                          read_list=read_list, grant=grant, edition=edition,
+                                          duration=duration, as_of=as_of, read_trakt=read_trakt)
+            if verified.state == 'unavailable':
+                raise PlaylistError('selection_lost')
+            self._panel = verified
+            return SearchView('details', control=self._page.control, panel=verified)
+
+        return self._turn(refresh)
 
     def choose_episode(self, panel, read, picker, *, season_picker=None):
         if self.busy or panel is None or panel is not self._panel:

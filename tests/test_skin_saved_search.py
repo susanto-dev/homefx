@@ -12,6 +12,7 @@ from tools.skin_playlists import ListingInfo, Title
 from tools.skin_restart import SavedHome
 from tools.skin_search_details import SearchPanel
 from tools.skin_typing import TypingSearch
+from tools.skin_tabs import SkinTabs
 
 
 DENIED = SearchPanel('unavailable')
@@ -141,3 +142,26 @@ class SavedSearchTests(TestCase):
         self.assertIsNotNone(replacement)
         self.assertEqual(self.panel(episode=replacement), DENIED)
         self.assertEqual(case.restart.read.call_count, 2)
+
+    def test_tab_remote_replaces_only_current_details_with_verified_progress(self):
+        self.open()
+        case = self.case
+        tabs = SkinTabs(case.home)
+        for key in ('right', 'right', 'down'):
+            tabs.press(key)
+        remote = tabs.active
+        remote.edit(402, '$INFO[x]')
+        self.assertEqual(remote.flush().query_label, '＄INFO(x)')
+        remote.edit(402, 'movie')
+        remote.flush()
+        original = tabs.press('select').panel
+        case.read.assert_not_called()
+        options = dict(list_id=1, home_scope=lambda: case.scope, snapshot=case.video.preferences.widget_snapshot,
+                       read_list=case.read, grant=case.grant, edition=video.CUT, duration=7200, as_of=video.NOW)
+        view = remote.saved_details(original, case.home, case.restart, **options)
+        self.assertEqual(view.panel.progress, 'Resume at 2:07 · Local')
+        self.assertEqual(remote.saved_details(original, case.home, case.restart, **options).state, 'invalid')
+        case.read.assert_called_once()
+        self.assertEqual(tabs.press('back').card, 0)
+        self.assertEqual(remote.saved_details(view.panel, case.home, case.restart, **options).state, 'invalid')
+        case.read.assert_called_once()

@@ -741,3 +741,8 @@ From a local card, Select opens details in one key with two additional
 local reads and five profile checks. Down, Select, Select opens the first
 explicit Trakt detail in three keys with one fixture scan, nine profile
 checks and no additional local reads. These counts exclude text input.
+
+The current Search panel can explicitly request a verified saved position
+from the same editor. The new panel replaces the old one. Returning to
+the card retires both. Supply query_label for display and keep the raw
+query for keyboard edits only. Neither value is saved.
