@@ -425,3 +425,27 @@ dispatch. Choose a separate authorized file and record a 67-second stop.
 Reopen that episode and verify landing independently. The earlier
 completion survives. A new rewind, correction or withdrawal cancels
 the stale offer. No service report or player activation is involved.
+
+## Tagged rewinds and personal sources
+
+The [recording timer](../tests/test_skin_timer.py) pairs two synthetic
+readers at source selection. A seek notification interrupts startup but
+provides no position. Deliver it, then poll position and duration on the
+same handle. A newer seek supersedes the pair. A raw offset cannot prove
+a resume landing or replace the saved pause after a seek.
+
+On a later Home page, land at 127 seconds, pause and rewind to 25 seconds
+with two timer pairs in total. In Search, queue a scrub before delivering
+the episode start and save 240 seconds after one pair. A stopped attempt
+cannot supply a timer reading to a replay. There is no scheduled timer
+or Kodi player in this exercise.
+
+For [personal sources](../tests/test_personal_source_cost.py), compare the
+previous and current group checks in alternating order on the same host.
+Warm up with 11 pairs and measure 101 pairs with 20 authorized movie
+fixtures in each requested group. Time to enter the picker fell from
+714 to 598 µs for local Video, 2,542 to 2,349 µs for combined Video
+and 2,405 to 2,217 µs for combined Home (medians). Use the movie fixture
+in `tools.discovery_performance` and the combined Home setup in
+`test_skin_discovery`. These figures cover host work only. A bad final
+grant still invalidates its group without automatically searching elsewhere.

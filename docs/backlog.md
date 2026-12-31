@@ -8,7 +8,7 @@
 
 Follow [product boundaries](decisions.md#2026-12-29--product-and-distribution-boundaries)
 without downloads.
-[Movie return and account recovery](progress.md#returning-to-a-saved-movie)
+[Movie return and account recovery](progress.md#returning-to-a-saved-movie) · [Rewind](progress.md#rewind-before-returning)
 
 - **P01, P03–P06** — Add the [Galaxy S23 airplane mode check](playback-plan.md#phone-airplane-mode-check)
   to the authorized local milestone. Keep managed offline copies deferred.
