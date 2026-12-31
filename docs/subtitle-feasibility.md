@@ -60,6 +60,15 @@ cloud downloads in the recorder. A replay of the same title needs a new
 handle. Opening the simulated search dialog requires a verified local
 file. The recorder passes no URL, filename or title to the dialog.
 
+On a [saved local recording](../tests/test_widget_tagged_restart.py),
+request hide or show with the current dispatch tag and a Boolean.
+An optional visibility recorder receives only that flag and tag.
+The action works during playback or pause without choosing another
+stream or opening search. A separate manual search opens the local
+fixture dialog without arguments. A lost acknowledgement or stop
+during the visibility call leaves the outcome uncertain. Never retry
+automatically. A recorded request cannot prove that text is visible.
+
 The [recording player journey](../tests/test_native_journey.py) uses a
 viewer request tagged with the current attempt and account generation.
 The [picker](../tools/native_tracks.py) preserves stream order, numbers

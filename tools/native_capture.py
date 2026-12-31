@@ -92,9 +92,9 @@ class CapturedCallbacks:
     def _record_fixture(self, items, item):
         return self._record(items, item, 'waiting')
 
-    def _record_track(self, selected, index):
-        """Widget subtitle controls require the same active recording at commit."""
-        return self._selection is not None and self._record(selected, index, 'playing', 'paused')
+    def _record_subtitle(self, requests, value):
+        """Reserve a track index or visibility choice on the active local recording."""
+        return self._selection is not None and self._record(requests, value, 'playing', 'paused')
 
     def _record(self, items, item, *states):
         """Serialize one in-memory append with capture. Never run a probe under this lock."""

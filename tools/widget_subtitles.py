@@ -130,7 +130,7 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None):
                     # Keep view and stream probes outside the capture lock.
                     # A terminal capture can still win after current() returns.
                     dispatched = (type(index) is int and index == answer and current()
-                                  and callbacks._record_track(player.selected, index))
+                                  and callbacks._record_subtitle(player.selected, index))
                     vetoed = not dispatched
                     return dispatched
                 player._accept = accept

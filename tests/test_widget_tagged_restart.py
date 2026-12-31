@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import test_trakt_episode_filter as episodes
 from test_widget_tagged_local import FILE
@@ -31,10 +31,11 @@ class Recording:
         self.position = Mock(return_value=75)
         self.duration = Mock(return_value=900)
         self.track = Mock(return_value=None)
+        self.visibility = Mock(return_value=None)
         self.picker = Mock(return_value=1)
         self.prompt = Mock(return_value=0)
         fixture = LocalFixture(self.record, self.file, self.position, self.duration,
-                               lambda: ['eng', 'eng', 'private label'], self.track)
+                               lambda: ['eng', 'eng', 'private label'], self.track, self.visibility)
         self.widget = WidgetLocal(4, lambda: case.abort, lambda: 4, local_fixture=fixture,
                                   account=ACCOUNT, restart=self.restart)
         self.reader = Mock(return_value=[dict(identity=origin.identity, authorized=True, generation=4, fixture=file)])
@@ -222,10 +223,75 @@ class TaggedRestartTests(WidgetDirectoryFixture, TestCase):
         self.assertFalse(replay.save(NOW))
         self.assertEqual(self.reopen_movie().decide(), ('resume', 75))
 
+    def test_hide_and_restore_selected_track_while_paused_then_return_to_saved_row(self):
+        replay = self.restart()
+        widget, tags = replay.widget, replay.tags
+        self.assertEqual(replay.decide(), ('resume', 75))
+        self.assertTrue(replay.land())
+        self.assertEqual(replay.subtitle(), 'selected')
+        replay.visibility.assert_not_called()
+        self.assertEqual(widget.capture('onPlayBackPaused', origins=tags)(), EventResult.ACCEPTED)
+        self.assertEqual(widget.set_subtitle_visibility(False, requested=True, origins=tags), 'recorded')
+        nested = []
+
+        def cancel():
+            nested.append(widget.set_subtitle_visibility(True, requested=True, origins=tags))
+            return 'cancelled'
+
+        search = Mock(side_effect=cancel)
+        self.assertEqual(widget.search_subtitles(search, requested=True, origins=tags), 'cancelled')
+        search.assert_called_once_with()
+        self.assertEqual(nested, ['busy'])
+        self.assertEqual(widget.set_subtitle_visibility(True, requested=True, origins=tags), 'recorded')
+        self.assertEqual(replay.visibility.call_args_list, [call(False, tags[0]), call(True, tags[0])])
+        replay.track.assert_called_once_with(1, tags[0])
+        self.assertEqual(widget.capture('onPlayBackResumed', origins=tags)(), EventResult.ACCEPTED)
+        replay.position.assert_called_once_with()
+        self.assertEqual(replay.stop()(), EventResult.ACCEPTED)
+        self.assertEqual(widget.take_focus(self.reopen().widget_list, origins=tags), 0)
+        replay.record.assert_called_once()
+        replay.reader.assert_called_once()
+
+    def test_only_explicit_visibility_request_closes_resume_window_without_a_seek(self):
+        replay = self.restart()
+        show = replay.widget.set_subtitle_visibility
+        self.assertEqual(show(False, requested=1, origins=replay.tags), 'ignored')
+        for value in (None, 0, 1, 'false'):
+            self.assertEqual(show(value, requested=True, origins=replay.tags), 'invalid')
+        replay.visibility.assert_not_called()
+        self.assertEqual(show(False, requested=True, origins=replay.tags), 'recorded')
+        replay.visibility.assert_called_once_with(False, replay.tags[0])
+        self.assertEqual(replay.decide(), STALE)
+        replay.prompt.assert_not_called()
+        replay.position.assert_not_called()
+        replay.track.assert_not_called()
+
+    def test_stop_in_visibility_recorder_preserves_uncertainty_and_return(self):
+        replay = self.reopen_movie()
+        pending = []
+        replay.visibility.side_effect = lambda *_: pending.append(replay.stop())
+        hide = replay.widget.set_subtitle_visibility
+        self.assertEqual(hide(False, requested=True, origins=replay.tags), 'uncertain')
+        self.assertEqual(hide(False, requested=True, origins=replay.tags), 'stale')
+        replay.visibility.assert_called_once_with(False, replay.tags[0])
+        self.assertEqual(pending.pop()(), EventResult.ACCEPTED)
+        self.assertEqual(replay.widget.take_focus(self.reopen().widget_list, origins=replay.tags), 0)
+
+    def test_visibility_failure_never_reselects_or_retries(self):
+        replay = self.reopen_movie()
+        replay.visibility.side_effect = TimeoutError('private fixture')
+        self.assertEqual(replay.widget.set_subtitle_visibility(True, requested=True, origins=replay.tags),
+                         'uncertain')
+        replay.visibility.assert_called_once_with(True, replay.tags[0])
+        replay.track.assert_not_called()
+        replay.record.assert_called_once()
+
     def test_view_withdrawal_before_landing_blocks_measurement_and_tracks(self):
         replay = self.restart()
         self.assertEqual(replay.decide(), ('resume', 75))
         self.preferences.clear_all()
+        self.assertEqual(replay.widget.set_subtitle_visibility(True, requested=True, origins=replay.tags), 'stale')
+        replay.visibility.assert_not_called()
         self.assertFalse(replay.land())
         replay.position.assert_not_called()
         self.assertEqual(replay.subtitle(), 'stale')

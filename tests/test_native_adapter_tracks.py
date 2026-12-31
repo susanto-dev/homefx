@@ -66,6 +66,22 @@ class EmbeddedTrackTests(WidgetDirectoryFixture, TestCase):
         self.assertEqual(self.choose(tags, picker), 'selected')
         self.select.assert_called_once_with(0, tags[0])
 
+    def test_visibility_is_optional_and_cannot_follow_the_same_file_into_a_replay(self):
+        self.assertEqual(self.adapter.set_subtitle_visibility(True, requested=True, origins=self.start()),
+                         'unavailable')
+        visibility = Mock(return_value=None)
+        self.adapter = self.recorder(record_visibility=visibility)
+        previous = self.start()
+        self.assertEqual(self.adapter.capture('onPlayBackStopped', origins=previous)(), EventResult.ACCEPTED)
+        tags = self.start()
+        for origins in ((), previous, previous + tags, tags * 2):
+            self.assertEqual(self.adapter.set_subtitle_visibility(True, requested=True, origins=origins), 'stale')
+        visibility.assert_not_called()
+        self.assertEqual(self.adapter.set_subtitle_visibility(False, requested=True, origins=tags), 'recorded')
+        visibility.assert_called_once_with(False, tags[0])
+        self.read.assert_not_called()
+        self.select.assert_not_called()
+
     def test_no_streams_or_missing_fixtures_never_prompt(self):
         for kwargs in ({'read_tracks': self.read}, {'record_track': self.select}):
             with self.assertRaises(ValueError):

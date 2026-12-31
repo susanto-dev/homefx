@@ -69,6 +69,8 @@ class WidgetLocal:
         self._menu = SourceDiscovery(generation, stopped, current_generation,
                                      local_fixture=local_fixture, clock=clock, resume_account=account)
         self.select_subtitle = self._menu.local_adapter.select_subtitle
+        self.set_subtitle_visibility = self._menu.local_adapter.set_subtitle_visibility
+        self.search_subtitles = self._menu.local_adapter.search_subtitles
         self.capture = self._menu.local_adapter.capture
         self.sample = self._menu.local_adapter.sample
 

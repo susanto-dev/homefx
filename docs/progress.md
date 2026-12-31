@@ -23,6 +23,15 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Subtitle controls on a saved recording
+
+The [saved movie rehearsal](../tests/test_widget_tagged_restart.py)
+resumes, selects one embedded track, pauses, hides subtitles, cancels
+a local search and shows subtitles again. It resumes playback and
+returns to the saved row once. A stale tag cannot operate a replay.
+P04 stays at 55% until device checks verify rendering, synchronization
+and callback attribution. The recording fixture measures requests only.
+
 ### Saved Video alternatives
 
 [Movies and episodes](../tests/test_widget_discovery.py) can now show

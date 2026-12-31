@@ -426,7 +426,7 @@ class LocalSelection:
             if result in ('stale', 'uncertain'):
                 return result
             # A search result alone does not prove a setter was issued.
-            dispatched = track and result == 'selected'
+            dispatched = result == 'recorded' or (track and result == 'selected')
             if self._subtitle_active():
                 return result
             return 'uncertain' if dispatched else 'stale'

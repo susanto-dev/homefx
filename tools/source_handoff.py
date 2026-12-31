@@ -29,6 +29,7 @@ class LocalFixture:
     duration: object
     read_tracks: object = None
     record_track: object = None
+    record_visibility: object = None
 
 
 class _TaggedLocal:
@@ -151,6 +152,9 @@ class _TaggedLocal:
     def select_subtitle(self, picker, **kwargs):
         return self._run('busy', 'stale', self._adapter.select_subtitle, picker, **kwargs)
 
+    def set_subtitle_visibility(self, visible, **kwargs):
+        return self._run('busy', 'stale', self._adapter.set_subtitle_visibility, visible, **kwargs)
+
     def search_subtitles(self, open_dialog, **kwargs):
         return self._run('busy', 'stale', self._adapter.search_subtitles, open_dialog, **kwargs)
 
@@ -247,6 +251,7 @@ class SourceHandoff:
                                        record=record_local, playing_file=local_fixture.playing_file,
                                        position=local_fixture.position, duration=local_fixture.duration,
                                        read_tracks=local_fixture.read_tracks, record_track=local_fixture.record_track,
+                                       record_visibility=local_fixture.record_visibility,
                                        resume_account=resume_account)
             self._local = adapter.session
             self._tagged = _TaggedLocal(adapter, self._lock, self._dispatch_guard)
