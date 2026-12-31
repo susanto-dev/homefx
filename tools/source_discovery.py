@@ -201,6 +201,7 @@ class SourceDiscovery(SourceHandoff):
             self.timing = DiscoveryTiming(total_ns=0)
             snapshots = dict(local=[], supplied=[], cloud=[])
             manual = False
+            early_requested = when_ready is not None
             finish = False
 
             progress_error = None
@@ -248,6 +249,10 @@ class SourceDiscovery(SourceHandoff):
                     self.timing = replace(self.timing, first_selectable_ns=self.timing.total_ns,
                                           first_personal_ns=self.timing.total_ns if personal else None)
                 answer = self._observe(picker, labels, unknown, can_search)
+                # The early chooser may withdraw the row while open. Neither
+                # a selection nor Finish can outlive that same saved view.
+                if early_requested and self._view_blocked(view_current):
+                    return -1
                 if _title(identity) != title:
                     return -1
                 if answer is _FINISH:

@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import Mock
 
-from tools.source_discovery import DiscoveryTiming, SourceDiscovery
+from tools.source_discovery import DiscoveryTiming, SourceDiscovery, _FINISH
 
 TITLE = dict(kind='movie', trakt_id=42)
 FILE = '/homefx-rehearsal/personal.mkv'
@@ -39,6 +39,19 @@ class DiscoveryTests(unittest.TestCase):
                        search=self.reader('external', 700, [row('cloud:extra')]))
         options.update(updates)
         return self.menu.choose(TITLE.copy(), **options)[0]
+
+    def test_withdrawn_view_blocks_early_choice_and_remaining_readers(self):
+        for reply in (0, _FINISH):
+            with self.subTest(reply=reply):
+                self.calls.clear()
+                self.picker.reset_mock()
+                self.picker.return_value = reply
+                result = self.choose(local=self.reader('local', 3, [row()]), search=None,
+                                     when_ready=lambda _: 0, view_current=lambda: not self.picker.called)
+                self.assertEqual(result, 'cancelled')
+                self.picker.assert_called_once()
+                self.assertEqual(self.calls, ['local'])
+                self.player.play.assert_not_called()
 
     def test_changed_title_during_manual_search_preflight_never_reaches_external_reader(self):
         title = TITLE.copy()
