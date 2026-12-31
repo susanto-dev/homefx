@@ -23,12 +23,29 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Reopen a saved episode and keep a resume choice
+
+On a pinned show, [selecting an aired episode](../tests/test_skin_local_episode.py)
+can now show its measured local pause after restart. The series and mixed
+views share the same check. An episode replacement at the same season
+and number cannot inherit the position.
+
+[Tagged Video](../tests/test_interleaved_restart.py) can now finish the
+first movie's resume choice when a different title saves during the prompt
+or before landing. With one save at each boundary, the synthetic rewind
+to 40 seconds needs eight private reads and six activity probes, up from
+six and six. There is still one prompt and one landing sample. The local
+75-second case keeps its manual subtitle choice with no extra feed read.
+
+S04 and P05 remain at 60% pending device checks. The 41-item mean stays
+at 62.90%. The 152–268 hours and dependency order are unchanged.
+
 ### A saved Video pause on Home
 
 S04 moves from 55% to 60%. A reopened Home card can now show the
 [local position](skin-plan.md#show-a-saved-movie-pause) from a separate
 Video recording. The rehearsal checks the saved layout and Video list
-around the private read. It covers movies in the first window only.
+around the private read. That first rehearsal covered movies in the first window.
 
 The nine skin estimates total 395 points, so B10 moves from 43% to 44%.
 Counting B10 once at full precision moves the overall estimate from
@@ -63,8 +80,8 @@ episode stopped at the same instant.
 Each private fixture keeps up to 32 titles including retired positions.
 At capacity it refuses a new title and still accepts a newer rewind for
 an existing one. This bounds the experiment without choosing an eviction
-policy. Each title retains one exact file and edition. Any concurrent save
-can still interrupt a pending resume check. The older single entry lacks
+policy. Each title retains one exact file and edition. A change during the
+comparison itself still cancels the resume check. The older single entry lacks
 a separate title key and keeps its original replacement rules through the
 first successful write. A newer different title can replace that legacy
 entry during conversion. Its timestamp survives as a lower bound for

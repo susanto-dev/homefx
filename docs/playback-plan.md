@@ -640,29 +640,25 @@ service or activate Kodi playback.
 
 ### Reopen a local recording after restart
 
-[Tagged Video restart](progress.md#restart-a-tagged-video-recording)
+[Save](../tools/local_restart.py) a measured partial [tagged stop](progress.md#restart-a-tagged-video-recording)
+before returning focus. Keep 32 synthetic titles including retired
+positions. Store profile and title digests, generation, target digest,
+times, duration, position and checksums. Preserve the legacy clock.
+Checksums detect damage without authenticating files.
 
-In a disposable synthetic profile, [save](../tools/local_restart.py) one
-partial sample from a tagged local stop before returning focus. A newer
-stop can replace it. Store only account namespace, generation, target
-digest, timestamp, position, duration and checksum. The checksum detects
-accidental damage but cannot authenticate a file.
+[Reopen](../tests/test_widget_local_restart.py) only on the first local
+attempt. Require the authorized file, edition, duration, title, episode
+ID and profile. Never import an in-memory or media-reader offset.
+[Recheck](../tests/test_interleaved_restart.py) a journal change once
+after consent or before landing. Require the same stop, time and view.
 
-[After restart](../tests/test_widget_local_restart.py), reselect the
-authorized local fixture. Only the first local attempt may consult the
-checkpoint. Match profile, generation, title, episode ID if applicable,
-file, edition and duration. Suppress stale prompts on a new stop, account
-or file change, even offline. Never mix in a prior in-memory position
-or take positions from the media reader.
-
-[R9C](../tests/test_widget_restart_comparison.py) optionally reads verified
-synthetic Trakt activity for this profile and title offline. Explicit absence
-allows a local offer. Reject malformed or changing evidence. Use the
-latest activity including rewinds and completions. Ask if clocks conflict.
-Recheck evidence before display, after the prompt and at independent
-landing. Local, supplied and Cloud samples stay bound to the original
-session, callback and recorder even for identical files. A position
-never authorizes access or a seek.
+[R9C](../tests/test_widget_restart_comparison.py) compares optional
+synthetic Trakt activity for that account and title. Allow local-only
+offers on explicit absence. Reject malformed or changed evidence.
+Prefer the latest rewind or completion. Ask on conflicting clocks.
+Recheck before display, after consent and at landing. Bind local,
+supplied and Cloud samples to the original session, callback and
+recorder. A position never authorizes access or a seek.
 Verify restart, storage isolation and landing separately on device.
 
 Keep the original recorder through stop storage, reporting and Next.

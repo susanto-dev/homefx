@@ -198,15 +198,36 @@ class WidgetLocal:
         revision = restart._revision()
         view = observation = None
 
-        def unchanged():
+        def bound():
             # The saved row can change the profile or replace a stop. Check
             # both the Video profile and the original checkpoint after it.
             return (revision is not None and self._owned() and self._menu is menu
                     and menu.local_adapter is tagged and tagged._adapter is adapter and menu._local is session
                     and type(menu._resume_account) is str and menu._resume_account == account
                     and session._episode_id == episode_id and selection._identity == identity
-                    and selection._selected._fixture == fixture and selection._check_recording()
-                    and revision == restart._revision())
+                    and selection._selected._fixture == fixture and selection._check_recording())
+
+        def unchanged():
+            return bound() and revision == restart._revision()
+
+        def reconcile(visible):
+            nonlocal revision
+            if not bound():
+                return False
+            latest = restart._revision()
+            if latest == revision:
+                return True
+            if latest is None or observation is None:
+                return False
+            try:
+                # A different title may have replaced the whole journal.
+                # Keep the original decision and require its exact pause.
+                if checkpoint() != observation or latest != restart._revision():
+                    return False
+                revision = latest
+                return visible()
+            except Exception:
+                return False
 
         def media():
             activity = None
@@ -246,7 +267,7 @@ class WidgetLocal:
                 return False
 
         decision = adapter._resume(dispatch.coverage.started_ns, as_of, fresh, prompt, origins,
-                                   restart_read=saved, restart_current=unchanged,
+                                   restart_read=saved, restart_current=unchanged, restart_reconcile=reconcile,
                                    restart_verify=verify if read_trakt is not None else None)
         if decision[0] in ('resume', 'beginning'):
             self._decision = _Decision(ref(dispatch.callbacks), edition, duration)

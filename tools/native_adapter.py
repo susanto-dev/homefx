@@ -246,7 +246,7 @@ class RecordingAdapter:
         return self._resume(started_ns, as_of, read, prompt, origins)
 
     def _resume(self, started_ns, as_of, read, prompt, origins, *,
-                restart_read=None, restart_current=None, restart_verify=None):
+                restart_read=None, restart_current=None, restart_verify=None, restart_reconcile=None):
         stale = ('stale', None)
         dispatch = self._resolve(origins)
         if (dispatch is None or type(dispatch.resume_account) is not str or not self._attached(dispatch)
@@ -268,7 +268,7 @@ class RecordingAdapter:
                         and dispatch.callbacks.sequence == sequence and not dispatch.callbacks.terminal_captured
                         and (accepted or not selection._resume_closed))
 
-            def visible(sequence, *, verify=False):
+            def visible(sequence, *, verify=False, reconcile=False):
                 if not current(sequence):
                     return False
                 check = selection._file_and_owner_active
@@ -276,6 +276,11 @@ class RecordingAdapter:
                     allowed = origin.valid(final_check=check)
                 else:
                     allowed = (origin is None or origin.valid()) and check()
+                # Only reopen a changed journal between user actions. Never
+                # refresh evidence during a final check or a timer pair.
+                if reconcile and restart_reconcile is not None:
+                    return (allowed and current(sequence) and restart_reconcile(lambda: visible(sequence))
+                            and current(sequence))
                 if not (allowed and (restart_current is None or restart_current()) and current(sequence)):
                     return False
                 # Compare the two independent snapshots after the last
@@ -286,7 +291,7 @@ class RecordingAdapter:
 
             def fresh():
                 sequence = 2 if accepted else 1
-                if not visible(sequence):
+                if not visible(sequence, reconcile=not accepted):
                     return None
                 view = read()
                 return view if visible(sequence) else None
@@ -344,7 +349,7 @@ class RecordingAdapter:
             _, landing, visible = self._landing
             self._landing = None
         try:
-            if (visible(1) and dispatch.sampler.sample() == EventResult.ACCEPTED
+            if (visible(1, reconcile=True) and dispatch.sampler.sample() == EventResult.ACCEPTED
                     and visible(2) and landing.observe(self.evidence, at_ns) and visible(2, verify=True)):
                 dispatch.coverage.eligible = True
                 return True
