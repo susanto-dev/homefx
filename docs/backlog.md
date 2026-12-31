@@ -12,6 +12,8 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| S03, B07 | Count remote presses for [one Display review](progress-workloads.md#review-rows-and-artwork-together) and [direct Search selection](progress-workloads.md#open-a-visible-search-result). |
+| B02, P06 | Check [page return](progress-workloads.md#reuse-a-restored-video-page) after list moves and cancellation between [Next prompts](progress-workloads.md#choose-a-source-for-next). |
 | S06, B07 | Compare [artwork limits](progress-workloads.md#choose-how-much-artwork-to-load) and [deep paging](progress-workloads.md#browse-a-local-query) on lower-memory devices. |
 | P01, B04 | Check [cancellation between readers](progress-workloads.md#show-the-current-source-check) and [filtered episode return](progress-workloads.md#keep-the-selected-episode-filter). |
 | S03 | [Review](progress-workloads.md#review-just-the-rows-on-home) and [reorder](progress-workloads.md#reorder-visible-home-rows) sparse layouts. Verify hidden slots after restart. |

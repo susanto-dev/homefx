@@ -998,3 +998,41 @@ from 40 to three with all 80 profile checks. Five separate allocation
 traces showed retained memory rising from 3,756 to 83,880 bytes and
 peak memory from 397,026 to 468,962 bytes. The current order holds at
 most 10,000 references. Measure device memory separately before rollout.
+
+## Review rows and artwork together
+
+The [Display review](../tests/test_skin_display_budget.py) offers an
+artwork limit in the same dialog as row visibility. With 100 pins, keep
+through the third visible row, choose text only and apply. Three replies
+reduced 99 rows to three. Text mode made zero artwork reads, even
+with [five visible cards](../tests/test_skin_artwork_limit.py).
+The dialog read headers twice and no previews. Back discarded both edits.
+Save retained the three rows. The artwork limit lasted only until restart.
+
+## Open a visible Search result
+
+From the first card of page two, [choose title 20](../tests/test_skin_result_picker.py)
+by range and label. Two replies used 11 profile probes. Nineteen Right
+presses and Select used 43. Neither scanned local titles again. Dialog
+replies exclude navigation inside each prompt. In the Trakt fixture,
+one explicit lookup sufficed through a separate local source choice,
+recording stop, return to card 20 and Back to the original local search.
+A series still requires episode selection.
+
+## Reuse a restored Video page
+
+[Page 100](../tests/test_widget_returned_page.py) reversed after a measured
+75-second stop among 2,000 movies. The selected movie moved from the last
+slot to the first. Restoring the page took 20 synthetic membership reads.
+Displaying it, selecting that movie again, requesting another recording,
+landing at 75 seconds and saving at 120 seconds took no further library
+reads. Moving to a different page or losing access prevented selection.
+
+## Choose a source for Next
+
+After a separate Next confirmation, [compact source choice](../tests/test_native_compact_sources.py)
+showed two ranges and then ten local choices for 20 files. Picking the
+last file took two replies and four series reads instead of one reply
+and three reads with the full menu. The extra read checks for corrections
+before showing the second prompt. Choosing a range alone never dispatched
+a file, even when only one file remained in that range.

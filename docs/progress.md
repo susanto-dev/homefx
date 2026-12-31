@@ -204,6 +204,10 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Display and Search](progress-workloads.md#review-rows-and-artwork-together)
+now need fewer separate actions. [Video page return](progress-workloads.md#reuse-a-restored-video-page)
+avoids a second library read. Device checks still set the schedule.
+
 ### Control display work and return to an episode
 
 [S06](progress-workloads.md#choose-how-much-artwork-to-load) can keep
