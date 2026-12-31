@@ -3,10 +3,10 @@
 from tools.completion_review import CompletionReview
 from tools.local_restart import LocalRestart, _target
 from tools.native_playback import EventResult
-from tools.reporting_restart import HISTORY_FILE, ReportingRestart
+from tools.reporting_restart import HISTORY_FILE, ReportingRestart, _ReportRevision, _stamp
 from tools.resume_choice import _utc
 from tools.skin_local_progress import _saved_evidence
-from tools.skin_saved_next import _stamp
+from tools.skin_saved_next import _SavedNext
 from tools.viewing_evidence import ViewingEvidence
 
 
@@ -34,7 +34,7 @@ class SkinCompletion:
         self._exclusive, self._unmodified = exclusive, unmodified
         self._history = reporting._path.with_name(HISTORY_FILE)
         self._played = ViewingEvidence(session)
-        self._handle = None
+        self._handle = self._revision = None
         self._review = CompletionReview(session, exclusive=self._current, played_through=self._played,
                                         unmodified=unmodified, outcome=outcome, restart=reporting,
                                         before_submit=self._ready)
@@ -43,6 +43,9 @@ class SkinCompletion:
         raise TypeError('private_completion')
 
     def _clear(self):
+        if self._revision is not None:
+            self._revision.close()
+            self._revision = None
         self._handle = self._evidence = self._options = self._origin = self._episode = None
         self._bound = self._chosen = None
 
@@ -52,7 +55,7 @@ class SkinCompletion:
                 and self._exclusive() is True and self._reporting.matches(*self._home._scope)
                 and self._history_stamp == _stamp(self._history)
                 and (self._chosen is None or self._chosen.current(self._home))
-                and self._evidence[4]() and self._bound())
+                and self._evidence[4](self._revision) and self._bound())
 
     def _ready(self, title, generation, attempt, sample):
         return self._unmodified(title, generation, attempt, sample) is True and self._current()
@@ -165,7 +168,9 @@ class SkinCompletion:
                     or self._report_stamp != _stamp(self._reporting._path)):
                 return status, False
             self._evidence = fresh
-            status = self._review.report(selection)
+            if self._episode is not None and type(self._episode._read) is _SavedNext:
+                self._revision = _ReportRevision(self._reporting, self._episode._read, self._report_stamp)
+            status = self._review.report(selection, revision=self._revision)
             if status in ('watched', 'pending'):
                 # Do not let a stopped callback replace a completed or uncertain
                 # decision with a pause, even if local retirement subsequently fails.

@@ -66,10 +66,10 @@ def choose_next(rows, details, read, confirm):
                 return None
             as_of = view.as_of
 
-            def retained():
+            def retained(revision=None):
                 # The last shutdown or card probe may correct the retained series.
                 # Finish with a local projection after any pure saved probes.
-                return ((type(read) is not _SavedNext or read.retained())
+                return ((type(read) is not _SavedNext or read.retained(revision))
                         and _project(title, view).state == 'next' and _pair(view) == (completed, episode))
 
             return retained

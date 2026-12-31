@@ -38,7 +38,7 @@ class CompletionReview:
         self._sample = sample
         return True
 
-    def report(self, selection):
+    def report(self, selection, *, revision=None):
         """Rehearse a Trakt stop decision once after a recorded AV start.
 
         'watched' and 'resume' describe fixture outcomes only. A missing or
@@ -102,7 +102,8 @@ class CompletionReview:
                     return decision != 'pending'
 
                 if self._restart is not None:
-                    result = self._restart._deliver(selection._generation, ready, submit, eligible)
+                    result = self._restart._deliver(selection._generation, ready, submit, eligible,
+                                                    revision=revision)
                     if result != 'recorded':
                         return 'unverified' if result == 'stale' else 'pending'
                 else:

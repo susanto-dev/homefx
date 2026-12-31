@@ -4,16 +4,11 @@ from dataclasses import replace
 from tools.direct_selection import _title
 from tools.local_restart import LocalRestart
 from tools.personal_sources import _group
-from tools.reporting_restart import HISTORY_FILE, ReportingRestart
+from tools.reporting_restart import HISTORY_FILE, ReportingRestart, _ReportRevision, _stamp
 from tools.resume_choice import _utc, recommend
 from tools.skin_episodes import SeriesSnapshot
 from tools.skin_local_progress import _saved_evidence
 from tools.skin_playlists import _scope
-
-
-def _stamp(path):
-    info = path.lstat()
-    return info.st_dev, info.st_ino, info.st_ctime_ns
 
 
 class _SavedNext:
@@ -51,11 +46,17 @@ class _SavedNext:
                                          episode=self._episode, **self._options)
         return self._evidence is not None
 
-    def retained(self):
-        # Pure local checks only, including at the last recorder veto. Never
-        # reacquire the history/reporting locks while saving another stop.
-        return (self._evidence[4]() and (self._chosen is None or self._chosen.current(self._home))
-                and self._reporting.matches(*self._home._scope) and self._stamp == self._journals())
+    def retained(self, revision=None):
+        # Only the terminal observation may follow its own report. Ordinary
+        # checks (including reentry) always require the original idle journal.
+        if (not self._evidence[4]() or self._chosen is not None and not self._chosen.current(self._home)
+                or not self._reporting.matches(*self._home._scope)):
+            return False
+        report, history = self._journals()
+        if revision is None:
+            return self._stamp == (report, history)
+        return (type(revision) is _ReportRevision and history == self._stamp[1]
+                and revision.retains(self, self._reporting._path, self._stamp[0], report))
 
     def __call__(self):
         if (self._successor is None or self._cancelled() is not False

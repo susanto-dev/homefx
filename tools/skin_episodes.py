@@ -160,9 +160,9 @@ class EpisodeChoice:
                 season, episode = chosen[:2]
                 identity = _identity(dict(show_id=details._title_id, season=season, episode=episode))
 
-                def retained():
+                def retained(revision=None):
                     return (not self._checking and self._details is details and self._read is read
-                            and self._episode is chosen and check())
+                            and self._episode is chosen and (check() if revision is None else check(revision)))
 
                 return identity, retained
         except Exception:  # Omit private fixture errors.

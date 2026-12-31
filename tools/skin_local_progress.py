@@ -206,8 +206,8 @@ def _card_access(home, selection, restart, episode, search_list, home_scope, sna
             actual, series_check = checked
             return actual == identity and episode._episode is chosen
 
-        def same_episode():
-            return episode is None or series_check()
+        def same_episode(revision=None):
+            return episode is None or series_check(revision)
 
         return _CardAccess(account, generation, identity, fixture, episode_id, catalogue, title, stamp, stop,
                            current, retained, guarded, authorized, same_episode)
@@ -292,7 +292,7 @@ def _read_saved(home, selection, restart, episode, search_list, home_scope, snap
         if view.state == 'unavailable':
             return None
 
-        def final_check():
+        def final_check(revision=None):
             # The recorder's shutdown probe can pump a withdrawal. Use only
             # retained data and pure profile, list and journal checks here.
             try:
@@ -301,7 +301,7 @@ def _read_saved(home, selection, restart, episode, search_list, home_scope, snap
                 if read_trakt is not None and (activity() != (trakt, completion)
                                                or not access.guarded() or restart._revision() != stop):
                     return False
-                return access.same_episode()
+                return access.same_episode(revision)
             except Exception:
                 return False
 

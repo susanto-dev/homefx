@@ -8,6 +8,34 @@ from tools.private_checkpoint import PrivateCheckpoint
 HISTORY_FILE = 'simulated-history.json'
 
 
+def _stamp(path):
+    info = path.lstat()
+    return info.st_dev, info.st_ino, info.st_ctime_ns
+
+
+class _ReportRevision:
+    """Track only the two replacements made by one delivery under its lock."""
+
+    def __init__(self, reporter, origin, original):
+        self._reporter, self._origin = reporter, origin
+        self._original = self._current = original
+        self._phase = 'idle'
+
+    def __reduce__(self):
+        raise TypeError('private_report_revision')
+
+    def matches(self, reporter, phase):
+        return (self._reporter is reporter and self._phase == phase
+                and self._current == _stamp(reporter._path))
+
+    def retains(self, origin, path, original, current):
+        return (self._origin is origin and self._reporter._path == path
+                and self._original == original and self._current == current)
+
+    def close(self):
+        self._phase, self._origin = 'closed', None
+
+
 class ReportingRestart(PrivateCheckpoint):
     """Bind to the recorder's original account and generation before dispatch.
 
@@ -52,21 +80,34 @@ class ReportingRestart(PrivateCheckpoint):
         """Fresh status for both journals, including before a Next offer."""
         return self._with_history_lock(self._state)
 
-    def _deliver(self, generation, ready, record, owned):
+    def _deliver(self, generation, ready, record, owned, *, revision=None):
+        # An idle journal that changed before our reservation proves the
+        # observation was never submitted. A lost pending marker is ambiguous.
+        changed = object()
+
+        def replace(row, before, after):
+            if revision is not None and (type(revision) is not _ReportRevision
+                                         or not revision.matches(self, before)):
+                return changed
+            self._save(row)
+            if revision is not None:
+                revision._current = _stamp(self._path)
+                revision._phase = after
+            return True
+
         def reserve(identity, row):
             if self._state(identity, row) != 'idle' or identity[1] != generation:
                 return False
-            self._save(['v1', 'pending', *identity])
-            return True
+            return replace(['v1', 'pending', *identity], 'idle', 'pending')
 
         def clear(identity, row):
             if self._state(identity, row) != 'pending':
                 return False
-            self._save(['v1'])
-            return True
+            return replace(['v1'], 'pending', 'cleared')
 
-        if self._with_history_lock(reserve) is not True:
-            return 'pending'
+        reserved = self._with_history_lock(reserve)
+        if reserved is not True:
+            return 'stale' if reserved is changed else 'pending'
         if not ready() or self._identity() != self._owner:
             # A queued callback superseded the sample before the sink ran.
             # Only the reserving owner may retire this provably unsent report.
