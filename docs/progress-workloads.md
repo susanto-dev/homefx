@@ -1036,3 +1036,39 @@ last file took two replies and four series reads instead of one reply
 and three reads with the full menu. The extra read checks for corrections
 before showing the second prompt. Choosing a range alone never dispatched
 a file, even when only one file remained in that range.
+
+## Read Settings and choose a Home title
+
+The [static Settings sample](../skin/1080i/Home.xml) compares three
+visible rows out of 100 pins with text-only artwork for this session.
+Privacy replaces both columns without adding a focus stop. The
+[layout checks](../tests/test_skin_home.py) cover bounds and navigation.
+Kodi font metrics and readability at TV distance remain untested.
+
+On the [second Home row](../tests/test_skin_home_title_picker.py), moving
+from title one to title 20 took two dialog replies and 15 profile checks.
+Nineteen Right presses and Select took 47 checks. Both paths revalidated
+two previews. Back restored the row and title. Cancelling on a filtered
+last page read no previews. Include movement within dialogs when comparing
+physical button counts on a device.
+
+## Switch titles after a saved stop
+
+Two recordings held separate pauses of 75 and 143 seconds. Restoring
+[Continue or a filtered season](../tests/test_widget_returned_folder.py)
+after a reorder took six or seven synthetic reads respectively. Focus
+returned to the stopped title. Explicitly choosing another row and
+requesting its own recording restored the 143-second pause and checked
+the landing without another library read. A changed order after display,
+withdrawal or a lost filter match prevented selection.
+
+## Reuse an episode index for saved Next
+
+For a [5,000-episode series](../tests/test_skin_saved_next_index.py),
+the mutable reader and the replace-only index each took seven freshness
+reads from Home confirmation through a separate local recording choice.
+Full series validations fell from 18 to one, including initial publication.
+The indexed path still checks the current revision, original episode and
+first unwatched successor. An earlier unwatched episode vetoes the offer.
+Withdrawal or a correction during the picker blocks dispatch. Only use
+the index when changes replace the complete snapshot.

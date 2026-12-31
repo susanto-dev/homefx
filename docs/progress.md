@@ -204,6 +204,12 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Home selection](progress-workloads.md#read-settings-and-choose-a-home-title)
+cuts profile checks from 47 to 15 for title 20. [Saved folders](progress-workloads.md#switch-titles-after-a-saved-stop)
+can restore a different pause without another library read.
+[Saved Next](progress-workloads.md#reuse-an-episode-index-for-saved-next)
+reduces full validations while keeping seven freshness reads.
+
 [Display and Search](progress-workloads.md#review-rows-and-artwork-together)
 now need fewer separate actions. [Video page return](progress-workloads.md#reuse-a-restored-video-page)
 avoids a second library read. Device checks still set the schedule.
@@ -234,40 +240,17 @@ the overall estimate from 63.74% to 63.77%. [Continue and native timing](progres
 reduce the work on return and reject interrupted observations. They do
 not settle Kodi attribution. Device gates, dependencies and hours hold.
 
-### Share the focused poster
+### Local browsing and recording measurements
 
-[S01 and S06](progress-workloads.md#share-the-focused-poster) reuse the
-focused swatch for the feature or omit artwork altogether. This adds
-offline display evidence. Rendering and hardware costs remain open.
-
-### Choose a title or start over
-
-[S07](progress-workloads.md#choose-a-visible-title-without-typing)
-reaches the last visible title in two replies without typing.
-[P05](progress-workloads.md#restart-a-recording-from-zero) checks a
-fresh rewatch after a saved landing. Real remote input and callback
-timing remain open, so estimates and dependencies hold.
-
-### Find a title inside a list
-
-[S06](progress-workloads.md#open-one-row-among-100-pins) returns two
-headers for one row even with all 100 pins visible.
-[S07 and P01](progress-workloads.md#open-a-match-and-retry-one-reader)
-cover details and return from a specific list and a single failed reader
-retry. Device timing, access and focus checks still govern the estimates.
-
-### Verify two episodes separately
-
-[P05, P06 and S07](progress-workloads.md#complete-the-chosen-successor)
-cover a second completion and an explicit third offer. Home retains the
-episode label across redraws. The same hardware and account checks remain.
-The estimates and dependency order hold.
-
-### Keep local Search responsive
-
-[B07 and S06](progress-workloads.md#return-from-local-title-details) avoid
-three repeat scans for details and Back. Page 500 took under 0.12 ms at
-the median in two host runs. On-device display work still needs timing.
+| Rehearsal | Result |
+|---|---|
+| [Posters](progress-workloads.md#share-the-focused-poster) | Reuse the focused swatch or omit artwork. |
+| [Visible titles](progress-workloads.md#choose-a-visible-title-without-typing) | Two replies reach the last title without typing. |
+| [Rewatch](progress-workloads.md#restart-a-recording-from-zero) | Restart from zero after a saved landing. |
+| [100 pins](progress-workloads.md#open-one-row-among-100-pins) | Two header reads for one row. |
+| [Find and retry](progress-workloads.md#open-a-match-and-retry-one-reader) | Retry one reader and return to the list. |
+| [Successor](progress-workloads.md#complete-the-chosen-successor) | Separate second completion and third offer. Home keeps the episode label. |
+| [Search](progress-workloads.md#return-from-local-title-details) | Three fewer scans. Page 500 median below 0.12 ms in two host runs. |
 
 ### Completion from Search to Home
 
