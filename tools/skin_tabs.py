@@ -24,16 +24,25 @@ class SkinTabs:
     on the shared editor and need a separate explicit save.
     """
 
-    def __init__(self, editor):
+    def __init__(self, editor, *, cancelled=None):
         if type(editor) is not SavedHome:
             raise PlaylistError('invalid_home')
         self._editor = editor
+        self._video = None
+        if cancelled is not None:
+            from tools.skin_video import TabVideo
+            self._video = TabVideo(self, cancelled)
         self._control = 101
         self._active = None
         self._busy = False
 
     def __reduce__(self):
         raise TypeError('noncopyable_tabs')
+
+    @property
+    def video(self):
+        """Recording controls are available only with a supplied cancellation probe."""
+        return self._video
 
     @property
     def active(self):

@@ -224,8 +224,7 @@ acknowledgement after a known resolution is a separate uncertainty.
 
 ### Measuring discovery waits
 
-[Tagged local selection](progress.md#personal-menu-to-local-recording)
-uses the recording adapter after explicit choice.
+[Recording status](skin-plan.md#one-recorder-across-tabs) tracks AV start and terminal delivery independently.
 
 [Grant tests](../tests/test_source_grants.py) poll 50 times after one
 classification per group. Each poll validates the title once and checks

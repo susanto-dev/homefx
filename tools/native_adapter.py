@@ -169,6 +169,11 @@ class RecordingAdapter:
             coverage.observed = self._observe(dispatch, 'start', coverage.started_ns)
         return coverage.observed
 
+    def status(self, *, origins=()):
+        """Report only the tagged dispatch's callback history, including after replay."""
+        dispatch = self._resolve(origins)
+        return dispatch.callbacks.status() if dispatch is not None else None
+
     def capture(self, name, *, origins=(), at_ns=None):
         """Supply monotonic capture times for AV start, pause and resume.
 

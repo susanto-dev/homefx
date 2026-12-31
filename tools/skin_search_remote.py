@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from tools.skin_episodes import choose_episode
 from tools.skin_list_remote import ListRemote
 from tools.skin_local_progress import saved_search_panel
+from tools.skin_next import choose_next
 from tools.skin_playlists import PlaylistError
 from tools.skin_restart import SavedHome
 from tools.skin_view import _plain
@@ -287,12 +288,18 @@ class SearchRemote:
         return self._turn(refresh)
 
     def choose_episode(self, panel, read, picker, *, season_picker=None):
+        return self._choose(panel, choose_episode, read, picker, season_picker=season_picker)
+
+    def choose_next(self, panel, read, confirm):
+        """Confirm a fresh successor for the current panel without opening sources."""
+        return self._choose(panel, choose_next, read, confirm)
+
+    def _choose(self, panel, choose, read, prompt, **options):
         if self.busy or panel is None or panel is not self._panel:
             return False
         self._busy = True
         try:
-            self._episode = choose_episode(self._rows, self._details, read, picker,
-                                           season_picker=season_picker)
+            self._episode = choose(self._rows, self._details, read, prompt, **options)
             return self._episode is not None
         finally:
             self._busy = False
