@@ -493,7 +493,9 @@ and all 100 synthetic pages. With 2,000 hits the first screen formats
 
 The [four-tab XML](../skin/1080i/Home.xml) uses plain text captions
 and a filter-specific feature while artwork is unavailable. Only tabs
-and filters receive focus. The Search example illustrates a local result.
+and filters receive focus. The [Search example](progress-workloads.md#preview-the-first-local-search-match)
+features the first local result under the query and keeps the explicit
+Trakt action separate from local filtering.
 The XML does not invoke the Python rehearsal or send a query.
 
 On CPython 3.12, parse the in-memory XML bytes with ElementTree.fromstring

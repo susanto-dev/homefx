@@ -1185,3 +1185,18 @@ comparisons while reducing panel builds from seven to one. A later
 callback cannot restore a previously invalid series to gain approval. A new earlier gap during the final check
 blocked the source reader and the recording. The indexed version
 still depends on the reader replacing the index after each change.
+
+## Preview the first local Search match
+
+The [static Search layout](../tests/test_skin_home.py) keeps the query
+above the first local match. Switching to Series replaces the movie
+with the episode, remaining time and synopsis shown on Home. The
+separate Trakt explanation stays visible. The XML has no actions or
+readers and still has 17 focus stops across four tabs.
+
+Against `9dbd123`, controls rose from 81 to 87. Across 501 alternating
+in-memory ElementTree parses per revision on CPython 3.12, median CPU
+time rose from 0.561 to 0.597 ms. Median traced peak over five parses
+with garbage collection before each rose from 243,519 to 258,035 bytes.
+These costs exclude drawing and font metrics. Check that both lines
+beside the filters fit on Kodi before accepting the layout.
