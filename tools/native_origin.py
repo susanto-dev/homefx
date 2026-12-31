@@ -17,26 +17,39 @@ def _reference(value):
     return type(value) is str and _REFERENCE.fullmatch(value) is not None
 
 
-def _rows(result):
+def _items(result):
     if type(result) is not dict or type(result.get('items')) is not list or len(result['items']) > 50:
         raise ValueError
+    return result['items']
+
+
+def _fields(row):
+    """Read only exact scalar types so equal-looking replacements cannot pass."""
+    if type(row) is not dict or row.get('playable') is not False:
+        raise ValueError
+    ref, kind, number = row['item_ref'], row['kind'], row['trakt_id']
+    if type(ref) is not str or type(kind) is not str or not _integer(number, 1):
+        raise ValueError
+    if 'id' in row and (type(row['id']) is not str or row['id'] != f'trakt:{kind}:{number}'):
+        raise ValueError
+    if kind == 'episode':
+        show = row['show_trakt_id']
+        if (type(show) is not int or type(row['season']) is not int or type(row['episode']) is not int
+                or 'show_id' in row and (type(row['show_id']) is not int or row['show_id'] != show)):
+            raise ValueError
+    return ref, kind, number
+
+
+def _rows(result):
     refs, titles, episodes, rows = set(), set(), set(), []
-    for row in result['items']:
-        if type(row) is not dict or row.get('playable') is not False:
-            raise ValueError
-        ref, kind, number = row['item_ref'], row['kind'], row['trakt_id']
-        if not _reference(ref) or type(kind) is not str or not _integer(number, 1):
-            raise ValueError
-        if ref in refs or (kind, number) in titles:
+    for row in _items(result):
+        ref, kind, number = _fields(row)
+        if not _reference(ref) or ref in refs or (kind, number) in titles:
             raise ValueError
         refs.add(ref)
         titles.add((kind, number))
-        if 'id' in row and (type(row['id']) is not str or row['id'] != f'trakt:{kind}:{number}'):
-            raise ValueError
         if kind == 'episode':
             show = row['show_trakt_id']
-            if 'show_id' in row and (not _integer(row['show_id'], 1) or row['show_id'] != show):
-                raise ValueError
             identity = dict(kind=kind, show_trakt_id=show, season=row['season'], episode=row['episode'])
         else:
             identity = dict(kind=kind, trakt_id=number)
@@ -50,6 +63,25 @@ def _rows(result):
     return rows
 
 
+def _unchanged(result, rows):
+    """Exact ordered equality preserves validated IDs, ranges and uniqueness.
+
+    Compare every row again after each guard. Keep progress and display
+    changes independent of identity, without rebuilding three indexes.
+    """
+    items = _items(result)
+    if len(items) != len(rows):
+        return False
+    for row, (previous_ref, previous_number, identity) in zip(items, rows):
+        ref, kind, number = _fields(row)
+        if ref != previous_ref or number != previous_number or kind != identity['kind']:
+            return False
+        if kind == 'episode' and (row['show_trakt_id'] != identity['show_trakt_id']
+                                  or row['season'] != identity['season'] or row['episode'] != identity['episode']):
+            return False
+    return True
+
+
 class ContinueOrigin:
     """Keep private feed references and identity, never the original display position."""
 
@@ -60,7 +92,7 @@ class ContinueOrigin:
             rows = _rows(result)
             item = rows[index]
             guard = result['guard']
-            if guard() is not None or result['guard'] is not guard or rows != _rows(result):
+            if guard() is not None or result['guard'] is not guard or not _unchanged(result, rows):
                 raise ValueError
         except Exception:  # noqa: BLE001 - never expose private view or guard details
             raise ValueError('invalid_continue_origin') from None
@@ -94,9 +126,9 @@ class ContinueOrigin:
                 # The view checks can also pump shutdown or a profile switch.
                 # Reject changed rows before a second ownership probe could
                 # undo a reorder. This bounded check cannot lock both stores.
-                if result['guard'] is not guard or rows != _rows(result) or final_check() is not True:
+                if result['guard'] is not guard or not _unchanged(result, rows) or final_check() is not True:
                     return None
-            if result['guard'] is guard and rows == _rows(result):
+            if result['guard'] is guard and _unchanged(result, rows):
                 return index
         except Exception:  # noqa: BLE001 - missing item, invalid view or failed guard
             return None
