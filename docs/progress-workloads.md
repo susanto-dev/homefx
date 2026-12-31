@@ -1153,3 +1153,34 @@ polls read no position. After both tagged callbacks arrived, 95
 measured seconds of play led to one Next offer. An undelivered pause
 alone cannot confirm a stop or add time. Disordered polls and an
 ambiguous queue still prevent completion credit.
+
+## Decorate a My List preview
+
+After Find or an explicit title choice, [My List](../tests/test_skin_list_artwork.py)
+can use the same Display allowance as Home and Search. Focus alone
+reads no artwork. Only the latest queued view may spend its allowance.
+On page two, a five-card strip with three remaining captions and a
+limit of two read the focused series first and a movie second. Both
+had ID 21. The pass used 12 profile probes and no further Find scans
+or preview reads. Captions alone used four probes and zero swatches.
+These are synthetic colors. Device decoding and artwork rights remain open.
+
+## Change titles on the restored page
+
+In the [page 100 rehearsal](../tests/test_widget_browse_returned_page.py),
+the stopped movie moved from slot 20 to slot one among 2,000 titles.
+Refreshing took 20 membership reads. Explicit browsing could then
+choose a show with the same numeric ID, return to the original movie
+with its 75-second stop or resume another movie at 143 seconds. Those
+choices added no membership reads. The default still restores only the
+original movie. Losing that movie from the page cancels the return.
+
+## Recheck Next after confirmation
+
+[Home and Search](../tests/test_skin_next_recheck.py) show the viewer
+one confirmation panel. Later checks before the recording still
+read the series and verify the same episode pair. With 5,000 mutable
+episodes the path kept seven fresh reads and reduced full series
+comparisons from 18 to 12. A new earlier gap during the final check
+blocked the source reader and the recording. The indexed version
+still depends on the reader replacing the index after each change.
