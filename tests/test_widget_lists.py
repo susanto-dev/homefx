@@ -10,10 +10,11 @@ from widget_fixtures import WidgetDirectoryFixture
 from tools.episode_origin import EpisodeOrigin
 from tools.list_origin import ListOrigin
 from tools.list_recovery import ListChange, ListRef, Membership, WATCHLIST
-from tools.widget_lists import WidgetLists
+from tools.widget_lists import WidgetLists, check_saved_list
 from tools.widget_source import WidgetSource
 from tools.widget_target import WidgetTarget
 from resources.lib.trakt_actions import ActionResult
+from resources.lib.trakt_client import Response
 
 
 OWN = ListRef(9, 'me', 'My $INFO[fixture]', True)
@@ -51,6 +52,100 @@ class WidgetListTests(WidgetDirectoryFixture, TestCase):
 
     def prompt(self, operation='add'):
         return self.actions.prompt(operation, pick=self.pick, confirm=self.confirm)
+
+    def lose_removal(self):
+        self.generation = self.store.snapshot().generation
+        self.actions = self.open_movie(paged=True)
+        [destination] = self.reopen().lists()
+        self.lists.return_value = [destination]
+        self.read.return_value = Membership(self.generation, destination, 10, True, True, 'movie')
+        self.record.side_effect = TimeoutError()
+        self.assertEqual(self.prompt('remove'), 'pending')
+        self.calls.clear()
+
+    def check_folder(self, ref=None):
+        source = WidgetSource(self.generation, lambda: self.abort, lambda: self.generation,
+                              account='synthetic-a')
+        return check_saved_list(self.folder, source, ref or self.ref,
+                                session=self.reopen()._session, preferences=self.preferences)
+
+    def test_folder_can_reconcile_removal_when_no_tile_survives_restart(self):
+        self.items.pop()  # Removing the only movie leaves no selectable title.
+        self.lose_removal()
+        self.items.clear()
+        self.assertEqual(self.check_folder(), 'observed')
+        self.assertEqual(len(self.calls), 4)
+        self.calls.clear()
+        self.assertEqual(self.check_folder(), 'idle')
+        self.assertEqual(self.calls, [])
+        self.confirm.assert_called_once()
+        self.record.assert_called_once()
+
+    def test_readback_exhausts_pages_and_distinguishes_a_show_with_the_movie_id(self):
+        self.lose_removal()
+        movie, show = self.items
+        show['show']['ids']['trakt'] = 10
+        last = Response(503)
+
+        def pages(path):
+            if '/items?' in path:
+                if 'page=1&' in path:
+                    return Response(200, {'X-Pagination-Page-Count': '2'}, [show])
+                return last
+
+        self.intercept = pages
+        self.assertEqual(self.check_folder(), 'pending')
+        last = Response(200, {'X-Pagination-Page-Count': '2'}, [movie])
+        self.assertEqual(self.check_folder(), 'unchanged')
+        last = Response(200, {'X-Pagination-Page-Count': '2'}, [show])
+        self.assertEqual(self.check_folder(), 'pending')  # Duplicate show invalidates the read.
+        last = Response(200, {'X-Pagination-Page-Count': '2'},
+                        [dict(type='movie', movie=dict(ids=dict(trakt=11), title='Other'))])
+        self.assertEqual(self.check_folder(), 'observed')
+        self.assertEqual(len(self.calls), 4 * 5)
+        self.record.assert_called_once()
+
+    def test_folder_readback_needs_the_saved_destination_and_current_ownership(self):
+        self.lose_removal()
+        self.items.clear()
+        self.assertEqual(self.check_folder('0' * 64), 'pending')
+        self.assertEqual(self.calls, [])
+        self.intercept = lambda _: Response(200, body={'user': {'ids': {'uuid': 'synthetic-b'}}})
+        self.assertEqual(self.check_folder(), 'pending')
+        self.assertEqual(self.calls, ['/users/settings'])
+
+        def liked_only(path):
+            if path.startswith('/users/me/lists?'):
+                return Response(200, body=[])
+            if path.startswith('/users/likes/lists?'):
+                return Response(200, body=[dict(list=dict(ids=dict(trakt=1), name='Other',
+                                                          user=dict(ids=dict(slug='owner'))))])
+
+        self.intercept = liked_only
+        self.assertEqual(self.check_folder(), 'pending')
+        self.assertEqual(len(self.calls), 4)
+        self.assertFalse(any('/items?' in path for path in self.calls))
+        self.intercept = lambda _: None
+        self.assertEqual(self.check_folder(), 'observed')
+        self.record.assert_called_once()
+
+    def test_deselection_during_readback_preserves_the_journal_until_reselected(self):
+        self.lose_removal()
+        self.items.clear()
+
+        def withdraw(path):
+            if '/items?' in path:
+                self.preferences.save('synthetic-a', [])
+
+        self.intercept = withdraw
+        self.assertEqual(self.check_folder(), 'stale')
+        self.calls.clear()
+        self.assertEqual(self.check_folder(), 'pending')
+        self.assertEqual(self.calls, [])
+        self.intercept = lambda _: None
+        self.reopen().select_lists(['trakt-list:1'])
+        self.assertEqual(self.check_folder(), 'observed')
+        self.record.assert_called_once()
 
     def test_selected_list_never_grants_write_access_or_appears_as_an_implicit_destination(self):
         self.assertEqual(self.prompt(), 'confirmed')
