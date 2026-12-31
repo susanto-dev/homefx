@@ -217,6 +217,43 @@ keeps all 17 focus stops. [Finish checking](progress-workloads.md#finish-the-rem
 avoids a second local read. The 41-item score and critical path hold
 pending device timing, rendering and account checks.
 
+### Find a saved list for a shared title
+
+When a Search result belongs to more than ten visible saved pins,
+[filter by list name or creator](../tests/test_skin_saved_pin_filter.py)
+before choosing a pin. Even one match requires an explicit choice.
+Finding the last of 100 mixed lists took one membership scan and one
+Video list read. The original card regained focus on Back. With 75
+series-only pins, only 25 lists needed membership checks for a movie.
+Cancelling after narrowing by creator made no Video request.
+
+For a list known by name but last in the ordering, checking groups
+sequentially took 20 replies and ten scans. Filtering and selecting
+took two replies and one scan. Across 21 synthetic trials after two
+warmups, median chooser CPU time fell from 18.08 to 2.05 ms, excluding
+typing and Video reads. A viewer who already knew the position needed
+two replies either way.
+
+### Recover a failed season read
+
+A [failed season lookup](../tests/test_widget_season_recovery.py)
+on the returned movie page gives one explanation tied to that return.
+A transport failure preserved movie focus. Reopening the season
+explicitly took three reads and no further page fetch. A rate limit
+did not prompt an account check or retry. During refresh, local account
+state distinguished waiting from reconnecting or reopening the view.
+
+### Exchange two Home rows
+
+In Settings, select a pin, go to the other row and choose Swap.
+Review both labels and their new positions before Apply. Save remains
+separate. In the [100-pin rehearsal](../tests/test_skin_order_swap.py),
+exchanging the ends of a 99-row visible selection took five dialog
+replies instead of seven. With five rows visible, the exchange took
+four replies. Both versions read two sets of headers and no title
+previews. After reopening, hidden pins and all intervening rows
+retained their slots. Counts exclude movement within a prompt.
+
 ### Open a season after a saved movie
 
 The [page two rehearsal](../tests/test_widget_returned_show.py) took
