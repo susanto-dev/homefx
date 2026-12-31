@@ -9,8 +9,8 @@ from tools.skin_saved_stop import save_stop
 from tools.skin_remote import HomeRemote
 from tools.skin_resume import observe_landing
 from tools.skin_search_remote import SearchRemote
-from tools.skin_source import SkinSource, _GroupPrompt
-from tools.skin_source_picker import source_picker
+from tools.skin_source import SkinSource, _GroupPrompt, _LoadingPicker
+from tools.skin_source_picker import _GROUPS, source_picker
 from tools.skin_startup import choose_startup
 from tools.skin_subtitles import SubtitleView, search_subtitles, select_subtitle, set_subtitle_visibility
 
@@ -26,7 +26,8 @@ class TabVideo:
         raise TypeError('noncopyable_video')
 
     def request(self, panel, *, requested, prompt, local=None, supplied=None, cloud=None, scope=None,
-                group_prompt=None, position=None, duration=None, compact=False, retry_failed=False):
+                group_prompt=None, position=None, duration=None, compact=False, retry_failed=False,
+                show_loading=None):
         """Read all groups by default. Supply a scope or ask for one before reading.
 
         group_prompt receives labels and returns a zero-based index or
@@ -34,6 +35,9 @@ class TabVideo:
         With compact=True, more than ten choices require a range first.
         With retry_failed=True, ('retry', index) checks one failed group
         again. The fresh picker still requires a separate source choice.
+        show_loading(message) runs before each configured group, outside
+        reader timing. Signal Back through the existing cancellation probe.
+        A running reader must finish before another update can be shown.
         Supply both synthetic timer readers for this local dispatch or neither.
         """
         if requested is not True:
@@ -42,6 +46,8 @@ class TabVideo:
         if self._tabs._busy:
             return 'busy', None
         if type(remote) not in (HomeRemote, SearchRemote) or not callable(prompt):
+            return 'invalid', None
+        if show_loading is not None and not callable(show_loading):
             return 'invalid', None
         if type(compact) is not bool or type(retry_failed) is not bool:
             return 'invalid', None
@@ -58,11 +64,22 @@ class TabVideo:
             answer = prompt(menu)
             return answer if self._tabs.active is remote and remote.panel is panel else -1
 
+        readers = dict(local=local, supplied=supplied, cloud=cloud)
+
+        def loading(origin, retry):
+            if self._tabs.active is not remote or remote.panel is not panel:
+                return False
+            if callable(readers[origin]):
+                action = 'Retrying' if retry else 'Checking'
+                show_loading(f'{action} {_GROUPS[origin]}…')
+            return self._tabs.active is remote and remote.panel is panel
+
         self._tabs._busy = True
         try:
-            readers = dict(local=local, supplied=supplied, cloud=cloud)
             groups = tuple(name for name, reader in readers.items() if retry_failed and callable(reader))
             picker = source_picker(self._source, show, compact=compact, retry_groups=groups)
+            if show_loading is not None:
+                picker = _LoadingPicker(picker, loading)
             status = remote.request_sources(panel, self._source, requested=True, scope=scope,
                                             picker=picker, **readers)
             if status != 'accepted':

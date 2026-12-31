@@ -151,7 +151,7 @@ class SourceDiscovery(SourceHandoff):
 
     def choose(self, identity, *, local, supplied, cloud, picker, local_only=False, scope=None,
                confirm=None, confirm_cloud=None, search=None, reviewed=False, configured=False, enabled=False,
-               before_picker=None, view_current=None, local_origin=None):
+               before_picker=None, view_current=None, local_origin=None, before_group=None):
         if not self._menu.acquire(blocking=False):
             return 'busy', None
         try:
@@ -172,6 +172,7 @@ class SourceDiscovery(SourceHandoff):
             title = _title(identity)
             if (title is None or type(local_only) is not bool or not callable(picker)
                     or local_origin is not None and self._tagged is None
+                    or before_group is not None and not callable(before_group)
                     or before_picker is not None and not callable(before_picker)
                     or view_current is not None and not callable(view_current)):
                 return 'invalid', None
@@ -189,6 +190,20 @@ class SourceDiscovery(SourceHandoff):
             for origin, reader in readers.items():
                 if scope is not None and origin != scope:
                     continue
+                if before_group is not None:
+                    # Keep progress outside both reader timestamps. An update
+                    # can pump shutdown or withdraw an earlier observation.
+                    blocked = self._blocked()
+                    if blocked is not None:
+                        return blocked.value, None
+                    try:
+                        if self._observe(before_group, origin) is not True:
+                            return 'cancelled', None
+                    except Exception:
+                        return 'unavailable', None
+                    blocked = self._blocked()
+                    if blocked is not None:
+                        return blocked.value, None
                 snapshots[origin] = self._read(origin, reader, title, identity,
                                                view_current=view_current if self._tagged is not None else None)
                 blocked = self._blocked()
