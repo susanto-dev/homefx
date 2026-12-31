@@ -54,13 +54,18 @@ class SkinTabs:
         return self._active
 
     def press(self, key, *, fixture=None, prompt=None):
-        if type(key) is not str or key not in ('left', 'right', 'down', 'up', 'select', 'back', 'jump'):
+        if type(key) is not str or key not in ('left', 'right', 'down', 'up', 'select', 'back', 'jump', 'title'):
             raise PlaylistError('invalid_key')
         if self._busy:
             return TabView('busy', self._control)
         self._strip = None
         self._busy = True
         try:
+            if key == 'title':
+                # Home and Search open details. My List only moves focus.
+                if self._active is None or not callable(prompt):
+                    return TabView('invalid', self._control)
+                return self._active.pick_title(prompt)
             if key == 'jump':
                 return self._jump(prompt)
             if self._active is not None:
