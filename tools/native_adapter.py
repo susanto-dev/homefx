@@ -180,24 +180,32 @@ class RecordingAdapter:
         return dispatch.callbacks.status() if dispatch is not None else None
 
     @staticmethod
-    def _capture_seek(selection):
+    def _capture_seek(dispatch):
         # A seek has no measured position. Reserve the next timer pair at
         # capture, even if delivery is delayed or the viewer scrubs again.
         marker = _Seek()
+        selection = dispatch.selection
+
+        def eligible():
+            # The capture handle shares the selection lock. A queued AV
+            # start establishes ordering only. The sampler still requires
+            # a delivered start before reading the recorder.
+            state = selection._selected._events._state
+            return (not selection._terminal_captured and not selection._finished
+                    and (state in ('playing', 'paused') or state == 'waiting' and dispatch.callbacks._startup.pending > 0)
+                    and selection._check_recording())
+
         with selection._lock:
             # A snapshot's owner probe can capture a seek while holding
             # the observer lock. Record the interruption without polling it.
-            if (selection._terminal_captured or selection._finished
-                    or selection._selected._events._state not in ('playing', 'paused')
-                    or not selection._check_recording()):
+            if not eligible():
                 return lambda: EventResult.STALE
             selection._resume_closed = True
             selection._pending_seek = marker
 
         def deliver():
             with selection._lock:
-                if (marker.delivered or selection._pending_seek is not marker
-                        or selection._terminal_captured or selection._finished):
+                if marker.delivered or selection._pending_seek is not marker or not eligible():
                     return EventResult.STALE
                 marker.delivered = True
                 return EventResult.ACCEPTED
@@ -216,7 +224,7 @@ class RecordingAdapter:
         if dispatch is None or type(name) is not str:
             return lambda: EventResult.INVALID
         if name == 'onPlayBackSeek':
-            return self._capture_seek(dispatch.selection)
+            return self._capture_seek(dispatch)
         event = {'onAVStarted': 'start', 'onPlayBackPaused': 'pause', 'onPlayBackResumed': 'resume'}.get(name)
         if event and at_ns is not None and not _integer(at_ns):
             # A malformed pause cannot disappear between valid timer pairs.

@@ -142,6 +142,41 @@ class AdapterEvidenceTests(unittest.TestCase):
             self.measure(95, 100)
             self.unverified()
 
+    def test_seek_queued_after_start_closes_resume_before_delivery_and_waits_for_landing(self):
+        self.tags = self.choose(self.adapter)
+        start = self.adapter.capture('onAVStarted', origins=self.tags, at_ns=0)
+        seek = self.adapter.capture('onPlayBackSeek', origins=self.tags)
+        self.assertEqual(start(), EventResult.ACCEPTED)
+        self.assertEqual(self.decide(0), ('stale', None))
+        self.read.assert_not_called()
+        self.assertEqual(self.adapter.sample(origins=self.tags, at_ns=NS), EventResult.STALE)
+        self.position.assert_not_called()
+        self.assertEqual(seek(), EventResult.ACCEPTED)
+        self.assertEqual(self.decide(0), ('stale', None))
+        self.measure(70, 10)
+        self.event('onPlayBackStopped')
+        self.assertEqual(self.session.current.stopped_bookmark()['position'], 70)
+
+    def test_seek_delivered_ahead_of_queued_start_cannot_supply_av_evidence(self):
+        self.tags = self.choose(self.adapter)
+        start = self.adapter.capture('onAVStarted', origins=self.tags, at_ns=0)
+        self.event('onPlayBackSeek')
+        self.assertEqual(self.adapter.sample(origins=self.tags, at_ns=NS), EventResult.STALE)
+        self.position.assert_not_called()
+        self.assertEqual(start(), EventResult.ACCEPTED)
+        self.assertEqual(self.decide(0), ('stale', None))
+        self.read.assert_not_called()
+        self.measure(10, 2)
+        self.event('onPlayBackStopped')
+        self.assertEqual(self.session.current.stopped_bookmark()['position'], 10)
+
+    def test_seek_captured_before_any_start_cannot_cancel_later_resume(self):
+        self.tags = self.choose(self.adapter)
+        early = self.adapter.capture('onPlayBackSeek', origins=self.tags)
+        self.event('onAVStarted', 0)
+        self.assertEqual(early(), EventResult.STALE)
+        self.assertEqual(self.decide(0), ('resume', 25))
+
     def test_tagged_forward_seek_excludes_skipped_time_even_after_a_long_gap(self):
         self.start()
         self.measure(0, 0)
