@@ -46,6 +46,42 @@ def _arguments(origin, details):
     return (origin._source,)
 
 
+class ReturnedPage:
+    """One refreshed saved page and the movie that regained focus on it.
+
+    This is an in-memory display, never a persisted locator or a source
+    grant. Request a new recording separately after an explicit selection.
+    """
+
+    def __init__(self, origin, view, index, retained):
+        self._origin, self._view, self._index = origin, view, index
+        self._guard, self._retained = view['guard'], retained
+
+    def __reduce__(self):
+        raise TypeError('private_saved_page')
+
+    def display(self):
+        """Return the guarded page and zero-based focus together, or nothing."""
+        origin = self._origin
+        if (self._view.get('guard') is self._guard
+                and origin.locate(origin._source, self._view, final_check=self._retained) == self._index):
+            return self._view, self._index
+        return None
+
+    def select(self, index, *, requested):
+        """Bind just the restored movie to this page without another list read."""
+        if requested is not True or type(index) is not int or index != self._index or self.display() is None:
+            return None
+        try:
+            selected = ListOrigin(self._origin._source, self._view, index)
+        except ValueError:
+            return None
+        if (selected._item == self._origin._item and selected._page == self._origin._page
+                and self.display() is not None):
+            return selected
+        return None
+
+
 class WidgetLocal:
     """One offline profile and recording fixture. No provider or external readers.
 
@@ -305,6 +341,17 @@ class WidgetLocal:
         # callback can still arrive, but another menu cannot take this slot.
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins)
 
+    def take_list_page(self, read, *, requested, origins=()):
+        """Use widget_list_page to restore the exact page instead of take_focus.
+
+        Return a ReturnedPage only when the same movie remains on that
+        page. Never follow it to another page or issue a second lookup.
+        """
+        if requested is not True or not callable(read):
+            return None
+        tagged = self._menu.local_adapter
+        return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, page=True)
+
     def take_continue_details(self, read, *, requested, origins=()):
         """Instead of take_focus, reopen just the original read-only Continue detail.
 
@@ -341,13 +388,15 @@ class WidgetLocal:
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, details=route)
 
     @staticmethod
-    def _refresh(adapter, read, origins, *, details=None):
+    def _refresh(adapter, read, origins, *, details=None, page=False):
         dispatch = adapter._resolve(origins)
         if dispatch is None or not dispatch.callbacks.terminal_accepted or not adapter._attached(dispatch):
             return None
         session = adapter.session
         origin = session._origin
         if origin is None or session._pending is not None:
+            return None
+        if page and (type(origin) is not ListOrigin or origin._page is None):
             return None
         if details is not None and (type(origin) is not details
                                     or details is ListOrigin and origin._page is not None):
@@ -368,6 +417,8 @@ class WidgetLocal:
             # Spend the return without exposing private fixture errors.
             result = None
         index = adapter.return_index(source, result, origins=origins)
+        if page and index is not None:
+            return ReturnedPage(origin, result, index, retained)
         if details:
             # The adapter checks both views and the exact item reference,
             # title and episode coordinates under the same return reservation.
