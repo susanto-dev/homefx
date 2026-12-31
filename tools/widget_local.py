@@ -63,10 +63,10 @@ class ReturnedFolder:
         self._lock = Lock()
         self._route = origin._source
         self._choices = None
-        if type(origin) is ListOrigin and origin._page is None:
-            self._choices = SavedListChoices(self._route, view)
-            self._rows = self._choices._snapshot[2]
-            self._same = self._choices._same
+        if type(origin) is ListOrigin:
+            choices = self._choices = SavedListChoices(self._route, view)
+            page, _, self._rows = choices._snapshot
+            self._same = lambda: origin._page == page and choices._same()
         elif type(origin) is ContinueOrigin:
             self._rows = rows = _continue_rows(view)
             self._same = lambda: _same_continue(view, rows)
@@ -422,16 +422,19 @@ class WidgetLocal:
         tagged = self._menu.local_adapter
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, folder=ReturnedFolder)
 
-    def take_list_page(self, read, *, requested, origins=()):
+    def take_list_page(self, read, *, requested, origins=(), browse=False):
         """Use widget_list_page to restore the exact page instead of take_focus.
 
-        Return a ReturnedPage only when the same movie remains on that
-        page. Never follow it to another page or issue a second lookup.
+        The stopped movie must still be on this page. By default only
+        that movie can be reopened. With browse=True return a guarded
+        folder for explicit choices among the same page's movies and
+        whole shows. Never follow a title or issue a second lookup.
         """
-        if requested is not True or not callable(read):
+        if requested is not True or not callable(read) or type(browse) is not bool:
             return None
         tagged = self._menu.local_adapter
-        return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, folder=ReturnedPage)
+        return tagged._run(None, None, self._refresh, tagged._adapter, read, origins,
+                           folder=ReturnedPage, browse=browse)
 
     def take_continue_details(self, read, *, requested, origins=()):
         """Instead of take_focus, reopen just the original read-only Continue detail.
@@ -507,7 +510,7 @@ class WidgetLocal:
                 state = 'failed'
         return ListResult(state) if current() else None
 
-    def _refresh(self, adapter, read, origins, *, details=None, folder=None):
+    def _refresh(self, adapter, read, origins, *, details=None, folder=None, browse=False):
         dispatch = adapter._resolve(origins)
         if dispatch is None or not dispatch.callbacks.terminal_accepted or not adapter._attached(dispatch):
             return None
@@ -548,7 +551,7 @@ class WidgetLocal:
         index = adapter.return_index(source, result, origins=origins)
         if folder is not None and index is not None:
             try:
-                return folder(origin, result, index, retained)
+                return (ReturnedFolder if browse else folder)(origin, result, index, retained)
             except ValueError:
                 index = None
         if index is None and session._origin is None and retained():
