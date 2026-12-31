@@ -10,6 +10,8 @@ from tools.skin_layout import _digest
 from tools.skin_playlists import Title, _identifier, _scope
 from tools.skin_progress import ProgressSnapshot, _UNAVAILABLE, progress_for
 from tools.skin_restart import SavedHome
+from tools.skin_search_details import SearchPanel, search_panel
+from tools.skin_unified_search import SearchDetails
 
 
 def _pin_revision(home):
@@ -35,8 +37,23 @@ def saved_episode_progress(home, selection, restart, *, episode, home_scope, sna
                            edition, duration, as_of, read_trakt)
 
 
+def saved_search_panel(home, selection, restart, *, list_id, home_scope, snapshot, read_list, grant,
+                       edition, duration, as_of, episode=None, read_trakt=None):
+    """Display a Video stop only with independent evidence from one named saved Home pin.
+
+    Search supplies focus, never list membership. The containing list can have a
+    different title spelling or page order from the search results. As on Home,
+    use only local fixture readers and discard the panel on any navigation.
+    """
+    if not _identifier(list_id) or episode is not None and type(episode) is not EpisodeChoice:
+        return SearchPanel('unavailable')
+    panel = _saved_progress(home, selection, restart, episode, home_scope, snapshot, read_list, grant,
+                            edition, duration, as_of, read_trakt, search_list=list_id)
+    return SearchPanel('unavailable') if panel is _UNAVAILABLE else panel
+
+
 def _saved_progress(home, selection, restart, episode, home_scope, snapshot, read_list, grant,
-                    edition, duration, as_of, read_trakt):
+                    edition, duration, as_of, read_trakt, *, search_list=None):
     """Supply trusted fixture widget_snapshot, widget_list and one explicit local grant.
 
     Supply a pure home_scope flag read independent of the interactive Home
@@ -46,7 +63,8 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
     As in Video, read_trakt is a pure local probe of independent fabricated
     activity for this title. None means absent. Never fetch or refresh here.
     """
-    if (type(home) is not SavedHome or type(selection) is not CardDetails
+    details_type = CardDetails if search_list is None else SearchDetails
+    if (type(home) is not SavedHome or type(selection) is not details_type
             or not _identifier(selection._title_id)
             or type(restart) is not LocalRestart or not _edition(edition) or not _utc(as_of)
             or not callable(snapshot) or not callable(read_list) or not callable(home_scope)
@@ -82,12 +100,19 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
         revision = home._revision
         stamp = _pin_revision(home)
         catalogue = rows._snapshot()
-        window, row, index = selection.return_focus(rows)
-        visible = window.rows[row]
-        title = Title(*visible.cards[index])
+        if search_list is None:
+            window, row, index = selection.return_focus(rows)
+            visible = window.rows[row]
+            title = Title(*visible.cards[index])
+            key, page = visible.list_id, window.page
+            kind = {202: 'movie', 203: 'show'}.get(window.control, 'all')
+            expected = tuple(card[:2] for card in visible.cards)
+        else:
+            title = Title(*selection.card(rows))
+            key, kind = search_list, 'all'
+            page, expected = catalogue._containing_page(key, title)
         if title.kind != ('movie' if episode is None else 'show'):
             return _UNAVAILABLE
-        key = visible.list_id
         header = next(item for item in rows.home() if item.id == key)
         namespace, version, pins = home._store.load()
         if (version != revision or [_digest(namespace, header), True] not in pins
@@ -96,6 +121,7 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
 
         def current():
             return (same_profile() and rows.revision is selection._revision and home._revision == revision
+                    and (search_list is None or selection._retained(rows))
                     and _pin_revision(home) == stamp and catalogue._retains_all(rows._pins)
                     and _grant(grant, identity, generation)['fixture'] == fixture)
 
@@ -104,12 +130,10 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
         ref = _resolve(snapshot, account, key)
         result = read_list(ref)
         guard = result['guard']
-        kind = {202: 'movie', 203: 'show'}.get(window.control, 'all')
-        expected = tuple(card[:2] for card in visible.cards)
 
         def retained():
             return (restart._owns(account, generation) and _resolve(snapshot, account, key) == ref
-                    and current() and tuple(card[:2] for card in _cards(result, kind, window.page)) == expected)
+                    and current() and tuple(card[:2] for card in _cards(result, kind, page)) == expected)
 
         def accessible():
             # A Home probe can disconnect Video without editing the pin.
@@ -152,7 +176,10 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
                 return _UNAVAILABLE
             trakt = activity()
         progress = ProgressSnapshot(account, generation, identity, edition, duration, as_of, local=local, trakt=trakt)
-        view = progress_for(catalogue, title, progress)
+        if search_list is None:
+            view = progress_for(catalogue, title, progress)
+        else:
+            view = search_panel(rows, selection, progress, episode=episode)
         if not authorized() or restart._revision() != stop:
             return _UNAVAILABLE
         if read_trakt is not None and (activity() != trakt or not retained() or restart._revision() != stop):

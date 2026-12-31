@@ -78,6 +78,8 @@ class RemoteSourceTests(TestCase):
 
     def test_back_from_picker_preserves_details_and_does_not_fall_back(self):
         card = self.press('down')
+        below = self.press('down', *(['right'] * 21))
+        self.assertEqual(self.press('up'), card)
         panel = self.press('select').panel
         nested = []
 
@@ -89,6 +91,8 @@ class RemoteSourceTests(TestCase):
         self.assertEqual(nested, [(RemoteView('busy'), 'busy')])
         self.assertEqual(self.source.recorded, ())
         self.assertEqual(self.press('back'), card)
+        self.assertEqual(self.press('down'), below)
+        self.reader.assert_called_once_with(MOVIE)
 
     def test_old_local_stop_cannot_claim_supplied_return(self):
         first = self.press('down')

@@ -666,3 +666,83 @@ Deep-page peak allocation fell 30% for this mix. The saving depends on
 how many series match. First-page and miss allocations rose slightly and
 misses were slower. The [alias check](../tests/test_skin_deep_search.py)
 covers a later name for an earlier title and withdrawal during the read.
+
+### Choose a season and return to a saved title
+
+[Search details](../tests/test_skin_search_info.py) format the selected
+fixture's optional overview and Trakt rating with vote count. Local and
+explicit results keep separate descriptions. Cards do not format the
+description. The panel reuses the same fresh selection read for metadata.
+
+[Saved Video progress](../tests/test_skin_saved_search.py) requires an
+independent match to a saved visible pin, the current mixed list page and
+the exact authorized file. A match on Search page one can belong to page
+two of the list. An episode also requires a current explicit choice.
+Retyping during the check discards the panel.
+
+The [season picker](../tests/test_skin_seasons.py) lets Home and Search
+present 50 seasons and then 24 episode labels in the 1,200-episode case.
+It costs one additional local series read to recheck a selected season.
+A single eligible season skips that menu. Episode and source selection
+remain explicit. Older series snapshots invalidate the choice.
+
+With 100 visible pins, revisiting cards 43 and 26 of the last two Series
+rows from row 98 took two Down presses instead of 69 directional presses
+in the [remote model](../tests/test_skin_remote.py). Each saved page needs
+one preview. A shared visible window needs none. Leaving for Home or
+filters clears the remembered positions.
+
+One paired run of the unified Search benchmark against e2256ff used
+101 timings and five peak samples on 10,000 titles without descriptions.
+Local details and Back still needed three title reads and seven probes.
+Median CPU time rose from 2.050 to 2.128 ms and peak allocation from
+11,280 to 11,872 bytes. The explicit response retained index 15 without
+another scan. Its details and Back rose from 0.068 to 0.074 ms. These
+costs exclude fixture setup, rendering and service latency.
+
+### Move between four tabs
+
+The [offline tab bar](../tools/skin_tabs.py) opens only the chosen section.
+The [integrated checks](../tests/test_skin_tabs.py) use 100 synthetic lists.
+Cycling through all four tabs makes zero profile probes. This Python model
+does not register a Kodi window or change the XML study.
+
+| Starting at Home | Keys | Outcome |
+|---|---|---|
+| Home | Down | Focus the first available card |
+| My List | Right, Down, Down, Select | Preview the focused list before any explicit pin |
+| Search | Right, Right, Down | Enter local text input without scanning a Trakt fixture |
+| Settings | Left, Down, Select | Open the visibility picker with a supplied dialog |
+
+Settings uses the same saved editor as Home. Apply stages a change.
+Save persists the layout separately. Selecting only row 99 of 100 and
+returning to Home needs just one title preview. The Privacy control is a
+navigation placeholder. It performs no account operations.
+
+On [My List](../tools/skin_list_remote.py), use Up and Down for individual
+headers and Left and Right for ten at a time. Preview pages hold up to
+20 titles. Back restores the selected list before leaving the filter.
+Pinning is a separate local edit.
+On 100 lists of 100 titles, reaching the last list from the My List tab,
+previewing and returning took 14 keys with ten Right presses versus 103
+keys with single steps. Header scans fell from 101 to 12 and profile
+checks from 206 to 28. Both routes read one preview. Each header scan
+still reads all accessible summaries and formats up to ten labels.
+
+On [Search](../tools/skin_search_remote.py), Left and Right move among
+cards and pages. Up opens filters. Down from local cards focuses Search
+Trakt. Only Select there reads an explicit fixture. A rehearsal opens the
+second result, chooses a local recording and delivers a stop. The same
+card is restored once. Back and Up restore the earlier local focus.
+The whole journey scans the fixture once. Tab navigation cannot dismiss
+a pending recording. A missing terminal callback remains a device risk.
+
+From a local card, Select opens details in one key with two additional
+local reads and five profile checks. Down, Select, Select opens the first
+explicit Trakt detail in three keys with one fixture scan, nine profile
+checks and no additional local reads. These counts exclude text input.
+
+The current Search panel can explicitly request a verified saved position
+from the same editor. The new panel replaces the old one. Returning to
+the card retires both. Supply query_label for display and keep the raw
+query for keyboard edits only. Neither value is saved.
