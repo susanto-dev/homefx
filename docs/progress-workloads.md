@@ -1071,3 +1071,34 @@ trials per version with a no-op guard, median host CPU time including
 setup fell from 42.92 to 19.44 ms. No library requests were needed
 after loading. Choosing a whole show still requires a separate episode.
 Page-bound returns keep the original page.
+
+## Pause during a subtitle dialog
+
+In the [tagged subtitle rehearsal](../tests/test_native_adapter_subtitle_pause.py)
+a 100-second episode paused ten seconds in. Three scheduled polls
+during the minute-long pause returned busy without reading either
+timer. Cancelling the dialog and watching another 85 measured seconds
+produced one Next offer. The earlier busy poll had invalidated the
+entire observation. Paused time still earns no coverage. A seek,
+an untimed pause, a backwards poll or a resume during a timer read
+left completion unverified. Actual Kodi callback timing remains open.
+
+## Recheck saved progress on Home and Search
+
+A [saved list read](../tests/test_skin_saved_membership_cost.py) now
+builds one ordered identity index for repeated progress checks. On a
+fabricated 2,000-item Home view, one Video read, six access checks and
+two activity probes remained. Across 25 alternating samples, median
+process CPU time fell from 22.12 to 15.42 ms compared with `bf4b40d`.
+Median peak traced memory across five cold samples fell from 316,046
+to 277,341 bytes. These figures exclude device rendering and network
+latency. The index expires with the read.
+
+## Explain a failed Video return
+
+The [return rehearsal](../tests/test_widget_return_notice.py) uses the
+original callback tag to explain a spent return once. An interrupted
+refresh calls for waiting, an expired claim or disconnect needs account
+setup, and a replacement needs a fresh view. Those four cases made
+zero fixture requests. A rate limit at the account check stopped after
+one request. Opening the explanation never retries the original action.

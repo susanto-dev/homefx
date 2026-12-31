@@ -48,6 +48,8 @@ future maintenance and major rework. No release date follows from these figures.
 
 ## Critical path
 
+[Saved progress costs](progress-workloads.md#recheck-saved-progress-on-home-and-search), [return recovery](progress-workloads.md#explain-a-failed-video-return) and [paused polls](progress-workloads.md#pause-during-a-subtitle-dialog) have offline evidence. Device and restart work still determine the estimates.
+
 For each endpoint, add its hours to the longest incoming path. Calculate
 each end of the range separately. Parallel branches finish before their join.
 This model assumes independent capacity and immediate approvals. The hours
@@ -100,7 +102,7 @@ govern S07. The local-only rehearsal can skip D06.
 
 [Earlier validation](progress-workloads.md#validation-through-the-first-roadmap-review)
 and [sprint evidence](#sprint-evidence) separate prior measurements from
-the current estimates. [Automatic Pages verification for #371](https://github.com/susanto-dev/homefx/actions/runs/53031965148)
+the current estimates. [Automatic Pages verification for #372](https://github.com/susanto-dev/homefx/actions/runs/53034989588)
 matched 466 public files and 63,407,656 bytes. The dependency graph
 included all 37 local pins and another filelock version. Private alerts
 remained inaccessible.

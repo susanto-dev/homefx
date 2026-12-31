@@ -12,6 +12,7 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| B04, S01 | Check [saved progress](progress-workloads.md#recheck-saved-progress-on-home-and-search) on large lists and [return messages](progress-workloads.md#explain-a-failed-video-return) after an interrupted refresh. |
 | S01, S03, B07 | Check [Settings columns](progress-workloads.md#read-settings-and-choose-a-home-title) at TV distance. Count remote presses for [Display](progress-workloads.md#review-rows-and-artwork-together) and [title choice](progress-workloads.md#choose-a-title-across-tabs) on Home, My List and [Search](progress-workloads.md#open-a-visible-search-result). |
 | B02, P06 | Check [season selection](progress-workloads.md#recheck-a-restored-season), [native Next](progress-workloads.md#recheck-the-native-next-offer), [page return](progress-workloads.md#reuse-a-restored-video-page) after list moves and corrections during [indexed Next](progress-workloads.md#reuse-an-episode-index-for-saved-next) and between [Next prompts](progress-workloads.md#choose-a-source-for-next). |
 | S06, B07 | Compare [typing](progress-workloads.md#narrow-a-local-title-search), [artwork limits](progress-workloads.md#choose-how-much-artwork-to-load) and [deep paging](progress-workloads.md#browse-a-local-query) on lower-memory devices. |
@@ -21,7 +22,7 @@ replies, and source requests separately from local work.
 | B07, S06 | Time [mixed paging](progress-workloads.md#page-through-a-mixed-list) and [details and Back](progress-workloads.md#return-from-local-title-details) on the first and last pages. Withdraw an alias before return. |
 | S04, S07, P01 | Check [title choice](progress-workloads.md#choose-a-visible-title-without-typing), [Find and retry cancellation](progress-workloads.md#open-a-match-and-retry-one-reader) and [compact source focus](progress-workloads.md#remote-list-and-source-choices). |
 | B04, Q04, P03 | Compare [Continue](progress-workloads.md#return-to-one-continue-detail) and [movie detail](progress-workloads.md#return-to-a-saved-movie-detail) after reorder. Verify item, callback and timer identity. |
-| P04, S07 | Compare [compact subtitle choices](progress-workloads.md#choose-a-native-subtitle-range) on early and late matches. Check focus and actual track identity after resume. |
+| P04, S07 | Compare [compact subtitle choices](progress-workloads.md#choose-a-native-subtitle-range) on early and late matches. Check focus, track identity and [paused timer polls](progress-workloads.md#pause-during-a-subtitle-dialog) after resume. |
 | P05, P06 | Check [rewind coverage](progress-workloads.md#restart-a-recording-from-zero), one reporter, corrected history and [separate completions](progress-workloads.md#complete-the-chosen-successor) across Search and Home. Confirm the next offer leaves sources closed. Real reporting requires separate approval. |
 
 Follow [product boundaries](decisions.md#2026-12-29--product-and-distribution-boundaries)
