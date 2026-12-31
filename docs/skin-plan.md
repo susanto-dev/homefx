@@ -508,13 +508,11 @@ Video and compare rendering and navigation on Kodi before acceptance.
 
 ## Choose visible lists
 
-Use Settings to choose what appears on Home. A viewer with 100 pins
-can start a fresh selection, pick two and save once. No need to hide
-98 lists individually. The [offline editor](../tests/test_skin_visibility.py)
-keeps the original order and the other pins. Select all to show them
-again, select none to clear Home, or cancel to discard the selection.
-A choice is staged until the viewer saves it. It changes no Trakt list.
-Only Settings needs the full list of pins, creators and visibility labels.
+In [Settings](../tests/test_skin_visibility.py), start with none and
+pick two of 100 pins, show all or cancel. To preserve hidden exceptions,
+[narrow the checked rows](remote-journeys.md#narrow-home-without-restoring-hidden-lists).
+Order and pins survive visibility changes. Save separately. This changes
+only the local layout. Settings shows all pins, creators and visibility.
 
 ### Remote shortcuts
 

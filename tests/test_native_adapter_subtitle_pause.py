@@ -1,5 +1,6 @@
-"""A periodic poll can meet a timed pause inside a manual subtitle dialog."""
+"""A periodic poll can meet a timed pause during a manual subtitle action."""
 from unittest import TestCase
+from unittest.mock import Mock
 
 import test_native_adapter_evidence as evidence
 from test_native_adapter_evidence import NS
@@ -7,9 +8,9 @@ from tools.native_playback import EventResult
 
 
 class SubtitlePauseTests(TestCase):
-    def start(self):
+    def start(self, **options):
         case = evidence.AdapterEvidenceTests()
-        case.setUp()
+        case.setUp(**options)
         case.start()
         case.measure(0, 0)
         case.measure(10, 10)
@@ -42,6 +43,33 @@ class SubtitlePauseTests(TestCase):
         self.assertEqual(case.offer(), ('duplicate', False))
         case.next_prompt.assert_called_once()
         case.record.assert_called_once()
+
+    def test_poll_during_paused_track_or_visibility_change_preserves_completion(self):
+        for control in ('track', 'visibility'):
+            with self.subTest(control=control):
+                polls = []
+
+                def record(*_):
+                    polls.append(case.adapter.sample(origins=case.tags, at_ns=40 * NS))
+
+                setter = Mock(side_effect=record)
+                case = self.start(read_tracks=lambda: ['en'], record_track=setter, record_visibility=setter)
+                case.event('onPlayBackPaused', 10 * NS)
+                if control == 'track':
+                    result = case.adapter.select_subtitle(lambda _: 0, requested=True, origins=case.tags)
+                    self.assertEqual(result, 'selected')
+                else:
+                    result = case.adapter.set_subtitle_visibility(True, requested=True, origins=case.tags)
+                    self.assertEqual(result, 'recorded')
+                setter.assert_called_once()
+                self.assertEqual(polls, [EventResult.BUSY])
+                case.position.assert_not_called()
+                case.event('onPlayBackResumed', 70 * NS)
+                case.measure(95, 155)
+                case.event('onPlayBackEnded')
+                self.assertEqual(case.offer(), ('watched', True))
+                case.next_prompt.assert_called_once()
+                case.reply.assert_called_once()
 
     def test_paused_time_and_skipped_intervals_never_earn_completion(self):
         for change, options in (

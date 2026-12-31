@@ -71,11 +71,15 @@ def _selected_episode(route, view, index):
     return EpisodeOrigin(route, selected, 0)
 
 
-def _choose_episode(folder, lock, picker, requested):
+def _choose_episode(folder, lock, picker, requested, title_query):
     if requested is not True or not callable(picker) or not lock.acquire(blocking=False):
         return None
     try:
-        return pick_by_number(folder._view, picker, folder._current, folder._select)
+        # The picker checks the entire folder and the displayed projection
+        # after the final reply, still under this reservation. Reuse that
+        # preflight only until the next guard, never across dialogs.
+        return pick_by_number(folder._view, picker, folder._current, folder._select_current,
+                              title_query=title_query)
     except Exception:  # Private fixture or dialog errors are never labels.
         return None
     finally:
@@ -165,8 +169,10 @@ class ReturnedFolder:
 
     def _select(self, index):
         """Keep the parent reserved across a selection and any child read."""
-        if not self._current():
-            return None
+        return self._select_current(index) if self._current() else None
+
+    def _select_current(self, index):
+        """Bind after the reserved preflight, then recheck across the origin guard."""
         if type(self._origin) is EpisodeOrigin:
             selected = _selected_episode(self._route, self._view, index)
         elif self._choices is None:
@@ -179,10 +185,10 @@ class ReturnedFolder:
             return selected
         return None
 
-    def choose_episode(self, picker, *, requested):
-        """Choose an aired episode in groups of ten without moving return focus."""
+    def choose_episode(self, picker, *, requested, title_query=None):
+        """Choose by number or narrow by name within the returned season without moving focus."""
         if type(self._origin) is EpisodeOrigin:
-            return _choose_episode(self, self._lock, picker, requested)
+            return _choose_episode(self, self._lock, picker, requested, title_query)
         return None
 
     def open_season(self, index, season, read, *, requested, episode_filter='all'):
@@ -273,17 +279,18 @@ class _Season:
                 or not self._parent._lock.acquire(blocking=False)):
             return None
         try:
-            return self._select(index)
+            return self._select_current(index) if self._current() else None
         finally:
             self._parent._lock.release()
 
-    def choose_episode(self, picker, *, requested):
-        """Choose an aired episode by number without moving parent focus."""
-        return _choose_episode(self, self._parent._lock, picker, requested)
+    def choose_episode(self, picker, *, requested, title_query=None):
+        """Choose by number or narrow by name in the open season without moving parent focus."""
+        return _choose_episode(self, self._parent._lock, picker, requested, title_query)
 
-    def _select(self, index):
+    def _select_current(self, index):
+        """The caller holds the parent reservation and just checked this season."""
         try:
-            if not self._current() or self._view['items'][index]['release_status'] != 'aired':
+            if self._view['items'][index]['release_status'] != 'aired':
                 return None
             episode = _selected_episode(self._route, self._view, index)
             if (episode._item == self._rows[index] and episode._guard is self._guard and self._current()

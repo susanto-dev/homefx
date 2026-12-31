@@ -220,6 +220,14 @@ class ListRemote:
         """Move within a My List preview without pinning or opening details."""
         return self._run('pick_title', prompt=prompt)
 
+    def filter_preview(self, control):
+        """Switch All, Movies or Shows inside the current My List preview.
+
+        Keep the same list and name query. A hidden title leaves focus
+        unset. An empty destination filter cannot select a different list.
+        """
+        return self._run('filter_preview', control=control)
+
     def _has_header(self, row):
         if self._rows.revision is not self._revision:
             return False
@@ -289,7 +297,7 @@ class ListRemote:
         """From a preview, ask prompt(labels, focus) for a zero-based choice."""
         return self._run('pick_page', prompt=prompt)
 
-    def _run(self, key, preview=None, *, query=None, prompt=None):
+    def _run(self, key, preview=None, *, query=None, prompt=None, control=None):
         if self._busy or self._current is not None:
             return ListView('busy')
         if self._rows is None:
@@ -305,6 +313,11 @@ class ListRemote:
                 return ListView('pinned', self._control)
             if self._revision is not None and self._revision is not self._rows.revision:
                 raise PlaylistError('stale')
+            if key == 'filter_preview':
+                if (self._preview_only or self._display is None or self._control not in (301, 302, 303)
+                        or type(control) is not int or control not in (301, 302, 303)):
+                    return ListView('invalid')
+                return self._filter_preview(control)
             if key == 'pick_title':
                 if (self._preview_only or self._display is None or not self._display.cards
                         or not callable(prompt)):
@@ -462,6 +475,27 @@ class ListRemote:
 
     def _kind(self):
         return {302: 'movie', 303: 'show'}.get(self._control, 'all')
+
+    def _filter_preview(self, control):
+        row = self._entries[self._index]
+        if (control == self._control or control == 302 and not row.movies
+                or control == 303 and not row.shows):
+            if not self._has_header(row):
+                raise PlaylistError('selection_lost')
+            return self._preview_view()
+
+        card = None
+        if self._focus is not None and self._matched is not False:
+            card = self._preview.cards[self._focus]
+        self._control = control
+        self._load_headers()  # Re-anchor by list ID, including after a withdrawal.
+        self._clear_preview()
+        page = 1
+        if card is not None and self._kind() in ('all', card[0]):
+            offset = self._rows._read(lambda source: source._preview_offset(row, self._kind(), card[:2]))
+            page, self._focus = divmod(offset, 20)
+            page += 1
+        return self._load_preview(page)
 
     def _find_title(self, needle):
         row = self._entries[self._index]

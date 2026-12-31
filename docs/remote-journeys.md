@@ -127,3 +127,135 @@ both after confirmed absence and after requesting alternatives. Going
 ahead kept the total at 808 even when each progress prompt advanced the
 fake clock by 30,000. These values test which waits are counted. They
 do not predict service latency.
+
+## Narrow Home without restoring hidden lists
+
+In Display, filter by name or composition. Check the count of matching
+rows already selected. Keep those matches to narrow the draft without
+restoring hidden rows. Replacing the selection with every match remains
+available. Neither operation creates a rule for future pins.
+
+The [100-pin fixture](../tests/test_skin_display_narrow.py) started with
+91 visible lists. Of 25 mixed lists, nine were hidden. Keeping the 16
+checked matches took three replies and seven profile checks. Replacing
+the selection and hiding nine exceptions again took 14 replies and 18
+checks. Each path read two header sets and zero previews. A separate
+Save kept the original order and all 100 pins after restart.
+
+To remove local pins instead, [show hidden pins](../tests/test_skin_unpin_hidden.py)
+before checking individual rows. Finding hidden pins two and 99, selecting
+both and reaching a decision on review took five replies versus 13
+through sequential pages. Review still includes every checked pin even
+when the filter changes. Apply stages removal. Saving left 98 pins,
+the same visible Home rows and all 100 playlists in the catalogue.
+
+## Choose a saved source early
+
+A [saved Video row](../tests/test_widget_discovery_early.py) can offer
+a confirmed personal match while later groups remain unchecked. The
+local movie choice used one reader instead of three. Stop returned
+focus once to the reordered movie. Only the matching delivered callback
+allowed the return.
+
+For an episode, Finish checking read the two remaining groups once and
+kept the original local result. The fake clock showed the first menu at
+three nanoseconds and all reads at 100. This measures accounting only.
+The second menu required an explicit selection. Stop restored episode
+three. The early menu operates within personal sources only.
+
+## Choose an episode by title
+
+From [Home](../tests/test_skin_compact_episodes.py) or a
+[Search result](../tests/test_skin_episode_find.py), narrow the chooser
+to a known aired episode name. A miss opens no substitute. Even a single
+match needs confirmation. Choosing a source remains separate.
+
+In a 5,000-episode season, choosing the last episode by number took four
+menus of five, ten, ten and ten options and five series reads. Searching
+by name took a single confirmation and two reads, excluding typing.
+Cancel used one read. The Search journey used one original Trakt fixture
+lookup. Stop restored the selected result, then Back and Up returned to
+the search action and original local card.
+
+## Move matching Home rows together
+
+In Settings, open Display and Reorder. Choose visible rows, filter by
+name or creator and bring matches to the front. Page through the proposed
+order, then Apply or continue editing. Save separately to persist. Each
+group keeps its previous order. Hidden slots stay fixed in visible mode.
+
+The [100-pin comparison](../tests/test_skin_order_group.py) moved 49
+visible matches while keeping the second pin hidden in place. Moving
+pins individually with direct page jumps used 193 replies and 197 profile
+checks. Grouping took four replies and eight checks. Both paths read
+headers twice and opened zero previews. Counts exclude Save. Reopening
+after Save preserved the order.
+
+## Find a title in a saved Video season
+
+The [saved folder](../tests/test_widget_episode_find.py) supports the same
+name shortcut as Home and Search. Only aired episodes in the open folder
+can match. Confirm by season, number and title. A changed match during
+selection cancels. A miss leaves the folder open.
+
+Episode 500 took three number menus or one title confirmation with zero
+additional data reads for either choice. Refreshing after a recorded stop
+still cost seven reads. Finding an earlier pause by name in that returned
+folder left focus on episode 500 and preserved the parent selection.
+
+## Find inside local Search results
+
+Use Find on a local title card to jump within the active query and media
+filter. Repeat the text to cycle. A miss preserves the card but blocks
+Select. Opening details and returning from a recording preserve a hit.
+Searching Trakt still requires a separate action.
+
+The [1,983-movie comparison](../tests/test_skin_local_find.py) reached
+movie 1,981 in one Find with four profile checks versus 1,980 Right
+presses with 3,960 checks. Find built one reusable title order and
+skipped 99 page searches. Jump by page remains cheaper if the page
+number is known.
+
+For ten lists of 1,000 distinct movies named Night 1 through Night 10000,
+open a fresh local Night query each time. Across 31 trials, finding
+Night 10000 took 4.34 ms median process CPU. Finding Night 2 immediately
+afterward took 0.08 ms. Only an explicit Find needed the full order here.
+These figures exclude opening Search, input and device rendering.
+
+## Change media inside My List
+
+On an open All, Movies or Shows preview, change the media filter without
+leaving the list. Keep the header search and follow the same title by
+type and ID. If the new filter excludes it, start on page one without
+selecting a replacement. An empty destination keeps the original preview.
+Visibility and pins do not change.
+
+In the [100-list trial](../tests/test_skin_list_filter_preview.py),
+movie 999 appeared in slot 18 of page 100 among 2,000 mixed titles.
+Switching to Movies put it in slot 19 of page 50. Reopening and finding
+it again cost eight actions, two preview reads and 20 profile checks.
+Changing the open filter cost one action, one preview read and eight
+checks. Back returned to the same list at position 85.
+
+## Choose from a long season
+
+The [500-episode check](../tests/test_widget_episode_preflight.py)
+validates the folder before the menu, after each reply and after binding
+the episode. The last reply also supplies the check immediately before
+binding. No result carries over to a new dialog or selection.
+
+Across nine paired runs the median CPU time by name fell from
+85.35 to 65.41 ms with three full season checks instead of four.
+Number selection fell from 144.86 to 118.65 ms with five checks instead
+of six. Neither path made an additional library read. These observations
+compare the same fixture on one host and exclude user input.
+
+## Preserve Next during a subtitle change
+
+The [recording player](../tests/test_native_adapter_subtitle_pause.py)
+watched ten seconds, paused for 60 and watched another 85. A timer poll
+during track selection or a visibility change returned busy without a
+position read. Previously that poll discarded the first interval.
+Each journey now retains 95 seconds of evidence and offers Next once.
+The pause contributes nothing. A seek or interrupted reading still
+prevents joining unrelated intervals.

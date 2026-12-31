@@ -19,6 +19,7 @@ class PinPage:
     checked_only: bool = False
     artwork_limit: int | None = None
     home_summary: str = ''
+    checked_matches: int = 0
 
     def __reduce__(self):
         raise TypeError('private_page')
@@ -63,6 +64,8 @@ def edit_display(editor, prompt, artwork_limit):
     'mixed'/'movies_only'/'series_only'/'all'). Empty pins remain under all.
     With a filter and hits, only_matches replaces the checked set, show_matches
     adds the matches and hide_matches subtracts them across all pages.
+    Use keep_matches to narrow the current checks without restoring hidden
+    pins. Preview the resulting count in checked_matches before choosing it.
     'checked_only' reviews just staged rows, 'all_pins' returns to
     the full layout. Both clear the text and composition filters.
     Outside both filters, ('keep_through',
@@ -102,8 +105,9 @@ def edit_display(editor, prompt, artwork_limit):
             filtered = bool(needle) or composition != 'all'
             can_edit_matches = filtered and bool(matches)
             can_trim = not filtered and any(checked for _, _, checked in items)
+            checked_matches = sum(key in chosen for key, _, _ in matches) if filtered else len(chosen)
             reply = prompt(PinPage(items, page, len(matches), len(chosen), can_edit_matches, can_trim, composition,
-                                   checked_only, pending, _home_summary(options, counts, chosen)))
+                                   checked_only, pending, _home_summary(options, counts, chosen), checked_matches))
             pair = type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
             if pair and reply[0] == 'artwork' and artwork_limit is not None:
                 if type(reply[1]) is not int or not 0 <= reply[1] <= 20:
@@ -148,6 +152,8 @@ def edit_display(editor, prompt, artwork_limit):
                 chosen = {key for key, _, _ in options}
             elif can_edit_matches and reply == 'only_matches':
                 chosen = {key for key, _, _ in matches}
+            elif can_edit_matches and reply == 'keep_matches':
+                chosen.intersection_update(key for key, _, _ in matches)
             elif can_edit_matches and reply == 'show_matches':
                 chosen.update(key for key, _, _ in matches)
             elif can_edit_matches and reply == 'hide_matches':

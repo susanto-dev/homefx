@@ -19,11 +19,11 @@ NS = 1_000_000_000
 
 
 class AdapterEvidenceTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self, **options):
         self.owner = Mock(return_value=4)
         self.record = Mock(return_value=None)
         self.position = Mock(return_value=0)
-        self.adapter = self.recorder()
+        self.adapter = self.recorder(**options)
         self.session = self.adapter.session
         self.reply = Mock(return_value='scrobble')
         self.review = CompletionReview(self.session, exclusive=lambda: True, unmodified=lambda *_: True,
@@ -33,10 +33,10 @@ class AdapterEvidenceTests(unittest.TestCase):
         remote = Activity('synthetic-a', 4, EPISODE, 'cut', 100, NOW, 25, True)
         self.read = Mock(return_value=ResumeView('synthetic-a', FIXTURE, 'cut', 100, None, remote))
 
-    def recorder(self):
+    def recorder(self, **options):
         return RecordingAdapter(4, lambda: False, self.owner, record=self.record,
                                 playing_file=lambda: FIXTURE, position=self.position, duration=lambda: 100,
-                                resume_account='synthetic-a')
+                                resume_account='synthetic-a', **options)
 
     def choose(self, adapter):
         self.assertEqual(adapter.session.choose(EPISODE, [source(identity=EPISODE)], lambda _: 0),

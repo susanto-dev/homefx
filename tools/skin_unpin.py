@@ -14,6 +14,7 @@ class UnpinPage:
     matches: int
     selected: int
     reviewing: bool
+    hidden_only: bool = False
 
     def __reduce__(self):
         raise TypeError('private_page')
@@ -26,6 +27,13 @@ def _choose(rows, pins, marker, prompt):
         for row, visible in pins
     )
     chosen = set()
+    hidden_only = False
+    needle = ''
+
+    def filtered():
+        return tuple(item for item in options if (not hidden_only or not item[2])
+                     and needle in item[1].casefold())
+
     matches = options
     page = 1
     return_to = None
@@ -35,7 +43,9 @@ def _choose(rows, pins, marker, prompt):
         if not source.current() or rows.revision is not marker or not source._retains_all(rows._pins):
             return None
         try:
-            reply = prompt(UnpinPage(items, page, len(matches), len(chosen), return_to is not None))
+            reviewing = return_to is not None
+            reply = prompt(UnpinPage(items, page, len(matches), len(chosen), reviewing,
+                                     hidden_only and not reviewing))
         except Exception:
             return None
         if type(reply) is str and reply == 'next' and start + 10 < len(matches):
@@ -49,6 +59,9 @@ def _choose(rows, pins, marker, prompt):
                 return None
             matches, page = return_to
             return_to = None
+        elif type(reply) is str and reply in ('hidden_only', 'all_pins'):
+            hidden_only = reply == 'hidden_only'
+            matches, page = filtered(), 1
         elif _pin_page(reply, len(matches)):
             page = reply[1]
         elif _identifier(reply) and any(item[0] == reply for item in items):
@@ -58,8 +71,7 @@ def _choose(rows, pins, marker, prompt):
             if type(text) is not str or len(text) > 128 or not text.isprintable():
                 return None
             needle = _plain(text.strip()).casefold()
-            matches = tuple(item for item in options if needle in item[1].casefold())
-            page = 1
+            matches, page = filtered(), 1
         elif type(reply) is str and reply == 'review' and chosen:
             return_to = matches, page
             matches = tuple(item for item in options if item[0] in chosen)
@@ -89,6 +101,9 @@ def _stage(rows, prompt):
 def edit_unpin(editor, prompt):
     """Toggle displayed IDs across ('filter', text), 'next' and 'previous'.
 
+    'hidden_only' limits the current filter to hidden pins. 'all_pins'
+    restores visible pins too. Neither changes any checks. Review always
+    includes all selected pins, regardless of the current filter.
     ('page', n) jumps within matches before review. Review stays sequential.
     'review' shows every checked pin in Home order. 'edit' resumes selection.
     'apply' on the last review page stages removal. Back or invalid input

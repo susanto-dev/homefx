@@ -379,6 +379,21 @@ class PlaylistCatalogue:
 
         return self._read(project)
 
+    def _preview_offset(self, row, kind, identity):
+        """Find one exact title in a new My List media filter without projecting pages."""
+        def project():
+            entry = self._rows.get(row.id)
+            if entry is not None and entry[0] is row:
+                index = 0
+                for item in entry[1]:
+                    if kind == 'all' or item.kind == kind:
+                        if (item.kind, item.id) == identity:
+                            return index
+                        index += 1
+            raise PlaylistError('selection_lost')
+
+        return self._read(project)
+
     def _preview_match(self, row, kind, needle, after):
         """Return raw and filtered offsets for the next hit, or () at the end.
 

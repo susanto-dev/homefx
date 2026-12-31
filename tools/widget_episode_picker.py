@@ -24,31 +24,58 @@ def _narrow(selected, picker, limit, label, current):
     return selected
 
 
-def pick_by_number(view, picker, current, select):
+def _match(row, needle):
+    title = row.get('title')
+    if (row.get('title_unknown', False) is False and type(title) is str
+            and 1 <= len(title) <= 256 and title.isprintable() and needle in title.casefold()):
+        return title
+    return None
+
+
+def pick_by_number(view, picker, current, select, *, title_query=None):
     """Show aired numbers in story order, retaining their original folder positions.
 
-    The caller holds the folder reservation. Its current and select checks
-    verify every ordered identity and the original filter. In an unfiltered
-    season, a changed airing status can also shift a displayed range.
+    An optional title_query filters only the open folder. Check every
+    ordered identity, airing and match across dialogs. Titles are labels,
+    never the authority for selecting a row.
     """
+    if title_query is not None and (type(title_query) is not str or len(title_query) > 128
+                                    or not title_query.isprintable() or not title_query.strip()):
+        return None
     if not current():
         return None
+    needle = title_query.strip().casefold() if title_query is not None else None
 
-    def aired():
-        return tuple(row['release_status'] == 'aired' for row in view['items'])
+    def projection():
+        rows = view['items']
+        aired = tuple(row['release_status'] == 'aired' for row in rows)
+        # EpisodeOrigin allows metadata corrections. A renamed hit or
+        # newly matching sibling would change this particular menu.
+        titles = None if needle is None else tuple(
+            _match(row, needle) if aired[i] else None for i, row in enumerate(rows))
+        return aired, titles
 
-    available = aired()
+    snapshot = projection()
+    available, names = snapshot
     options = sorted((row['season'], row['episode'], index)
-                     for index, row in enumerate(view['items']) if available[index])
+                     for index, row in enumerate(view['items'])
+                     if available[index] and (names is None or names[index] is not None))
 
     def retained():
-        return current() and aired() == available
+        return current() and projection() == snapshot
+
+    def label(season, episode, slot):
+        number = f'S{season}E{episode}'
+        if names is None:
+            return number
+        plain = names[slot].replace('[', '(').replace(']', ')').replace('$', '＄')
+        return f'{number} · {plain}'
 
     choices = _narrow(options, picker, 10, _range_label, retained)
     if not choices:
         return None
-    index = picker(tuple(f'S{season}E{episode}' for season, episode, _ in choices))
+    index = picker(tuple(label(*choice) for choice in choices))
     if type(index) is not int or not 0 <= index < len(choices) or not retained():
         return None
     episode = select(choices[index][2])
-    return episode if episode is not None and aired() == available else None
+    return episode if episode is not None and projection() == snapshot else None

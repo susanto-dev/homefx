@@ -37,7 +37,6 @@ class _Coverage:
     started_ns: int | None = None
     paused_ns: int | None = None
     waiting: _WaitingPause | None = None
-    subtitle_dialog: bool = False
     observed: bool = False
     eligible: bool = False
 
@@ -286,10 +285,10 @@ class RecordingAdapter:
                 if coverage.waiting is waiting and _integer(at_ns, waiting.through_ns):
                     waiting.through_ns = at_ns
                     return EventResult.STALE
-        # A subtitle dialog owns the timer reservation. Between verified
+        # A subtitle action owns the timer reservation. Between verified
         # pause and resume there is no playing interval to sample. Defer
         # only ordinary polls before any read, never a seek or failed pair.
-        if (coverage.subtitle_dialog and coverage.eligible and coverage.paused_ns is not None
+        if (selection._subtitle_busy and coverage.eligible and coverage.paused_ns is not None
                 and _integer(at_ns, coverage.paused_ns) and not seek and marker is None
                 and selection._verified_observation('paused')
                 and dispatch.callbacks.sequence == selection._selected._events._sequence):
@@ -512,11 +511,7 @@ class RecordingAdapter:
             if not authorized():
                 vetoed = True
                 return None
-            dispatch.coverage.subtitle_dialog = True
-            try:
-                return dialog(*args)
-            finally:
-                dispatch.coverage.subtitle_dialog = False
+            return dialog(*args)
 
         if origin is not None and not origin.valid():
             return 'stale'
