@@ -23,6 +23,15 @@ This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
 
+### Manual recording controls
+
+[Confirm a position and choose a track](skin-plan.md#confirm-a-starting-point-and-choose-a-track)
+connects S07 to the P04 and P05 recording checks. A second resume prompt
+is needed only for a position that requires media comparison. Manual
+tracks remain separate from subtitle search. The P04, P05 and S07
+estimates still include real landing, timing and playback evidence.
+The dependencies and critical path hold.
+
 ### Details and long searches
 
 [Home and Search](skin-plan.md#reach-a-distant-result) share description

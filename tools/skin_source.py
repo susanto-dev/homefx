@@ -10,6 +10,7 @@ from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
 from tools.skin_unified_search import SearchDetails
 from tools.source_discovery import SourceDiscovery
+from tools.widget_subtitles import TrackRecorder
 
 
 _READ_FILE = FixtureRecorder.getPlayingFile
@@ -23,9 +24,13 @@ def _retained(rows, selection):
 
 
 class SkinSource:
-    """Share the same handoff across selections. Retain the callback at dispatch."""
+    """Share the same handoff across selections. Retain the callback at dispatch.
 
-    def __init__(self, rows, cancelled, *, clock=monotonic_ns):
+    An optional stream fixture belongs to the first accepted local title and
+    file, including replays of that pair. Other recordings have no tracks.
+    """
+
+    def __init__(self, rows, cancelled, *, clock=monotonic_ns, tracks=None):
         if type(rows) is not HomeRows or not callable(cancelled):
             raise PlaylistError('invalid_source')
         self._rows = rows
@@ -33,7 +38,8 @@ class SkinSource:
         self._scope = rows._snapshot()._scope
         self._lock = rows._dialog_lock
         self._return = None
-        self._recorder = FixtureRecorder()
+        self._recorder = FixtureRecorder() if tracks is None else TrackRecorder(tracks)
+        self._track_target = None
         self._media = FixtureRecorder()
         self._check = None
         self._menu = SourceDiscovery(self._scope[1], self._stopped, self._generation, clock=clock,
@@ -62,6 +68,11 @@ class SkinSource:
     @property
     def recorded(self):
         return tuple(self._recorder.items)
+
+    @property
+    def selected_tracks(self):
+        """Zero-based embedded subtitle requests recorded across local attempts."""
+        return tuple(self._recorder.selected) if type(self._recorder) is TrackRecorder else ()
 
     @property
     def local_callbacks(self):
@@ -119,7 +130,7 @@ class SkinSource:
                     and callbacks._selection is session.current is selection
                     and selection._session is owner and owner is not None and owner() is session
                     and self._recorder is session._player is selection._player is recorder
-                    and type(recorder) is FixtureRecorder
+                    and type(recorder) in (FixtureRecorder, TrackRecorder)
                     and getattr_static(recorder, 'getPlayingFile', None) is _READ_FILE
                     and selection._playing_file is session._playing_file is reader
                     and _READ_FILE(recorder) == fixture)
@@ -222,6 +233,9 @@ class SkinSource:
                 supplied=grants.wrap('supplied', supplied), cloud=grants.wrap('cloud', cloud), picker=pick)
             if status == 'accepted':
                 handle = self.media_callbacks if self.media_callbacks is not previous else self.local_callbacks
+                if (handle is self.local_callbacks and type(recorder) is TrackRecorder
+                        and self._track_target is None):
+                    self._track_target = title.copy(), handle._selection._selected._fixture
                 self._return = handle, selection
             return status
         except Exception:

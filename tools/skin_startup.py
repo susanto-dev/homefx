@@ -44,14 +44,15 @@ def _menu(choice, times):
     return StartupMenu(heading, (*rows, 'Start from beginning', 'Cancel'), tuple(comparison))
 
 
-def choose_startup(source, callbacks, *, started_ns, as_of, read, picker):
+def choose_startup(source, callbacks, *, started_ns, as_of, read, picker, confirm=None):
     """Present a separate picker after AV start. Never seek or synthesize a sample.
 
-    Return a row index or -1 for Back. With a media comparison, a resume row
-    additionally requires ('confirm', index) from the same dialog. The native
-    prompt validates that confirmation and rechecks the evidence on acceptance.
+    Return a row index or -1 for Back. For a media comparison, confirm(menu,
+    index) must return True to accept a resume row or False to cancel.
+    A single dialog without this callback must return ('confirm', index)
+    for an explicitly confirmed resume row.
     """
-    if not callable(picker):
+    if not callable(picker) or confirm is not None and not callable(confirm):
         return 'stale', None
 
     def prompt(choice, actions, times):
@@ -66,4 +67,8 @@ def choose_startup(source, callbacks, *, started_ns, as_of, read, picker):
         # Never accept internal action strings from a display.
         return answer if type(answer) is tuple else None
 
-    return resume_local(source, callbacks, started_ns=started_ns, as_of=as_of, read=read, prompt=prompt)
+    def review(choice, times, index):
+        return confirm(_menu(choice, times), index)
+
+    return resume_local(source, callbacks, started_ns=started_ns, as_of=as_of, read=read, prompt=prompt,
+                        confirm=review if confirm is not None else None)

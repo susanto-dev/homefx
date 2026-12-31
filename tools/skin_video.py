@@ -6,15 +6,15 @@ from tools.skin_search_remote import SearchRemote
 from tools.skin_source import SkinSource
 from tools.skin_source_picker import source_picker
 from tools.skin_startup import choose_startup
-from tools.skin_subtitles import SubtitleView, search_subtitles
+from tools.skin_subtitles import SubtitleView, search_subtitles, select_subtitle
 
 
 class TabVideo:
     """One recorder per tab bar. Never infer a callback from a file or title."""
 
-    def __init__(self, tabs, cancelled):
+    def __init__(self, tabs, cancelled, *, tracks=None):
         self._tabs = tabs
-        self._source = SkinSource(tabs._editor.rows, cancelled)
+        self._source = SkinSource(tabs._editor.rows, cancelled, tracks=tracks)
 
     def __reduce__(self):
         raise TypeError('noncopyable_video')
@@ -45,14 +45,20 @@ class TabVideo:
         return (type(remote) in (HomeRemote, SearchRemote) and remote._pending is not None
                 and remote._pending[0] is self._source and remote._pending[1] is handle)
 
-    def startup(self, handle, *, started_ns, as_of, read, picker):
+    def startup(self, handle, *, started_ns, as_of, read, picker, confirm=None):
         if not self._current(handle):
             return 'stale', None
         return choose_startup(self._source, handle, started_ns=started_ns, as_of=as_of,
-                              read=read, picker=picker)
+                              read=read, picker=picker, confirm=confirm)
 
     def landing(self, handle, at_ns):
         return self._current(handle) and observe_landing(self._source, handle, at_ns)
+
+    def track(self, handle, picker, *, requested, preferred=None):
+        """Select one embedded track on the original local recording only."""
+        if not self._current(handle):
+            return SubtitleView('stale')
+        return select_subtitle(self._source, handle, picker, requested=requested, preferred=preferred)
 
     def subtitles(self, handle, dialog, *, requested):
         if not self._current(handle):

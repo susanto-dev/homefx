@@ -219,7 +219,7 @@ to the recorder and file reader captured at dispatch. The same path on a
 replacement recorder cannot establish continuity.
 
 An explicit [subtitle request](../tools/skin_subtitles.py) opens a simulated
-Kodi dialog. Home supplies no service credentials, downloads or tracks.
+Kodi dialog. Home supplies no service credentials or downloads.
 Opening it ends the startup resume prompt opportunity. Back leaves the
 recording alone. Sign-in, quota and throttling outcomes show fixed guidance.
 
@@ -855,3 +855,25 @@ Cancellation recorded nothing. Stop restored Movies page two, ninth card,
 once. Back and Up restored the second local card. There was one local scan
 during typing, one on return and one explicit fixture scan. These are model
 measurements excluding user input time, network, playback and Kodi rendering.
+
+### Confirm a starting point and choose a track
+
+In the [tab rehearsal](../tests/test_skin_video.py), start a fabricated
+local recording and compare editions. For a mismatch the viewer can
+select a resume row and [confirm separately](../tests/test_skin_startup_confirm.py).
+The second prompt shows the selected position, its origin and the
+relative edition and duration evidence. Recheck the card and progress
+before asking and again on acceptance. Matching media, Cancel and Start
+from beginning need no second prompt. A suggestion never issues a seek.
+
+After a separately measured landing, request an [embedded track](../tests/test_skin_tracks.py)
+by index. Numbered language codes distinguish duplicates. Unrecognized
+stream names display as Unknown. A preferred language is only a hint.
+The synthetic tracks belong to the first accepted local title and file.
+A different recording cannot inherit them. A recorded selection does not
+confirm visible subtitles. There is no retry or automatic subtitle search.
+
+Either remote defers focus return while a dialog is open. A delivered
+stop permits one return to the original card after dismissal. Manual
+track choice and subtitle search share the startup reservation, so neither
+can interrupt the resume confirmation. Device behavior remains untested.

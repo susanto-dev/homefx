@@ -19,7 +19,7 @@ class TabVideoTests(TestCase):
         editor = SavedHome(folder.name, PlaylistCatalogue('viewer', 4, [listing], lambda: ('viewer', 4)))
         editor.rows.pin(5)
         self.cancel = Mock(return_value=False)
-        self.tabs = SkinTabs(editor, cancelled=self.cancel)
+        self.tabs = SkinTabs(editor, cancelled=self.cancel, tracks=("en", "fr"))
         self.video = self.tabs.video
         self.card = self.tabs.press('down')
         self.panel = self.tabs.press('select').panel
@@ -93,3 +93,44 @@ class TabVideoTests(TestCase):
         self.assertIsNone(self.request()[1])
         self.reader.assert_not_called()
         self.prompt.assert_not_called()
+
+    def test_stop_during_subtitle_dialog_defers_return_on_both_tabs(self):
+        for origin in ('home', 'search'):
+            card = self.card if origin == 'home' else self.switch()
+            handle = self.start()
+            nested = []
+
+            def stop():
+                handle.callback('onPlayBackStopped')()
+                nested.append(self.video.take_focus(handle))
+                return 'selected'
+
+            self.assertEqual(self.video.subtitles(handle, stop, requested=True).state, 'stale')
+            self.assertEqual(nested, [None])
+            self.assertEqual(self.video.take_focus(handle), card)
+            self.assertIsNone(self.video.take_focus(handle))
+
+    def test_remote_confirmation_then_manual_track_after_landing(self):
+        handle = self.start()
+        view = ProgressSnapshot('viewer', 4, MOVIE, 'other', 6600, NOW, trakt=REMOTE)
+        nested = []
+        picker = Mock(return_value=1)
+
+        def confirm(menu, index):
+            nested.append((index, self.video.track(handle, picker, requested=True).state))
+            return True
+
+        result = self.video.startup(handle, started_ns=0, as_of=NOW, read=lambda: view,
+                                    picker=lambda menu: 0, confirm=confirm)
+        self.assertEqual(result, ('resume', 2400))
+        self.assertEqual(nested, [(0, 'busy')])
+        picker.assert_not_called()
+        handle.sample(2400, 6600)()
+        self.assertTrue(self.video.landing(handle, 1))
+        self.assertEqual(self.video.track(handle, picker, requested=True, preferred='fr').state, 'selected')
+        picker.assert_called_once_with(('1. en', '2. fr (preferred)'))
+        self.assertEqual(self.video._source.selected_tracks, (1,))
+        handle.callback('onPlayBackStopped')()
+        self.assertEqual(self.video.take_focus(handle), self.card)
+        self.assertEqual(self.video.track(handle, picker, requested=True).state, 'stale')
+        picker.assert_called_once()

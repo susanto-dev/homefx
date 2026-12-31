@@ -2,7 +2,7 @@
 
 [63.27% · 41 items · 156–282 h](progress.md)
 
-[Skin 48.89% · 38–74 h](progress.md#details-and-long-searches) · [Critical path 35–64 h](progress.md#critical-path)
+[Skin 48.89% · 38–74 h](progress.md#manual-recording-controls) · [Critical path 35–64 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 

@@ -1,28 +1,31 @@
 """Connect fresh synthetic progress to one recording-only R9C decision at AV start."""
 from tools.direct_selection import _title
 from tools.resume_choice import _utc, recommend
-from tools.resume_prompt import ResumeView
+from tools.resume_prompt import ResumeView, _recordable_view
 from tools.skin_progress import ProgressSnapshot
 from tools.skin_source import SkinSource
 
 
-def resume_local(source, callbacks, *, started_ns, as_of, read, prompt):
+def resume_local(source, callbacks, *, started_ns, as_of, read, prompt, confirm=None):
     """Read the same observation horizon before and after a choice and at landing.
 
     A card's displayed local progress is not a bookmark. Only a measured
     stop on the preceding dispatch can attest that position for this file.
+    With confirm supplied, a media review requires a row index followed
+    by a separate yes/no decision under the same one-shot reservation.
     """
     if type(source) is not SkinSource or not source._lock.acquire(blocking=False):
         return 'stale', None
     try:
-        return _resume(source, callbacks, started_ns, as_of, read, prompt)
+        return _resume(source, callbacks, started_ns, as_of, read, prompt, confirm)
     finally:
         source._lock.release()
 
 
-def _resume(source, callbacks, started_ns, as_of, read, prompt):
+def _resume(source, callbacks, started_ns, as_of, read, prompt, confirm):
     stale = ('stale', None)
-    if not _utc(as_of) or not callable(read) or not callable(prompt):
+    if (not _utc(as_of) or not callable(read) or not callable(prompt)
+            or confirm is not None and not callable(confirm)):
         return stale
     current = source._recording_guard(callbacks)
     if current is None or not current() or callbacks.sequence != 1:
@@ -34,6 +37,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt):
     fixture = selection._selected._fixture
     withdrawn = False
     expected = 1
+    initial = None
 
     def eligible():
         # A capture can precede delivery. Only AV start authorizes the
@@ -44,6 +48,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt):
         return not withdrawn
 
     def fresh():
+        nonlocal initial
         if not eligible():
             return None
         view = read()
@@ -63,13 +68,36 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt):
                 return None
         if not eligible() or _title(view.identity) != identity:
             return None
-        return ResumeView(view.account, fixture, view.edition, view.duration, local.at if local else None,
-                          view.trakt, local.edition if local else None)
+        evidence = ResumeView(view.account, fixture, view.edition, view.duration, local.at if local else None,
+                              view.trakt, local.edition if local else None)
+        if confirm is not None:
+            # ResumeView omits the predecessor's measured offset and duration.
+            if not _recordable_view(evidence):
+                return None
+            if initial is None:
+                initial = evidence, local
+            elif initial != (evidence, local):
+                return None
+        return evidence
 
-    def guarded_prompt(*args):
-        if eligible():
-            return prompt(*args)
-        return None
+    def guarded_prompt(choice, actions, times):
+        nonlocal withdrawn
+        if not eligible():
+            return None
+        answer = prompt(choice, actions, times)
+        if confirm is None or not choice.media or type(answer) is str:
+            return answer
+        if type(answer) is not int or not 0 <= answer < len(choice.options):
+            return None
+        # The picker may pump events or change evidence without changing
+        # any visible label. The native prompt reads again after approval.
+        if fresh() is None:
+            withdrawn = True
+            return None
+        approved = confirm(choice, times, answer)
+        if approved is False:
+            return 'cancel'
+        return ('confirm', answer) if approved is True else None
 
     decision = menu.resume_local(callbacks, started_ns=started_ns, as_of=as_of, read=fresh, prompt=guarded_prompt)
     # A final card veto must also invalidate the pending landing, even
