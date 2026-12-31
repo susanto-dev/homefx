@@ -308,7 +308,7 @@ class SearchRemote:
 
     def _restore_titles(self):
         self._empty_lists = False
-        # Back or Up returns to the same local title. Re-read because a
+        # Return to the same local title. Recheck access because a
         # withdrawal can shift the index or remove the original match.
         page = self._typing.local_page(self._page.page)
         if self._page.cards:
