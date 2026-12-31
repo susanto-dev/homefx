@@ -1,9 +1,9 @@
 """Explicit public playlist previews against one synthetic catalogue, never a URL fetch."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 
 from tools.skin_home import HomeRows
-from tools.skin_playlists import PlaylistError, Title, _identifier
+from tools.skin_playlists import PlaylistError, Summary, Title, _identifier
 from tools.skin_view import _plain
 
 
@@ -16,21 +16,18 @@ class ReferencePreview:
     state: str
     header: str = ''
     cards: tuple[Title, ...] = ()
-
-
     _revision: object = None
-    _list_id: int | None = None
-    _creator: str = ''
+    _row: Summary | None = None
 
     def pin(self, rows):
         """Apply the explicit local action only to the exact previewed snapshot."""
-        if type(rows) is not HomeRows or rows.revision is not self._revision:
+        if type(rows) is not HomeRows or rows.revision is not self._revision or self._row is None:
             raise PlaylistError('stale')
-        summary = rows._read(lambda source: source.get(self._list_id))
-        if summary is None or summary.private or summary.creator != self._creator:
+        summary = rows._read(lambda source: source.get(self._row.id))
+        if summary is None or summary.private or summary.creator != self._row.creator:
             raise PlaylistError('unavailable')
         # pin() also guards against a refresh during its own lookup.
-        rows.pin(self._list_id)
+        rows.pin(self._row.id)
 
 
 def preview_reference(rows, reference, kind='all', *, page=1):
@@ -65,6 +62,9 @@ def preview_reference(rows, reference, kind='all', *, page=1):
         return unavailable
     if items is None or revision is not rows.revision:
         return unavailable
-    header = f'{_plain(row.name)} · {row.creator} · Public'
+    # Retain detached counts and ownership for page navigation. Never expose
+    # the catalogue's own summary through the returned preview.
+    row = replace(row, name=_plain(row.name))
+    header = f'{row.name} · {row.creator} · Public'
     cards = tuple(Title(item.kind, item.id, _plain(item.title)) for item in items)
-    return ReferencePreview('ready' if cards else 'empty', header, cards, revision, list_id, creator)
+    return ReferencePreview('ready' if cards else 'empty', header, cards, revision, row)

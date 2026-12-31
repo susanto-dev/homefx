@@ -28,7 +28,7 @@ class LocalPagePickerTests(TestCase):
             prompt = Mock(side_effect=[4, 9, 9])
             with patch.object(self.catalogue, 'search_titles', wraps=self.catalogue.search_titles) as scan:
                 last = self.remote.pick_page(prompt)
-                scan.assert_called_once_with(' nIGHT ', 'movie', page=500)
+                scan.assert_called_once_with(' nIGHT ', 'movie', page=500, memberships=False)
             calls = prompt.call_args_list
             self.assertEqual([len(c.args[0]) for c in calls], [5, 10, 10])
             self.assertEqual([c.args[0][-1] for c in calls],

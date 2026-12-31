@@ -85,6 +85,8 @@ def _choose(source, callbacks, home, restart, started_ns, as_of, picker, confirm
 
     decision = source._menu._resume(callbacks, started_ns, as_of, fresh, prompt,
                                     provider=False, restart_read=local)
+    if decision[0] in ('resume', 'beginning'):
+        source._resume_media = readers['edition'], readers['duration']
     if not eligible():
         return stale
     if decision[0] in ('resume', 'beginning'):

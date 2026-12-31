@@ -14,7 +14,7 @@ class Artwork:
         raise TypeError('private_artwork')
 
 
-def artwork(cards, index, read, cancelled, current):
+def artwork(cards, index, read, cancelled, current, *, viewport=None):
     """Read the focused card first, then neighbours. Never retain another page.
 
     A fixture yields a small palette index, never a path, URL or image.
@@ -25,6 +25,15 @@ def artwork(cards, index, read, cancelled, current):
             or type(index) is not int or not 0 <= index < len(cards)
             or not all(callable(fn) for fn in (read, cancelled, current))):
         return stale
+    first, end = 0, len(cards)
+    if viewport is not None:
+        if (type(viewport) is not tuple or len(viewport) != 2
+                or any(type(value) is not int for value in viewport)):
+            return stale
+        first, count = viewport
+        if not 1 <= count <= 20 or not 0 <= first <= index < first + count:
+            return stale
+        end = min(end, first + count)
     for card in cards:
         if (type(card) is not tuple or len(card) != 3 or type(card[0]) is not str
                 or card[0] not in ('movie', 'show') or not _identifier(card[1])):
@@ -34,7 +43,7 @@ def artwork(cards, index, read, cancelled, current):
     try:
         if current() is not True:
             return stale
-        for position in sorted(range(len(cards)), key=lambda n: abs(n - index)):
+        for position in sorted(range(first, end), key=lambda n: abs(n - index)):
             key = cards[position][:2]
             if key not in results:
                 stop = cancelled()

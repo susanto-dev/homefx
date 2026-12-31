@@ -198,14 +198,16 @@ class LocalRestart(PrivateCheckpoint):
         except Exception:
             return False
 
-    def _store(self, target, at, position, duration, verified, *, retire=False):
+    def _store(self, target, at, position, duration, verified, *, retire=False, require_empty=False):
         """Commit either recorder's observation under the same monotonic stop policy."""
         key, exact = target
         row = ['v1-retired' if retire else 'v1', *self._owner, exact, at.isoformat(), position, duration]
         row.append(_digest(row))
 
         def commit(owner, data):
-            if owner != self._owner:
+            # The first transaction creates an empty marker before commit.
+            # Never treat another writer's first actual stop as that marker.
+            if owner != self._owner or require_empty and data != ['v1']:
                 return False
             entries, floor = _entries(owner, data, key)
             old = entries.get(key)

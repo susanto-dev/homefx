@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from tools.skin_home import HomeRows
 from tools.skin_list_preview import preview_list
 from tools.skin_playlists import PlaylistError
+from tools.skin_reference import preview_reference
 from tools.skin_view import _plain
 
 
@@ -113,6 +114,7 @@ class ListRemote:
     def _clear(self):
         if self._preview_only:
             self._rows = None
+        self._reference = None
         self._query = ''
         self._revision = None
         self._entries = self._labels = ()
@@ -145,6 +147,10 @@ class ListRemote:
             raise PlaylistError('invalid_query')
         return self._run('find', query=query)
 
+    def open_reference(self, reference):
+        """Explicit synthetic input on the Public filter. Never fetch or save it."""
+        return self._run('reference', query=reference)
+
     def pin(self, preview):
         """Accept only the currently displayed preview, once per explicit choice."""
         return self._run('pin', preview)
@@ -169,6 +175,18 @@ class ListRemote:
                 return ListView('pinned', self._control)
             if self._revision is not None and self._revision is not self._rows.revision:
                 raise PlaylistError('stale')
+            if key == 'reference':
+                if self._preview_only or self._control != 304 or self._entries:
+                    return ListView('invalid')
+                result = preview_reference(self._rows, query)
+                if result.state not in ('ready', 'empty'):
+                    return ListView(result.state, self._control)
+                # Only a validated reference enters this transient session.
+                # Keep its page choices separate from ordinary header browsing.
+                self._reference = query
+                self._revision = result._revision
+                self._entries = (result._row,)
+                return self._show_preview(result, 1)
             if key == 'pick_page':
                 if self._display is None or not callable(prompt):
                     return ListView('invalid')
@@ -184,6 +202,9 @@ class ListRemote:
             if self._page:
                 if key != 'back':
                     return self._open(key)
+                if self._reference is not None:
+                    self._clear()
+                    return ListView('filter', self._control)
                 self._page = 0
                 self._preview = self._display = None
                 return self._headers()
@@ -268,7 +289,8 @@ class ListRemote:
         if key == 'pick_page':
             def verify():
                 visible = self._rows._read(lambda source: source.get(row.id))
-                if visible is None or self._rows.revision is not self._revision:
+                if (visible is None or self._rows.revision is not self._revision
+                        or self._reference is not None and (visible.private or visible.creator != row.creator)):
                     raise PlaylistError('selection_lost')
 
             verify()
@@ -278,10 +300,19 @@ class ListRemote:
         else:
             step = {'left': -1, 'right': 1}.get(key, 0)
             page = max(1, min(self._page + step, (count + 19) // 20))
-        result = preview_list(self._rows, row.id, kind, page=page)
+        if self._reference is not None:
+            result = preview_reference(self._rows, self._reference, kind, page=page)
+        else:
+            result = preview_list(self._rows, row.id, kind, page=page)
         if result.state not in ('ready', 'empty'):
             raise PlaylistError('selection_lost')
+        return self._show_preview(result, page)
+
+    def _show_preview(self, result, page):
+        cards = result.cards
+        if self._reference is not None:
+            cards = tuple((card.kind, card.id, card.title) for card in cards)
         self._page = page
         self._preview = result
-        self._display = PreviewPage(result.header, row.owned, result.cards)
+        self._display = PreviewPage(result.header, self._entries[self._index].owned, cards)
         return ListView('preview', self._control, preview=self._display, page=page)

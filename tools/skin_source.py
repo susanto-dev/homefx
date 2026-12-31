@@ -59,6 +59,8 @@ class SkinSource:
         self._return = None
         self._episode = None
         self._saved_guard = None
+        self._resume_media = None
+        self._landed = self._saved_stop = False
         self._track_catalogue = None
         if track_fixtures is not None:
             if tracks is not None:
@@ -133,7 +135,7 @@ class SkinSource:
         except Exception:
             return False
 
-    def _recording_guard(self, callbacks):
+    def _recording_guard(self, callbacks, *, stopped=False):
         """Pin the original card, dispatch and local file across a manual control."""
         menu, binding, rows = self._menu, self._return, self._rows
         if (callbacks is None or binding is None or callbacks is not binding[0]
@@ -151,7 +153,7 @@ class SkinSource:
             # Card and shutdown probes can pump callbacks. Finish with
             # local observations only, including any late list withdrawal.
             try:
-                if not self.active(callbacks) or self._cancelled() is not False:
+                if not stopped and (not self.active(callbacks) or self._cancelled() is not False):
                     return False
                 if self._rows is not rows or not _retained(rows, card):
                     return False
@@ -159,7 +161,8 @@ class SkinSource:
                 return False
             return (self._return is binding and self._menu is menu and menu._local is session
                     and self._scope is scope and type(menu._resume_account) is str and menu._resume_account == scope[0]
-                    and callbacks is self.local_callbacks and not callbacks.terminal_captured
+                    and callbacks is self.local_callbacks
+                    and (callbacks.terminal_accepted if stopped else not callbacks.terminal_captured)
                     and callbacks._selection is session.current is selection
                     and selection._session is owner and owner is not None and owner() is session
                     and self._recorder is session._player is selection._player is recorder
@@ -290,9 +293,14 @@ class SkinSource:
                         return None
                     return reader(item)
 
+                check = read
                 if group is None and (type(identity) is not EpisodeChoice or type(reader) is _PreparedLocal):
-                    return grants.wrap(origin, reader)
-                return grants.wrap(origin, read)
+                    check = reader
+                if origin == 'local' and type(identity) is EpisodeChoice:
+                    from tools.skin_saved_next import _SavedNext
+                    if type(identity._read) is _SavedNext:
+                        return grants.wrap(origin, lambda item: identity._read.local(check(item)))
+                return grants.wrap(origin, check)
 
             self._check = lambda: not withdrawn and current()
             recorder.confirm = media.confirm = confirmed
@@ -310,6 +318,8 @@ class SkinSource:
                         self._track_target = target if recorder.tracks else None
                     elif self._track_target is None:
                         self._track_target = target
+                self._resume_media = None
+                self._landed = self._saved_stop = False
                 self._saved_guard = None
                 self._episode = identity if type(identity) is EpisodeChoice else None
                 self._return = handle, selection

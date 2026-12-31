@@ -397,3 +397,31 @@ latency, Kodi startup, skin responsiveness or device acceptance. Keep the
 
 For mixed movie and show lists without history reads, see the
 [offline catalogue and local search workload](catalogue-workloads.md).
+
+## Visible cards and saved Next
+
+In My List → Public, enter a [fabricated list reference](../tests/test_skin_remote_reference.py).
+Check creator and visibility before Pin. Back returns to Public. Only
+Settings → Save keeps a pin across restart. Reaching page 100 of a
+1,983-title fixture took two dialog replies and two preview reads including
+the opening page. No header scan or external request was needed.
+
+On Home or Search, finish moving before asking for
+[visible swatches](../tests/test_skin_visible_artwork.py). Supply the first
+on-screen slot and capacity. Keep offscreen placeholders empty. On the
+100-list fixture in `tools.skin_performance`, time 101 passes on the
+first Home card and the first mixed local “Title” result with a constant
+swatch. Reducing capacity from 20 to four cut reads from 20 to four and
+local profile probes from 84 to 20. Median host time fell from 0.303 to
+0.064 ms on Home and from 0.211 to 0.052 ms in Search. Neither needed
+a new preview. These are synthetic palette slots without image decoding.
+
+For [saved Next](../tests/test_skin_saved_next.py), reopen a completed
+S1E2 and confirm S2E1 only after reconciling the complete aired series.
+Use idle reporting and history journals. The optional activity reader
+must be a pure local fixture probe. Confirmation alone reads no sources.
+The Home test uses one list read and one local checkpoint read through
+dispatch. Choose a separate authorized file and record a 67-second stop.
+Reopen that episode and verify landing independently. The earlier
+completion survives. A new rewind, correction or withdrawal cancels
+the stale offer. No service report or player activation is involved.
