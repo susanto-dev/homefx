@@ -43,6 +43,13 @@ class _SourceRange:
     choose: Callable[[], int]
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class _RetryGroup:
+    """A new scoped read with its own picker, never a source selection."""
+    origin: str
+    picker: Callable
+
+
 def _retained(rows, selection):
     """Final local veto after cancellation probes, without another profile callback."""
     if type(selection) is SearchDetails:
@@ -310,10 +317,17 @@ class SkinSource:
                 # episode check so a late series correction can veto dispatch.
                 return not self._stopped() and self._identity(selection, identity, final_check=finish) == title
 
-            def pick(*args):
+            retry = None
+
+            def pick(labels, unknown, can_search):
+                nonlocal retry
                 if not confirmed():
                     return -1
-                answer = picker(*args)
+                answer = picker(labels, unknown, can_search)
+                if type(answer) is _RetryGroup:
+                    if type(answer.origin) is str and answer.origin in unknown and callable(answer.picker):
+                        retry = answer
+                    return -1
                 if type(answer) is _SourceRange:
                     if not confirmed() or group is not None and not group.current():
                         return -1
@@ -355,7 +369,8 @@ class SkinSource:
                     return reader(item)
 
                 check = read
-                if group is None and (type(identity) is not EpisodeChoice or type(reader) is _PreparedLocal):
+                if (group is None and retry is None
+                        and (type(identity) is not EpisodeChoice or type(reader) is _PreparedLocal)):
                     check = reader
                 if origin == 'local' and type(identity) is EpisodeChoice:
                     from tools.skin_saved_next import _SavedNext
@@ -366,9 +381,22 @@ class SkinSource:
             self._check = lambda: not withdrawn and current()
             recorder.confirm = media.confirm = confirmed
             previous = self.media_callbacks
-            status, _ = menu.choose(
-                title, scope=scope, local=guarded('local', local),
-                supplied=guarded('supplied', supplied), cloud=guarded('cloud', cloud), picker=pick)
+
+            def choose():
+                status, _ = menu.choose(
+                    title, scope=scope, local=guarded('local', local),
+                    supplied=guarded('supplied', supplied), cloud=guarded('cloud', cloud), picker=pick)
+                return status
+
+            status = choose()
+            if status == 'cancelled' and retry is not None:
+                # Keep both locks and the original title. Drop all previous
+                # candidates before checking just the explicitly chosen group.
+                if not confirmed() or group is not None and not group.current():
+                    return 'cancelled'
+                grants = SourceGrants(title, self._scope[1])
+                scope, picker = retry.origin, retry.picker
+                status = choose()
             if status == 'accepted':
                 handle = self.media_callbacks if self.media_callbacks is not previous else self.local_callbacks
                 if handle is self.local_callbacks and type(recorder) is TrackRecorder:

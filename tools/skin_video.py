@@ -26,12 +26,14 @@ class TabVideo:
         raise TypeError('noncopyable_video')
 
     def request(self, panel, *, requested, prompt, local=None, supplied=None, cloud=None, scope=None,
-                group_prompt=None, position=None, duration=None, compact=False):
+                group_prompt=None, position=None, duration=None, compact=False, retry_failed=False):
         """Read all groups by default. Supply a scope or ask for one before reading.
 
         group_prompt receives labels and returns a zero-based index or
         None/-1 for Back. Only the subsequent source choice can record.
         With compact=True, more than ten choices require a range first.
+        With retry_failed=True, ('retry', index) checks one failed group
+        again. The fresh picker still requires a separate source choice.
         Supply both synthetic timer readers for this local dispatch or neither.
         """
         if requested is not True:
@@ -41,7 +43,7 @@ class TabVideo:
             return 'busy', None
         if type(remote) not in (HomeRemote, SearchRemote) or not callable(prompt):
             return 'invalid', None
-        if type(compact) is not bool:
+        if type(compact) is not bool or type(retry_failed) is not bool:
             return 'invalid', None
         if (position is not None or duration is not None) and not (callable(position) and callable(duration)):
             return 'invalid', None
@@ -53,13 +55,16 @@ class TabVideo:
         def show(menu):
             if self._tabs.active is not remote or remote.panel is not panel:
                 return -1
-            return prompt(menu)
+            answer = prompt(menu)
+            return answer if self._tabs.active is remote and remote.panel is panel else -1
 
         self._tabs._busy = True
         try:
-            status = remote.request_sources(panel, self._source, requested=True, local=local,
-                                            supplied=supplied, cloud=cloud, scope=scope,
-                                            picker=source_picker(self._source, show, compact=compact))
+            readers = dict(local=local, supplied=supplied, cloud=cloud)
+            groups = tuple(name for name, reader in readers.items() if retry_failed and callable(reader))
+            picker = source_picker(self._source, show, compact=compact, retry_groups=groups)
+            status = remote.request_sources(panel, self._source, requested=True, scope=scope,
+                                            picker=picker, **readers)
             if status != 'accepted':
                 return status, None
             _, handle = remote._pending

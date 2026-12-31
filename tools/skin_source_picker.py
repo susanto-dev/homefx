@@ -1,16 +1,17 @@
 """Offline Source Selection for the two recording targets in SkinSource."""
 from dataclasses import dataclass
 
-from tools.skin_source import SkinSource, _SourceRange
+from tools.skin_source import SkinSource, _RetryGroup, _SourceRange
 
 
 @dataclass(frozen=True, slots=True)
 class SourceMenu:
-    """Display text only. An empty choice list leaves only Back available."""
+    """Display text only. Retry labels have their own zero-based indices."""
     choices: tuple[str, ...]
     notices: tuple[str, ...]
     wait: str
     ranges: bool = False
+    retries: tuple[str, ...] = ()
 
 
 _GROUPS = {'local': 'local media', 'supplied': 'supplied links', 'cloud': 'RD Cloud'}
@@ -43,13 +44,14 @@ def _range_label(items):
     return f'{items[0]} – {items[-1]}' if len(items) > 1 else items[0]
 
 
-def source_picker(source, prompt, *, compact=False):
+def source_picker(source, prompt, *, compact=False, retry_groups=(), _previous=None):
     """Pass as picker to this SkinSource or its HomeRemote request.
 
     Compact menus offer up to ten visible choices at a time. Even a
     single last item needs explicit selection after its range opens.
     Return a zero-based visible choice from each SourceMenu prompt or
-    -1/None for Back. The original picker owns validation and dispatch.
+    -1/None for Back. When offered, ('retry', index) opens a single
+    fresh check of one failed group. Never reuse the earlier choices.
     No external search or resolution is installed on this recording path.
     """
     if type(source) is not SkinSource or not callable(prompt) or type(compact) is not bool:
@@ -73,10 +75,21 @@ def source_picker(source, prompt, *, compact=False):
         notices = [f'Could not check {_GROUPS[group]}' for group in unknown]
         notices.extend(f'{name} unavailable here ({count})' for name, count in unsupported.items())
         wait = _wait(source.timing)
+        if _previous is not None:
+            before, after = _previous.total_ns, source.timing.total_ns
+            elapsed = 'unavailable' if before is None or after is None else _duration(before + after)
+            wait += f' · Total including retry: {elapsed}'
         notices = tuple(notices)
+        failed = tuple(group for group in unknown if group in retry_groups)
+        retries = tuple(f'Retry {_GROUPS[group]}' for group in failed)
 
-        def ask(items, *, ranges=False):
-            answer = prompt(SourceMenu(items, notices, wait, ranges))
+        def ask(items, *, ranges=False, offer=()):
+            answer = prompt(SourceMenu(items, notices, wait, ranges, offer))
+            if (offer and type(answer) is tuple and len(answer) == 2
+                    and type(answer[0]) is str and answer[0] == 'retry'
+                    and type(answer[1]) is int and 0 <= answer[1] < len(offer)):
+                fresh = source_picker(source, prompt, compact=compact, _previous=source.timing)
+                return _RetryGroup(failed[answer[1]], fresh)
             if answer is None or type(answer) is int and answer == -1:
                 return -1
             if type(answer) is not int or not 0 <= answer < len(items):
@@ -84,17 +97,19 @@ def source_picker(source, prompt, *, compact=False):
                 raise ValueError('invalid_source_choice')
             return answer
 
-        def select(start):
+        def select(start, offer=()):
             items = choices[start:start + 10] if compact else choices
-            index = ask(tuple(items))
+            index = ask(tuple(items), offer=offer)
+            if type(index) is _RetryGroup:
+                return index
             return -1 if index == -1 else positions[start + index]
 
         if compact and len(choices) > 10:
             ranges = tuple(_range_label(choices[i:i + 10]) for i in range(0, len(choices), 10))
-            group = ask(ranges, ranges=True)
-            if group == -1:
-                return -1
+            group = ask(ranges, ranges=True, offer=retries)
+            if type(group) is _RetryGroup or group == -1:
+                return group
             return _SourceRange(lambda: select(group * 10))
-        return select(0)
+        return select(0, retries)
 
     return pick
