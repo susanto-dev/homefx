@@ -58,6 +58,7 @@ class ReturnedFolder:
         self._origin, self._view, self._index = origin, view, index
         self._guard, self._retained = view['guard'], retained
         self._lock = Lock()
+        self._route = origin._source
         if type(origin) is ContinueOrigin:
             self._rows = rows = _continue_rows(view)
             self._same = lambda: _same_continue(view, rows)
@@ -78,9 +79,31 @@ class ReturnedFolder:
         finally:
             self._lock.release()
 
+    def _season_current(self):
+        # The first return already located the episode by ID and coordinates.
+        # Equal ordered rows preserve those bounds and uniqueness. Keep the
+        # same checkpoints as locate without rebuilding the series indexes.
+        origin = self._origin
+
+        def same():
+            return (origin._source is self._route and origin._item == self._rows[self._index]
+                    and self._view.get('guard') is self._guard and self._same())
+
+        def verify():
+            # valid holds the original reservation and calls its interactive
+            # guard first. Recheck both views across the first owner probe.
+            return (self._guard() is None and same() and self._retained() is True
+                    and origin._active() and self._guard() is None and same()
+                    and self._retained() is True)
+
+        # The last library-only guard in valid can still change the rows.
+        return same() and origin.valid(final_check=verify) and same()
+
     def _current(self):
         origin = self._origin
         try:
+            if type(origin) is EpisodeOrigin:
+                return self._season_current()
             return (self._view.get('guard') is self._guard and self._same()
                     and origin.locate(origin._source, self._view, final_check=self._retained) == self._index
                     and self._same())
