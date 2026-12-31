@@ -12,6 +12,8 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| S06, B07 | Compare [artwork limits](progress-workloads.md#choose-how-much-artwork-to-load) and [deep paging](progress-workloads.md#browse-a-local-query) on lower-memory devices. |
+| P01, B04 | Check [cancellation between readers](progress-workloads.md#show-the-current-source-check) and [filtered episode return](progress-workloads.md#keep-the-selected-episode-filter). |
 | S03 | [Review](progress-workloads.md#review-just-the-rows-on-home) and [reorder](progress-workloads.md#reorder-visible-home-rows) sparse layouts. Verify hidden slots after restart. |
 | S01, S06 | Compare [text and posters](progress-workloads.md#share-the-focused-poster) with delayed artwork, a held Right key and [100 pins](progress-workloads.md#open-one-row-among-100-pins). |
 | B07, S06 | Time [mixed paging](progress-workloads.md#page-through-a-mixed-list) and [details and Back](progress-workloads.md#return-from-local-title-details) on the first and last pages. Withdraw an alias before return. |

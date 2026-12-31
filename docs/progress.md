@@ -204,14 +204,21 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+### Control display work and return to an episode
+
+[S06](progress-workloads.md#choose-how-much-artwork-to-load) can keep
+five captions with zero or one swatch read. [B07](progress-workloads.md#browse-a-local-query)
+reduces repeat scans. [P01](progress-workloads.md#show-the-current-source-check)
+lets the viewer cancel before the next reader. [Episode return](progress-workloads.md#keep-the-selected-episode-filter)
+retains the original filter. Hardware timing and account checks still
+govern the estimates.
+
 ### Less work on long lists
 
-[Visible order](progress-workloads.md#reorder-visible-home-rows) keeps
-hidden positions intact. [Paged previews](progress-workloads.md#page-through-a-mixed-list)
-and [movie detail return](progress-workloads.md#return-to-a-saved-movie-detail)
-reduce repeated local work. [Native subtitle ranges](progress-workloads.md#choose-a-native-subtitle-range)
-trade two extra stream reads for shorter menus. Device checks and remaining
-estimates are unchanged.
+[Visible order](progress-workloads.md#reorder-visible-home-rows) preserves hidden slots.
+[Paging](progress-workloads.md#page-through-a-mixed-list) and [movie details](progress-workloads.md#return-to-a-saved-movie-detail)
+save local work. [Subtitle ranges](progress-workloads.md#choose-a-native-subtitle-range)
+use two extra reads.
 
 ### Review staged rows and return to one title
 

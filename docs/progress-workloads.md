@@ -942,3 +942,59 @@ stream list eight times instead of six to recheck it between prompts.
 A changed stream cancels the choice even if its displayed label matches.
 A verified 25-second resume survived selection while paused and a stop.
 No real stream or device was used.
+
+## Choose how much artwork to load
+
+While Display is active, [set a limit](../tests/test_skin_artwork_limit.py)
+on synthetic swatch reads per settled strip with `SkinTabs.set_artwork_limit`.
+Zero keeps captions alone, one decorates the focused title and the default
+allows all visible cards. A miss uses one read. The choice covers Home
+and Search for this tab session and changes no saved pin or file.
+
+On the 100-list sampler, move ten titles right and queue five slots
+around title 11. Across 501 deliveries per setting, median host time
+was 87.7 µs for the full strip, 37.3 µs for focus only and 22.2 µs
+for text. The three settings used five, one and zero reads respectively.
+All five captions remained and the same title kept focus. Measurements
+exclude Kodi rendering, image decoding and network work.
+
+## Keep the selected episode filter
+
+After a tagged stop, [return directly to one episode](../tests/test_widget_episode_details.py)
+under its original filter. Episode 500 in a 500-episode season took four
+identity checks on the returned detail instead of 2,000 checks across the
+folder. Both paths made seven fixture reads and validated the full season.
+A completed episode could still appear in All but could no longer return
+under the aired and unwatched filter. An unavailable detail does not
+trigger a second folder request.
+
+## Show the current source check
+
+The [personal source rehearsal](../tests/test_skin_source_loading.py)
+can show which group is about to run and distinguish an explicit retry.
+The label contains no title, account or file. Cancelling on the supplied
+links notice left the original Search details open, with just the local
+reader called. No later reader or picker ran. Cancellation can stop the
+next request but cannot interrupt a reader already blocked.
+
+In the combined fixture, four display callbacks each advanced the fake
+clock five seconds. Reader waits still totaled 107 ms across three checks
+and one supplied retry. That figure excludes 20 seconds of simulated
+display work. Measure total user wait separately on hardware.
+
+## Browse a local query
+
+[Repeated page moves](../tests/test_skin_browse_order.py) in multi-list
+Search reuse the current order of matching titles. The first jump still
+requests just its page. Dense result sets grow in sections as needed.
+A later matching alias still respects the title’s first appearance.
+Changing text or filter, leaving Search or starting an explicit Trakt
+lookup drops the order. No query history is saved.
+
+With 100 lists and 10,000 titles, search All for Title, flush once and
+jump from page 481 through 500 and back to 481. Across 21 host timings
+per version, median time fell from 116.38 ms to 8.47 ms. Title scans fell
+from 40 to three with all 80 profile checks. Five separate allocation
+traces showed retained memory rising from 3,756 to 83,880 bytes and
+peak memory from 397,026 to 468,962 bytes. The current order holds at
+most 10,000 references. Measure device memory separately before rollout.
