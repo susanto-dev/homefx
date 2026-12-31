@@ -319,6 +319,32 @@ class PlaylistCatalogue:
 
         return self._read(project)
 
+    def _preview_match(self, row, kind, needle, after):
+        """Locate the next local title in one visible list without building pages.
+
+        The remote supplies a guarded header and a validated casefolded query.
+        Return None for withdrawal, -1 for no match, otherwise the zero-based
+        offset in the same filtered order as preview().
+        """
+        def project():
+            entry = self._rows.get(row.id)
+            if entry is None or entry[0].creator != row.creator or entry[0].private != row.private:
+                return None
+            first = -1
+            index = 0
+            for item in entry[1]:
+                if kind != 'all' and item.kind != kind:
+                    continue
+                if needle in item.title.casefold():
+                    if index > after:
+                        return index
+                    if first == -1:
+                        first = index
+                index += 1
+            return first
+
+        return self._read(project)
+
     def preview(self, id, kind='all', *, page=1):
         """Return up to 20 titles after filtering. None means no accessible list."""
         if (not _identifier(id) or type(kind) is not str or kind not in ('all', 'movie', 'show')

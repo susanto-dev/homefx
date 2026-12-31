@@ -28,6 +28,7 @@ class ListView:
     focus: int | None = None
     preview: PreviewPage | None = None
     page: int = 1
+    matched: bool | None = None
 
     def __reduce__(self):
         raise TypeError('private_page')
@@ -120,8 +121,12 @@ class ListRemote:
         self._revision = None
         self._entries = self._labels = ()
         self._remaining = self._index = 0
-        self._preview = self._display = None
+        self._clear_preview()
         self._page = 0
+
+    def _clear_preview(self):
+        self._preview = self._display = None
+        self._needle = self._focus = self._matched = None
 
     @property
     def pending(self):
@@ -147,6 +152,14 @@ class ListRemote:
         if not _valid_query(query):
             raise PlaylistError('invalid_query')
         return self._run('find', query=query)
+
+    def find_title(self, query):
+        """Focus a title in the open preview. Repeat the same text for the next hit.
+
+        A miss retains the page and slot with matched=False. Nothing is pinned,
+        opened or transmitted. Leave the preview to discard the local query.
+        """
+        return self._run('find_title', query=query)
 
     def open_reference(self, reference):
         """Explicit synthetic input on the Public filter. Never fetch or save it."""
@@ -178,10 +191,14 @@ class ListRemote:
                     return ListView('invalid')
                 self._preview.pin(self._rows)
                 self._revision = self._rows.revision
-                self._preview = self._display = None
+                self._clear_preview()
                 return ListView('pinned', self._control)
             if self._revision is not None and self._revision is not self._rows.revision:
                 raise PlaylistError('stale')
+            if key == 'find_title':
+                if self._display is None or not _valid_query(query):
+                    return ListView('invalid')
+                return self._find_title(query.strip().casefold())
             if key == 'pick_header':
                 if not self._entries or not callable(prompt):
                     return ListView('invalid')
@@ -217,7 +234,7 @@ class ListRemote:
                     self._clear()
                     return ListView('filter', self._control)
                 self._page = 0
-                self._preview = self._display = None
+                self._clear_preview()
                 return self._headers()
             if key == 'select':
                 return self._open(key)
@@ -322,9 +339,26 @@ class ListRemote:
             self._labels = labels
         return self._display_headers()
 
+    def _kind(self):
+        return {302: 'movie', 303: 'show'}.get(self._control, 'all')
+
+    def _find_title(self, needle):
+        row = self._entries[self._index]
+        after = (self._page - 1) * 20 + self._focus if needle == self._needle else -1
+        index = self._rows._read(lambda source: source._preview_match(row, self._kind(), needle, after))
+        if index is None:
+            raise PlaylistError('selection_lost')
+        self._matched = index >= 0
+        self._needle = needle if self._matched else None
+        if self._matched:
+            page, self._focus = divmod(index, 20)
+            if page + 1 != self._page:
+                return self._load_preview(page + 1)
+        return self._preview_view()
+
     def _open(self, key, prompt=None):
         row = self._entries[self._index]
-        kind = {302: 'movie', 303: 'show'}.get(self._control, 'all')
+        kind = self._kind()
         count = {'movie': row.movies, 'show': row.shows, 'all': row.movies + row.shows}[kind]
         if key == 'pick_page':
             def verify():
@@ -336,14 +370,19 @@ class ListRemote:
             verify()
             page = _pick_page(count, self._page, prompt, verify)
             if page is None or page == self._page:
-                return ListView('preview', self._control, preview=self._display, page=self._page)
+                return self._preview_view()
         else:
             step = {'left': -1, 'right': 1}.get(key, 0)
             page = max(1, min(self._page + step, (count + 19) // 20))
+        if page != self._page:
+            self._needle = self._focus = self._matched = None
+        return self._load_preview(page)
+
+    def _load_preview(self, page):
         if self._reference is not None:
-            result = preview_reference(self._rows, self._reference, kind, page=page)
+            result = preview_reference(self._rows, self._reference, self._kind(), page=page)
         else:
-            result = preview_list(self._rows, row.id, kind, page=page)
+            result = preview_list(self._rows, self._entries[self._index].id, self._kind(), page=page)
         if result.state not in ('ready', 'empty'):
             raise PlaylistError('selection_lost')
         return self._show_preview(result, page)
@@ -355,4 +394,8 @@ class ListRemote:
         self._page = page
         self._preview = result
         self._display = PreviewPage(result.header, self._entries[self._index].owned, cards)
-        return ListView('preview', self._control, preview=self._display, page=page)
+        return self._preview_view()
+
+    def _preview_view(self):
+        return ListView('preview', self._control, focus=self._focus, preview=self._display,
+                        page=self._page, matched=self._matched)

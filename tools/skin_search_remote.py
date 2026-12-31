@@ -248,6 +248,20 @@ class SearchRemote:
         """Explicit local list/creator search from the current local title query."""
         return self._turn(self._open_lists)
 
+    def find_title(self, query):
+        """Search only the open list preview, leaving the original title query intact."""
+        return self._turn(self._find_title, query)
+
+    def _find_title(self, query):
+        if self._lists is None:
+            return SearchView('invalid')
+        view = self._lists.find_title(query)
+        if view.state == 'invalid':
+            return SearchView('invalid')
+        if view.state != 'preview':
+            raise PlaylistError('selection_lost')
+        return view
+
     def _open_lists(self):
         page = self._page
         if (self._empty_lists or self._lists is not None or page is None or page.source != 'local'
