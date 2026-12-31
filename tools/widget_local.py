@@ -5,7 +5,7 @@ from time import monotonic_ns
 from weakref import ref
 
 from tools.episode_origin import EpisodeOrigin
-from tools.list_origin import ListOrigin, SavedListChoices
+from tools.list_origin import ListOrigin, SavedListChoices, ShowOrigin
 from tools.local_restart import LocalRestart, _target
 from tools.native_origin import ContinueOrigin, _rows as _continue_rows, _unchanged as _same_continue
 from tools.native_playback import _blocked_owner
@@ -63,10 +63,10 @@ class ReturnedFolder:
         self._lock = Lock()
         self._route = origin._source
         self._choices = None
-        if type(origin) is ListOrigin and origin._page is None:
-            self._choices = SavedListChoices(self._route, view)
-            self._rows = self._choices._snapshot[2]
-            self._same = self._choices._same
+        if type(origin) is ListOrigin:
+            choices = self._choices = SavedListChoices(self._route, view)
+            page, _, self._rows = choices._snapshot
+            self._same = lambda: origin._page == page and choices._same()
         elif type(origin) is ContinueOrigin:
             self._rows = rows = _continue_rows(view)
             self._same = lambda: _same_continue(view, rows)
@@ -124,23 +124,99 @@ class ReturnedFolder:
                 or not self._lock.acquire(blocking=False)):
             return None
         try:
-            if not self._current():
-                return None
-            if self._choices is None:
-                selected = type(self._origin)(self._origin._source, self._view, index)
-            else:
-                selected = self._choices.select(index, requested=True)
-                if selected is None:
-                    return None
-            if type(selected) is ListOrigin and selected._page != self._origin._page:
-                return None
-            if selected._item == self._rows[index] and selected._guard is self._guard and self._current():
-                return selected
-            return None
+            return self._select(index)
         except ValueError:
             return None
         finally:
             self._lock.release()
+
+    def _select(self, index):
+        """Keep the parent reserved across a selection and any child read."""
+        if not self._current():
+            return None
+        if self._choices is None:
+            selected = type(self._origin)(self._origin._source, self._view, index)
+        else:
+            selected = self._choices.select(index, requested=True)
+            if selected is None or selected._page != self._origin._page:
+                return None
+        if selected._item == self._rows[index] and selected._guard is self._guard and self._current():
+            return selected
+        return None
+
+    def open_season(self, index, season, read, *, requested, episode_filter='all'):
+        """Read one requested season of a visible show via synthetic widget_episodes.
+
+        Keep the original movie focus. Never pick an episode on the viewer's
+        behalf, even when the filtered folder contains a single row.
+        """
+        if (requested is not True or type(self) is not ReturnedFolder or self._choices is None
+                or type(index) is not int or not 0 <= index < len(self._rows)
+                or self._rows[index][0] != 'show' or not callable(read)
+                or not self._lock.acquire(blocking=False)):
+            return None
+        try:
+            row = self._rows[index]
+            route = self._route, row[2], season, episode_filter
+            if not EpisodeOrigin._valid_source(route) or type(self._select(index)) is not ShowOrigin:
+                return None
+            child = _Season(self, route, read(*route))
+            if all(item[1] == row[1] for item in child._rows) and child._current():
+                return child
+        except Exception:  # Private reader errors never become labels.
+            return None
+        finally:
+            self._lock.release()
+        return None
+
+
+class _Season:
+    """One guarded child directory sharing its parent's interaction reservation."""
+
+    def __init__(self, parent, route, view):
+        self._parent, self._route, self._view = parent, route, view
+        self._snapshot = EpisodeOrigin._snapshot(route, view)
+        self._rows, self._guard = self._snapshot[2], view['guard']
+
+    def __reduce__(self):
+        raise TypeError('private_saved_season')
+
+    def _current(self):
+        def same():
+            return (self._view.get('guard') is self._guard
+                    and EpisodeOrigin._unchanged(self._route, self._view, self._snapshot))
+
+        try:
+            return (same() and self._parent._current() and same() and self._guard() is None
+                    and same() and self._parent._current() and same())
+        except Exception:
+            return False
+
+    def display(self):
+        if not self._parent._lock.acquire(blocking=False):
+            return None
+        try:
+            return self._view if self._current() else None
+        finally:
+            self._parent._lock.release()
+
+    def select(self, index, *, requested):
+        """Bind one aired episode to this exact list, show, season and filter."""
+        if (requested is not True or type(index) is not int or not 0 <= index < len(self._rows)
+                or not self._parent._lock.acquire(blocking=False)):
+            return None
+        try:
+            if not self._current() or self._view['items'][index]['release_status'] != 'aired':
+                return None
+            episode = EpisodeOrigin(self._route, self._view, index)
+            if (episode._item == self._rows[index] and episode._guard is self._guard and self._current()
+                    and self._view['items'][index]['release_status'] == 'aired'):
+                return episode
+        except ValueError:
+            return None
+        finally:
+            self._parent._lock.release()
+        return None
 
 
 class ReturnedPage(ReturnedFolder):
@@ -422,16 +498,19 @@ class WidgetLocal:
         tagged = self._menu.local_adapter
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, folder=ReturnedFolder)
 
-    def take_list_page(self, read, *, requested, origins=()):
+    def take_list_page(self, read, *, requested, origins=(), browse=False):
         """Use widget_list_page to restore the exact page instead of take_focus.
 
-        Return a ReturnedPage only when the same movie remains on that
-        page. Never follow it to another page or issue a second lookup.
+        The stopped movie must still be on this page. By default only
+        that movie can be reopened. With browse=True return a guarded
+        folder for explicit choices among the same page's movies and
+        whole shows. Never follow a title or issue a second lookup.
         """
-        if requested is not True or not callable(read):
+        if requested is not True or not callable(read) or type(browse) is not bool:
             return None
         tagged = self._menu.local_adapter
-        return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, folder=ReturnedPage)
+        return tagged._run(None, None, self._refresh, tagged._adapter, read, origins,
+                           folder=ReturnedPage, browse=browse)
 
     def take_continue_details(self, read, *, requested, origins=()):
         """Instead of take_focus, reopen just the original read-only Continue detail.
@@ -507,7 +586,7 @@ class WidgetLocal:
                 state = 'failed'
         return ListResult(state) if current() else None
 
-    def _refresh(self, adapter, read, origins, *, details=None, folder=None):
+    def _refresh(self, adapter, read, origins, *, details=None, folder=None, browse=False):
         dispatch = adapter._resolve(origins)
         if dispatch is None or not dispatch.callbacks.terminal_accepted or not adapter._attached(dispatch):
             return None
@@ -548,7 +627,7 @@ class WidgetLocal:
         index = adapter.return_index(source, result, origins=origins)
         if folder is not None and index is not None:
             try:
-                return folder(origin, result, index, retained)
+                return (ReturnedFolder if browse else folder)(origin, result, index, retained)
             except ValueError:
                 index = None
         if index is None and session._origin is None and retained():

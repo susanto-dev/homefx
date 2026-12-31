@@ -35,7 +35,9 @@ class TabVideo:
         For combined checks, ready_prompt can offer a single choice when
         playable results arrive before the last configured reader. Return
         0 to open the source menu now, 1 to finish checking, or -1/None
-        for Back. Neither choice selects a source.
+        for Back. Reply 'finish' when menu.finish is offered to read
+        the skipped groups and reopen the combined menu. This keeps
+        earlier results and still requires a separate source choice.
         With compact=True, more than ten choices require a range first.
         With retry_failed=True, ('retry', index) checks one failed group
         again. The fresh picker still requires a separate source choice.

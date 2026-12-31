@@ -2,19 +2,19 @@
 
 31 December 2026 · [Sprint baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
-**63.78% estimated engineering progress across 41 items.** The next device
+**63.79% estimated engineering progress across 41 items.** The next device
 milestone is one saved widget row that survives restart. Native playback
 starts with one authorized local movie and one aired episode. Neither
 milestone needs the optional HomeFX skin or a provider account.
 
 | Area | Items | Mean progress | Remaining engineer-hours |
 |---|---:|---:|---:|
-| [Browsing and personal library](#browsing-and-personal-library) | 11 | 70% | 61–115 including skin |
+| [Browsing and personal library](#browsing-and-personal-library) | 11 | 71% | 61–115 including skin |
 | [Trakt and account data](#trakt-and-account-data) | 8 | 65% | 25–43 |
 | [Real-Debrid](#real-debrid) | 6 | 47% | 22–37 |
 | [Sources and playback](#sources-and-playback) | 6 | 54% | 25–42 |
 | [Distribution, quality and governance](#distribution-quality-and-governance) | 10 | 72% | 21–40 |
-| [Optional skin](#optional-skin) | 9 under B10 | 55% | 36–71 |
+| [Optional skin](#optional-skin) | 9 under B10 | 56% | 36–71 |
 | **All work counting B10 once** | **41** | **64%** | **154–277** |
 
 Allow **118–206 hours** outside the skin and **36–71 hours** for the
@@ -108,7 +108,7 @@ govern S07. The local-only rehearsal can skip D06.
 
 [Earlier validation](progress-workloads.md#validation-through-the-first-roadmap-review)
 and [sprint evidence](#sprint-evidence) separate prior measurements from
-the current estimates. [Automatic Pages verification for #372](https://github.com/susanto-dev/homefx/actions/runs/53034989588)
+the current estimates. [Automatic Pages verification for #373](https://github.com/susanto-dev/homefx/actions/runs/53038423005)
 matched 466 public files and 63,407,656 bytes. The dependency graph
 included all 37 local pins and another filelock version. Private alerts
 remained inaccessible.
@@ -133,7 +133,7 @@ owner choices in [decisions](decisions.md).
 | B07 Title search | 75% | 2–4 | B02 | B08, S04 | **Built** · Local matching and paging | Cancel keyboard and picker. Restore result focus and check folder actions. |
 | B08 Similar movies | 70% | 2–3 | B07 | — | **Built** · Related movie lookup | Check relevance, entitlement and Back on TV. |
 | B09 Dates and sorting | 75% | 2–3 | B02 | — | **Built** · UTC filters for missing and upcoming dates | Check inclusive day 30 and missing dates. Keep regional rules open. |
-| B10 Home layout | 55% | 36–71 subtotal | S09 | — | **Offline** · Existing Kodi widgets first. Optional original four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
+| B10 Home layout | 56% | 36–71 subtotal | S09 | — | **Offline** · Existing Kodi widgets first. Optional original four-tab prototype | Use B02 for the current widget path. See S01–S09 for the separate skin rollout. |
 | B11 Episode calendar | 70% | 2–4 | T05 | — | **Built** · Personal and selected-show views | Compare coverage, dates, entitlement and focus on TV. |
 
 ## Trakt and account data
@@ -205,12 +205,46 @@ owner choices in [decisions](decisions.md).
 | S03 Row controls | 80% | 2–4 | S02 | S04 | **Offline** · [Filter visible pins](skin-plan.md#limit-home-and-search-work), reorder and restart | Check persistence and isolation on actual device storage. |
 | S04 Video adapter | 80% | 3–7 | B07, S01, S02, S03 | S05, S06, S07, S08 | **Offline** · [Remote folder return](skin-plan.md#open-one-distant-home-row) and [saved stop and restart](skin-plan.md#save-a-measured-stop) | Verify loading, denial, revocation and Back on Kodi. |
 | S05 Discovery and refresh | 55% | 3–6 | S02, S04 | S09 | **Offline** · Saved refresh prunes withdrawals independently of pending edits | Verify public URLs, private refresh and revoked access with consent. |
-| S06 Performance and artwork | 70% | 6–11 | S04 | S09 | **Offline** · [Focused swatches](skin-plan.md#keep-artwork-inside-the-focused-row) and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
+| S06 Performance and artwork | 75% | 6–11 | S04 | S09 | **Offline** · [Focused swatches](skin-plan.md#keep-artwork-inside-the-focused-row) and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
 | S07 Details and return | 85% | 3–8 | S04, P06, D06 | S09 | **Offline** · [Rich details and page return](skin-plan.md#reach-a-distant-result), confirmed Next and [scoped source choice](skin-plan.md#limit-home-and-search-work) | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |
 | S08 Kodi integration | 0% | 7–12 | S04 | S09 | **Pending** · No installable skin manifest | Supply licensed fonts, windows, settings, accessibility, packaging and a safe switch back. |
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
 
 ## Sprint evidence
+
+The [Search feature](progress-workloads.md#preview-the-first-local-search-match)
+keeps all 17 focus stops. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)
+avoids a second local read. The 41-item score and critical path hold
+pending device timing, rendering and account checks.
+
+### Open a season after a saved movie
+
+The [page two rehearsal](../tests/test_widget_returned_show.py) took
+four fixture reads to restore the movie with its 75-second stop.
+Opening a season of the adjacent show with the same numeric ID took
+three more. Selecting episode three, choosing a source and resuming
+at its own 143-second stop added no reads. After a stop and cache
+clear, seven reads followed the episode from slot one to three while
+the parent retained the movie in slot two. The viewer chooses both
+the season and an aired episode.
+
+### Pause a saved title for subtitles
+
+A [manual subtitle dialog](../tests/test_skin_completion_subtitles.py)
+on a Home movie or Search episode lasted 60 seconds. Three idle polls
+read neither timer. After 7,000 measured seconds of play over 7,060
+elapsed seconds the rehearsal retired the saved stop and restored the
+original card once. Counting paused time or reversing the poll order
+left completion unverified.
+
+### My List artwork and saved page return
+
+S06 moves from 70% to 75% because [My List](progress-workloads.md#decorate-a-my-list-preview)
+now respects the same focused artwork budget as Home and Search.
+The skin mean moves from 55% to 55.56%. Counting the skin once in
+41 items moves the project from 63.78% to 63.79%. Switching titles
+on a [restored page](progress-workloads.md#change-titles-on-the-restored-page)
+still needs a device check. The 34–62 hour path and effort ranges hold.
 
 S01 moves from 65% to 70% for the Settings layout and
 [one title command](progress-workloads.md#choose-a-title-across-tabs)

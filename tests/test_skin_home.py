@@ -138,6 +138,23 @@ class SkinHomeTests(unittest.TestCase):
             self.assertIn(remaining, dict(self.cards(focus))[name])
             self.assertEqual(sum(remaining in line for line in self.content(focus)), 2)
 
+    def test_search_feature_tracks_first_match_and_agrees_with_home(self):
+        home, _, search, _ = self.tabs
+        filters = self.panel(search).findall('control[@type="button"]')
+        home_filters = self.panel(home).findall('control[@type="button"]')
+        for focus in [search] + filters:
+            title, kind = self.cards(focus)[0]
+            feature = [node.findtext('label') for node in self.labels(focus)
+                       if 234 <= int(node.findtext('top')) < 505]
+            home_focus = home_filters[1 if kind == 'Movie' else 2]
+            self.assertEqual(len(feature), 3)
+            self.assertEqual(feature[0], title)
+            self.assertTrue(feature[1].startswith(kind))
+            self.assertIn('min left', feature[1])
+            self.assertEqual(feature, [node.findtext('label') for node in self.labels(home_focus)
+                                       if 234 <= int(node.findtext('top')) < 505])
+            self.assertIn('“Harbor”', self.content(focus)[0])
+
     def test_search_keeps_offline_scope_and_settings_replace_the_explanation(self):
         search, settings = self.tabs[2:]
         for focus in [search] + self.panel(search).findall('control[@type="button"]'):

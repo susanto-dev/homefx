@@ -164,7 +164,7 @@ class SkinTabs:
         self._strip = None
         if (type(first) is not int or type(count) is not int or not 0 <= first < 20 or not 1 <= count <= 20
                 or not (type(self._active) is HomeRemote and type(view) is RemoteView and view is self._active._view
-                        or type(self._active) is SearchRemote and self._active._can_decorate(view))):
+                        or type(self._active) in (ListRemote, SearchRemote) and self._active._can_decorate(view))):
             return None
         ticket = object()
         self._strip = ticket, ref(view), first, count
@@ -194,7 +194,7 @@ class SkinTabs:
         if self._busy:
             return Artwork('busy')
         self._strip = None
-        if type(self._active) not in (HomeRemote, SearchRemote):
+        if type(self._active) not in (HomeRemote, ListRemote, SearchRemote):
             return Artwork('stale')
         self._busy = True
         try:

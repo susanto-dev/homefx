@@ -1153,3 +1153,61 @@ polls read no position. After both tagged callbacks arrived, 95
 measured seconds of play led to one Next offer. An undelivered pause
 alone cannot confirm a stop or add time. Disordered polls and an
 ambiguous queue still prevent completion credit.
+
+## Decorate a My List preview
+
+After Find or an explicit title choice, [My List](../tests/test_skin_list_artwork.py)
+can use the same Display allowance as Home and Search. Focus alone
+reads no artwork. Only the latest queued view may spend its allowance.
+On page two, a five-card strip with three remaining captions and a
+limit of two read the focused series first and a movie second. Both
+had ID 21. The pass used 12 profile probes and no further Find scans
+or preview reads. Captions alone used four probes and zero swatches.
+These are synthetic colors. Device decoding and artwork rights remain open.
+
+## Change titles on the restored page
+
+In the [page 100 rehearsal](../tests/test_widget_browse_returned_page.py),
+the stopped movie moved from slot 20 to slot one among 2,000 titles.
+Refreshing took 20 membership reads. Explicit browsing could then
+choose a show with the same numeric ID, return to the original movie
+with its 75-second stop or resume another movie at 143 seconds. Those
+choices added no membership reads. The default still restores only the
+original movie. Losing that movie from the page cancels the return.
+
+## Recheck Next after confirmation
+
+[Home and Search](../tests/test_skin_next_recheck.py) show the viewer
+one confirmation panel. Later checks before the recording still
+read the series and verify the same episode pair. With 5,000 mutable
+episodes the path kept seven fresh reads and 18 full series
+comparisons while reducing panel builds from seven to one. A later
+callback cannot restore a previously invalid series to gain approval. A new earlier gap during the final check
+blocked the source reader and the recording. The indexed version
+still depends on the reader replacing the index after each change.
+
+## Preview the first local Search match
+
+The [static Search layout](../tests/test_skin_home.py) keeps the query
+above the first local match. Switching to Series replaces the movie
+with the episode, remaining time and synopsis shown on Home. The
+separate Trakt explanation stays visible. The XML has no actions or
+readers and still has 17 focus stops across four tabs.
+
+Against `9dbd123`, controls rose from 81 to 87. Across 501 alternating
+in-memory ElementTree parses per revision on CPython 3.12, median CPU
+time rose from 0.561 to 0.597 ms. Median traced peak over five parses
+with garbage collection before each rose from 243,519 to 258,035 bytes.
+These costs exclude drawing and font metrics. Check that both lines
+beside the filters fit on Kodi before accepting the layout.
+
+## Finish the remaining personal checks
+
+[Finish checking](../tests/test_skin_source_finish.py) lets a viewer
+who opened available results early check the remaining groups without
+closing the picker. In the 40-choice rehearsal, the first local choice
+was available at 4 ms. Finishing used three fixture reads and 100 ms
+total reader time. Back and reopen took four reads and 104 ms. Both
+exclude viewer time and still require choosing the final source.
+A failed reader stays failed until explicitly retried. A restricted
+scope cannot expand and no external search starts.

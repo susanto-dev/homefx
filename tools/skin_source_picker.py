@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from tools.skin_source import SkinSource, _RetryGroup, _SourceRange
+from tools.source_discovery import _FINISH
 
 
 @dataclass(frozen=True, slots=True)
@@ -12,6 +13,7 @@ class SourceMenu:
     wait: str
     ranges: bool = False
     retries: tuple[str, ...] = ()
+    finish: str | None = None
 
 
 _GROUPS = {'local': 'local media', 'supplied': 'supplied links', 'cloud': 'RD Cloud'}
@@ -52,6 +54,7 @@ def source_picker(source, prompt, *, compact=False, retry_groups=(), _previous=N
     Return a zero-based visible choice from each SourceMenu prompt or
     -1/None for Back. When offered, ('retry', index) opens a single
     fresh check of one failed group. Never reuse the earlier choices.
+    Reply 'finish' when menu.finish is offered to complete skipped checks.
     No external search or resolution is installed on this recording path.
     """
     if type(source) is not SkinSource or not callable(prompt) or type(compact) is not bool:
@@ -84,8 +87,14 @@ def source_picker(source, prompt, *, compact=False, retry_groups=(), _previous=N
         failed = tuple(group for group in unknown if group in retry_groups and group not in _skipped)
         retries = tuple(f'Retry {_GROUPS[group]}' for group in failed)
 
-        def ask(items, *, ranges=False, offer=()):
-            answer = prompt(SourceMenu(items, notices, wait, ranges, offer))
+        def ask(items, *, ranges=False, root=True):
+            nonlocal _skipped
+            offer = retries if root else ()
+            finish = 'Finish checking' if root and _skipped else None
+            answer = prompt(SourceMenu(items, notices, wait, ranges, offer, finish))
+            if finish and type(answer) is str and answer == 'finish':
+                _skipped = ()
+                return _FINISH
             if (offer and type(answer) is tuple and len(answer) == 2
                     and type(answer[0]) is str and answer[0] == 'retry'
                     and type(answer[1]) is int and 0 <= answer[1] < len(offer)):
@@ -98,19 +107,19 @@ def source_picker(source, prompt, *, compact=False, retry_groups=(), _previous=N
                 raise ValueError('invalid_source_choice')
             return answer
 
-        def select(start, offer=()):
+        def select(start, *, root=True):
             items = choices[start:start + 10] if compact else choices
-            index = ask(tuple(items), offer=offer)
-            if type(index) is _RetryGroup:
+            index = ask(tuple(items), root=root)
+            if index is _FINISH or type(index) is _RetryGroup:
                 return index
             return -1 if index == -1 else positions[start + index]
 
         if compact and len(choices) > 10:
             ranges = tuple(_range_label(choices[i:i + 10]) for i in range(0, len(choices), 10))
-            group = ask(ranges, ranges=True, offer=retries)
-            if type(group) is _RetryGroup or group == -1:
+            group = ask(ranges, ranges=True)
+            if group is _FINISH or type(group) is _RetryGroup or group == -1:
                 return group
-            return _SourceRange(lambda: select(group * 10))
-        return select(0, retries)
+            return _SourceRange(lambda: select(group * 10, root=False))
+        return select(0)
 
     return pick

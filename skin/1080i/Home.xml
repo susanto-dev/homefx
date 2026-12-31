@@ -340,17 +340,53 @@
             <control type="label">
                 <left>104</left><top>179</top><width>1712</width><height>48</height>
                 <font>HomeFXText</font><textcolor>FF86F4CF</textcolor><aligny>center</aligny>
-                <label>SEARCH   /   LOCAL MATCHES AS YOU TYPE</label>
+                <label>SEARCH   /   LOCAL MATCHES FOR “Harbor”</label>
             </control>
             <control type="label">
                 <left>104</left><top>234</top><width>1712</width><height>107</height>
                 <font>HomeFXTitle</font><textcolor>FFFBF8F0</textcolor><aligny>center</aligny>
-                <label>“Harbor”</label>
+                <label>Glass Harbor</label>
+                <visible>Control.HasFocus(103) | Control.HasFocus(401) | Control.HasFocus(402)</visible>
             </control>
             <control type="label">
-                <left>104</left><top>366</top><width>1712</width><height>68</height>
+                <left>104</left><top>348</top><width>1712</width><height>62</height>
+                <font>HomeFXMenu</font><textcolor>FFFBF8F0</textcolor><aligny>center</aligny>
+                <label>Movie   ·   2025   ·   42 min left</label>
+                <visible>Control.HasFocus(103) | Control.HasFocus(401) | Control.HasFocus(402)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>411</top><width>1712</width><height>54</height>
                 <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
-                <label>Only an explicit Search Trakt request sends a query. This preview stays offline.</label>
+                <label>A cartographer returns to a coast where an island appears only at low tide.</label>
+                <visible>Control.HasFocus(103) | Control.HasFocus(401) | Control.HasFocus(402)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>234</top><width>1712</width><height>107</height>
+                <font>HomeFXTitle</font><textcolor>FFFBF8F0</textcolor><aligny>center</aligny>
+                <label>Harbor Lights West</label>
+                <visible>Control.HasFocus(403)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>348</top><width>1712</width><height>62</height>
+                <font>HomeFXMenu</font><textcolor>FFFBF8F0</textcolor><aligny>center</aligny>
+                <label>Series   ·   2026   ·   S1 E2   ·   The Beacon   ·   24 min left</label>
+                <visible>Control.HasFocus(403)</visible>
+            </control>
+            <control type="label">
+                <left>104</left><top>411</top><width>1712</width><height>54</height>
+                <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
+                <label>A lighthouse keeper hears a distress call from a ship that vanished twenty years ago.</label>
+                <visible>Control.HasFocus(403)</visible>
+            </control>
+            <control type="label">
+                <left>854</left><top>505</top><width>962</width><height>38</height>
+                <font>HomeFXText</font><textcolor>FF86F4CF</textcolor><aligny>center</aligny>
+                <label>Only an explicit Search Trakt request sends a query.</label>
+            </control>
+            <control type="label">
+                <left>854</left><top>545</top><width>962</width><height>38</height>
+                <font>HomeFXText</font><textcolor>FFC2D1D9</textcolor><aligny>center</aligny>
+                <label>This preview stays offline.</label>
             </control>
             <control type="button" id="401">
                 <left>104</left><top>505</top><width>190</width><height>78</height>
