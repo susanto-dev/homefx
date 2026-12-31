@@ -17,6 +17,7 @@ class PinPage:
     can_trim: bool = False
     composition: str = 'all'
     checked_only: bool = False
+    artwork_limit: int | None = None
 
     def __reduce__(self):
         raise TypeError('private_page')
@@ -31,6 +32,11 @@ def _composition(movies, shows):
 
 
 def edit_visible(editor, prompt):
+    """Edit pins alone without offering tab-specific artwork settings."""
+    return edit_display(editor, prompt, None)[0]
+
+
+def edit_display(editor, prompt, artwork_limit):
     """Run a synchronous fixture picker. Discard every page after the prompt.
 
     Start with existing checks. Reply with a visible list ID to toggle,
@@ -43,12 +49,19 @@ def edit_visible(editor, prompt):
     the full layout. Both clear the text and composition filters.
     Outside both filters, ('keep_through',
     checked_id) hides later rows in Home order. Back, None or errors cancel.
-    Only editor.save() persists the staged layout.
+    With a session limit, ('artwork', count) previews a new read cap
+    in the same dialog, preserving the active page, filter and checks.
+    Only editor.save() persists the staged layout. Artwork is session-only.
     """
+    if artwork_limit is not None and (type(artwork_limit) is not int or not 0 <= artwork_limit <= 20):
+        return 'invalid', None
     if type(editor) is not SavedHome or not callable(prompt):
-        return 'invalid'
+        return 'invalid', artwork_limit
+
+    pending = artwork_limit
 
     def choose(options, counts):
+        nonlocal pending
         rows = editor.rows
         revision = rows.revision
         catalogue = rows._snapshot()
@@ -71,9 +84,13 @@ def edit_visible(editor, prompt):
             can_edit_matches = filtered and bool(matches)
             can_trim = not filtered and any(checked for _, _, checked in items)
             reply = prompt(PinPage(items, page, len(matches), len(chosen), can_edit_matches, can_trim, composition,
-                                   checked_only))
+                                   checked_only, pending))
             pair = type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
-            if type(reply) is str and reply in ('checked_only', 'all_pins'):
+            if pair and reply[0] == 'artwork' and artwork_limit is not None:
+                if type(reply[1]) is not int or not 0 <= reply[1] <= 20:
+                    return None
+                pending = reply[1]
+            elif type(reply) is str and reply in ('checked_only', 'all_pins'):
                 checked_only = reply == 'checked_only'
                 needle, composition, page, matches = '', 'all', 1, options
             elif pair and reply[0] in ('filter', 'composition'):
@@ -121,4 +138,7 @@ def edit_visible(editor, prompt):
             else:
                 return None
 
-    return editor.choose_visible(choose, include_counts=True)
+    state = editor.choose_visible(choose, include_counts=True)
+    if state not in ('changed', 'unchanged'):
+        return state, artwork_limit
+    return ('changed' if pending != artwork_limit else state), pending

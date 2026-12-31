@@ -10,7 +10,7 @@ from tools.skin_remote import HomeRemote, RemoteView
 from tools.skin_restart import SavedHome
 from tools.skin_search_remote import SearchRemote
 from tools.skin_unpin import edit_unpin
-from tools.skin_visibility import edit_visible
+from tools.skin_visibility import edit_display
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +81,8 @@ class SkinTabs:
                 elif key in ('left', 'right'):
                     self._control = 502 if self._control == 501 else 501
                 elif key == 'select' and self._control == 501 and prompt is not None:
-                    return TabView(edit_visible(self._editor, prompt), 501)
+                    state, self._artwork_limit = edit_display(self._editor, prompt, self._artwork_limit)
+                    return TabView(state, 501)
                 if self._control != 104:
                     return TabView('settings', self._control)
             elif key in ('left', 'right'):
