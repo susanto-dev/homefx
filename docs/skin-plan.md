@@ -111,7 +111,12 @@ cache or TV startup time.
 
 The [offline reader](../tools/skin_local_progress.py) can show one
 verified local pause on a reopened Home movie card. Use a visible saved
-pin and the first window of its matching Video list. Supply trusted
+pin and the same page of its matching Video list. To browse beyond
+20 cards, request one visible row by list ID with the desired page
+(2–100). Filter before slicing. Back restores that page and card.
+An empty later page loses focus without reopening the first page.
+
+Supply trusted
 fixture readers for the same profile and an explicit local grant for
 the exact movie and file. The layout and stop must share the same
 private directory. After the interactive checks, read the current Home
@@ -130,7 +135,7 @@ This adapter only returns a display value. Kodi rendering, startup
 latency and changes during asynchronous display still need device checks.
 It does not prompt, seek or create a new playback route.
 
-For a show in the first window, [choose an aired episode](../tests/test_skin_local_episode.py)
+For a show on the selected page, [choose an aired episode](../tests/test_skin_local_episode.py)
 before requesting a label. The series filter and mixed window check
 the original show card against the saved Video list. Reopen the measured
 pause for the chosen episode ID and exact local grant. Recheck series

@@ -110,7 +110,7 @@ def _saved_progress(home, selection, restart, episode, home_scope, snapshot, rea
             return (guard() is None and catalogue.current() and result['guard'] is guard
                     and guard() is None and result['guard'] is guard
                     and restart._owns(account, generation) and _resolve(snapshot, account, key) == ref
-                    and current() and tuple(card[:2] for card in _cards(result, kind, 1)) == expected)
+                    and current() and tuple(card[:2] for card in _cards(result, kind, window.page)) == expected)
 
         def authorized():
             if episode is None:

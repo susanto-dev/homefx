@@ -67,6 +67,21 @@ class SavedEpisodeProgressTests(TestCase):
                        grant=self.grant, edition=video.CUT, duration=7200, as_of=video.NOW)
         return saved_episode_progress(self.home, self.selection, self.restart, **dict(options, **changes))
 
+    def test_series_page_filters_before_slicing_and_restores_focus(self):
+        prefix = tuple(Title('show', i, 'Other') for i in range(100, 120))
+        self.pin = replace(self.pin, items=prefix + self.pin.items)
+        self.video.items[:0] = [dict(type='show', show=dict(ids=dict(trakt=t.id), title=t.title))
+                                for t in prefix]
+        self.home = self.open_home()
+        rows = self.home.rows
+        for control, index in ((201, 1), (203, 0)):
+            window = home_window(rows, control, first=1, count=1, page=2)
+            self.selection = open_details(rows, window, 1, 'show', 20)
+            self.episode = choose_episode(rows, self.selection, self.series, lambda _: 1)
+            self.assertEqual(self.view(), ProgressView('resume', 'S1E2 · Resume at 2:07 · Local'))
+            self.assertEqual(self.selection.return_focus(rows), (window, 0, index))
+        self.assertEqual(self.read.call_count, 2)
+
     def test_measured_stop_on_series_and_mixed_cards_then_a_rewind(self):
         self.assertEqual(self.view(), ProgressView('resume', 'S1E2 · Resume at 2:07 · Local'))
         self.read.assert_called_once_with(self.video.ref)

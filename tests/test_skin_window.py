@@ -82,8 +82,8 @@ class WindowTests(TestCase):
     def test_pending_window_discards_earlier_rows_when_access_changes(self):
         original = self.rows.open_row
 
-        def read(key, kind):
-            items = original(key, kind)
+        def read(key, kind, *, page=1):
+            items = original(key, kind, page=page)
             if key == 2:
                 self.catalogue.revoke(1)
             return items
@@ -95,8 +95,8 @@ class WindowTests(TestCase):
     def test_same_headers_after_refresh_cannot_mix_card_snapshots(self):
         original = self.rows.open_row
 
-        def refresh(key, kind):
-            items = original(key, kind)
+        def refresh(key, kind, *, page=1):
+            items = original(key, kind, page=page)
             self.rows.refresh(self.snapshot())
             return items
 
