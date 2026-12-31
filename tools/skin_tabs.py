@@ -50,12 +50,14 @@ class SkinTabs:
         return self._active
 
     def press(self, key, *, fixture=None, prompt=None):
-        if type(key) is not str or key not in ('left', 'right', 'down', 'up', 'select', 'back'):
+        if type(key) is not str or key not in ('left', 'right', 'down', 'up', 'select', 'back', 'jump'):
             raise PlaylistError('invalid_key')
         if self._busy:
             return TabView('busy', self._control)
         self._busy = True
         try:
+            if key == 'jump':
+                return self._jump(prompt)
             if self._active is not None:
                 if type(self._active) is SearchRemote:
                     view = self._active.press(key, fixture=fixture)
@@ -92,6 +94,40 @@ class SkinTabs:
             return TabView('tab', self._control)
         finally:
             self._busy = False
+
+    def _jump(self, prompt):
+        """One offline command, with prompt(labels, focus) for each bounded choice.
+
+        Home tab or filter chooses a visible pin. Inside a title row or
+        preview choose a page. Never enter another tab or run a lookup.
+        """
+        if not callable(prompt):
+            return TabView('invalid', self._control)
+
+        def choose_row(remote):
+            return remote.pick_row(lambda labels: prompt(labels, 0))
+
+        if self._active is None:
+            if self._control != 101:
+                return TabView('invalid', self._control)
+            # Stage a filter without opening the first row. Only a confirmed
+            # card enters Home, so cancellation leaves the tab bar focused.
+            home = HomeRemote(self._editor.rows)
+            home.press('select')
+            view = choose_row(home)
+            if view.state == 'card':
+                self._active = home
+                return view
+            home.close()
+            return TabView('tab' if view.state == 'filter' else view.state, 101)
+
+        if type(self._active) is HomeRemote:
+            # Only a filter accepts a row request. A card declines before
+            # any probe or prompt. Never retry a cancelled or lost selection.
+            view = choose_row(self._active)
+            if view.state != 'invalid':
+                return view
+        return self._active.pick_page(prompt)
 
     def reorder(self, prompt):
         """Stage one move in Display. Never persist on dialog exit."""
