@@ -36,6 +36,7 @@ class _Coverage:
 class _Dispatch(NamedTuple):
     callbacks: CapturedCallbacks
     sampler: PositionSampler
+    readers: tuple
     selection: LocalSelection
     controls: PlaybackControls
     tracks: tuple | None
@@ -86,7 +87,7 @@ class RecordingAdapter:
         dispatch = self._dispatch
 
         def play(*, item):
-            return dispatch(record, tracks, record_visibility, resume_account, item=item)
+            return dispatch(record, tracks, record_visibility, resume_account, (position, duration), item=item)
 
         self._player = _Recorder(play, playing_file, position, duration)
         tracks = None
@@ -114,7 +115,7 @@ class RecordingAdapter:
     def __reduce__(self):
         raise TypeError('noncopyable_recording_adapter')
 
-    def _dispatch(self, record, tracks, record_visibility, resume_account, *, item):
+    def _dispatch(self, record, tracks, record_visibility, resume_account, readers, *, item):
         # RecordingSession serializes choices through the entire player call.
         # Bind the independent tag here, before the recorder can synchronously
         # emit AV start or lose acknowledgement. Never bind on notification.
@@ -134,7 +135,10 @@ class RecordingAdapter:
             self._landing = None
             self._terminal = None
             self._last = ref(callbacks)
-            self._origins[origin] = _Dispatch(callbacks, PositionSampler(callbacks), selection,
+            # Timer observations stay hidden until the original reader pair
+            # and event sequence have also survived the delivery probes.
+            selection._pending_timer = 0
+            self._origins[origin] = _Dispatch(callbacks, PositionSampler(callbacks), readers, selection,
                                               controls, tracks, record_visibility, resume_account, _Coverage())
         return record(item, origin)
 
@@ -238,17 +242,37 @@ class RecordingAdapter:
             self._start(dispatch)
         else:
             coverage.eligible = False
-        result = dispatch.sampler.sample()
+        result = self._timer(dispatch, marker)
         if result == EventResult.ACCEPTED:
-            if not dispatch.callbacks._accept_timer(marker):
-                coverage.eligible = False
-                return EventResult.STALE
             seek = seek or marker is not None
             self._observe(dispatch, 'seek' if seek else 'sample', at_ns)
         else:
             # A failed timer pair cannot bridge two successful observations.
             coverage.eligible = False
         return result
+
+    def _timer(self, dispatch, marker):
+        """Commit one uninterrupted pair for either a regular poll or a resume landing."""
+        callbacks = dispatch.callbacks
+        sequence = callbacks.sequence
+        position, duration = dispatch.readers
+        player = dispatch.selection._player
+
+        def bound():
+            return (self._attached(dispatch) and self._same_profile(dispatch)
+                    and self._player is player and dispatch.selection._pending_seek is marker
+                    and getattr_static(player, 'getTime', None) is position
+                    and getattr_static(player, 'getTotalTime', None) is duration)
+
+        result = dispatch.sampler.sample(guard=bound)
+        if result != EventResult.ACCEPTED:
+            return result
+        # The observer can pump another notification after the last read.
+        # A rejected sample must never become a bookmark on the next stop.
+        if (not bound() or not dispatch.selection._check_recording()
+                or not callbacks._accept_timer(marker, sequence=sequence + 1)):
+            return EventResult.STALE
+        return EventResult.ACCEPTED
 
     def _attached(self, dispatch):
         session = self.session
@@ -369,7 +393,7 @@ class RecordingAdapter:
             _, landing, visible = self._landing
             self._landing = None
         try:
-            if (visible(1, reconcile=True) and dispatch.sampler.sample() == EventResult.ACCEPTED
+            if (visible(1, reconcile=True) and self._timer(dispatch, None) == EventResult.ACCEPTED
                     and visible(2) and landing.observe(self.evidence, at_ns) and visible(2, verify=True)):
                 dispatch.coverage.eligible = True
                 return True
