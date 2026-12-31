@@ -901,3 +901,35 @@ Video snapshots and three guard calls. A withdrawal adds a fresh pin scan.
 On CPython 3.12.14 the median fell from 1.40 to 0.52 ms over 101 alternating
 visits per version after warmup with a preloaded Video result. This excludes
 initial selection, storage, network and rendering.
+
+### Limit Home and Search work
+
+In Settings → Display, filter by a nonblank label and use **Only matches**
+to replace the checked set or **Hide matches** to subtract from it.
+Both affect every matching page. Review the totals and adjust individual
+checks before Apply. Save separately to keep the change after restart.
+The [100-pin rehearsal](../tests/test_skin_visibility_matches.py) changes
+50 checks in three replies without opening title previews. Back discards the dialog.
+
+In Search, typing stays local. On **Search Trakt**, the [offline reader](../tests/test_skin_search_loading.py)
+can show loading before one explicit request. Cancel during loading skips
+the read. Cancel on return discards the response before scanning it.
+A failed read keeps the local selection available for retry. Only a valid
+empty response means no results. Cancellation checks run between callbacks
+and cannot interrupt a blocked reader.
+
+On Home or Search details, keep the combined source picker for the
+usual path. Optionally choose Local media, Supplied links or RD Cloud
+first. [Back at that step](../tests/test_skin_source_groups.py) reads nothing. A scoped failure cannot launch a
+different search. The user still chooses a source and a starting point
+separately. Only a recording player receives a selection.
+
+Run `python3 -m tools.benchmark_skin_journey` for a synthetic comparison.
+Across 31 visits with 100 lists, 10,000 local titles and 2,000 fixture
+titles, median local time was 0.74 ms. Cancellation during loading took
+0.030 ms with zero requests. Cancellation after one request took 0.025 ms
+with zero response scans. Explicit retry took 0.74 ms with one request
+and one scan. Selecting Local media and recording took 1.55 ms with one
+local read and no other provider reads. Stop restored the ninth result
+on page two. Back and Up restored the second local card. These timings
+exclude user input, network waits, device rendering and real playback.

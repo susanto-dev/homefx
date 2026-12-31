@@ -1,8 +1,8 @@
 # Complete project backlog
 
-[63.28% · 41 items · 156–281 h](progress.md)
+[63.29% · 41 items · 156–280 h](progress.md)
 
-[Skin 49.44% · 38–73 h](progress.md#direct-row-and-folder-access) · [Critical path 35–64 h](progress.md#critical-path)
+[Skin 50% · 38–72 h](progress.md#cancel-search-and-limit-reads) · [Critical path 35–63 h](progress.md#critical-path)
 
 ## Owner rulings and next work
 

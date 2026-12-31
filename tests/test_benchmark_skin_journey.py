@@ -16,7 +16,9 @@ class SkinJourneyBenchmarkTests(TestCase):
         phases = report['phases']
         self.assertEqual({name: sample['reads'] for name, sample in phases.items()}, {
             'local': {'local_scans': 1},
-            'explicit_trakt': {'fixture_scans': 1},
+            'cancel_loading': {},
+            'cancel_response': {'fixture_requests': 1},
+            'explicit_trakt': {'fixture_requests': 1, 'fixture_scans': 1},
             'navigate': {},
             'details': {},
             'cancel': {'provider_reads': 1},

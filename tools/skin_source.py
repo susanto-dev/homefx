@@ -1,4 +1,6 @@
 """One offline Home and Search personal source rehearsal per synthetic profile."""
+from collections.abc import Callable
+from dataclasses import dataclass
 from inspect import getattr_static
 from time import monotonic_ns
 
@@ -14,6 +16,13 @@ from tools.widget_subtitles import TrackRecorder
 
 
 _READ_FILE = FixtureRecorder.getPlayingFile
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class _GroupPrompt:
+    """Defer the group dialog until the originating remote and rows are locked."""
+    prompt: Callable[[tuple[str, ...]], int | None]
+    current: Callable[[], bool]
 
 
 def _retained(rows, selection):
@@ -224,6 +233,21 @@ class SkinSource:
                 if type(answer) is int and answer >= 0 and not confirmed():
                     return -1
                 return answer
+
+            if type(scope) is _GroupPrompt:
+                # A group choice narrows the read only. Recheck even a
+                # selected episode before sharing its identity with a reader.
+                if not confirmed() or not scope.current():
+                    return 'cancelled'
+                groups = (('local', 'Local media'), ('supplied', 'Supplied links'), ('cloud', 'RD Cloud'))
+                answer = scope.prompt(tuple(label for _, label in groups))
+                if answer is None or type(answer) is int and answer == -1:
+                    return 'cancelled'
+                if type(answer) is not int or not 0 <= answer < len(groups):
+                    return 'invalid'
+                if not confirmed() or not scope.current():
+                    return 'cancelled'
+                scope = groups[answer][0]
 
             self._check = current
             recorder.confirm = media.confirm = confirmed
