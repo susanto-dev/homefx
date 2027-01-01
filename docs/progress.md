@@ -225,7 +225,7 @@ owner choices in [decisions](decisions.md).
 - [Display](remote-journeys.md#limit-home-and-correct-a-source-range)
   kept 12 pins in three replies. Correcting a source range saved three reads.
 - [Exact episode entry](remote-journeys.md#choose-a-known-episode-number)
-  reached S50E24 in two reads. [Search resume](remote-journeys.md#resume-from-the-open-search-preview)
+  reached S50E24 in two reads. [Indexed Find](remote-journeys.md#find-across-an-indexed-series) filtered 5,000 episodes once. [Search resume](remote-journeys.md#resume-from-the-open-search-preview)
   used three list reads through landing.
 - [Media switching](remote-journeys.md#keep-a-title-when-switching-media)
   kept movie 999 in one action with no repeat Trakt request.

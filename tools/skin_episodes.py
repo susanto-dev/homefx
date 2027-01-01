@@ -249,8 +249,7 @@ def _still_listed(rows, details, read, episode, *, title=None):
     return retained if retained() else None
 
 
-def _story_options(rows, details, read, season, *, needle, episode_key, show_titles):
-    view = _read_series(rows, details, read)
+def _story_options(view, details, season, *, needle, episode_key, show_titles):
     titles = {} if needle is not None or show_titles else None
     options = _episodes(view, details._title_id, titles)
     if type(view) is _EpisodeRevision:
@@ -348,13 +347,24 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
         if episode_key is not None or season_picker is not None or range_picker is not None or needle is not None:
             read = _ordered_reader(read)
         titles = None
+        previous = None
 
         def story(season=None):
             # The last validated scope supplies the final labels, without
             # fetching another snapshot or decorating entire indexed seasons.
-            nonlocal titles
-            items, titles = _story_options(rows, details, read, season, needle=needle,
-                                            episode_key=episode_key, show_titles=show_titles)
+            nonlocal titles, previous
+            view = _read_series(rows, details, read)
+            # Recheck the card, account and publisher on every dialog. Only a
+            # still-current immutable publication can reuse a matching scope.
+            if previous is not None and previous[0] is view and _episodes(view, details._title_id):
+                _, scope, matches = previous
+                if scope == season:
+                    return matches
+                if scope is None and season is not None:
+                    return matches[bisect_left(matches, (season,)):bisect_left(matches, (season + 1,))]
+            items, titles = _story_options(view, details, season, needle=needle,
+                                           episode_key=episode_key, show_titles=show_titles)
+            previous = (view, season, items) if type(view) is _EpisodeRevision and needle is not None else None
             return items
 
         options = story()

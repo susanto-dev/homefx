@@ -493,3 +493,18 @@ Against `a4fa750`, median CPU for the picker alone fell from 4.715 to
 1.287 ms over 40 alternating pairs after two warmup pairs. All 80 timed
 selections returned slot 499. This isolates local menu work and excludes
 folder checks, identity binding, input and rendering.
+
+## Find across an indexed series
+
+For a broad Search match, [the episode picker](../tests/test_skin_episode_find_work.py)
+filters a current, immutable series once per dialog. Choosing a season
+takes a slice of those matches. Each range still checks access and reads
+the series again. A changed publication needs a fresh comparison. Mutable
+rows always take the full path.
+
+In a 5,000-episode season with 220 copies of “É” appended to every title,
+searching for “éé” and taking the last entry at each step reached S2E5000.
+Median CPU for the Search choice fell from 41.47 to 10.96 ms against
+`6c221ab` over 31 alternating pairs after two warmup pairs. Both paths
+used five local series reads and four replies. The timing excludes index
+publication, text entry, the initial Trakt fixture lookup and source choice.

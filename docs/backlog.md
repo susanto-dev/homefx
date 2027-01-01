@@ -23,7 +23,7 @@ replies, and source requests separately from local work.
 | S04, S07 | Verify [media changes](remote-journeys.md#keep-a-title-when-switching-media) on a remote. Check excluded titles, restored focus and zero repeat lookups. |
 | S01, S06 | Check [footer fit](remote-journeys.md#show-useful-directions) on all four tabs and compare [Find and Jump](remote-journeys.md#find-in-the-active-section) with a remote keyboard. |
 | S02, S06 | Verify [My List filter changes](remote-journeys.md#change-media-inside-my-list) with the remote and check Back after the header position changes. |
-| B03 | Time [broad episode matches](remote-journeys.md#find-across-a-long-saved-season) and [long season selection](remote-journeys.md#choose-from-a-long-season) after device restart. |
+| B03 | Time [indexed Search](remote-journeys.md#find-across-an-indexed-series), [broad episode matches](remote-journeys.md#find-across-a-long-saved-season) and [long season selection](remote-journeys.md#choose-from-a-long-season) after device restart. |
 | P06 | Check [Next after subtitle changes](remote-journeys.md#preserve-next-during-a-subtitle-change) while a paused player sends timer events. |
 | S06, S07 | Measure [local Find](remote-journeys.md#find-inside-local-search-results) on a large catalogue including keyboard time, memory and return focus. |
 | S03 | Reopen a [grouped layout](remote-journeys.md#move-matching-home-rows-together) after restart and verify hidden slots and focus. |
