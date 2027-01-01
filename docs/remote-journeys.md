@@ -565,3 +565,24 @@ used one local reader call. The final series check ran once. Stop returned
 focus to the successor. Back consumed the approval without that final read
 or another dispatch. A replacement file matching the previous episode
 blocked the corrected page. No range choice starts playback.
+
+## Return to the previous match
+
+After Find, use Find Previous to recover a skipped title. From the first
+match it wraps to the last. Find Next reverses the step. Both stay in the
+current filter and require a separate Select. A miss disables both.
+
+- In [Home](../tests/test_skin_home_previous.py), “Night 198” matched
+  five titles. From the first, reaching the last took one reverse action
+  and one preview read, versus four forward actions and two preview reads.
+- In [My List](../tests/test_skin_list_previous.py), reversing from the
+  first of 1,983 hits opened only page 100. Moving forward through every
+  match opened 99 pages. These counts compare the two Find directions.
+  Jump remains available when the destination page is known.
+- [Local Search](../tests/test_skin_search_previous.py) reached the same
+  last slot on page 100 with one reverse action. Across seven alternating
+  pairs after a warmup pair, median local CPU was 0.061 ms for this step
+  versus 25.12 ms for all 1,982 forward steps. This excludes setup, initial
+  Find, input and rendering. In the separate Trakt fixture, reversing,
+  opening details, stopping a recording and changing direction used one
+  explicit lookup and one response scan in total.

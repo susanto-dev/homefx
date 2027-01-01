@@ -417,6 +417,29 @@ class PlaylistCatalogue:
 
         return self._read(project)
 
+    def _preview_previous(self, row, kind, needle, before):
+        """Walk back from one verified hit, wrapping within the same guarded row."""
+        def project():
+            entry = self._rows.get(row.id)
+            if entry is None or entry[0].creator != row.creator or entry[0].private != row.private:
+                return None
+            header, items = entry
+            total = {'movie': header.movies, 'show': header.shows, 'all': len(items)}[kind]
+            offset, slot = before
+            # The saved offsets and header counts let both halves start at
+            # the correct filtered index. Visit the original hit last.
+            for start, stop, index in ((offset, 0, slot), (len(items), offset, total)):
+                for position in range(start - 1, stop - 1, -1):
+                    item = items[position]
+                    if kind != 'all' and item.kind != kind:
+                        continue
+                    index -= 1
+                    if needle in item.title.casefold():
+                        return position, index
+            return ()
+
+        return self._read(project)
+
     def preview(self, id, kind='all', *, page=1):
         """Return up to 20 titles after filtering. None means no accessible list."""
         if (not _identifier(id) or type(kind) is not str or kind not in ('all', 'movie', 'show')

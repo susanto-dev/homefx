@@ -220,6 +220,10 @@ class ListRemote:
         """Advance a successful Find in this preview without another text submission."""
         return self._run('find_next')
 
+    def find_previous(self):
+        """Step back within the successful preview Find, wrapping to its last hit."""
+        return self._run('find_previous')
+
     def pick_title(self, prompt):
         """Move within a My List preview without pinning or opening details."""
         return self._run('pick_title', prompt=prompt)
@@ -333,10 +337,10 @@ class ListRemote:
                     return self._preview_view()
                 finally:
                     self._rows._dialog_lock.release()
-            if key == 'find_next':
+            if key in ('find_next', 'find_previous'):
                 if self._display is None or not self._matched:
                     return ListView('invalid')
-                return self._find_title(self._needle)
+                return self._find_title(self._needle, previous=key == 'find_previous')
             if key == 'find_title':
                 if self._display is None or not _valid_query(query):
                     return ListView('invalid')
@@ -505,12 +509,19 @@ class ListRemote:
             page += 1
         return self._load_preview(page)
 
-    def _find_title(self, needle):
+    def _find_title(self, needle, *, previous=False):
         row = self._entries[self._index]
         if needle != self._needle:
             self._reset_find()
-        hit = self._rows._read(lambda source: source._preview_match(row, self._kind(), needle, self._last_hit))
-        if hit is None:
+
+        def lookup(source):
+            match = source._preview_previous if previous else source._preview_match
+            return match(row, self._kind(), needle, self._last_hit)
+
+        hit = self._rows._read(lookup)
+        # Previous wraps in the catalogue. An empty reverse result cannot
+        # belong to the unchanged row that supplied the current hit.
+        if hit is None or previous and not hit:
             raise PlaylistError('selection_lost')
         # Positions are valid only within this guarded preview. At the end
         # wrap directly to the first hit without reading its prefix again.

@@ -402,9 +402,13 @@ class HomeRemote:
 
     def find_next(self):
         """Advance a successful Find in this row without reopening the keyboard."""
-        return self._find_title(None, repeat=True)
+        return self._find_title(None, step=1)
 
-    def _find_title(self, query, *, repeat=False):
+    def find_previous(self):
+        """Return to the preceding hit in this row, wrapping from first to last."""
+        return self._find_title(None, step=-1)
+
+    def _find_title(self, query, *, step=0):
         if self._busy or self._pending is not None:
             return RemoteView('busy')
         if self._rows is None:
@@ -413,7 +417,7 @@ class HomeRemote:
         if window is None:
             return RemoteView('invalid')
         previous = self._find
-        if repeat:
+        if step:
             if previous is None or not previous.last:
                 return RemoteView('invalid')
             needle = previous.needle
@@ -431,7 +435,12 @@ class HomeRemote:
                 previous = _RowFind(needle, (), ())
             header = self._row_header(window, key)
             kind = {202: 'movie', 203: 'show'}.get(self._control, 'all')
-            hit = self._rows._read(lambda source: source._preview_match(header, kind, needle, previous.last))
+
+            def locate(source):
+                match = source._preview_previous if step < 0 else source._preview_match
+                return match(header, kind, needle, previous.last)
+
+            hit = self._rows._read(locate)
             if hit is None or not self._rows._snapshot()._retains_all(self._rows._pins):
                 raise PlaylistError('selection_lost')
             found = _RowFind(needle, previous.first or hit, hit or previous.first)

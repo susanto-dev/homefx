@@ -223,8 +223,8 @@ owner choices in [decisions](decisions.md).
   10 reads instead of 30. [Episode menus](remote-journeys.md#check-a-name-before-choosing-an-episode)
   show optional names. [Resume](remote-journeys.md#return-from-a-named-episode)
   kept focus after a track change.
-- [Find Next](remote-journeys.md#advance-without-retyping) advances within
-  Home, My List or Search without another keyboard submission.
+- [Find Next](remote-journeys.md#advance-without-retyping) and
+  [Previous](remote-journeys.md#return-to-the-previous-match) reuse one query.
 - [Display](remote-journeys.md#limit-home-and-correct-a-source-range)
   kept 12 pins in three replies. Correcting a source range saved three reads.
 - [Exact episode entry](remote-journeys.md#choose-a-known-episode-number)
@@ -256,10 +256,9 @@ Both paths read Video once and showed 2:07. Median CPU fell from 13.50 to
 11.46 ms over 21 alternating trials after two warmups. Reading [one header](../tests/test_skin_progress_headers.py)
 still catches withdrawals elsewhere in the layout.
 
-From page two, checking progress, choosing the local recording fixture,
-resuming and confirming the landing took four Video reads in total.
-Stop restored the same Find position. Back returned to the list header
-and then the original Search card. A series requires an episode choice.
+On page two, progress through confirmed resume took four Video reads.
+Stop restored Find. Back reached the header and original Search card.
+Series still require an episode choice.
 
 ### Choose an aired episode by number
 
