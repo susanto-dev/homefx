@@ -546,6 +546,32 @@ The skin totals 460 points across nine items, moving from 50.56% to 51.11%.
 Overall progress moves from 63.55% to 63.56% (64% rounded). S04 reaches
 18–32 hours. P06 still determines the 35–62 hour path through S07 and S09.
 
+### Open details and verify the next choice
+
+On page two of standalone [local Search](../tests/test_skin_search_local_details.py),
+opening details and checking the selected card formatted two labels
+instead of 40. Back still formats all 20 and restores the matching
+movie at position 20. Withdrawal that moves it to page one cancels
+the old selection. Neither action requests Trakt.
+
+After [saved Resume](../tests/test_skin_saved_landing_memory.py),
+the player can release a 2,000-item Video list as soon as it checks
+the measured position. In four host runs, traced allocations remaining
+after that check fell from about 1.11 MB to 1,261 bytes. This measures
+Python allocations since the sample, excluding Kodi and earlier setup.
+A matching sample at 127 seconds allowed a
+fresh stop at 40 seconds and return to the original card. A missed
+landing on Search released the list without permitting another attempt
+or overwriting the saved stop.
+
+With [5,000 episodes](../tests/test_native_series_correction.py),
+undoing completion during source selection cancelled Next. All four
+series reads remained, but only three required dashboard calculations.
+Removing the completion during approval took two reads and one
+calculation. No source menu opened. Both checks used a recording
+player. Kodi callback timing and focus remain unverified, so the
+154–277 hours and 34–62 hour critical path are unchanged.
+
 ### Seek and restart evidence
 
 [Separate a manual seek from a measured landing](#manual-seeks-and-saved-activity).
@@ -612,65 +638,19 @@ saved widget milestone or the 35–62 hour critical path.
 
 ### Recover viewing corrections after a title disappears
 
-[Saved Video](../tests/test_widget_history.py) can now check a lost
-reply without selecting the original movie or episode. After Undo
-latest, viewing 12 must be absent and viewing 11 must retain its
-original time before the movie is reported as still watched. After
-Mark watched, the episode can leave the unwatched list. Ambiguous
-history stays pending. Neither check can repeat the change.
-
-Each eligible check uses one simulated settings read and one trusted
-history snapshot. An idle check makes no requests. The journal supplies
-the title and the check requires the same profile and sole reporter.
-
-B06 moves from 55% to 60% for offline correction recovery across
-restart and removal of the original view. The 41-item mean moves from
-63.02% to **63.14%**. Live confirmation and device evidence remain
-outstanding. The 152–268 hours and 35–62 hour critical path still apply.
+The [history checks](validation-history.md#recover-viewing-corrections-after-a-title-disappears) recover a lost reply without replaying Undo or Mark watched.
 
 ### Check Watchlist without a tile
 
-A viewer can explicitly [check a pending Watchlist change](../tests/test_widget_lists.py)
-after losing the original selection. The journal identifies the movie
-or whole show. One simulated settings read verifies the account before
-one trusted fixture supplies membership. No change is replayed. A
-failed or incomplete answer, different title or changed session cannot
-clear the entry. An idle check or a different destination needs no reads.
-
-The fixture client has no Watchlist operation. This covers the local
-decision only. T06 stays at 55% pending service evidence and consent.
+The [Watchlist check](validation-history.md#check-watchlist-without-a-tile) uses the journal to identify the movie or whole show.
 
 ### Recover an unpinned destination
 
-A viewer can now choose the exact owned list independently of saved
-widgets. [After restart](../tests/test_widget_lists.py), a renamed
-destination with no remaining movie takes four simulated reads to
-check, then none when idle. No widget is pinned and no change is
-replayed. A whole-show add still needs the show itself. A movie
-with the same ID or a liked list alone cannot confirm the change.
-
-T06 moves from 50% to 55% because lost replies for owned lists can
-now be checked even after both the source tile and widget disappear.
-The account area moves
-from 64% to 65% and the 41-item mean from 62.90% to **63.02%**.
-Live consent, history checks and remote verification remain open.
-The 152–268 hours, dependency order and 35–62 hour critical path hold.
+The [owned list check](validation-history.md#recover-an-unpinned-destination) takes four simulated reads after a rename and none when idle.
 
 ### Recover a removal from an empty folder
 
-After a lost removal reply, the original tile may be gone. A viewer can
-now [check the saved destination](../tests/test_widget_lists.py) after
-restart without reselecting the title. The offline check verifies the
-account, saved selection and ownership, then reads the entire list.
-It never repeats the change. Absence confirms the requested state,
-without establishing which action caused it.
-
-An empty folder takes four simulated reads. Two pages take five. A
-second check after reconciliation makes none. A movie on page two
-keeps the change unresolved. A show with the same number cannot stand
-in for it. Incomplete pages, duplicate titles and withdrawn access
-preserve the journal. B05 remains at 60% pending consent and
-verification of real account behavior.
+The [empty folder check](validation-history.md#recover-a-removal-from-an-empty-folder) confirms absence only after reading every page.
 
 ### Subtitle controls on a saved recording
 

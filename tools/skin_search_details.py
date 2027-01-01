@@ -46,9 +46,9 @@ def search_panel(rows, selection, snapshot=None, *, episode=None):
         return _UNAVAILABLE
     try:
         request = _request(snapshot)
-        result, index = selection.return_focus(rows)
-        title = Title(*result.cards[index])
-        description = _listing_description(result._items[index].info)
+        card, item = selection._focused_item(rows)
+        title = Title(*card)
+        description = _listing_description(item.info)
         view = None
 
         def project():

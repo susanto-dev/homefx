@@ -143,12 +143,13 @@ def observe_landing(source, callbacks, at_ns):
     """Verify a separately delivered sample. Never seek or generate player events."""
     if type(source) is not SkinSource or not source._lock.acquire(blocking=False):
         return False
+    menu = source._menu
     # Consume even if access has been withdrawn. The bound fresh read checks
     # the original card and account again inside the one-shot verifier.
     try:
         current = source._recording_guard(callbacks)
         if (current is not None and not callbacks._seek_captured
-                and source._menu.observe_local_landing(callbacks, at_ns)
+                and menu.observe_local_landing(callbacks, at_ns)
                 and current() and (source._saved_guard is None or source._saved_guard())
                 and (source._landing_episode_guard is None or source._landing_episode_guard())
                 and callbacks.sequence == 2 and not callbacks._seek_captured):
@@ -156,5 +157,10 @@ def observe_landing(source, callbacks, at_ns):
             return True
         return False
     finally:
+        # The saved guard owns a full Video list. Release it after the
+        # one-shot verifier is consumed, even on a mismatched sample.
+        # An unrelated callback must leave a pending landing intact.
+        if source._menu is menu and menu._landing is None:
+            source._saved_guard = None
         source._landing_episode_guard = None
         source._lock.release()
