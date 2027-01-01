@@ -2,10 +2,9 @@
 
 1 January 2027 · [Sprint baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
-**63.79% estimated engineering progress across 41 items.** Verify on device
-that one saved widget row survives restart. Native playback
-starts with one authorized local movie and one aired episode. Neither
-milestone needs the optional HomeFX skin or a provider account.
+**63.79% estimated engineering progress across 41 items.**
+Verify a saved widget after device restart. Test an authorized local movie and
+an aired episode. These checks need no skin or provider account.
 
 | Area | Items | Mean progress | Remaining engineer-hours |
 |---|---:|---:|---:|
@@ -205,7 +204,8 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Checking a page](remote-journeys.md#remove-a-page-of-pins) saved nine replies for 11 pins.
+[Find](remote-journeys.md#resume-find-after-search-trakt) skipped retyping.
+[Pin review](remote-journeys.md#remove-a-page-of-pins) saved nine replies.
 
 [Episode recovery](remote-journeys.md#recover-an-episode-choice) kept Find
 and blocked two ineligible rows after Stop.

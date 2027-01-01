@@ -5,6 +5,33 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Resume Find after Search Trakt
+
+From the second local match, press Down, explicitly choose Search Trakt,
+then Back and Up. [Find Next](../tests/test_skin_search_find_return.py)
+continues from the second match even if you used another Find in the
+response. A cancelled lookup also keeps the local match. A local miss
+still blocks Select. Editing the query or losing a list clears the
+remembered offsets.
+
+In 1,999 movies, the next match was on page 100. Compared with
+`9a3ae24`, reaching it after Down took 18 profile checks instead of
+26, one explicit lookup and one local ordering pass in both cases.
+The viewer skipped retyping the term and stepping past the first match.
+
+In [My List](../tests/test_skin_list_preview_return.py), press Back from
+a preview and reopen the same header. The Movies fixture had 1,983 films
+and one series. Returning to the third film on page 100 took one fresh
+preview read and four profile checks. Repeating Find took two reads and
+ten checks. Jump and title selection took two reads, 18 checks and three
+dialog replies. Moving to another header discards the remembered position.
+
+The [saved season picker](../tests/test_widget_episode_slots.py) sorts
+row positions, leaving the original progress order intact. Across 5,000
+shuffled episodes, peak traced memory fell from 579,239 to 271,493 bytes.
+Both runs used four replies and no fixture requests. A reorder during
+selection cancels the choice. Device memory and latency remain unmeasured.
+
 ## Remove a page of pins
 
 In Settings → Display, [check or clear a page](../tests/test_skin_unpin_page.py)

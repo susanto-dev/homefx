@@ -26,7 +26,7 @@ After approval, compare TV and offline controls.
 | S07, P04 | Check [episode recovery](remote-journeys.md#recover-an-episode-choice) and [subtitle return](remote-journeys.md#return-from-a-named-episode) for timing and focus. |
 | S01, S04, S07 | Verify [poster focus](remote-journeys.md#move-focus-across-posters) during rapid moves and held keys at both ends. Check [episode names](remote-journeys.md#check-a-name-before-choosing-an-episode), missing titles and Back on TV. |
 | S04, S07 | Time [filter switches](remote-journeys.md#switch-filters-on-large-results) with 100 lists. Compare focus, memory and rendering. |
-| Skin and Video | Check [Find Next](remote-journeys.md#advance-without-retyping) after changing sections and [first N and range correction](remote-journeys.md#limit-home-and-correct-a-source-range) with a remote. Include digit entry, focus after Apply and cancellation on the replacement page. |
+| Skin and Video | Check [Find Next](remote-journeys.md#advance-without-retyping), [lookup return](remote-journeys.md#resume-find-after-search-trakt) and [range correction](remote-journeys.md#limit-home-and-correct-a-source-range). Test digits, Apply focus and cancellation. |
 | B03, B04, S07 | Time [number entry](remote-journeys.md#choose-a-known-episode-number) and [correction](remote-journeys.md#correct-an-episode-page). Verify saved stops after restart. |
 | P04, S04 | Confirm [Search preview resume](remote-journeys.md#resume-from-the-open-search-preview) and return to the correct list after playback. |
 | S04, S07 | Verify [media changes](remote-journeys.md#keep-a-title-when-switching-media) on a remote. Check excluded titles, restored focus and zero repeat lookups. |

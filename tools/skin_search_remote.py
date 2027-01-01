@@ -108,7 +108,7 @@ class SearchRemote:
         self._page = self._local_card = self._card_view = None
         self._index = self._remaining = 0
         self._return_list = None
-        self._find = None
+        self._find = self._local_find = None
         self._local_total = None
         self._details = self._panel = self._episode = self._saved_pin = None
 
@@ -276,6 +276,19 @@ class SearchRemote:
                 and self._page._origin is page._origin and self._index == index
                 and (page.source != 'local' or self._remaining == remaining)):
             find = self._find
+        # Down parks the local cursor while an explicit lookup has its
+        # own Find. Only Up from that action can restore it. The catalogue
+        # can only shrink in this revision, so any withdrawal ends reuse.
+        if page.source == 'local':
+            if state == 'search_trakt':
+                if self._state == 'card' and self._page is page and self._find is not None:
+                    self._local_find = remaining, page.page, index, self._find
+            else:
+                parked = self._local_find
+                self._local_find = None
+                if (state == 'card' and self._state == 'search_trakt' and parked is not None
+                        and parked[:3] == (remaining, page.page, index)):
+                    find = parked[3]
         self._return_list = None
         self._find = find
         self._page, self._state, self._index = page, state, index

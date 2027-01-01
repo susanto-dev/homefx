@@ -44,7 +44,11 @@ class PreviewFindTests(TestCase):
         self.assertEqual(self.remote.press('back'), self.header)
         self.assertEqual(self.rows.settings(), ())
 
-        self.remote.press('select')
+        # Return to the filter for a fresh sequential run. Selecting the
+        # same header immediately would restore page 100.
+        self.assertEqual(self.remote.press('back'), ListView('filter', 301))
+        self.assertEqual(self.remote.press('down'), self.header)
+        self.assertEqual(self.remote.press('select'), first)
         self.probe.reset_mock()
         self.read.reset_mock()
         for _ in range(99):
