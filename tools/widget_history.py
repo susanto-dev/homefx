@@ -2,7 +2,7 @@
 from tools.history_restart import HistoryRestart
 from tools.selection_history import _SelectionHistory
 from tools.widget_source import WidgetSource
-from tools.widget_target import WidgetTarget
+from tools.widget_target import WidgetTarget, _readback_scope
 from resources.lib.trakt_preferences import account_uuid
 
 
@@ -30,11 +30,7 @@ def check_pending_history(profile, source, *, session, sole_reporter, read):
         revision = session.data_revision
 
         def current():
-            session.assert_current(generation)
-            if (source._owned() and (source._account, source._generation) == (account, generation)
-                    and session.data_revision == revision):
-                return account, generation
-            return None
+            return _readback_scope(source, session, account, generation, revision)
 
         def verified_read(version, kind, title):
             # HistoryRestart checks the journal and reporter before this read.

@@ -211,6 +211,7 @@ Device checks remain open.
 
 ### Changes during confirmation
 
+[Recheck saved pins](remote-recovery.md#keep-an-interrupted-removal-pending) after a profile change.
 For R2, [retry after restart](../tests/test_list_restart.py) checks whether
 the original add landed or ownership changed. An echoed list ID cannot prove
 access on first use or retry. A blocked retry stays pending until readback.

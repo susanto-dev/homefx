@@ -340,33 +340,35 @@ during source selection. Device acceptance still gates the estimates.
 ### Recover a failed season read
 
 A [failed season lookup](../tests/test_widget_season_recovery.py)
-on the returned movie page gives one explanation tied to that return.
-A transport failure preserved movie focus. Reopening the season
-explicitly took three reads and no further page fetch. A rate limit
-did not prompt an account check or retry. During refresh, local account
-state distinguished waiting from reconnecting or reopening the view.
+gave one explanation and kept movie focus after transport failure.
+Reopening took three reads without fetching the movie page. A rate limit
+triggered no account check or retry. During refresh, local account state
+distinguished waiting from reconnecting or reopening.
+
+### Recheck a choice
+
+[Display and subtitles](remote-recovery.md#refine-display-and-correct-a-track)
+saved 600 classifications and 32 stream scans in separate rehearsals.
+Device checks still determine the 34–62 hour critical path.
 
 ### Exchange two Home rows
 
-In Settings, select a pin, go to the other row and choose Swap.
-Review both labels and their new positions before Apply. Save remains
-separate. In the [100-pin rehearsal](../tests/test_skin_order_swap.py),
-exchanging the ends of a 99-row visible selection took five dialog
-replies instead of seven. With five rows visible, the exchange took
-four replies. Both versions read two sets of headers and no title
-previews. After reopening, hidden pins and all intervening rows
-retained their slots. Counts exclude movement within a prompt.
+In Settings, choose a pin and a second row, then Swap. Review labels
+and positions before Apply. Save separately. In the
+[100-pin rehearsal](../tests/test_skin_order_swap.py), swapping the
+ends of 99 visible rows took five replies instead of seven. Five visible
+rows took four. Both read two header sets and no previews. Hidden and
+intervening rows kept their slots after reopening. Counts exclude
+movement within prompts.
 
 ### Open a season after a saved movie
 
-The [page two rehearsal](../tests/test_widget_returned_show.py) took
-four fixture reads to restore the movie with its 75-second stop.
-Opening a season of the adjacent show with the same numeric ID took
-three more. Selecting episode three, choosing a source and resuming
-at its own 143-second stop added no reads. After a stop and cache
-clear, seven reads followed the episode from slot one to three while
-the parent retained the movie in slot two. The viewer chooses both
-the season and an aired episode.
+[Page two](../tests/test_widget_returned_show.py) restored a movie
+at 75 seconds in four fixture reads. Opening the adjacent same-ID
+show's season took three more. Choosing aired episode three, a source
+and Resume at 143 seconds cost no further reads. After Stop and cache
+clear, seven reads tracked the episode from slot one to three and
+kept the parent movie in slot two.
 
 ### Pause a saved title for subtitles
 

@@ -28,11 +28,11 @@ class PinPage:
         raise TypeError('private_page')
 
 
-def _home_summary(options, counts, chosen):
+def _home_summary(pins, chosen):
     """Project the default All window from detached headers in saved order."""
     rows = cards = 0
-    for key, _ in options:
-        if key in chosen and (size := sum(counts[key])):
+    for row, _ in pins:
+        if row.id in chosen and (size := row.movies + row.shows):
             rows += 1
             if rows <= 2:
                 cards += min(size, 20)
@@ -98,12 +98,12 @@ def edit_display(editor, prompt, artwork_limit):
     def choose(pins):
         nonlocal pending
         label = _pin_labels(pins)
-        counts = {row.id: (row.movies, row.shows) for row, _ in pins}
-        options = tuple((row.id, visible) for row, visible in pins)
+        options = tuple(row.id for row, _ in pins)
+        groups = {'all': options}
         rows = editor.rows
         revision = rows.revision
         catalogue = rows._snapshot()
-        chosen = frozenset(key for key, visible in options if visible)
+        chosen = frozenset(row.id for row, visible in pins if visible)
         previous = None
         summarized = counted = checked_rows = None
         saved_filter = None
@@ -119,23 +119,23 @@ def edit_display(editor, prompt, artwork_limit):
             # The headers are fixed for this review. Page moves and artwork
             # changes still check access above but do not change the draft.
             if chosen is not summarized:
-                summary = _home_summary(options, counts, chosen)
+                summary = _home_summary(pins, chosen)
                 summarized = chosen
                 counted = checked_rows = None
             if checked_only:
                 if checked_rows is None:
-                    checked_rows = tuple(row for row in options if row[0] in chosen)
+                    checked_rows = tuple(key for key in options if key in chosen)
                 matches = checked_rows
                 page = min(page, max(1, (len(matches) + 9) // 10))
             start = (page - 1) * 10
-            items = tuple((key, label(key), key in chosen) for key, _ in matches[start:start + 10])
+            items = tuple((key, label(key), key in chosen) for key in matches[start:start + 10])
             filtered = bool(needle) or composition != 'all'
             if not checked_only and not filtered:
                 full_page = page
             can_edit_matches = filtered and bool(matches)
             can_trim = not filtered and any(checked for _, _, checked in items)
             if counted is not matches:
-                checked_matches = sum(key in chosen for key, _ in matches) if filtered else len(chosen)
+                checked_matches = sum(key in chosen for key in matches) if filtered else len(chosen)
                 counted = matches
             reply = prompt(PinPage(items, page, len(matches), len(chosen), can_edit_matches, can_trim, composition,
                                    checked_only, pending, summary, checked_matches,
@@ -173,14 +173,21 @@ def edit_display(editor, prompt, artwork_limit):
                     composition = text
                 else:
                     return None
-                matches = tuple(row for row in options if (composition == 'all' or _composition(*counts[row[0]]) == composition)
-                                and (not needle or needle in label(row[0]).casefold()))
+                # Composition is fixed for this dialog, even when checks change.
+                # Partition only on the first request for a narrower group.
+                if composition not in groups:
+                    groups.update(mixed=[], movies_only=[], series_only=[], empty=[])
+                    for row, _ in pins:
+                        groups[_composition(row.movies, row.shows)].append(row.id)
+                matches = groups[composition]
+                if needle:
+                    matches = tuple(key for key in matches if needle in label(key).casefold())
                 page = 1
             elif pair and reply[0] == 'keep_first_checked':
                 limit = reply[1]
                 if type(limit) is not int or not 1 <= limit <= checked_matches:
                     return None
-                checked = (key for key, _ in matches if key in chosen)
+                checked = (key for key in matches if key in chosen)
                 chosen = frozenset(islice(checked, limit))
             elif can_trim and pair and reply[0] == 'keep_through' and _identifier(reply[1]):
                 # Resolve only a displayed, checked row. Never bring back
@@ -189,7 +196,7 @@ def edit_display(editor, prompt, artwork_limit):
                             if checked and key == reply[1]), None)
                 if end is None:
                     return None
-                chosen = chosen.difference(key for key, _ in matches[end:])
+                chosen = chosen.difference(matches[end:])
             elif _pin_page(reply, len(matches)):
                 page = reply[1]
             elif _identifier(reply) and any(key == reply for key, _, _ in items):
@@ -197,7 +204,7 @@ def edit_display(editor, prompt, artwork_limit):
             elif type(reply) is not str:
                 return None
             elif reply == 'apply':
-                return tuple(key for key, _ in options if key in chosen)
+                return tuple(key for key in options if key in chosen)
             elif items and reply == 'show_page':
                 chosen = chosen.union(key for key, _, _ in items)
             elif items and reply == 'hide_page':
@@ -205,15 +212,15 @@ def edit_display(editor, prompt, artwork_limit):
             elif reply == 'clear':
                 chosen = frozenset()
             elif reply == 'all':
-                chosen = frozenset(key for key, _ in options)
+                chosen = frozenset(options)
             elif can_edit_matches and reply == 'only_matches':
-                chosen = frozenset(key for key, _ in matches)
+                chosen = frozenset(matches)
             elif can_edit_matches and reply == 'keep_matches':
-                chosen = chosen.intersection(key for key, _ in matches)
+                chosen = chosen.intersection(matches)
             elif can_edit_matches and reply == 'show_matches':
-                chosen = chosen.union(key for key, _ in matches)
+                chosen = chosen.union(matches)
             elif can_edit_matches and reply == 'hide_matches':
-                chosen = chosen.difference(key for key, _ in matches)
+                chosen = chosen.difference(matches)
             elif reply == 'next' and start + 10 < len(matches):
                 page += 1
             elif reply == 'previous' and page > 1:

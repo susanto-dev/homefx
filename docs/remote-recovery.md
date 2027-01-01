@@ -1,6 +1,41 @@
 # Recover a position with the remote
 
 These [roadmap checks](progress.md#sprint-evidence) use fabricated data.
+
+## Refine Display and correct a track
+
+In [Display](../tests/test_skin_display_filter_work.py), clear the checks,
+choose Mixed and filter by Guest. Show the matches. Repeat for movies
+only, then switch the text to viewer and show matching series. Clear
+the text and return to Mixed before Apply. The same 38 pins remained
+in Home order. Grouping the 100 pins once cut classifications from 700
+to 100 across 12 replies. Both runs made 16 profile checks, read two
+sets of headers and opened no previews. Text alone needs no grouping.
+Across 101 alternating pairs after two warmups, median host CPU time
+for the dialog fell from 0.627 to 0.518 ms. Across 500 seeded journeys,
+all 12,000 screens and staged choices matched the earlier version.
+
+On a [local recording](../tests/test_skin_track_snapshot.py), open the
+first range, switch to the last and choose track 64. The skin checked
+the unchanged tuple once instead of 33 times. All six player reads
+remained. Stop returned to the same card. Changing a hidden entry in
+a mutable list cancelled the correction. If the list grows beyond 64,
+manual selection closes the startup Resume window even if the list
+later shrinks.
+
+## Keep an interrupted removal pending
+
+During [saved list recovery](../tests/test_widget_readback_withdrawal.py),
+unpinning the list during the ownership check saved one item read.
+Unpinning after the last page left the removal pending. Selecting
+the list again confirmed the result without repeating the change.
+Switching accounts after settings skipped one Watchlist read and,
+in a separate rehearsal, one history read. A successful check still used four fixture
+requests. Checking the pin before and after each widget poll raised
+local preference reads from five to nine during manual recovery.
+
+## Measurement limits
+
 A reply is a dialog choice. Keyboard presses, Kodi rendering and storage
 on a TV still need separate measurements.
 
