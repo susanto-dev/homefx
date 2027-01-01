@@ -47,7 +47,7 @@ class RecordingSession:
         self._lock = Lock()
         self._choosing = False
         self._last_id = 0
-        self._last_dispatch = None
+        self._last_dispatch = self._last_episode_id = None
         self._offered = False
         self._pending = None
         self._origin = self._episode_id = None
@@ -346,7 +346,10 @@ class RecordingSession:
                     # Publish only after the one-use picker has been entered,
                     # before a synchronous AV start can arrive inside play().
                     callbacks = CapturedCallbacks(selection)
-                    controls = PlaybackControls(selection, previous_dispatch=self._last_dispatch)
+                    # Saved episodes can be corrected without moving their
+                    # coordinates or fixture. Only offer a matching stop.
+                    previous_dispatch = self._last_dispatch if episode_id == self._last_episode_id else None
+                    controls = PlaybackControls(selection, previous_dispatch=previous_dispatch)
                     with self._lock:
                         self._current, self._callbacks, self._controls = selection, callbacks, controls
                 return choice
@@ -371,6 +374,7 @@ class RecordingSession:
                     # A cancelled picker spends an attempt ID but never replaces
                     # the prior dispatch. Keep identity without retaining history.
                     self._last_dispatch = weakref.ref(selection)
+                    self._last_episode_id = episode_id
                     self._origin, self._episode_id = origin, episode_id
                 else:
                     self._current = self._callbacks = self._controls = None

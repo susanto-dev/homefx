@@ -95,7 +95,7 @@ class SkinSource:
             tracks = ()
         self._recorder = FixtureRecorder() if tracks is None else TrackRecorder(tracks)
         self._visibility = self._recorder.visibility
-        self._track_target = None
+        self._track_target = self._first_track = None
         self._media = FixtureRecorder()
         self._check = None
         self._menu = SourceDiscovery(self._scope[1], self._stopped, self._generation, clock=clock,
@@ -440,12 +440,15 @@ class SkinSource:
                 handle = self.media_callbacks if self.media_callbacks is not previous else self.local_callbacks
                 if handle is self.local_callbacks and type(recorder) is TrackRecorder:
                     target = title.copy(), handle._selection._selected._fixture
+                    episode_id = identity._episode[2] if type(identity) is EpisodeChoice else None
                     if self._track_catalogue is not None:
                         # Replace even on a miss, keeping the same recorder and request history.
-                        recorder.tracks = self._track_catalogue.streams(*target)
+                        recorder.tracks = self._track_catalogue.streams(*target, episode_id=episode_id)
                         self._track_target = target if recorder.tracks else None
-                    elif self._track_target is None:
-                        self._track_target = target
+                    else:
+                        if self._first_track is None:
+                            self._first_track = target, episode_id
+                        self._track_target = target if self._first_track == (target, episode_id) else None
                 self._resume_media = None
                 self._landed = self._saved_stop = False
                 self._saved_guard = None

@@ -274,9 +274,10 @@ class SearchRemote:
             self._local_total = None
         if page.source == 'local' and len(page.cards) < 20:
             self._local_total = (page.page - 1) * 20 + len(page.cards)
-        # Details, recorder return and a cancelled jump keep the exact
-        # response origin and slot. Moving elsewhere ends the temporary Find.
-        if (find is None and state == 'card' and self._find is not None
+        # The unchanged filter bar has no focused card but still belongs
+        # to this exact page and slot. A filter change replaces the origin.
+        # Keep a miss too, so coming back cannot silently enable Select.
+        if (find is None and state in ('card', 'filter') and self._find is not None
                 and self._page._origin is page._origin and self._index == index
                 and (page.source != 'local' or self._remaining == remaining)):
             find = self._find
@@ -304,7 +305,7 @@ class SearchRemote:
         self._details = self._panel = self._episode = self._saved_pin = None
         view = SearchView(state, page.query, page.control, page.source, page.page,
                           page.cards, index if state == 'card' else None,
-                          matched=None if find is None else find.last is not None)
+                          matched=None if state != 'card' or find is None else find.last is not None)
         self._card_view = view if state == 'card' and view.matched is not False else None
         return view
 

@@ -4,6 +4,7 @@ from inspect import getattr_static
 from threading import Lock
 from time import monotonic_ns
 from types import MethodType
+from weakref import ref
 
 from tools.cloud_handoff import CloudFixture
 from tools.direct_readiness import recheck
@@ -53,6 +54,7 @@ class WidgetSource:
         self._lock = Lock()
         self._return = self._grants = None
         self._landing_check = None
+        self._last_episode = None
         self._lost = False
         self._local = FixtureRecorder() if tracks is None else TrackRecorder(tracks)
         self._visibility = self._local.visibility
@@ -565,6 +567,21 @@ class WidgetSource:
                 handle = self.media_callbacks if self.media_callbacks is not previous else self.local_callbacks
                 if self.cloud_callbacks is not previous_cloud:
                     handle = self.cloud_callbacks
+                if handle is self.local_callbacks:
+                    # Personal discovery keeps the saved origin outside the
+                    # native session. Link a local pause only to the same
+                    # exact episode, even on a same-file replay after Back.
+                    current = menu._local.current
+                    if type(origin) is EpisodeOrigin:
+                        episode = origin._item[-1]
+                        last = self._last_episode
+                        if last is None or last[0]() is not menu._previous_local or last[1] != episode:
+                            menu._previous_local = None
+                            with current._lock:
+                                current._resume_source = None
+                        self._last_episode = ref(current), episode
+                    else:
+                        self._last_episode = None
                 self._return = handle, origin
             return status
         except Exception:

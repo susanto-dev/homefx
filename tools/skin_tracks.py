@@ -26,6 +26,7 @@ class TrackCatalogue:
         if type(fixtures) is not tuple:
             raise PlaylistError('invalid_track_fixtures')
         self._entries = {}
+        self._episode_ids = {}
         for entry in fixtures:
             if type(entry) is not LocalTracks:
                 raise PlaylistError('invalid_track_fixture')
@@ -35,9 +36,16 @@ class TrackCatalogue:
                 raise PlaylistError('invalid_track_fixture')
             self._entries[_key(title, entry.fixture)] = entry, _snapshot(entry.streams)
 
-    def streams(self, title, fixture):
-        pair = self._entries.get(_key(title, fixture))
-        return () if pair is None else pair[1]
+    def streams(self, title, fixture, *, episode_id):
+        key = _key(title, fixture)
+        pair = self._entries.get(key)
+        if pair is None:
+            return ()
+        # LocalTracks supplies coordinates but no episode ID. Bind each
+        # configured pair on its first accepted dispatch, never on a miss.
+        if episode_id is not None and self._episode_ids.setdefault(key, episode_id) != episode_id:
+            return ()
+        return pair[1]
 
     def current(self, title, fixture, streams):
         pair = self._entries.get(_key(title, fixture))

@@ -5,6 +5,27 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Keep Find across the filter bar
+
+From the second match on page two, press Up, then Down without changing
+the filter. [Find Next](../tests/test_skin_find_filter_return.py) reaches
+the third match on page 100 without retyping. The 2,000-film check used
+eight profile checks instead of 16 against `6a5ebe7`. Local Search made
+no lookup. The explicit Trakt route used one lookup for the entire visit.
+A miss still blocks Select on return. Changing filters drops the cursor.
+
+In [saved Video and native controls](../tests/test_widget_episode_replay.py),
+a corrected episode ID cannot inherit a 65-minute local stop or issue
+a seek just because the number and file match. Independent progress at
+40 minutes remains eligible. Reopening the original episode with its
+unchanged ID preserves its own stop.
+
+In the [subtitle rehearsal](../tests/test_skin_track_replacement.py),
+both the first-file fixture and the track catalogue keep the episode ID
+from the first accepted dispatch for a configured file and title pair.
+A replacement no longer sees the old label or triggers the setter.
+Returning to the original ID still permits selection.
+
 ## Return from Home filters
 
 On a distant Home row, press Up to its filter and Down to
