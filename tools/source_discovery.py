@@ -251,7 +251,7 @@ class SourceDiscovery(SourceHandoff):
                 answer = self._observe(picker, labels, unknown, can_search)
                 # Remember withdrawal before the next owner probe can
                 # restore the row. Finish also needs the original view.
-                recording = (self._tagged is None and type(answer) is int and 0 <= answer < len(labels)
+                recording = (type(answer) is int and 0 <= answer < len(labels)
                              and labels[answer][1] in ('local', 'direct'))
                 if (early_requested or recording) and self._view_blocked(view_current):
                     return -1

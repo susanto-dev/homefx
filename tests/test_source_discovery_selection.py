@@ -5,6 +5,7 @@ from unittest.mock import Mock
 from test_source_discovery import FILE, TITLE, row
 from tools.source_discovery import DiscoveryTiming, SourceDiscovery
 from tools.source_grants import FixtureRecorder
+from tools.source_handoff import LocalFixture
 
 
 MEDIA = 'https://media.example/second.mp4'
@@ -140,3 +141,24 @@ class SourceSelectionTests(TestCase):
         self.assertEqual(self.choose(0, lambda: len(probes) < 2), ('cancelled', None))
         recorder.confirm.assert_not_called()
         self.assertEqual(recorder.items, [])
+
+    def test_tagged_local_menu_cannot_revive_either_choice_after_picker_withdrawal(self):
+        for choice in (0, 1):
+            with self.subTest(choice=choice):
+                restored = False
+                record = Mock()
+
+                def owner():
+                    nonlocal restored
+                    if self.picker.called:
+                        restored = True
+                    return 7
+
+                fixture = LocalFixture(record, lambda: None, lambda: 0, lambda: 10)
+                self.menu = SourceDiscovery(7, lambda: False, owner, clock=lambda: self.now,
+                                            local_fixture=fixture, media_player=self.media)
+                self.reads.clear()
+                result = self.choose(choice, lambda: not self.picker.called or restored)
+                self.assertEqual(result, ('cancelled', None))
+                record.assert_not_called()
+                self.assert_cancelled()
