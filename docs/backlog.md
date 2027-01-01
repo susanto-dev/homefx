@@ -6,12 +6,12 @@
 
 ## Owner rulings and next work
 
-Test on TV after approval.
+After approval, test on TV.
 
 | Area | Remaining check |
 |---|---|
 | S07, P03 | Test [saved pin and Resume withdrawal](remote-journeys.md#retain-a-saved-choice) after a redraw. |
-| S04, P06 | Test [held Right and Search Next](remote-journeys.md#stop-at-the-last-home-card) on TV. |
+| S04, P06 | Time [Next](remote-journeys.md#correct-next) and check held Right. |
 | P03, S01 | Test [Up](remote-journeys.md#leave-search-with-up) and [late Resume](remote-journeys.md#avoid-a-late-resume-prompt). |
 | S04, S07 | Time [Home, Jump, Continue](remote-journeys.md#keep-the-selected-title) after reorder. |
 | S01, S06 | Check [corrections](remote-journeys.md#correct-a-range-without-reopening-search), Back and short final pages. |

@@ -1,6 +1,6 @@
 # HomeFX progress and dependencies
 
-1 January 2027 · [Sprint baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
+1 January 2027 · [Backlog](backlog.md#how-to-read-the-backlog)
 
 **63.79% estimated engineering progress across 41 items.**
 Verify a saved widget after device restart. Test an authorized local movie and
@@ -203,6 +203,8 @@ owner choices in [decisions](decisions.md).
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
 
 ## Sprint evidence
+
+[Next](remote-journeys.md#correct-next) saved 12 scans and allows one range change.
 
 [Page 500](remote-journeys.md#choose-an-episode-on-page-500) saved 21 scans.
 [Find](remote-journeys.md#keep-find-across-the-filter-bar) saved eight checks.

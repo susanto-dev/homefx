@@ -84,3 +84,62 @@ class TaggedNextCompactTests(TestCase):
         flow.local.assert_not_called()
         flow.picker.assert_not_called()
         flow.record.assert_called_once()
+
+    def test_correct_range_once_then_return_to_the_selected_successor(self):
+        flow = self.flow
+        flow.picker.side_effect = [0, ('range', 1), 9]
+        self.assertEqual(flow.choose(compact=True), 'accepted')
+        self.assertEqual([call.args[0][0] for call in flow.picker.call_args_list],
+                         ['Sources 1–10', 'Source 1 (MKV)', 'Source 11 (MKV)'])
+        flow.local.assert_called_once_with(tagged.NEXT)
+        flow.prompt.assert_called_once_with(tagged.NEXT)
+        self.assertEqual(flow.series.call_count, 5)
+        self.assertEqual(flow.record.call_count, 2)
+        self.assertEqual(flow.record.call_args.args[0], self.files[-1]['fixture'])
+        tags = flow.start()
+        self.assertNotEqual(tags, flow.tags)
+        self.assertEqual(flow.widget.capture('onPlayBackStopped', origins=tags)(), tagged.EventResult.ACCEPTED)
+        read = Mock(return_value=tagged.view(tagged.NEXT, 201, flow.current))
+        self.assertEqual(flow.widget.take_focus(read, origins=tags), 0)
+        read.assert_called_once_with(*tagged.TARGET)
+
+    def test_corrected_singleton_needs_a_fresh_choice_and_back_spends_approval(self):
+        flow = self.flow
+        del self.files[11:]
+        flow.picker.side_effect = [0, ('range', 1), -1]
+        self.assertEqual(flow.choose(compact=True), 'cancelled')
+        self.assertEqual(flow.picker.call_args.args[0], ('Source 11 (MKV)',))
+        self.assertEqual(flow.choose(), 'stale')
+        self.assertEqual(flow.series.call_count, 4)
+        flow.local.assert_called_once_with(tagged.NEXT)
+        flow.record.assert_called_once()
+
+    def test_lost_grant_during_correction_blocks_replacement_menu(self):
+        flow = self.flow
+
+        def change(_):
+            if flow.picker.call_count == 1:
+                return 1
+            self.files[0]['authorized'] = False
+            return ('range', 0)
+
+        flow.picker.side_effect = change
+        self.assertEqual(flow.choose(compact=True), 'cancelled')
+        self.assertEqual(flow.picker.call_count, 2)
+        self.assertEqual(flow.series.call_count, 3)
+        flow.record.assert_called_once()
+
+    def test_series_revision_before_corrected_menu_cancels_without_disclosure(self):
+        flow = self.flow
+
+        def correct(_):
+            if flow.series.call_count == 4:
+                flow.rows[-1].update(watched=True, aired_unwatched=False)
+            return flow.series.return_value
+
+        flow.series.side_effect = correct
+        flow.picker.side_effect = [1, ('range', 0)]
+        self.assertEqual(flow.choose(compact=True), 'cancelled')
+        self.assertEqual(flow.picker.call_count, 2)
+        self.assertEqual(flow.series.call_count, 4)
+        flow.record.assert_called_once()

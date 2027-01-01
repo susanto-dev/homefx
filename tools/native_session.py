@@ -19,15 +19,21 @@ from resources.lib.playback_events import MAX_ID, EventError
 
 def _compact_source(labels, ask):
     """A range is navigation only. Translate the final visible index once."""
-    start = 0
+    group = None
     if len(labels) > 10:
         last = f'Sources 11–{len(labels)}' if len(labels) > 11 else 'Source 11'
         group = ask(('Sources 1–10', last))
         if type(group) is not int or group not in (0, 1):
             return -1
-        start = group * 10
+    start = 10 if group == 1 else 0
     page = labels[start:start + 10]
-    choice = ask(page, after_range=len(labels) > 10)
+    choice = ask(page, after_range=group is not None)
+    if (group is not None and type(choice) is tuple and len(choice) == 2
+            and type(choice[0]) is str and choice[0] == 'range'
+            and type(choice[1]) is int and choice[1] == 1 - group):
+        start = choice[1] * 10
+        page = labels[start:start + 10]
+        choice = ask(page, after_range=True)
     return start + choice if type(choice) is int and 0 <= choice < len(page) else -1
 
 
@@ -247,7 +253,9 @@ class RecordingSession:
     def choose(self, confirmed, candidates, picker, *, origin=None, compact=False):
         """Use compact=True for a range before more than ten local choices.
 
-        Each prompt receives display labels only. Back cancels this attempt.
+        Each prompt receives display labels only. On the first file page,
+        ('range', index) can switch once to the other offered range by its
+        zero-based index. The new page needs a choice. Back cancels.
         """
         return self._choose(confirmed, candidates, picker, None, origin, compact=compact)
 
@@ -334,7 +342,7 @@ class RecordingSession:
                         return -1
                 if (origin is not None or after_range) and not access():
                     return -1
-                return show(options) if offer is None else offer.pick(show, options)
+                return show(options) if offer is None else offer.pick(show, options, allow_range=after_range)
 
             def pick(labels):
                 choice = _compact_source(labels, ask) if compact else ask(labels)

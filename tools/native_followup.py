@@ -20,10 +20,14 @@ class NextOffer:
         except Exception:
             return False
 
-    def pick(self, picker, labels):
+    def pick(self, picker, labels, *, allow_range=False):
         if not self.previous._eligible('ended') or not self.permitted():
             return -1
         choice = picker(labels)
+        # Only the compact menu knows the ranges it actually offered.
+        # It validates navigation separately from a visible file index.
+        if allow_range is True and type(choice) is tuple:
+            return choice
         if type(choice) is not int or not 0 <= choice < len(labels):
             return -1
         return choice
