@@ -32,7 +32,7 @@ def _range_label(items):
 
 
 def source_picker(source, prompt, *, compact=False, retry_groups=(), finish_on_page=False,
-                  _previous=None, _skipped=()):
+                  retry_on_page=False, _previous=None, _skipped=()):
     """Pass as picker to this SkinSource or its HomeRemote request.
 
     Compact menus offer up to ten visible choices at a time. Even a
@@ -40,6 +40,7 @@ def source_picker(source, prompt, *, compact=False, retry_groups=(), finish_on_p
     Return a zero-based visible choice from each SourceMenu prompt or
     -1/None for Back. When offered, ('retry', index) opens a single
     fresh check of one failed group. Never reuse the earlier choices.
+    Set retry_on_page to offer retries inside compact pages too.
     Reply 'finish' when menu.finish is offered to complete skipped checks.
     Set finish_on_page to keep that action available inside early ranges.
     On the first compact page, ('range', index) switches once to a
@@ -48,6 +49,7 @@ def source_picker(source, prompt, *, compact=False, retry_groups=(), finish_on_p
     No external search or resolution is installed on this recording path.
     """
     if (type(source) is not SkinSource or not callable(prompt) or type(compact) is not bool
+            or type(retry_on_page) is not bool or retry_on_page and not compact
             or type(finish_on_page) is not bool or finish_on_page and not compact):
         raise ValueError('invalid_source_picker')
 
@@ -80,7 +82,7 @@ def source_picker(source, prompt, *, compact=False, retry_groups=(), finish_on_p
 
         def ask(items, *, ranges=False, root=True, alternatives=()):
             nonlocal _skipped
-            offer = retries if root else ()
+            offer = retries if root or retry_on_page else ()
             finish = 'Finish checking' if (root or finish_on_page) and _skipped else None
             others = tuple(label for _, label in alternatives)
             answer = prompt(SourceMenu(items, notices, wait, ranges, offer, finish, others))

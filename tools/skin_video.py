@@ -28,7 +28,7 @@ class TabVideo:
 
     def request(self, panel, *, requested, prompt, local=None, supplied=None, cloud=None, scope=None,
                 group_prompt=None, position=None, duration=None, compact=False, retry_failed=False,
-                show_loading=None, ready_prompt=None, use_preview=False, finish_on_page=False):
+                show_loading=None, ready_prompt=None, use_preview=False, finish_on_page=False, retry_on_page=False):
         """Read all groups by default. Supply a scope or ask for one before reading.
 
         group_prompt receives labels and returns a zero-based index or
@@ -43,7 +43,8 @@ class TabVideo:
         With finish_on_page=True, the same one-time Finish action is
         available inside the early compact pages, even after a correction.
         With retry_failed=True, ('retry', index) checks one failed group
-        again. The fresh picker still requires a separate source choice.
+        again. With retry_on_page=True, offer that same action inside
+        compact pages. The fresh picker still requires a separate choice.
         show_loading(message) runs before each configured group, outside
         reader timing. Signal Back through the existing cancellation probe.
         A running reader must finish before another update can be shown.
@@ -68,6 +69,8 @@ class TabVideo:
         if show_loading is not None and not callable(show_loading):
             return 'invalid', None
         if type(compact) is not bool or type(retry_failed) is not bool:
+            return 'invalid', None
+        if type(retry_on_page) is not bool or retry_on_page and (not compact or not retry_failed):
             return 'invalid', None
         if type(finish_on_page) is not bool or finish_on_page and (not compact or ready_prompt is None):
             return 'invalid', None
@@ -127,7 +130,7 @@ class TabVideo:
                     return 'unavailable', None
             groups = tuple(name for name, reader in readers.items() if retry_failed and callable(reader))
             picker = source_picker(self._source, show, compact=compact, retry_groups=groups,
-                                   _skipped=skipped, finish_on_page=finish_on_page)
+                                   _skipped=skipped, finish_on_page=finish_on_page, retry_on_page=retry_on_page)
             if show_loading is not None or ready_prompt is not None:
                 picker = _LoadingPicker(picker, loading if show_loading is not None else None,
                                         ready if ready_prompt is not None else None)

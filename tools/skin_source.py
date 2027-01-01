@@ -344,10 +344,6 @@ class SkinSource:
                 if not confirmed():
                     return -1
                 answer = picker(labels, unknown, can_search)
-                if type(answer) is _RetryGroup:
-                    if type(answer.origin) is str and answer.origin in unknown and callable(answer.picker):
-                        retry = answer
-                    return -1
                 # Initial range and at most one correction. Revalidate
                 # the entire original pass before either page is visible.
                 for _ in range(2):
@@ -356,6 +352,10 @@ class SkinSource:
                     if not confirmed() or group is not None and not group.current():
                         return -1
                     answer = answer.choose()
+                if type(answer) is _RetryGroup:
+                    if type(answer.origin) is str and answer.origin in unknown and callable(answer.picker):
+                        retry = answer
+                    return -1
                 if answer is _FINISH:
                     return _FINISH if confirmed() else -1
                 # Back can arrive with a corrected episode. Recheck the
