@@ -83,6 +83,42 @@ Across 24 paired trials, ten page-100 membership checks took a median
 saved detail including local storage took 15.12 ms instead of 15.51 ms.
 Filtered views still scan the list to locate their page.
 
+## Correct the start of a query
+
+In [local Search](../tests/test_skin_query_span.py), enter “Glass”, prepend
+“Northern ” and delete the leading word one character at a time. Only
+movie 10,000 matches. Across 11 screen updates the card stayed in place.
+Search remembers the offsets of the verified text in the current query.
+It checks access on every update and scans again if a result drops out,
+the verified text disappears or a list is withdrawn.
+
+| 100 lists of 100 movies | Before | After |
+|---|---:|---:|
+| Catalogue scans | 9 | 1 |
+| Profile checks | 22 | 22 |
+| Median process CPU | 14.77 ms | 1.91 ms |
+
+These are 61 alternating pairs after four warmups on CPython 3.12.14,
+excluding loading and rendering. Typing the full title from left to
+right took 1.93 and 1.90 ms respectively. In 3,000 further turns with
+mixed case, aliases, filter changes and three list withdrawals, every
+page matched a fresh search. None triggered a Trakt lookup.
+
+## Find both episodes in a long series
+
+From [saved Search](../tests/test_skin_saved_next.py), confirm the named
+S2E1 and choose a local recording fixture. Put the completed episode and
+its successor near the end of a 5,000-row series. After each reconciliation
+HomeFX now finds both in a single pass. Across 18 lookups this cut row
+visits from 179,982 to 90,000. The journey still needed seven successor
+reads and one list read.
+
+Replaying just the 18 lookups took a median 6.25 ms of process CPU
+instead of 15.09 ms over 101 alternating pairs after two warmups.
+This excludes the full series checks, dialogs and recording. A repeated
+episode is rejected before reading saved progress. A later number alone
+cannot establish a successor.
+
 ## Edit the visible pins
 
 In the [offline Display dialog](../tests/test_skin_display_page_edits.py),
