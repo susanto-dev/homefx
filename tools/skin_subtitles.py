@@ -45,8 +45,6 @@ def select_subtitle(source, callbacks, picker, *, requested, preferred=None, com
         current = source._recording_guard(callbacks)
         if current is None or not current():
             return SubtitleView('stale')
-        if type(source._recorder) is not TrackRecorder or not callable(picker):
-            return SubtitleView('unavailable')
         # Use the handoff reservation while supplying the native control's
         # extra card guard and one-use recording hook.
         menu = source._menu
@@ -66,8 +64,12 @@ def _choose_track(source, callbacks, current, picker, preferred, compact, langua
     selection = callbacks._selection
     target = _title(selection._identity), selection._selected._fixture
     catalogue = source._track_catalogue
-    if source._track_target != target:
-        return SubtitleView('unavailable')
+    if type(source._recorder) is not TrackRecorder or source._track_target != target or not callable(picker):
+        # A manual action closes startup even if this file has no stream
+        # fixture. Never enumerate a preceding recording's tracks.
+        result = selection._manual_subtitles(True, selection._attempt_id, selection._generation,
+                                              lambda: 'unavailable')
+        return SubtitleView(result if current() else 'stale')
     player = source._recorder
     controls = source._menu._local.controls
     streams = _snapshot(player.tracks)
@@ -157,8 +159,6 @@ def search_subtitles(source, callbacks, open_dialog, *, requested):
         current = source._recording_guard(callbacks)
         if current is None or not current():
             return SubtitleView('stale')
-        if not callable(open_dialog):
-            return SubtitleView('unavailable', _MESSAGES['unavailable'])
 
         vetoed = False
 
@@ -166,7 +166,7 @@ def search_subtitles(source, callbacks, open_dialog, *, requested):
             nonlocal vetoed
             # The native file and ownership probes can pump a view change.
             vetoed = not current()
-            return None if vetoed else open_dialog()
+            return None if vetoed or not callable(open_dialog) else open_dialog()
 
         result = source._menu.search_local_subtitles(callbacks, show, requested=True)
         if vetoed or not current():

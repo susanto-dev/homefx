@@ -46,6 +46,8 @@ class _ResponseFind:
     needle: str
     first: int | None = None
     last: int | None = None
+    neighbour: int | None = None
+    reverse: bool = False
 
     def __reduce__(self):
         raise TypeError('noncopyable_search')
@@ -406,23 +408,26 @@ class SearchRemote:
         return order.titles
 
     def _find_response(self, needle, *, reverse=False):
-        # Keep only two hit offsets for repeat / wrap.
+        # Verify the response even when reversing the last step. The prior
+        # offset is adjacent in the opposite direction, including at wrap.
         items = self._find_items()
         previous = self._find
-        if previous is not None and previous.needle == needle:
-            if previous.last is None:  # The same immutable response is still a miss.
-                return self._show(self._page, index=self._index)
-            start, first = previous.last + 1, previous.first
+        if previous is not None and previous.needle != needle:
+            previous = None
+        if previous is not None and previous.last is None:
+            return self._show(self._page, index=self._index)
+        first = previous.first if previous else None
+        last = previous.last if previous else None
+        if (previous and previous.neighbour is not None
+                and (previous.reverse != reverse or previous.neighbour == last)):
+            hit = previous.neighbour
         else:
-            start, first = 0, None
-        if reverse:
-            # The first hit has no earlier match. Start at the end for
-            # wraparound, otherwise scan only the gap to the preceding hit.
-            end = len(items) if previous.last == first else previous.last
-            offsets = range(end - 1, first, -1)
-        else:
-            offsets = range(start, len(items))
-        hit = next((i for i in offsets if needle in items[i].title.casefold()), first)
+            if reverse:
+                end = len(items) if last == first else last
+                offsets = range(end - 1, first, -1)
+            else:
+                offsets = range(last + 1 if previous else 0, len(items))
+            hit = next((i for i in offsets if needle in items[i].title.casefold()), first)
         if hit is None:
             return self._show(self._page, index=self._index, find=_ResponseFind(needle))
         offset, slot = divmod(hit, 20)
@@ -434,7 +439,8 @@ class SearchRemote:
                     raise PlaylistError('selection_lost')
             else:
                 page = self._typing.jump(offset + 1)
-        return self._show(page, index=slot, find=_ResponseFind(needle, hit if first is None else first, hit))
+        cursor = _ResponseFind(needle, hit if first is None else first, hit, last, reverse)
+        return self._show(page, index=slot, find=cursor)
 
     def pick_title(self, prompt):
         """Open a visible result or preview title. Prompt receives labels and zero-based focus."""

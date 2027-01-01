@@ -663,6 +663,25 @@ publication, text entry, the initial Trakt fixture lookup and source choice.
 
 ## Correct Home settings
 
+In Reorder, choose Another after a swap to keep browsing. Even if the
+next filter finds nothing, Apply still stages the swap. Back discards
+it. Only Save changes the next session. In the [100-pin check](../tests/test_skin_order_apply.py)
+with pin 2 hidden, swapping pins 1 and 100 and applying after a miss took
+seven replies and 11 profile checks. Clearing the filter and selecting
+again took nine replies and 13 checks. Both paths needed two header reads
+and no previews.
+
+## Avoid a late Resume prompt
+
+A [manual subtitle request](../tests/test_skin_unavailable_startup.py)
+after AV start ends the Resume window even if no tracks or dialog are
+available. In saved Home and Search trials the unavailable action
+prevented two subsequent list reads and a prompt at 127 seconds. Stop
+still returned to the original card. An ignored request leaves the
+window open.
+
+## Undo display and removal edits
+
 In Display, Undo restores the last change to checked rows. It leaves the
 current filter and artwork limit alone. In [a 100-pin check](../tests/test_skin_display_undo.py),
 correcting Clear took 10 replies instead of 17 with Back and re-entry.
@@ -738,6 +757,15 @@ current filter and require a separate Select. A miss disables both.
   Find, input and rendering. In the separate Trakt fixture, reversing,
   opening details, stopping a recording and changing direction used one
   explicit lookup and one response scan in total.
+
+When comparing distant [Search matches](../tests/test_skin_find_reversal.py),
+reversing the last step uses one extra offset. No other titles need to
+be inspected between those hits. A change of query clears it, and a
+withdrawal during navigation discards the selection. With two hits at
+opposite ends of 10,000 titles across 100 lists, ten pairs of Previous
+and Next took 0.88 ms of median process CPU versus 20.08 ms on
+`7218045`. Both paths kept 80 profile probes. These were 21 synthetic
+trials after two warmups each, excluding initial Find and rendering.
 
 ## Measure one Search lookup
 

@@ -2,8 +2,8 @@
 
 1 January 2027 · [Sprint baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
-**63.79% estimated engineering progress across 41 items.** The next device
-milestone is one saved widget row that survives restart. Native playback
+**63.79% estimated engineering progress across 41 items.** Verify on device
+that one saved widget row survives restart. Native playback
 starts with one authorized local movie and one aired episode. Neither
 milestone needs the optional HomeFX skin or a provider account.
 
@@ -31,7 +31,7 @@ future maintenance and major rework. No release date follows from these figures.
   Use 0 for untouched work, 10–30 for investigation or disconnected scaffolding,
   35–60 for partial or offline behavior, 65–85 for integrated paths with gaps
   and 90–95 for repeatable checks awaiting final confirmation. Reserve 100 for
-  accepted scope. These are planning judgments, independent of test pass rates.
+  accepted scope. Test counts do not set estimates.
 - Average the percentages within each area and round once. B10 uses the unrounded mean
   of S01–S09. The project mean gives B10 one vote. Sum hours independently
   using the nine skin estimates in place of B10. The low end assumes a clean
@@ -42,9 +42,8 @@ future maintenance and major rework. No release date follows from these figures.
   accepted implementation. Every row has remaining work.
 - **After** gives direct predecessors for the proposed verification order.
   **Feeds** lists their direct successors. A dash means no internal dependency
-  in that direction. These are planning relationships, including conservative
-  sequencing for shared device checks. They do not block independent fixture
-  work or grant permission for live activity.
+  in that direction. Device sequencing permits parallel fixture work.
+  Live activity still needs approval.
 
 ## Critical path
 
@@ -211,6 +210,9 @@ owner choices in [decisions](decisions.md).
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
 
 ## Sprint evidence
+
+[Apply after a miss](remote-journeys.md#correct-home-settings) saved two
+replies. Search reversals kept 80 checks. Missing tracks blocked late Resume.
 
 [Paired edits](remote-journeys.md#type-between-screen-updates) cut
 Search scans from seven to two with 14 profile probes.

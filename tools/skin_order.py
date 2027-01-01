@@ -41,7 +41,7 @@ def _preview(rows, pins, marker, prompt):
     positions = range(len(order))
     page = 1
     previous = None
-    restored = False
+    edited = False
 
     def layout():
         if not visible_only:
@@ -50,11 +50,11 @@ def _preview(rows, pins, marker, prompt):
         return [next(moved) if visibility[key] else key for key in draft]
 
     def remember():
-        nonlocal previous, restored
+        nonlocal previous, edited
         # Only one effective edit is reversible. The full draft includes
         # hidden positions. Filter positions are replaced, never mutated.
         previous = list(layout()), visible_only, positions, page, selected, swapped
-        restored = False
+        edited = True
 
     def scoped():
         return [key for key in draft if visibility[key]] if visible_only else draft
@@ -70,7 +70,9 @@ def _preview(rows, pins, marker, prompt):
         if not source.current() or rows.revision is not marker or not source._retains_all(rows._pins):
             return None
         can_group = selected is None and 0 < len(positions) < len(order)
-        can_apply = selected is not None or leading_matches > 0 or restored
+        # Another clears the selection while keeping the reviewed draft.
+        # Keep Apply available even if the next filter has no matches.
+        can_apply = selected is not None or leading_matches > 0 or edited
         try:
             reply = prompt(OrderPage(items, page, len(positions), len(order), selected, visible_only, review,
                                      leading_matches, can_group, previous is not None, can_apply))
@@ -88,7 +90,6 @@ def _preview(rows, pins, marker, prompt):
             previous = None
             order = scoped()
             leading_matches = 0
-            restored = True
         elif can_apply and type(reply) is str and reply == 'apply':
             return layout()
         elif leading_matches:
@@ -191,8 +192,9 @@ def edit_order(editor, prompt):
     to exchange just those two positions. Check both in review. Reply
     'another' to select another row. When can_undo is true, 'undo' restores
     the draft and menu before the last effective move, swap or group.
-    When can_apply is true, 'apply' stages the whole preview. Back
-    or invalid input cancels. Only a separate editor.save() persists it.
+    When can_apply is true, 'apply' stages the whole preview, including
+    after 'another' without selecting a new pin. Back or invalid input
+    cancels. Only a separate editor.save() persists it.
     """
     if type(editor) is not SavedHome or not callable(prompt):
         return 'invalid'
