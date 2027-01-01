@@ -170,3 +170,18 @@ and `osclient/provider.py`. This static comparison supports an Omega trial.
 It does not authenticate the whole package or establish Android compatibility.
 No external code was installed, imported, executed or bundled. No account,
 search, playback or subtitle download was used.
+
+## Correct a subtitle range
+
+After picking a range, the first compact track page accepts one
+`('range', index)` correction. Count from zero in the original range
+menu, including the current range. Choose a different range. Back
+cancels and the replacement page still needs a manual track selection.
+
+On the [native recorder](../tests/test_native_track_range_change.py),
+selecting stream 64 after a wrong range took three replies and ten stream
+reads instead of four and twelve after reopening. The paused bookmark
+remained 25 seconds. In [Home and Search](../tests/test_recording_track_correction.py),
+the filtered menu reached stream 42 in six reads instead of eight.
+Saved Video blocked the new prompt when the row, a hidden stream or
+cloud authorization changed. No external subtitle search ran.

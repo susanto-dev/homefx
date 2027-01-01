@@ -214,6 +214,9 @@ owner choices in [decisions](decisions.md).
 
 [Offline measurements](remote-journeys.md) exclude device latency.
 
+- [Video source correction](remote-journeys.md#correct-a-saved-video-source-choice)
+  halved group reads. [Track correction](subtitle-feasibility.md#correct-a-subtitle-range)
+  saved one reply and two reads.
 - [Embedded tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu)
   took one reply instead of two in Video and the native adapter.
 - [Poster movement](remote-journeys.md#move-focus-across-posters) took
@@ -268,12 +271,10 @@ the stop after cache clearing used seven synthetic reads. Checking S1E3’s
 
 ### Visit a saved Video folder from Search
 
-From a [local list preview](../tests/test_skin_search_folder.py), explicitly
-open the same visible Home pin saved in Video. Finding movie 22 on page
-two made no Video request. Visiting read one saved list. Back restored
-the Movies filter and Find position, then the list header and original
-result without rerunning Search. A hidden pin or a different saved list
-with the same name cannot substitute for that choice.
+From a [Search preview](../tests/test_skin_search_folder.py), finding movie
+22 on page two made no Video request. Opening the same pin read one saved
+list. Back restored Movies, Find, the header and original result without
+another search. Hidden or same-name substitutes failed.
 
 With 100 visible pins and a preloaded 2,000-title mixed Video list,
 visiting page 100 from Search took 5.48 ms median CPU and peaked at

@@ -532,3 +532,26 @@ In the [reorder comparison](../tests/test_skin_order_undo.py), a mistaken
 slot. Compared with cancelling and repeating the swap, replies fell from
 14 to 10, profile checks from 22 to 14 and header reads from four to two.
 Neither route loaded titles.
+
+## Correct a saved Video source choice
+
+Set `compact=True` on the offline saved Video discovery menu for a
+personal-only choice. Pick a range, then a numbered source. To change
+range once, reply with `('range', index)` using the zero-based position
+in `menu.other_ranges`. The new page still requires a visible selection.
+Back cancels. Source labels omit fixture names. The original recording
+and confirmation checks still apply.
+
+With [40 sources](../tests/test_widget_compact_sources.py), correcting
+the first range to the last and selecting supplied link 40 took three
+replies and three group reads. Back and reopening took four replies
+and six reads. Both routes selected the same recording. The corrected
+route returned to the reordered movie after Stop. With an early local
+choice, correcting the range did not trigger either remaining reader.
+
+[Reader waits](../tests/test_widget_menu_wait.py) exclude dialog time.
+In a scripted example, the early menu reported 3 ms and listed supplied
+and cloud checks as pending. Finish checking read only those groups and
+reported the original 3 ms first match and 100 ms total. A failed local
+read stayed unknown and did not appear in the pending group list.
+These values test timing arithmetic, not provider speed.
