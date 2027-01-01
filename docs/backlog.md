@@ -70,14 +70,15 @@ Follow [product boundaries](decisions.md#2026-12-29--product-and-distribution-bo
 without downloads.
 [Movie recovery](progress.md#returning-to-a-saved-movie) · [Rewind](progress.md#rewind-before-returning) · [Limit Home](progress.md#limit-a-large-home-in-settings)
 
-- **P01, P03–P06** — Add the [Galaxy S23 airplane mode check](playback-plan.md#phone-airplane-mode-check)
-  to the authorized local milestone. Keep managed offline copies deferred.
-- **B10, Q04** — Log device, Kodi, skin, dataset and cache state.
+- **P01, P03–P06** — Include the [S23 airplane mode check](playback-plan.md#phone-airplane-mode-check)
+  in approved local tests. Defer offline copies.
+- **S03, P03** — Check [pin correction and Resume](remote-recovery.md#correct-a-pin-or-close-resume) on TV.
+- **B10, Q04** — Log device, Kodi, skin, data and cache.
   Time cold/warm widgets, [list return](progress.md#returning-to-a-saved-video-list),
-  selection and handoff. Check requests, memory, focus and cancellation.
+  selection and handoff. Check reads, memory, focus and Back.
   No startup audits.
 - **R5** — [Saved Video](progress.md#saved-video-alternatives) blocks search
-  on view loss. A profile switch blocks title reads and the picker.
+  on view loss. Switching profiles blocks title reads and picking.
   A changed empty list or clock failure blocks automatic search.
 - **G02, G03, Q01, Q02, R02, R03** — Follow the [brand and release review](security.md#brand-and-release-review).
   Artwork rights, third-party terms and R7 remain open.

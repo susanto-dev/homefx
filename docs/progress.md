@@ -30,12 +30,13 @@ maintenance and major rework.
   90–95 for pending confirmation and 100 for acceptance.
 - Round each area mean once. B10 counts once at the unrounded S01–S09 mean.
   Sum skin hours in place of B10. The high end includes a correction and retest.
-- **Offline** means simulated behavior. **Built** means implementation or
-  automation exists. **Trial** means some device evidence exists for the stated
-  scope. **Hold** needs a decision or outside evidence. **Pending** has no
-  accepted implementation. Every row has remaining work.
-- **After** lists direct predecessors and **Feeds** direct successors.
-  A dash means none. Fixtures can run in parallel. Live work needs approval.
+- **Offline** means simulated. **Built** indicates code or automation.
+  **Trial** has limited device evidence. **Hold** needs a decision or
+  outside evidence. **Pending** lacks an accepted implementation.
+- **After** and **Feeds** give direct predecessors and successors.
+  A dash means none. Live work needs approval.
+
+[Pin correction](remote-recovery.md#correct-a-pin-or-close-resume) saved one reply.
 
 ## Critical path
 

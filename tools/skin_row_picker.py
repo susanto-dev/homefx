@@ -20,11 +20,17 @@ def _correct_range(reply, start, count):
 
 
 def _pick_header(matches, prompt, verify, *, saved=False):
-    """Allow one optional ('filter', text) reply before choosing a range.
+    """Allow one ('filter', text) reply on the range menu or its first label page.
 
     On the first label page, ('range', index) can switch once to another
-    group from the most recent range menu. Always confirm even one match.
+    group from the most recent range menu. Filtering here instead spends
+    that correction. Always confirm even one match.
     """
+    def ask(labels):
+        reply = _reply(labels, prompt)
+        verify()
+        return reply
+
     def ranges(total):
         group = 'Lists' if saved else 'Rows'
         return tuple(f'{group} {i + 1}–{min(i + 10, total)}' for i in range(0, total, 10))
@@ -35,40 +41,43 @@ def _pick_header(matches, prompt, verify, *, saved=False):
             text += ' · Private' if row.private else ' · Public'
         return text
 
-    if not matches:
-        return None
-    start = 0
-    if len(matches) > 10:
-        reply = _reply(ranges(len(matches)), prompt)
-        verify()
-        if type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str and reply[0] == 'filter':
-            text = reply[1]
-            if type(text) is not str or len(text) > 128 or not text.isprintable() or not text.strip():
-                return None
-            needle = _plain(text.strip()).casefold()
-            matches = tuple(row for row in matches if needle in _plain(row.name).casefold()
-                            or needle in _plain(row.creator).casefold())
-            if not matches:
-                return None
-            if len(matches) > 10:
-                reply = _reply(ranges(len(matches)), prompt)
-                verify()
-        if len(matches) > 10:
-            if type(reply) is not int or not 0 <= reply * 10 < len(matches):
-                return None
-            start = reply * 10
-
     def choose(offset):
-        labels = tuple(label(i, row) for i, row in enumerate(matches[offset:offset + 10], offset + 1))
-        answer = _reply(labels, prompt)
-        verify()
-        return answer
+        return ask(tuple(label(i, row) for i, row in enumerate(matches[offset:offset + 10], offset + 1)))
 
-    choice = choose(start)
-    replacement = _correct_range(choice, start, len(matches))
-    if replacement is not None:
-        start = replacement
-        choice = choose(start)
+    def filter_reply(reply):
+        return type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str and reply[0] == 'filter'
+
+    def narrow(text):
+        if type(text) is not str or len(text) > 128 or not text.isprintable() or not text.strip():
+            return ()
+        needle = _plain(text.strip()).casefold()
+        return tuple(row for row in matches if needle in _plain(row.name).casefold()
+                     or needle in _plain(row.creator).casefold())
+
+    def page(group):
+        if type(group) is not int or not 0 <= group * 10 < len(matches):
+            return 0, None
+        start = group * 10
+        return start, choose(start)
+
+    def pick_group():
+        return ask(ranges(len(matches))) if len(matches) > 10 else 0
+
+    reply = pick_group()
+    filtered = filter_reply(reply)
+    if filtered:
+        matches = narrow(reply[1])
+        reply = pick_group()
+    start, choice = page(reply)
+    if not filtered and len(matches) > 10 and filter_reply(choice):
+        # Search the entire visible set, never just the mistaken page.
+        matches = narrow(choice[1])
+        start, choice = page(pick_group())
+    else:
+        replacement = _correct_range(choice, start, len(matches))
+        if replacement is not None:
+            start = replacement
+            choice = choose(start)
     if type(choice) is not int or not 0 <= choice < min(10, len(matches) - start):
         return None
     return matches[start + choice]

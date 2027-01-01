@@ -110,3 +110,25 @@ zero. After 95 measured seconds, End allowed one Next prompt. Repeating
 the review produced none. A nonzero first known position or five seconds
 of measured viewing after a long wait earned no offer. Nothing starts
 automatically.
+
+## Correct a pin or close Resume
+
+On [Home](../tests/test_skin_row_late_filter.py), open the first ten
+of 100 rows. Filter by the name of row 100 and confirm. Only that row
+opens. Back from details returns to its card. Filtering from the open
+page uses the one correction. A creator match across several groups
+still requires choosing a group and a row.
+
+| After opening the wrong group | Back and reopen | Filter on page |
+|---|---:|---:|
+| Replies on Home or saved Search | 4 | 3 |
+| Home profile checks | 18 | 14 |
+| Saved Search profile checks | 42 | 30 |
+| Saved Search membership scans | 2 | 1 |
+
+For [saved restart](../tests/test_widget_restart_reply_cost.py), a newer
+completion before the dialog cancels the offer. Media reads fell from
+two to one. Activity and stop reads each fell from three to two.
+An unanswered prompt spends the offer without changing the saved stop.
+A valid Resume or Start over still rechecks the evidence. Another cut
+requires explicit confirmation.
