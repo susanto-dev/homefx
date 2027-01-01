@@ -14,7 +14,7 @@ from tools.skin_episodes import EpisodeChoice
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
 from tools.skin_tracks import TrackCatalogue
-from tools.skin_unified_search import SearchDetails
+from tools.skin_unified_search import SearchDetails, _Origin
 from tools.source_discovery import SourceDiscovery, _FINISH
 from tools.widget_subtitles import TrackRecorder
 
@@ -64,6 +64,26 @@ def _retained(rows, selection):
     if type(selection) is SearchDetails:
         return selection._retained(rows)
     return rows.revision is selection._revision and rows._snapshot()._retains(selection._row_id)
+
+
+def _standalone_local(selection):
+    return (type(selection) is SearchDetails and type(selection._origin) is _Origin
+            and selection._origin.session is None and not selection._origin.trakt_page)
+
+
+def _poll_card(rows, selection):
+    """Recheck an already resolved card between source and player callbacks."""
+    if not _standalone_local(selection):
+        return selection.card(rows)
+    # Even a standalone local result is fixed after the initial full lookup:
+    # the same catalogue can only lose lists. Check both profile probes and
+    # the active page again, rejecting any withdrawal that could move aliases.
+    selection._origin.check(rows, selection)
+    remaining = rows._read(lambda source: source._checked_remaining())
+    selection._origin.check(rows, selection)
+    if remaining != selection._remaining:
+        raise PlaylistError('selection_lost')
+    return selection._kind, selection._title_id, selection._label
 
 
 class SkinSource:
@@ -155,7 +175,7 @@ class SkinSource:
             current = self._menu._local.current
             if current.snapshot().state not in ('playing', 'paused'):
                 return False
-            binding[1].card(self._rows)
+            _poll_card(self._rows, binding[1])
             return (binding is self._return and callbacks is self.local_callbacks
                     and not callbacks.terminal_captured)
         except Exception:
@@ -257,8 +277,8 @@ class SkinSource:
             return True
         return self._check is not None and not self._check()
 
-    def _identity(self, selection, identity, *, final_check=None):
-        kind, key, _ = selection.card(self._rows)
+    def _identity(self, selection, identity, card, *, final_check=None):
+        kind, key, _ = card
         if kind == 'movie':
             title = _title(identity)
             if title == {'kind': 'movie', 'trakt_id': key} and (final_check is None or final_check()):
@@ -304,7 +324,11 @@ class SkinSource:
         try:
             if self._cancelled() is not False:
                 return 'cancelled'
-            title = self._identity(selection, identity)
+            card = selection.card(self._rows)
+            if (_standalone_local(selection)
+                    and (type(selection._remaining) is not int or not selection._retained(self._rows))):
+                return 'cancelled'
+            title = self._identity(selection, identity, card)
             if title is None:
                 return 'invalid'
             grants = SourceGrants(title, self._scope[1])
@@ -319,7 +343,7 @@ class SkinSource:
 
             def current():
                 # Frequent native polls need not reload a full episode list.
-                selection.card(self._rows)
+                _poll_card(self._rows, selection)
                 return granted()
 
             def finish():
@@ -328,7 +352,10 @@ class SkinSource:
             def confirmed():
                 # Keep the final card and cancellation polls inside the
                 # episode check so a late series correction can veto dispatch.
-                return not self._stopped() and self._identity(selection, identity, final_check=finish) == title
+                if self._stopped():
+                    return False
+                card = _poll_card(self._rows, selection)
+                return self._identity(selection, identity, card, final_check=finish) == title
 
             retry = None
 

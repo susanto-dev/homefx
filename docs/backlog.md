@@ -6,7 +6,7 @@
 
 ## Owner rulings and next work
 
-Compare on TV after approval.
+Test on TV after approval.
 
 | Area | Remaining check |
 |---|---|
@@ -16,12 +16,12 @@ Compare on TV after approval.
 | S04, S07 | Time [Home, Jump, Continue](remote-journeys.md#keep-the-selected-title) after reorder. |
 | S01, S06 | Check [corrections](remote-journeys.md#correct-a-range-without-reopening-search), Back and short final pages. |
 | S04, S07 | Time [Home handoff](remote-journeys.md#check-one-home-title), [filter return and replay](remote-journeys.md#return-from-home-filters) on TV. |
-| S03, S06 | Time [Display](remote-journeys.md#review-100-pins), [typing](remote-journeys.md#type-between-screen-updates) and [withdrawal](remote-journeys.md#revisit-large-lists) at 5 and 100 pins. |
+| S03, S06 | Time [Display](remote-journeys.md#review-100-pins), [typing](remote-journeys.md#type-between-screen-updates) and [withdrawal](remote-journeys.md#revisit-large-lists) at 5 and 100 pins. Time My List filters and local Search. |
 | P03, P04 | Check [source](remote-journeys.md#correct-a-saved-video-source-choice) and [track](subtitle-feasibility.md#correct-a-subtitle-range) range labels, corrections and Back on TV. |
 | S04, S06 | Time [lookup](remote-journeys.md#measure-one-search-lookup), [retry](remote-journeys.md#retry-from-a-distant-search-result) and cancellation. |
 | S01, S04 | Test [reversal after Stop](remote-journeys.md#return-to-the-previous-match) and [return](remote-journeys.md#keep-find-across-the-filter-bar). |
 | S03 | Check [Apply after a miss](remote-journeys.md#correct-home-settings), Undo and Keep. Verify focus, previews and isolation after restart. |
-| P06, S07 | Test [Next](remote-journeys.md#confirm-a-named-successor) and [its file picker](remote-journeys.md#correct-the-next-episode-file) for long titles, Back to the same list and a corrected name during source choice. |
+| P06, S07 | Test [Next](remote-journeys.md#confirm-a-named-successor) and [its file picker](remote-journeys.md#correct-the-next-episode-file) for long titles, Back, groups and title corrections in the picker. |
 | P04 | Check [filtered tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu) for entry time, duplicate languages and stream after pause. |
 | S07, P04 | Check [episode recovery](remote-journeys.md#recover-an-episode-choice) and [subtitle return](remote-journeys.md#return-from-a-named-episode) for timing and focus. |
 | S01, S04, S07 | Verify [poster focus](remote-journeys.md#move-focus-across-posters), [Find reversals](remote-journeys.md#follow-adjacent-find-results), held keys and [episode names](remote-journeys.md#check-a-name-before-choosing-an-episode) on TV. |

@@ -53,7 +53,7 @@ class FilterPreviewTests(TestCase):
             self.assertEqual(movies, replace(baseline, matched=None))
             self.assertEqual((movies.page, movies.focus), (50, 18))
             read.assert_called_once_with(100, 'movie', page=50)
-            self.assertEqual(self.probe.call_count, 8)
+            self.assertEqual(self.probe.call_count, 6)
             self.assertEqual(remote.pin(initial.preview).state, 'invalid')
             self.assertEqual(remote.filter_preview(301), replace(initial, matched=None))
             self.assertEqual(remote.filter_preview(302), movies)
@@ -100,8 +100,8 @@ class FilterPreviewTests(TestCase):
         search.press('select')
         self.assertEqual(search.filter_preview(302), ListView('invalid'))
 
-    def test_withdrawal_during_header_offset_or_preview_recheck_retires_old_display(self):
-        for tick in (2, 4, 6, 8):
+    def test_withdrawal_during_offset_or_preview_recheck_retires_old_display(self):
+        for tick in (2, 4, 6):
             with self.subTest(tick=tick):
                 self.reset_rows()
                 remote, initial = self.open_last()

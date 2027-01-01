@@ -168,18 +168,20 @@ class WidgetLocalReview:
         finally:
             self._binding = None
 
-    def choose_next(self, origin, *, requested, local, picker, origins=(), before_group=None):
+    def choose_next(self, origin, *, requested, local, picker, origins=(), before_group=None, compact=False):
         """Spend a matching approval on one fresh local reader and picker(labels).
 
         Optional before_group('local') must return True to share the title.
+        With compact=True, choose a range before picking from more than
+        ten local files. Recheck the series before showing the file menu.
         """
         if requested is not True:
             return 'ignored'
         tagged = self._menu.local_adapter
         return tagged._run('busy', 'stale', self._choose_next, tagged, origins, origin, local, picker,
-                           before_group)
+                           before_group, compact)
 
-    def _choose_next(self, tagged, origins, origin, local, picker, before_group):
+    def _choose_next(self, tagged, origins, origin, local, picker, before_group, compact):
         session = self._adapter.session
         offer = session._pending
         dispatch = self._adapter._resolve(origins)
@@ -191,7 +193,7 @@ class WidgetLocalReview:
             return 'stale'
         self._binding = dispatch, following.origin
         try:
-            if (not callable(local) or not callable(picker)
+            if (not callable(local) or not callable(picker) or type(compact) is not bool
                     or before_group is not None and not callable(before_group) or not offer.permitted()
                     or not following.candidate(origin)):
                 return 'stale'
@@ -212,7 +214,7 @@ class WidgetLocalReview:
                 return choice if self._granted() and self._exclusive() is True else -1
 
             return tagged._choose_next(dispatch.selection, following.successor, rows, pick,
-                                       self._widget._owned, origin=origin)
+                                       self._widget._owned, origin=origin, compact=compact)
         except Exception:
             return 'unavailable'
         finally:

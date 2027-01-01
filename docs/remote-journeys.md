@@ -5,6 +5,26 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Choose a local file and subtitles
+
+On [standalone Search](../tests/test_skin_source_local_projection.py),
+select film 10,000 on page 500 and request local sources. Choose one file,
+signal AV start on the recorder and select the second embedded subtitle.
+Against `2b235cf`, catalogue scans fell from 45 to one across this sequence
+while both paths made 158 profile checks and one local request. Median
+process CPU time fell from 139.58 to 6.27 ms over five runs after one warmup
+with a mock profile and scan counter. This excludes the initial Search,
+details selection and Stop. Stop rereads the results to restore slot 20.
+Withdrawing an earlier list in the picker blocks the recording or track
+change. TV timing and the cost of profile checks remain open.
+
+For [tagged Video Next](../tests/test_widget_tagged_next_compact.py),
+the optional compact menu reaches the last of 20 local files in ten Down
+and two Select presses versus 19 Down and one Select starting from the
+first row without wrapping. Both read local files once. Checking the series
+before the second menu adds a fourth series read. Back cancels even a
+one-file group. A changed series or withdrawn file stops the handoff.
+
 ## Keep Find across the filter bar
 
 From the second match on page two, press Up, then Down without changing
@@ -719,8 +739,17 @@ In the [100-list trial](../tests/test_skin_list_filter_preview.py),
 movie 999 appeared in slot 18 of page 100 among 2,000 mixed titles.
 Switching to Movies put it in slot 19 of page 50. Reopening and finding
 it again cost eight actions, two preview reads and 20 profile checks.
-Changing the open filter cost one action, one preview read and eight
-checks. Back returned to the same list at position 85.
+Changing the open filter cost one action, one preview read and six
+checks. Back returned to the same list at position 85. With another movie
+list withdrawn it returned to position 84. With the selected list gone,
+Back retired the preview.
+
+On the same fixture, 40 alternating Movies and All changes took 3.21 ms
+of CPU versus 5.08 ms on `2b235cf` (median of 11 runs after one warmup,
+mock profile included). These offline figures exclude Kodi rendering.
+Only Back needs the matching headers. If the filter returns to its initial
+value and the catalogue count is unchanged, Back reuses the original order
+after checking the profile.
 
 ## Choose from a long season
 
@@ -1040,8 +1069,8 @@ Kodi drawing, network latency and remote input.
   of seven runs after one warmup. Each read still checked the profile twice.
 - [My List](../tests/test_skin_list_filter_cost.py) kept movie 999 focused
   through ten switches between Movies and All in a 2,000-title list.
-  The switches needed one position scan instead of ten, with the same
-  ten page reads and 80 profile checks. Selecting another title drops
+  The switches needed one position scan, ten page reads and 60 profile
+  checks instead of 80. Header searches fell from ten to zero. Selecting another title drops
   the saved position.
 - [Local Search](../tests/test_skin_search_list_order.py) returned from
   matching lists to page 500 and repeated Find six times across 10,000

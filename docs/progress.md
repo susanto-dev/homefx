@@ -273,9 +273,9 @@ two previews instead of eight. Kodi timing and position checks remain.
 
 - [Filter performance](remote-journeys.md#switch-filters-on-large-results)
   cut order reads from seven to one on 10,000 titles.
-- [My List](remote-journeys.md#change-media-inside-my-list) changes media
-  in one action. [Long seasons](remote-journeys.md#choose-from-a-long-season)
-  avoid a repeated check. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
+- [My List](remote-journeys.md#change-media-inside-my-list) changes filters
+  without scanning headers. [Long seasons](remote-journeys.md#choose-from-a-long-season)
+  skip a recheck. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
   found episode 500 in one confirmation. [Broad matches](remote-journeys.md#find-across-a-long-saved-season) cut matching calls from 2,500 to 500.
 - [Early choice](remote-journeys.md#choose-a-saved-source-early) needed
   only the local reader. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)
