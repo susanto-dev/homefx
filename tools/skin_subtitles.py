@@ -113,6 +113,11 @@ def _choose_track(source, callbacks, current, picker, preferred, compact, langua
 
     try:
         if not attached():
+            # A changed catalogue can invalidate the menu while the original
+            # recording is still current. Manual intent still ends startup.
+            if current():
+                selection._manual_subtitles(True, selection._attempt_id, selection._generation,
+                                            lambda: 'stale')
             return SubtitleView('stale')
         result = controls.select_subtitle(choose, requested=True, preferred=preferred,
                                           guard=attached, prepare=prepare)

@@ -22,7 +22,10 @@ def _key(title, fixture):
 def _same_streams(values, snapshot):
     # _snapshot returns an exact tuple of exact strings. Only that object
     # can skip validation. A list must be sampled again after every probe.
-    return values is snapshot or _snapshot(values) == snapshot
+    try:
+        return values is snapshot or _snapshot(values) == snapshot
+    except ValueError:
+        return False
 
 
 class TrackCatalogue:

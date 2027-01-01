@@ -93,3 +93,19 @@ class TrackSnapshotTests(TestCase):
         read.assert_not_called()
         picker.assert_not_called()
         self.assertEqual(flow.source.selected_tracks, ())
+
+    def test_changed_catalogue_closes_startup_even_after_repair(self):
+        for replacement in (['id'] * 64, ['en'] * 64 + ['id']):
+            with self.subTest(size=len(replacement)):
+                streams = ['en'] * 64
+                self.open(streams)
+                streams[:] = replacement
+                picker = Mock(return_value=0)
+                self.assertEqual(self.choose(picker), 'stale')
+                streams[:] = ['en'] * 64
+                read = Mock(return_value=ProgressSnapshot('viewer', 4, MOVIE, 'cut', 7200, NOW, trakt=REMOTE))
+                self.assertEqual(resume_local(self.video._source, self.handle, started_ns=0, as_of=NOW,
+                                              read=read, prompt=picker), ('stale', None))
+                read.assert_not_called()
+                picker.assert_not_called()
+                self.assertEqual(self.video._source.selected_tracks, ())
