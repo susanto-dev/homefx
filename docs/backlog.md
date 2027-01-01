@@ -392,6 +392,8 @@ each need separate approval. [TMDB artwork](tmdb-artwork.md) remains deferred.
   and [late Next prompts](../tests/test_native_series_journey.py). These tests
   do not establish live provider access or Kodi playback.
 
+[Saved Video checks](progress.md#refresh-pins-and-resume-saved-video) still need device evidence.
+
 ### Build and publication evidence
 
 The [release checkpoints](validation-history.md#build-and-publication-evidence)

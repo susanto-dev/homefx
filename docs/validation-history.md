@@ -422,6 +422,85 @@ in `tools.discovery_performance` and the combined Home setup in
 `test_skin_discovery`. These figures cover host work only. A bad final
 grant still invalidates its group without automatically searching elsewhere.
 
+## Earlier saved positions
+
+### Return to a later page on Home
+
+On page two, [movie](../tests/test_skin_local_progress.py) and
+[episode](../tests/test_skin_local_episode.py) details restore focus and
+show the local 2:07 stop with one guarded Video list read per label.
+The same show is second in the mixed row and first after filtering.
+A reordered movie page withholds the stop. This expands S04 and S07
+offline coverage. TV navigation and rendering still gate both estimates.
+
+### Reopen a saved episode and keep a resume choice
+
+On a pinned show, [selecting an aired episode](../tests/test_skin_local_episode.py)
+can now show its measured local pause after restart. The series and mixed
+views share the same check. An episode replacement at the same season
+and number cannot inherit the position.
+
+[Tagged Video](../tests/test_interleaved_restart.py) can now finish the
+first movie's resume choice when a different title saves during the prompt
+or before landing. With one save at each boundary, the synthetic rewind
+to 40 seconds needs eight private reads and six activity probes, up from
+six and six. There is still one prompt and one landing sample. The local
+75-second case keeps its manual subtitle choice with no extra feed read.
+
+S04 and P05 remain at 60% pending device checks. The mean at that
+stage was 62.90%. The 152–268 hours and dependency order are unchanged.
+
+### A saved Video pause on Home
+
+S04 moves from 55% to 60%. A reopened Home card can now show the
+[local position](skin-plan.md#show-a-saved-movie-pause) from a separate
+Video recording. The rehearsal checks the saved layout and Video list
+around the private read. That first rehearsal covered movies in the first window.
+
+The nine skin estimates total 395 points, so B10 moves from 43% to 44%.
+Counting B10 once at full precision moves the overall estimate from
+62.89% to **62.90%**, still 63% rounded. No device check was retired.
+The remaining 152–268 hours and 35–62 hour full critical path stand.
+
+### Compare activity on restart
+
+A [tagged saved movie](../tests/test_tagged_restart_comparison.py) stops
+at 75 seconds. A newer verified rewind to 40 seconds in the fabricated
+Trakt snapshot supplies the suggestion. One prompt and a separate timer
+observation confirm the choice. Neither record changes. A newer verified
+completion suppresses the prompt. A tie between different positions
+offers both, with no default.
+
+The successful rehearsal checks each record four times through consent
+and twice more through landing. These are local comparisons with no
+service requests. Explicit absence leaves the local pause eligible.
+A failed probe or a changed snapshot withdraws the decision. The tagged
+path needs an exact local pause or confirmed completion. It cannot establish cross-device
+freshness or verify real seeks.
+
+### Keep separate pauses
+
+Previously a second movie displaced the first pause. In the [tagged
+rehearsal](../tests/test_widget_tagged_retirement.py), both movies reopen
+at their own positions, 75 and 215 seconds. Completing the first and
+delivering its late stop leaves the second at 215 seconds. The [other
+recorder](../tests/test_local_restart.py) also restores a movie and an
+episode stopped at the same instant.
+
+Each private fixture keeps up to 32 titles including retired positions.
+At capacity it refuses a new title and still accepts a newer rewind for
+an existing one. This bounds the experiment without choosing an eviction
+policy. Each title retains one exact file and edition. A change during the
+comparison itself still cancels the resume check. The older single entry lacks
+a separate title key and keeps its original replacement rules through the
+first successful write. A newer different title can replace that legacy
+entry during conversion. Its timestamp survives as a lower bound for
+new titles so a delayed stop cannot restore a completed pause.
+
+P05 remains at the offline ceiling of 60%. Real reporting and device
+checks still govern the 27–47 hour reporting path. No dependencies or
+hours changed.
+
 ## Earlier playback and rights checks
 
 [Backlog context](backlog.md#reconciliation-after-pr-240) · Historical evidence, including the package counts at the time of review.
