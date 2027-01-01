@@ -26,7 +26,8 @@ class SkinTabs:
     callbacks. Route directional keys and Back here. Settings edits are staged
     on the shared editor and need a separate explicit save. With
     reuse_adjacent=True, stable swatches may follow adjacent title
-    movements on a single row, including Find Next and Previous in previews.
+    movements on a single row. Find Next and Previous can skip cards
+    within the same immutable page and row.
     """
 
     def __init__(self, editor, *, cancelled=None, tracks=None, track_fixtures=None, reuse_adjacent=False):
@@ -145,7 +146,7 @@ class SkinTabs:
             after = self._strip_position(view)
             step = 1 if key in ('right', 'find_next') else -1
             if (after is not None and after[0] is before[0] and after[1] == before[1]
-                    and after[2] - before[2] in (0, step)):
+                    and (key in ('find_next', 'find_previous') or after[2] - before[2] in (0, step))):
                 self._swatches = ref(view), last[1], last[2]
         return view
 

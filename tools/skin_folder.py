@@ -64,15 +64,22 @@ def _saved_window(ref, result, kind, page, expected):
     # Reuse only validated identities during one guarded Video read. Still
     # inspect every item after callbacks, including hidden kinds and pages.
     order = None
+    offset = (page - 1) * 20
 
     def matches():
         nonlocal order
         items = _items(result)
-        if order is None or not _GuardedList._unchanged(ref, result, order):
+        if order is None or not _GuardedList._unchanged(ref, result, order, require_title=kind == 'all'):
             order = _snapshot(ref, result)
-        # Titles are mutable and outside the identity check. Validate the
-        # live window without formatting Video labels for a Home display.
-        return tuple(card[:2] for card in _window(items, kind, page)) == expected
+            if kind == 'all' and not all('title' in item for item in items):
+                return False
+        # Every mixed row was checked above, including offscreen title
+        # fields. Only the visible page needs fresh display validation.
+        if kind == 'all':
+            window = _window(items[offset:offset + 20], kind, 1)
+        else:
+            window = _window(items, kind, page)
+        return tuple(card[:2] for card in window) == expected
 
     return matches
 

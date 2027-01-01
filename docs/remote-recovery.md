@@ -46,3 +46,39 @@ eight times and the local source once. Median process CPU including
 setup fell from 197.91 to 27.42 ms across 12 alternating pairs.
 Another withdrawal requires a fresh lookup. Editing during the lookup
 prevents the previous results from replacing the new query.
+
+## Skip unmatched titles
+
+With a stable palette and `reuse_adjacent=True`, [Find Next and Previous](../tests/test_skin_sparse_find_artwork.py)
+can reuse overlapping poster slots even when the next match is several
+cards away. From Night 1, skip to Night 10 and return. With 12 visible
+posters the three displays used 12 swatch reads instead of 36. All 39
+cancellation checks remained. This held for Home, My List, local Search
+and explicit Trakt results. A different row or page starts fresh.
+
+## Finish from a source page
+
+For an early compact menu in [Home or Search](../tests/test_skin_source_page_finish.py),
+pass `finish_on_page=True` with a ready prompt to offer Finish checking
+inside a range. This also works after correcting the range. It reads
+only the skipped groups and requires a new choice in the combined menu.
+Back still cancels. Without the option, Finish stays on the first menu.
+
+Reaching the last supplied link after inspecting local files took four
+dialog replies either way. Keeping the local result cut group reads from
+four to three and scripted reader time from 104 to 100 ms. Only a recording
+player and synthetic readers were used.
+
+## Recheck a saved Search match
+
+A [local Search result](../tests/test_skin_saved_search_window.py) on
+page one points to a movie on page 100 of a mixed saved Video list.
+Each of four display checks now projects 20 entries instead of 2,000.
+The full identity check still covers all 2,000 entries. A missing title
+field offscreen or an invalid visible label prevents the Resume label.
+The fixture used one list read, six access checks and two activity reads.
+
+Across 24 paired trials, ten page-100 membership checks took a median
+10.19 ms of CPU instead of 11.73 ms. Across 12 paired trials, the full
+saved detail including local storage took 15.12 ms instead of 15.51 ms.
+Filtered views still scan the list to locate their page.

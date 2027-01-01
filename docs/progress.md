@@ -205,9 +205,10 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Next](remote-journeys.md#correct-next) saved 12 scans and allows one range change.
+[Next](remote-journeys.md#correct-next) saved 12 scans.
 
 [Page 500](remote-journeys.md#choose-an-episode-on-page-500) saved 21 scans.
+[Find](remote-recovery.md#skip-unmatched-titles) saved 24 swatch reads.
 [Find](remote-journeys.md#keep-find-across-the-filter-bar) saved eight checks.
 
 [Home return](remote-journeys.md#return-from-home-filters) saved 16 checks.
