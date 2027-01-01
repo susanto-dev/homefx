@@ -5,6 +5,34 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Type between screen updates
+
+Enter “Northern Glass” two letters at a time across 100 lists containing
+10,000 titles. Flush once per pair. Against `dccccca`, the seven turns
+needed two catalogue scans instead of seven. Both paths made 14 profile
+probes. Median host CPU fell from 6.88 to 2.24 ms across 30 runs after
+two warmups. These timings exclude keyboard entry and rendering.
+
+A pending edit can reuse the first page only while every intervening
+edit preserves its filter, verified text and matching cards. A withdrawn
+list requires fresh results. Blank input clears the queue. A separate
+comparison of 5,000 synthetic bursts with fresh searches matched across
+aliases, Unicode, filter changes and four withdrawals. Verify actual
+remote input latency separately on Kodi.
+
+On Home, replace the selected episode ID during local source choice.
+The old S1E2 Resume label must disappear and the show must remain
+available for a fresh episode choice. A corrected Next must lose its
+name, too. Hiding the pin clears the panel. Back with no correction
+keeps the choice ready to retry without rereading the saved list.
+
+With the recording adapter, pause at 10 seconds for subtitle search.
+Repeat a delivered resume callback with the same dispatch and timestamp.
+The duplicate is invalid and cannot supply elapsed viewing time.
+A fresh independent measurement can still record a stop at 95 seconds.
+A pending callback or a different timestamp must not unlock a timer.
+Do not infer completion or Next from a gap in verified coverage.
+
 ## Retain a saved choice
 
 On My List, open Movies and find the last of 2,000 titles. Press Right

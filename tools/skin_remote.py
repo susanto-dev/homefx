@@ -328,6 +328,20 @@ class HomeRemote:
             if status == 'accepted':
                 self._pending = source, source._return[0]
                 self._close_panel()
+            else:
+                # The picker can observe a corrected episode or a withdrawn
+                # pin. Ordinary Back keeps a valid choice available for retry.
+                try:
+                    if (self._rows.revision is not details._revision
+                            or not self._rows._snapshot()._retains_all(self._rows._pins)):
+                        raise PlaylistError('selection_lost')
+                    if self._episode is not None and self._episode._read is None:
+                        self._episode = None
+                        if self._shows_episode:
+                            self._panel()
+                except PlaylistError:
+                    self._lost()
+                    self._report_loss = True
             return status
         finally:
             self._busy = False

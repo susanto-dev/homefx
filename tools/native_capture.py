@@ -8,6 +8,13 @@ from tools.native_playback import EventResult, LocalSelection, PlaybackEvents
 from resources.lib.playback_events import MAX_ID, _integer
 
 
+class _TimedTransition(NamedTuple):
+    event: str
+    at_ns: int
+    accepted: int
+    settled: int
+
+
 class RecordingStatus(NamedTuple):
     """Delivery evidence from one capture handle, independent of player state."""
 
@@ -95,6 +102,7 @@ class CapturedCallbacks:
         else:
             self._lock = self._selection._lock
         self._closed = False
+        self._transition = None
         self._seek_captured = False
         self._startup = _Delivery()
         self._terminal = _Delivery()
@@ -116,6 +124,20 @@ class CapturedCallbacks:
     def sequence(self):
         with self._lock:
             return self._counter._sequence
+
+    def _accepted_sequence(self):
+        selected = self._selection._selected if self._selection is not None else None
+        return selected._events._sequence if selected is not None else None
+
+    @property
+    def _settled_sequence(self):
+        """Timer barrier only. Never advance the accepted observer sequence."""
+        with self._lock:
+            accepted = self._accepted_sequence()
+            transition = self._transition
+            if transition is not None and transition.accepted == accepted:
+                return transition.settled
+            return accepted
 
     @property
     def terminal_captured(self):
@@ -211,10 +233,10 @@ class CapturedCallbacks:
             selection._pending_seek = None
             return True
 
-    def callback(self, name):
+    def callback(self, name, *, at_ns=None):
         if type(name) is not str or name not in _EVENTS:
             return lambda: EventResult.INVALID
-        return self._capture(_EVENTS[name], self._bridge.callback, name)
+        return self._capture(_EVENTS[name], self._bridge.callback, name, at_ns=at_ns)
 
     def sample(self, position, duration=None, *, expected_sequence=None):
         if not PlaybackEvents._sample(position, duration):
@@ -222,7 +244,7 @@ class CapturedCallbacks:
         return self._capture('sample', self._bridge.sample, position, duration,
                              expected_sequence=expected_sequence)
 
-    def _capture(self, event, forward, *args, expected_sequence=None):
+    def _capture(self, event, forward, *args, expected_sequence=None, at_ns=None):
         selection = self._selection
         counter = self._counter
         with self._lock:
@@ -275,10 +297,28 @@ class CapturedCallbacks:
                 result = send(*args, attempt_id=attempt, generation=generation, sequence=sequence)
                 return result
             finally:
-                if delivery is not None:
+                timed = (selection is not None and _integer(at_ns)
+                         and event in ('av_started', 'paused', 'resumed'))
+                if delivery is not None or timed:
                     with self._lock:
-                        delivery.pending -= 1
-                        if result == EventResult.ACCEPTED:
-                            delivery.accepted = True
+                        if delivery is not None:
+                            delivery.pending -= 1
+                            if result == EventResult.ACCEPTED:
+                                delivery.accepted = True
+                        if timed:
+                            self._settle(event, at_ns, sequence, result)
 
         return deliver
+
+    def _settle(self, event, at_ns, sequence, result):
+        # A delivered duplicate is no longer pending. Only match consecutive
+        # copies with the original timestamp. Never skip a busy, missing,
+        # reordered or different notification to reach another timer read.
+        accepted = self._accepted_sequence()
+        previous = self._transition
+        if result == EventResult.ACCEPTED and sequence == accepted:
+            self._transition = _TimedTransition(event, at_ns, accepted, sequence)
+        elif (result == EventResult.INVALID and previous is not None
+              and previous.accepted == accepted and previous.settled + 1 == sequence
+              and previous.event == event and previous.at_ns == at_ns):
+            self._transition = previous._replace(settled=sequence)

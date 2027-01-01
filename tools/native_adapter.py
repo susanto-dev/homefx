@@ -214,7 +214,7 @@ class RecordingAdapter:
         coverage = dispatch.coverage
         timed_pause = event == 'pause' and at_ns is not None and coverage.eligible
         before = dispatch.callbacks.sequence if timed_pause else None
-        callback = dispatch.callbacks.callback(name)
+        callback = dispatch.callbacks.callback(name, at_ns=at_ns)
         same_profile = self._same_profile(dispatch)
         waiting = None
         if (timed_pause and same_profile and dispatch.callbacks.sequence == before + 1

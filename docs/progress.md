@@ -212,22 +212,24 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Saved choices](remote-journeys.md#retain-a-saved-choice) survive Search
-redraws. Video rechecks list access before Resume. Holding Right at the
-end of My List avoids repeated preview reads.
+[Paired edits](remote-journeys.md#type-between-screen-updates) cut
+Search scans from seven to two with 14 profile probes.
+
+[Saved Search pins](remote-journeys.md#retain-a-saved-choice) survive
+redraws. Resume rechecks access. My List skips repeat page reads.
 
 [Holding Right](remote-journeys.md#stop-at-the-last-home-card) saved
-30 previews. Confirmed Search Next built one panel instead of seven.
+30 previews. Search Next built one panel instead of seven.
 
 [Up from filters](remote-journeys.md#leave-search-with-up) reaches Search
-in one press. Scrubbing during a Video dialog interrupts the old position.
+in one press. Scrubbing interrupts the old position.
 
 [Settings and typing](remote-journeys.md#correct-a-search-with-many-pins)
-format 10 of 100 labels on opening and save four scans per correction.
-Faster Video checks cost one reference per episode.
+format 10 of 100 labels and save four scans per correction. Video
+retains one extra reference per episode.
 
 [Home, Search and Video](remote-journeys.md#keep-the-selected-title)
-use one scan for ten switches, 20% less peak memory on a dense Jump
+used one scan for ten switches, 20% less peak memory on a dense Jump
 and 50 fewer identity builds on return.
 
 [Seek recovery](remote-journeys.md#resume-after-a-manual-seek) rejects
