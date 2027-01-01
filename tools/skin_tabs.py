@@ -26,7 +26,7 @@ class SkinTabs:
     callbacks. Route directional keys and Back here. Settings edits are staged
     on the shared editor and need a separate explicit save. With
     reuse_adjacent=True, stable swatches may follow adjacent title
-    movements within one Home row or Search result page.
+    movements and repeated edge presses on one Home row or Search page.
     """
 
     def __init__(self, editor, *, cancelled=None, tracks=None, track_fixtures=None, reuse_adjacent=False):
@@ -110,7 +110,7 @@ class SkinTabs:
                 if before is not None:
                     after = self._strip_position(view)
                     if (after is not None and after[0] is before[0] and after[1] == before[1]
-                            and after[2] == before[2] + (1 if key == 'right' else -1)):
+                            and after[2] - before[2] in (0, 1 if key == 'right' else -1)):
                         self._swatches = ref(view), last[1], last[2]
                 if view.state in ('closed', 'tab'):
                     self._active.close()

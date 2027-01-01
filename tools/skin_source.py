@@ -377,7 +377,13 @@ class SkinSource:
                 def read(item):
                     nonlocal withdrawn
                     try:
-                        valid = confirmed() and (group is None or group.current())
+                        if group is None and retry is None and type(identity) is not EpisodeChoice:
+                            # The last movie card probe in _stopped can pump
+                            # Back. Finish with cancellation and local checks
+                            # only, without another interactive profile read.
+                            valid = self._cancelled() is False and granted()
+                        else:
+                            valid = confirmed() and (group is None or group.current())
                     except Exception:
                         valid = False
                     if not valid:
@@ -386,8 +392,7 @@ class SkinSource:
                     return reader(item)
 
                 check = read
-                if (group is None and retry is None
-                        and (type(identity) is not EpisodeChoice or type(reader) is _PreparedLocal)):
+                if group is None and retry is None and type(reader) is _PreparedLocal:
                     check = reader
                 if origin == 'local' and type(identity) is EpisodeChoice:
                     from tools.skin_saved_next import _SavedNext

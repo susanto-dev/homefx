@@ -75,7 +75,7 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None, visi
         return 'busy'
 
     def resolve():
-        if track:
+        if track and not (callbacks is source.local_callbacks and type(source._local) is FixtureRecorder):
             return source.track_player(callbacks)
         return source._local if source.active(callbacks) else None
 
@@ -93,13 +93,10 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None, visi
         if not attached():
             return 'stale'
         if player is None:
-            if track and type(source._local) is FixtureRecorder and source.active(callbacks) and attached():
-                return 'unavailable'
             return 'stale'
-        if visible is None and not callable(dialog):
-            return 'unavailable'
+        has_tracks = track and type(player) is TrackRecorder
         original = FixtureRecorder.getPlayingFile(player)
-        streams = _snapshot(player.tracks) if track else None
+        streams = _snapshot(player.tracks) if has_tracks else None
 
         connected = source._recording_guard(menu, callbacks, callbacks._selection, player)
         if not connected():
@@ -124,7 +121,7 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None, visi
             try:
                 return (attached() and not callbacks.terminal_captured
                         and FixtureRecorder.getPlayingFile(player) == original
-                        and (not track or _bound(player) and _snapshot(player.tracks) == streams)
+                        and (not has_tracks or _bound(player) and _snapshot(player.tracks) == streams)
                         and attached() and connected() and not callbacks.terminal_captured)
             except ValueError:
                 return False
@@ -169,6 +166,21 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None, visi
                 return current() and player.visibility is source._visibility is requests
 
             return menu._record_visibility(callbacks, visible, requests, bound_visibility)
+        if not callable(dialog) or track and not has_tracks:
+            # Spend a manual action under the same reservations even if
+            # there is no stream fixture or local search service. Never
+            # enumerate a different recording or open a fallback dialog.
+            if not menu._lock.acquire(blocking=False):
+                return 'busy'
+            try:
+                if not current():
+                    return 'stale'
+                selection = callbacks._selection
+                result = selection._manual_subtitles(True, selection._attempt_id, selection._generation,
+                                                      lambda: 'unavailable')
+                return result if current() else 'stale'
+            finally:
+                menu._lock.release()
         if track:
             if not _bound(player):
                 return 'stale'

@@ -5,6 +5,16 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Cancel before sharing a movie title
+
+From Home or Search, press Back during the final profile check before
+a [personal movie lookup](../tests/test_skin_source_reader_cancel.py).
+With one chosen local, supplied or Cloud reader, the simulated wait fell
+from 90 ms to zero. The reader received no title, no picker opened and
+nothing was recorded. The details panel stayed available for an explicit
+new choice. Hiding a pin at the final cancellation check also prevented
+disclosure. These figures measure simulated reader time only.
+
 ## Type between screen updates
 
 Enter “Northern Glass” two letters at a time across 100 lists containing
@@ -315,6 +325,17 @@ Home, local Search and explicit Trakt results each used 10 swatch reads
 instead of 30, with all 36 cancellation checks intact. Each step kept the
 same titles, colours and featured selection as a fresh read. My List
 changes pages on Left and Right so its colours cannot carry over.
+
+[Holding a direction at the edge](../tests/test_skin_edge_artwork.py)
+keeps the same focused card. With that option enabled, ten extra Left
+presses at the first card took five swatch reads in total instead of 55.
+Ten extra Right presses at the end of a short final page took three
+instead of 33. This held on Home, local Search and the explicit Trakt
+fixture. Each trial included the initial display. All 66 and 44
+cancellation checks respectively remained. Profile probes fell from
+284 to 184 and 196 to 136 because skipped reads no longer needed
+their own checks. A failed slot retries, a new palette starts fresh
+and a withdrawal during the final check clears the strip.
 
 Run `python3 -m tools.benchmark_skin_journey` to compare the Search
 phases `fresh_posters` and `adjacent_posters`. Across 101 alternating
@@ -679,6 +700,12 @@ available. In saved Home and Search trials the unavailable action
 prevented two subsequent list reads and a prompt at 127 seconds. Stop
 still returned to the original card. An ignored request leaves the
 window open.
+
+In [saved Video](../tests/test_widget_unavailable_startup.py), the same
+decision after restart avoided two independent progress reads, four
+checkpoint reads and a prompt at 3,700 seconds. Stop preserved the
+original checkpoint. Busy and ignored requests kept Resume available.
+This check covers the local recorder only.
 
 ## Undo display and removal edits
 

@@ -34,8 +34,7 @@ future maintenance and major rework. No release date follows from these figures.
   accepted scope. Test counts do not set estimates.
 - Average the percentages within each area and round once. B10 uses the unrounded mean
   of S01–S09. The project mean gives B10 one vote. Sum hours independently
-  using the nine skin estimates in place of B10. The low end assumes a clean
-  run and the high end allows a correction and retest.
+  using the nine skin estimates in place of B10. Allow one correction and retest at the high end.
 - **Offline** means simulated behavior. **Built** means implementation or
   automation exists. **Trial** means some device evidence exists for the stated
   scope. **Hold** needs a decision or outside evidence. **Pending** has no
@@ -169,7 +168,7 @@ owner choices in [decisions](decisions.md).
 
 | Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
 |---|---:|---:|---|---|---|---|
-| P01 Personal sources | 60% | 4–7 | — | P03 | **Offline** · Measured reader waits and cancellation before title disclosure | Verify authorized local input and measured waits. Errors block automatic search. External sources remain gated. |
+| P01 Personal sources | 60% | 4–7 | — | P03 | **Offline** · [Back before disclosure](remote-journeys.md#cancel-before-sharing-a-movie-title) | Time authorized local input. Errors block automatic search. External sources remain gated. |
 | P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
 | P03 Native callbacks | 65% | 6–9 | P01, B01 | P02, P04 | **Offline** · [Tagged manual seeks](#seek-and-restart-evidence) and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
 | P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · [Show and hide subtitles](subtitle-feasibility.md#offline-manual-controls), seek and stop on the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
@@ -215,7 +214,7 @@ owner choices in [decisions](decisions.md).
 replies. Search reversals kept 80 checks. Missing tracks blocked late Resume.
 
 [Paired edits](remote-journeys.md#type-between-screen-updates) cut
-Search scans from seven to two with 14 profile probes.
+Search scans from seven to two with 14 probes.
 
 [Saved Search pins](remote-journeys.md#retain-a-saved-choice) survive
 redraws. Resume rechecks access. My List skips repeat page reads.
@@ -248,7 +247,7 @@ two previews instead of eight. Kodi timing and position checks remain.
 - [Embedded tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu)
   halved replies in Video and the native adapter.
 - [Poster movement](remote-journeys.md#move-focus-across-posters) took
-  10 reads instead of 30. [Episode menus](remote-journeys.md#check-a-name-before-choosing-an-episode)
+  10 reads instead of 30. Holding Left at the edge saved 50. [Episode menus](remote-journeys.md#check-a-name-before-choosing-an-episode)
   show optional names. [Resume](remote-journeys.md#return-from-a-named-episode)
   kept focus after a track change.
 - [Find Next](remote-journeys.md#advance-without-retyping) and
