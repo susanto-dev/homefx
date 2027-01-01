@@ -1216,3 +1216,16 @@ identity instead of 200. Both paths made six original guard calls, seven
 returned guard calls and six ownership checks, with no new feed reads.
 The full ordered rows still have to match. Median host CPU fell from
 5.85 to 4.77 ms over 51 synthetic visits after four warmups.
+
+## Correct Next
+
+On 10,000 fabricated shows, confirming named S3E1 in local Search,
+choosing a local source and stopping the recorder returned to page 500,
+index 19. Catalogue scans fell from 16 to 4 with 122 profile checks,
+seven progress reads and one source read. Median test CPU fell from
+61.21 to 21.48 ms over 12 paired runs. TV latency remains unknown.
+
+In tagged Video Next, choosing 1–10 by mistake used to end the attempt
+on correction. Switching once to 11–20 and picking file 20 now takes
+three replies and one local read. The series is checked again before
+the new page appears. Back cancels even with one file.

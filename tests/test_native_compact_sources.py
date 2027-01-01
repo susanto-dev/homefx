@@ -126,3 +126,21 @@ class CompactSourceTests(TestCase):
         self.assertEqual(self.choose_next(Mock(side_effect=[1, 9])), PlaybackResult.CANCELLED)
         self.assertEqual(self.series.call_count, 4)
         self.assertEqual(self.player.items, [FIXTURE])
+
+    def test_reverse_range_correction_uses_original_numbering(self):
+        picker = Mock(side_effect=[1, ('range', 0), 9])
+        result = self.session.choose(NEXT, self.candidates, picker, compact=True)
+        self.assertEqual(result, PlaybackResult.ACCEPTED)
+        self.assertEqual(picker.call_args.args[0][-1], 'Source 10 (MKV)')
+        self.assertEqual(self.player.items, [self.candidates[9]['fixture']])
+
+    def test_correction_requires_a_different_offered_range_and_a_final_index(self):
+        for count, answers in ((10, [('range', 1)]), (20, [('range', 0)]), (20, [1, ('range', 1)]),
+                               (20, [0, ('range', True)]), (20, [1, ('range', 2)]),
+                               (20, [0, ('range', 1), ('range', 0)]), (11, [0, ('range', 1), 1])):
+            with self.subTest(count=count, answers=answers):
+                picker = Mock(side_effect=answers)
+                result = self.session.choose(NEXT, self.candidates[:count], picker, compact=True)
+                self.assertEqual(result, PlaybackResult.CANCELLED)
+                self.assertEqual(picker.call_count, len(answers))
+                self.assertEqual(self.player.items, [])

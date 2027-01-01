@@ -1,7 +1,7 @@
 """Confirm the current synthetic Home or Search Next panel before choosing any source."""
 from dataclasses import replace
 
-from tools.skin_details import CardDetails
+from tools.skin_details import CardDetails, _poll_card, _standalone_local
 from tools.skin_episodes import _EpisodeRevision, _bind_episode, _option
 from tools.skin_home import HomeRows
 from tools.skin_panel import details_panel
@@ -36,7 +36,16 @@ def _pair(snapshot, show_titles):
 
 def _offer(rows, details, read, *, show_titles, confirmed=None):
     # Check access before reading private progress and again inside the panel.
-    title = Title(*details.card(rows))
+    if confirmed is None:
+        card = details.card(rows)
+        if (_standalone_local(details)
+                and (type(details._remaining) is not int or not details._retained(rows))):
+            return None
+    else:
+        # The offer already resolved this exact card. Poll access on both
+        # sides of each private read without rebuilding a hidden local page.
+        card = _poll_card(rows, details)
+    title = Title(*card)
     if title.kind != 'show':
         return None
     snapshot = read()
@@ -45,7 +54,7 @@ def _offer(rows, details, read, *, show_titles, confirmed=None):
         # the card and account around the private read, then reconcile the
         # series. Saved Next also needs a second check after its recorder probe.
         request = _request(snapshot)
-        if request is None or Title(*details.card(rows)) != title or _request(snapshot) != request:
+        if request is None or Title(*_poll_card(rows, details)) != title or _request(snapshot) != request:
             return None
 
         def same_account(source):
