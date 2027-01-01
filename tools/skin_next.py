@@ -40,7 +40,7 @@ def _offer(rows, details, read, *, show_titles, confirmed=None):
     if title.kind != 'show':
         return None
     snapshot = read()
-    if confirmed is not None and (type(read) is _SavedNext or type(details) is SearchDetails):
+    if confirmed is not None:
         # No panel is displayed during source and recorder checks. Recheck
         # the card and account around the private read, then reconcile the
         # series. Saved Next also needs a second check after its recorder probe.
@@ -57,6 +57,10 @@ def _offer(rows, details, read, *, show_titles, confirmed=None):
         # A late callback could restore a previously invalid series.
         # Validate all rows before it can run, including earlier gaps.
         if _project(title, snapshot).state != 'next' or not _retained(rows, details):
+            return None
+        # Keep the Home panel's full-layout veto when a profile check
+        # withdraws a different pin after resolving the focused card.
+        if type(details) is CardDetails and not rows._snapshot()._retains_all(rows._pins):
             return None
         pair = _pair(snapshot, show_titles)
         if type(read) is _SavedNext:

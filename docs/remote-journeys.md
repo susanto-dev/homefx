@@ -5,6 +5,35 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Remove a page of pins
+
+In Settings → Display, [check or clear a page](../tests/test_skin_unpin_page.py)
+of up to ten Home pins. Only the displayed rows change. Keep individual
+pins during review, Apply on the last page and Save separately. Back
+cancels the selection. The lists themselves stay in My List.
+
+With 100 pins, check pin 1 and the last ten matches for Mira.
+Reaching the same two review pages and cancelling took 7 replies
+instead of 16, with nine fewer profile checks and no title previews.
+Repeating with Apply and Save left 89 pins and all 100 lists after restart.
+
+## Confirm Next on Home
+
+[Home Next](../tests/test_skin_home_next_projection.py) formats the
+description once for confirmation instead of seven times through source
+choice. The same seven progress reads and 306 profile checks still run.
+Withdrawing a hidden pin stops the handoff. Stop returns to the same card.
+
+With a 3,840-character multiline overview, median host CPU for confirmation
+and source request fell from 11.28 ms to 3.95 ms against `c8384c0` over
+101 alternating pairs after two warmup pairs. Setup and Stop were excluded.
+
+After AV starts, an [explicit subtitle action](../tests/test_native_tagged_startup.py)
+on a tagged recorder without the requested control now closes startup.
+The 75-second local stop survives. A revised 40-second position no longer
+prompts after the action. Each history reader went from four reads to zero.
+Ignored and busy requests still permit Resume.
+
 ## Recover an episode choice
 
 If a [Search episode](../tests/test_skin_search_source_recovery.py)

@@ -492,8 +492,6 @@ class RecordingAdapter:
         origin = self.session._origin
         player, tracks = self._player, dispatch.tracks
         track = action == 'track'
-        if (track and tracks is None) or (action == 'visibility' and dispatch.record_visibility is None):
-            return 'unavailable'
         vetoed = False
         issued = []
 
@@ -501,7 +499,8 @@ class RecordingAdapter:
             return (self._attached(dispatch) and self._same_profile(dispatch) and self.session._origin is origin
                     and self._player is dispatch.selection._player is player
                     and not dispatch.callbacks.terminal_captured
-                    and (not track or getattr_static(player, 'getAvailableSubtitleStreams', None) is tracks[0]
+                    and (not track or tracks is None
+                         or getattr_static(player, 'getAvailableSubtitleStreams', None) is tracks[0]
                          and getattr_static(player, 'setSubtitleStream', None) is _SET_TRACK))
 
         def authorized():
@@ -523,7 +522,13 @@ class RecordingAdapter:
             return 'stale'
         if not current():
             return 'stale'
-        if track:
+        if (track and tracks is None) or (action == 'visibility' and dispatch.record_visibility is None):
+            # A manual request still closes startup on the active recording.
+            # Use the same reservation without invoking a picker or setter.
+            selection = dispatch.selection
+            outcome = selection._manual_subtitles(True, selection._attempt_id, selection._generation,
+                                                   lambda: 'unavailable')
+        elif track:
             def prepare(choice):
                 # Arm only after the final stream comparison. No picker,
                 # stream reader or owner probe may consume this call.

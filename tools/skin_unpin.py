@@ -72,6 +72,9 @@ def _choose(rows, pins, marker, prompt):
         elif type(reply) is str and reply in ('hidden_only', 'all_pins'):
             hidden_only = reply == 'hidden_only'
             matches, page = filtered(), 1
+        elif type(reply) is str and reply in ('check_page', 'clear_page') and items:
+            change = chosen.update if reply == 'check_page' else chosen.difference_update
+            change(item[0] for item in items)
         elif _pin_page(reply, len(matches)):
             page = reply[1]
         elif _identifier(reply) and any(item[0] == reply for item in items):
@@ -115,6 +118,8 @@ def edit_unpin(editor, prompt):
     restores visible pins too. Neither changes any checks. Review always
     includes all selected pins, regardless of the current filter.
     ('page', n) jumps within matches before review. Review stays sequential.
+    'check_page' and 'clear_page' affect only the displayed selection
+    page, never other matches. Neither is available during review.
     'review' shows every checked pin in Home order. 'edit' resumes selection.
     ('keep', id) in review drops a visible removal and restarts review
     or restores the previous selection page if nothing is left to remove.

@@ -6,7 +6,7 @@
 
 ## Owner rulings and next work
 
-Once authorized, compare device and offline presses, replies and requests.
+After approval, compare TV and offline controls.
 
 | Area | Remaining check |
 |---|---|
@@ -38,7 +38,7 @@ Once authorized, compare device and offline presses, replies and requests.
 | S03 | Reopen a [grouped layout](remote-journeys.md#move-matching-home-rows-together) after restart and verify hidden slots and focus. |
 | B03 | Check [saved season Find](remote-journeys.md#find-a-title-in-a-saved-video-season) before and after a stop with the remote keyboard. |
 | B03, S07 | Compare [episode name and number entry](remote-journeys.md#choose-an-episode-by-title) with remote keyboard time and check return focus. |
-| S03 | Check [narrowing and hidden pin review](remote-journeys.md#narrow-home-without-restoring-hidden-lists) after restart with the same list order. |
+| S03 | Check [filters](remote-journeys.md#narrow-home-without-restoring-hidden-lists) and [page removals](remote-journeys.md#remove-a-page-of-pins) after restart. |
 | P01, B02 | Time [early choice and Finish checking](remote-journeys.md#choose-a-saved-source-early) from a saved row, including focus after reorder. |
 | P01, P03 | Test Back [before a read](remote-journeys.md#cancel-before-sharing-a-movie-title) and [between groups](remote-journeys.md#cancel-before-the-next-source-group). |
 | B07, S01, S06 | Measure [My List](remote-journeys.md#preview-a-title-on-my-list) text fit and [strip scrolling](remote-journeys.md#slide-a-strip-of-posters) on the target device. Verify [Find and Back](remote-journeys.md#find-a-title-inside-an-explicit-trakt-result) with the remote keyboard. |

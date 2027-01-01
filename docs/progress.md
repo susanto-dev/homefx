@@ -205,6 +205,8 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Checking a page](remote-journeys.md#remove-a-page-of-pins) saved nine replies for 11 pins.
+
 [Episode recovery](remote-journeys.md#recover-an-episode-choice) kept Find
 and blocked two ineligible rows after Stop.
 
