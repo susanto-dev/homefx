@@ -33,13 +33,13 @@ After approval, test [Finish checking](remote-recovery.md#finish-from-a-source-p
 | S01, S06 | Check [footer fit](remote-journeys.md#show-useful-directions) on four tabs. Compare [Find and Jump](remote-journeys.md#find-in-the-active-section) by remote. |
 | S02, S06 | Verify [My List filter changes](remote-journeys.md#change-media-inside-my-list) and Back after header moves. |
 | B03 | Time [indexed Search](remote-journeys.md#find-across-an-indexed-series), [broad episode matches](remote-journeys.md#find-across-a-long-saved-season) and [long season selection](remote-journeys.md#choose-from-a-long-season) after device restart. |
-| P06 | Test [Next after subtitles](remote-journeys.md#preserve-next-during-a-subtitle-change) with paused timers. |
-| S06, S07 | Time [Find](remote-journeys.md#find-inside-local-search-results) and [list return](remote-journeys.md#revisit-a-matching-list) at scale. Check memory and focus. |
-| S03 | Reopen a [grouped layout](remote-journeys.md#move-matching-home-rows-together) after restart and verify hidden slots and focus. |
-| B03 | Check [saved season Find](remote-journeys.md#find-a-title-in-a-saved-video-season) before and after a stop with the remote keyboard. |
-| B03, S07 | Compare [episode name and number entry](remote-journeys.md#choose-an-episode-by-title) with remote keyboard time and check return focus. |
+| P06 | Test [Next after subtitles](remote-journeys.md#preserve-next-during-a-subtitle-change) while paused. |
+| S06, S07 | Time [Find](remote-journeys.md#find-inside-local-search-results) and [list return](remote-journeys.md#revisit-a-matching-list) at scale. Check RAM and [aliases](catalogue-workloads.md#return-to-an-alias). |
+| S03 | Reopen a [grouped layout](remote-journeys.md#move-matching-home-rows-together) after restart. Check hidden slots and focus. |
+| B03 | Check [saved season Find](remote-journeys.md#find-a-title-in-a-saved-video-season) around Stop by remote. |
+| B03, S07 | Time [name and number entry](remote-journeys.md#choose-an-episode-by-title) and [short groups](catalogue-workloads.md#correct-a-short-episode-group). Check focus. |
 | S03 | Check [filters](remote-journeys.md#narrow-home-without-restoring-hidden-lists) and [page removals](remote-journeys.md#remove-a-page-of-pins) after restart. |
-| P01, B02 | Time [early choice and Finish checking](remote-journeys.md#choose-a-saved-source-early) from a saved row, including focus after reorder. |
+| P01, B02 | Time [early choice and Finish checking](remote-journeys.md#choose-a-saved-source-early) after saved row reorder. Check focus. |
 | P01, P03 | Test Back [before a read](remote-journeys.md#cancel-before-sharing-a-movie-title) and [between groups](remote-journeys.md#cancel-before-the-next-source-group). |
 | B07, S01, S06 | Measure [My List](remote-journeys.md#preview-a-title-on-my-list) text fit and [scrolling](remote-journeys.md#slide-a-strip-of-posters) on TV. Try [Find and Back](remote-journeys.md#find-a-title-inside-an-explicit-trakt-result) by remote keyboard. |
 | S01, S03 | Time [row swaps](remote-journeys.md), direct entry and [page edits](remote-recovery.md#edit-the-visible-pins) including typing. |

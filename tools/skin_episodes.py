@@ -14,7 +14,7 @@ from tools.skin_list_remote import _valid_query
 from tools.skin_playlists import _identifier, _name, _scope
 from tools.skin_view import _plain
 from tools.skin_unified_search import SearchDetails
-from tools.widget_episode_picker import _narrow, _narrow_pages, _range_label, _replacement_page
+from tools.widget_episode_picker import _narrow, _narrow_pages, _range_label, _range_width, _replacement_page
 from resources.lib import trakt_views
 
 
@@ -350,8 +350,9 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
     at most 25 entries. With compact=True, supply range_picker to keep
     season and episode menus to ten rows. Choosing a range never chooses
     the final episode, even when only one remains. In compact mode the
-    first episode page accepts one correction: ('range', index) for another
-    page in the last episode range menu or ('season', index) for another
+    nested range or first episode page accepts one ('range', index)
+    correction from the preceding range menu. Alternatively, the first
+    episode page can use that correction for ('season', index) for another
     entry in the last explicit season menu. Confirm the episode separately.
     An explicit title_query narrows known aired names before any menus.
     Alternatively supply episode_key=(season, episode) for a single confirmation.
@@ -399,12 +400,12 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
             previous = (view, season, items) if type(view) is _EpisodeRevision and needle is not None else None
             return items
 
-        def pages(scope):
+        def pages(scope, *, correct_parent=False):
             if not scope or range_picker is None or episode_key is not None:
                 return scope, (), None
             season = scope[0][0] if season_picker is not None else None
             return _narrow_pages(scope, range_picker, 10 if compact else 25,
-                                 _range_label, lambda: story(season) == scope)
+                                 _range_label, lambda: story(season) == scope, correct_parent=correct_parent)
 
         scope = story()
         if episode_key is not None and len(scope) != 1:
@@ -415,9 +416,13 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
             if seasons:
                 original = scope
             scope = selected
-        options, siblings, page = pages(scope)
+        options, siblings, page = pages(scope, correct_parent=compact)
         if not options:
             return None
+
+        if compact and len(scope) > 10 and not siblings:
+            # A nested range correction already spent the one allowed change.
+            seasons = ()
 
         def label(item):
             number = f"S{item[0]}E{item[1]} · {'Watched' if item[3] else 'Unwatched'}"
@@ -425,7 +430,7 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
             return f"{number} · {_plain(title)}" if title is not None else number
 
         index = picker(tuple(map(label, options)))
-        replacement = _replacement_page(index, siblings, page) if compact else ()
+        replacement = _replacement_page(index, siblings, page, _range_width(len(siblings), 10)) if compact else ()
         target = _replacement_season(index, seasons, options[0][0])
         if replacement or target is not None:
             # Recheck all range boundaries and the raw names already shown.
@@ -444,7 +449,11 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
                 season = scope[0][0] if season_picker is not None else None
                 if story(season) != scope or names() != shown:
                     return None
-                options = replacement
+                # A short tail can have full-sized siblings. Keep checking
+                # the original boundaries while narrowing the corrected group.
+                options = _narrow(replacement, range_picker, 10, _range_label, lambda: story(season) == scope)
+                if not options:
+                    return None
             index = picker(tuple(map(label, options)))
         if type(index) is not int or not 0 <= index < len(options):
             return None

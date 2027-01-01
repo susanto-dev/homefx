@@ -377,3 +377,28 @@ After the last page appeared, repeat title formatting calls fell from
 long labels took a median 0.47 ms instead of 6.45 ms. The full saved
 journey improved less, from 69.36 to 68.42 ms including local storage.
 These synthetic measurements exclude TV rendering and network delays.
+
+## Return to an alias
+
+In [local Search](../tests/test_skin_alias_order.py), a title can first appear
+under a different name. When finding its matching name requires reading
+the entire catalogue, keep that order for the current search. A partial
+scan still needs more work beyond its last result.
+
+On 100 lists with 10,000 entries, start on page three. Switch filters six
+times, cancel each page picker, then find the alias from the last list.
+The first movie kept its place on page one. Repeat scans fell from three
+to zero and profile checks from 54 to 52. Median CPU time fell from
+11.58 to 2.21 ms over seven synthetic trials after one warmup.
+Check focus and elapsed time separately on TV.
+
+## Correct a short episode group
+
+In [Home and Search](../tests/test_skin_episode_short_range.py), a wrong
+range can end at a single episode. Switch once to the preceding menu's
+other group without reopening the show. This uses the same correction
+as switching seasons. Confirm the episode before requesting sources.
+
+For 1,001 matches among 2,002 episodes, moving from S2E2001 to S2E1999
+took five replies and six series reads. Back and reopen took six and
+seven. Stop restored the original Search result with one explicit lookup.

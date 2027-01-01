@@ -271,7 +271,7 @@ class PlaylistCatalogue:
                                         if needle in row.name.casefold() or needle in row.creator.casefold()))
 
     def _title_matches(self, needle, kind, stop=None):
-        """Share the identity and alias rules for page projection and optional counts."""
+        """Return matching names and whether this pass exhausted the catalogue."""
         # Index matching names only. An earlier nonmatching alias can
         # still determine the title's place in the result.
         # Separate maps reuse the original integer IDs even when a
@@ -287,19 +287,19 @@ class PlaylistCatalogue:
                 if needle in item.title.casefold():
                     matches[item.kind].setdefault(item.id, item)
                     if can_fill and len(movies) + len(shows) == stop:
-                        break
+                        return matches, False
                 else:
+                    # A possible later alias forces a complete scan. Its
+                    # result is reusable even if it fills the prefix exactly.
                     can_fill = prefix = False
-            if prefix and len(movies) + len(shows) == stop:
-                break
-        return matches
+        return matches, True
 
     def _title_count(self, query, kind):
         """Count the local matches and supply a bounded order for very large jumps."""
         needle = query.strip().casefold()
 
         def project():
-            matches = self._title_matches(needle, kind)
+            matches, _ = self._title_matches(needle, kind)
             count = len(matches['movie']) + len(matches['show'])
             # Beyond one list's capacity, reuse this complete match pass
             # rather than rebuild it for the destination. No memberships.
@@ -323,7 +323,7 @@ class PlaylistCatalogue:
         needle = query.strip().casefold()
 
         def project():
-            matches = self._title_matches(needle, kind, page * 20)
+            matches, _ = self._title_matches(needle, kind, page * 20)
             skip = (page - 1) * 20
             count = len(matches['movie']) + len(matches['show'])
             if count <= skip:
@@ -365,10 +365,10 @@ class PlaylistCatalogue:
 
         def project():
             limit = 2 * page * 20
-            matches = self._title_matches(needle, kind, limit)
+            matches, complete = self._title_matches(needle, kind, limit)
             count = len(matches['movie']) + len(matches['show'])
             titles = self._ordered_titles(matches, count) if count else ()
-            return _BrowseOrder(titles, count < limit)
+            return _BrowseOrder(titles, complete)
 
         return self._read(project)
 
