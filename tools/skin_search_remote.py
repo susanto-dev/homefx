@@ -542,9 +542,12 @@ class SearchRemote:
             miss = self._find is not None and self._find.last is None
             view = self._show(page, self._state, page.cards.index(card),
                               find=_ResponseFind('') if miss else None)
-            self._return_list = header
-            return view
-        return self._show(page, self._state)
+        else:
+            view = self._show(page, self._state)
+        # A query can match list names or creators without matching a
+        # title. Restore the same header ID after either local redraw.
+        self._return_list = header
+        return view
 
     def _navigate(self, key, fixture):
         if self._state == 'selection_lost':
