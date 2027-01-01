@@ -78,6 +78,33 @@ class EpisodeSourceViewTests(TestCase):
         self.assertIsNone(season.display())
         self.assertEqual(other[0].select(0, requested=True).identity, selected.identity)
 
+    def _release_page_during_choice(self, replace):
+        season = self.case.season()
+        selected = season.select(0, requested=True)
+        view = season.display()
+        page = ref(self.case.page)
+        del season
+
+        def release():
+            if replace:
+                other = self.case.page.open_season(0, 1, lambda *_: view, requested=True, episode_filter='all')
+                self.assertIsNotNone(other)
+                del other
+            del self.case.page
+            collect()
+
+        result = self.discover(selected, release)
+        self.assertIsNone(page())
+        return result
+
+    def test_replaced_choice_stays_retired_after_both_seasons_and_page_are_collected(self):
+        self.assertEqual(self._release_page_during_choice(True), 'cancelled')
+        self.assertEqual(self.menu.recorded, ())
+
+    def test_unchanged_choice_survives_collection_of_season_and_page(self):
+        self.assertEqual(self._release_page_during_choice(False), 'accepted')
+        self.assertEqual(len(self.menu.recorded), 1)
+
     def test_detached_choice_still_checks_the_row_without_retaining_the_folder(self):
         for correction in (True, False):
             with self.subTest(correction=correction):
