@@ -8,6 +8,7 @@ the offline performance checks.
 
 - [Release checkpoints](#build-and-publication-evidence)
 - [Skin and Search estimates](#skin-and-search-estimates)
+- [Saved list and history recovery](#saved-list-and-history-recovery)
 - [Playback and rights evidence](#visible-cards-and-saved-next)
 
 ## Build and publication evidence
@@ -468,3 +469,67 @@ grant still invalidates its group without automatically searching elsewhere.
   The [distribution review](licence-review.md#future-release-notices-and-source-access)
   found project-level links. Check exact release source access and mark
   permissions before any transition.
+
+## Saved list and history recovery
+
+### Recover viewing corrections after a title disappears
+
+[Saved Video](../tests/test_widget_history.py) can now check a lost
+reply without selecting the original movie or episode. After Undo
+latest, viewing 12 must be absent and viewing 11 must retain its
+original time before the movie is reported as still watched. After
+Mark watched, the episode can leave the unwatched list. Ambiguous
+history stays pending. Neither check can repeat the change.
+
+Each eligible check uses one simulated settings read and one trusted
+history snapshot. An idle check makes no requests. The journal supplies
+the title and the check requires the same profile and sole reporter.
+
+B06 moves from 55% to 60% for offline correction recovery across
+restart and removal of the original view. The 41-item mean moves from
+63.02% to **63.14%**. Live confirmation and device evidence remain
+outstanding. The 152–268 hours and 35–62 hour critical path still apply.
+
+### Check Watchlist without a tile
+
+A viewer can explicitly [check a pending Watchlist change](../tests/test_widget_lists.py)
+after losing the original selection. The journal identifies the movie
+or whole show. One simulated settings read verifies the account before
+one trusted fixture supplies membership. No change is replayed. A
+failed or incomplete answer, different title or changed session cannot
+clear the entry. An idle check or a different destination needs no reads.
+
+The fixture client has no Watchlist operation. This covers the local
+decision only. T06 stays at 55% pending service evidence and consent.
+
+### Recover an unpinned destination
+
+A viewer can now choose the exact owned list independently of saved
+widgets. [After restart](../tests/test_widget_lists.py), a renamed
+destination with no remaining movie takes four simulated reads to
+check, then none when idle. No widget is pinned and no change is
+replayed. A whole-show add still needs the show itself. A movie
+with the same ID or a liked list alone cannot confirm the change.
+
+T06 moves from 50% to 55% because lost replies for owned lists can
+now be checked even after both the source tile and widget disappear.
+The account area moves
+from 64% to 65% and the 41-item mean from 62.90% to **63.02%**.
+Live consent, history checks and remote verification remain open.
+The 152–268 hours, dependency order and 35–62 hour critical path hold.
+
+### Recover a removal from an empty folder
+
+After a lost removal reply, the original tile may be gone. A viewer can
+now [check the saved destination](../tests/test_widget_lists.py) after
+restart without reselecting the title. The offline check verifies the
+account, saved selection and ownership, then reads the entire list.
+It never repeats the change. Absence confirms the requested state,
+without establishing which action caused it.
+
+An empty folder takes four simulated reads. Two pages take five. A
+second check after reconciliation makes none. A movie on page two
+keeps the change unresolved. A show with the same number cannot stand
+in for it. Incomplete pages, duplicate titles and withdrawn access
+preserve the journal. B05 remains at 60% pending consent and
+verification of real account behavior.

@@ -13,6 +13,34 @@ def _identity(row):
                 season=row['season'], episode=row['episode'])
 
 
+def _completed_id(rows, completed):
+    """Veto missing or undone completion during the required metadata pass.
+
+    A match is provisional until show_progress validates every coordinate,
+    uniqueness and the shared show.
+    """
+    season, episode = completed['season'], completed['episode']
+    completed_id = None
+    for row in rows:
+        if type(row) is not dict:
+            return None
+        watched, release = row['watched'], row['release_status']
+        if (type(row['kind']) is not str or not _integer(row['trakt_id'], 1)
+                or ('show_trakt_id' in row and (not _integer(row['show_trakt_id'], 1)
+                                               or row['show_trakt_id'] != row['show_id']))
+                or ('id' in row and (type(row['id']) is not str
+                                     or row['id'] != f"trakt:episode:{row['trakt_id']}"))
+                or type(watched) is not bool or type(release) is not str or release == 'unknown_date'
+                or row['aired_unwatched'] is not (release == 'aired' and not watched)):
+            return None
+        if (completed_id is None and type(row['season']) is int and row['season'] == season
+                and type(row['episode']) is int and row['episode'] == episode):
+            if release != 'aired' or not watched:
+                return None
+            completed_id = row['trakt_id']
+    return completed_id
+
+
 def reconcile_snapshot(completed, successor, generation, rows):
     """Require a complete, unfiltered Library.series_view from the caller.
 
@@ -27,34 +55,17 @@ def reconcile_snapshot(completed, successor, generation, rows):
     pair = dict(completed=completed, next=successor, generation=generation, aired=True, watched=False)
     if next_identity(completed, pair, generation) is None:
         return None
-    for row in rows:
-        if (type(row) is not dict or type(row.get('kind')) is not str
-                or not _integer(row.get('trakt_id'), 1)
-                or ('show_trakt_id' in row and (not _integer(row['show_trakt_id'], 1)
-                                               or row['show_trakt_id'] != row.get('show_id')))
-                or ('id' in row and (type(row['id']) is not str
-                                     or row['id'] != f"trakt:episode:{row['trakt_id']}"))
-                or type(row.get('watched')) is not bool
-                or type(row.get('release_status')) is not str
-                or row['release_status'] == 'unknown_date'
-                or row.get('aired_unwatched') is not (row['release_status'] == 'aired' and not row['watched'])):
-            return None
     try:
+        completed_id = _completed_id(rows, completed)
+        if completed_id is None:
+            return None
         following = trakt_views.show_progress(rows, 'next')
-    except (ApiError, OverflowError):
+    except (ApiError, KeyError, OverflowError):
         return None
     if not following or _identity(following[0]) != successor:
         return None
-    # show_progress has validated every coordinate, including uniqueness
-    # and the shared show. Avoid building an identity per watched episode.
-    season, episode = completed['season'], completed['episode']
-    for row in rows:
-        if (row['season'] == season and row['episode'] == episode
-                and row['release_status'] == 'aired' and row['watched']
-                and _identity(row) == completed):
-            evidence = dict(pair, completed=dict(completed), next=dict(successor))
-            return evidence, (row['trakt_id'], following[0]['trakt_id'])
-    return None
+    evidence = dict(pair, completed=dict(completed), next=dict(successor))
+    return evidence, (completed_id, following[0]['trakt_id'])
 
 
 @dataclass(frozen=True, slots=True, repr=False)

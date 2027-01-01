@@ -225,6 +225,24 @@ class SearchDetails:
         self._check_label(result.cards[index][2])
         return result, index
 
+    def _focused_item(self, rows):
+        """Recheck the page, but format only the visible standalone local title."""
+        origin = self._origin
+        if type(origin) is not _Origin or origin.session is not None or origin.trakt_page:
+            # Typed searches, list previews and responses have their own
+            # page and selection lifetime checks.
+            result, index = self.return_focus(rows)
+            return result.cards[index], result._items[index]
+        self._check_identity()
+        origin.check(rows, self)
+        pairs = _matches(rows, origin.control, origin.query, origin.local_page, memberships=False)
+        for item, _ in pairs:
+            if item.kind == self._kind and item.id == self._title_id:
+                label = _plain(item.title)
+                self._check_label(label)
+                return (item.kind, item.id, label), item
+        raise PlaylistError('selection_lost')
+
     def card(self, rows):
         if self._origin.trakt_page:
             # Source grants need only the selected identity. Recheck the
@@ -238,8 +256,7 @@ class SearchDetails:
                     self._check_label(card[2])
                     return card
             raise PlaylistError('selection_lost')
-        result, index = self.return_focus(rows)
-        return result.cards[index]
+        return self._focused_item(rows)[0]
 
 
 def local_search(rows, control, query, *, page=1):

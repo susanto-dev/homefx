@@ -497,6 +497,16 @@ class SkinSource:
                     or not callbacks.terminal_accepted):
                 return None
             _, selected = self._return
+            # Stop can precede the first sample. The pending landing still
+            # owns the saved list through its reader even after we drop
+            # the card guard. Retire only this delivered recording.
+            menu = self._menu
+            if menu._lock.acquire(blocking=False):
+                try:
+                    if menu._landing is not None and menu._landing[0] is callbacks:
+                        menu._landing = None
+                finally:
+                    menu._lock.release()
             if self._timer is not None:
                 recorder = self._timer[2]
                 recorder.getTime = recorder.getTotalTime = None

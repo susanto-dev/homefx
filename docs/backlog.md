@@ -349,6 +349,8 @@ Check focus, cancellation and timing with a remote.
 
 ### Next checks in order
 
+After approval, [check return focus](progress.md#open-details-and-verify-the-next-choice) on TV.
+
 1. Follow the [short TV check](testing-on-tv.md) on Kodi 21.2. Open one tile,
    go Back, quit Kodi fully and time the row on restart and immediate reopen.
    If it disappears or asks for setup, stop before reconnecting. Keep only
