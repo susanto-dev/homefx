@@ -70,19 +70,20 @@ same device gates. Recalculation holds at 63.79% and 34–62 hours.
 reduce offline work or restore continuity. The same device, account
 and release checks remain on the critical path.
 
-**Full-scope constraint.** The account and history branch reaches P05 later
-than the local player branch in this model. S07 then waits for P06 and the
-provider branch for full coverage. S09 also needs working Kodi windows,
-device evidence, rights and rollback. If access remains private or provider
-approval is deferred, report those paths as held. The existing widget path
-can proceed independently. [Playback batches 2–6](playback-plan.md#implementation-batches)
-govern S07. The local-only rehearsal can skip D06.
+**Full scope.** Account and history reach P05 later than local playback.
+S07 needs P06 and provider coverage. S09 also needs Kodi windows,
+device evidence, rights and rollback. Mark private access or deferred
+provider approval as held. Widgets can proceed independently.
+[Playback batches 2–6](playback-plan.md#implementation-batches) govern S07.
+Local rehearsals can skip D06.
+
+[Alias reuse](catalogue-workloads.md#return-to-an-alias) saved three scans.
+[Episode correction](catalogue-workloads.md#correct-a-short-episode-group) saved one reply. Device checks still govern S07.
 
 ## Execution waves and owner decisions
 
-1. **Parallel preparation.** Recheck the build and package inventory, inspect
-   the dependency graph, review rights, rehearse provider storage and transport,
-   and work on S01 and S02 independently. Continue local source checks.
+1. **Parallel preparation.** Check builds, packages, dependencies, rights and local
+   sources. Rehearse provider storage and transport alongside S01 and S02.
 2. **First device evidence.** With owner approval, verify the installed build,
    restore one saved row, then measure cold and warm loads. Separately review
    the native adapter and test explicitly authorized local media. Keep managed
