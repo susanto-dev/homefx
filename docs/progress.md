@@ -192,18 +192,19 @@ owner choices in [decisions](decisions.md).
 
 | Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
 |---|---:|---:|---|---|---|---|
-| S01 Four-tab layout | 70% | 5–10 | — | S04 | **Offline** · Static 1080p XML and [remote model](skin-plan.md#move-between-four-tabs) | Verify Kodi rendering, safe areas, remote navigation and Back. |
+| S01 Four-tab layout | 70% | 5–10 | — | S04 | **Offline** · Static 1080p XML and [remote model](skin-plan.md#move-between-four-tabs) | Test Kodi rendering, safe areas, navigation and Back. |
 | S02 Playlist catalogue | 55% | 3–5 | — | S03, S04, S05 | **Offline** · Synthetic visibility and preview cases | Verify Trakt IDs, permissions, pagination and limits. |
-| S03 Row controls | 80% | 2–4 | S02 | S04 | **Offline** · [Filter visible pins](skin-plan.md#limit-home-and-search-work), [correct edits](remote-journeys.md#correct-home-settings) and restart | Check persistence and isolation on actual device storage. |
+| S03 Row controls | 80% | 2–4 | S02 | S04 | **Offline** · [Filter visible pins](skin-plan.md#limit-home-and-search-work), [edits and return](remote-journeys.md#correct-home-settings) and restart | Verify persistence and isolation on device. |
 | S04 Video adapter | 80% | 3–7 | B07, S01, S02, S03 | S05, S06, S07, S08 | **Offline** · [Remote folder return](skin-plan.md#open-one-distant-home-row) and [saved stop and restart](skin-plan.md#save-a-measured-stop) | Verify loading, denial, revocation and Back on Kodi. |
-| S05 Discovery and refresh | 55% | 3–6 | S02, S04 | S09 | **Offline** · Saved refresh prunes withdrawals independently of pending edits | Verify public URLs, private refresh and revoked access with consent. |
-| S06 Performance and artwork | 75% | 6–11 | S04 | S09 | **Offline** · [Focused swatches](skin-plan.md#keep-artwork-inside-the-focused-row) and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
-| S07 Details and return | 85% | 3–8 | S04, P06, D06 | S09 | **Offline** · [Rich details and page return](skin-plan.md#reach-a-distant-result), confirmed Next and [scoped source choice](skin-plan.md#limit-home-and-search-work) | Verify episode choice and focus after playback batches 2–6. Skip provider work for local-only rehearsal. |
+| S05 Discovery and refresh | 55% | 3–6 | S02, S04 | S09 | **Offline** · Saved refresh prunes withdrawals independently of pending edits | Test public URLs, private refresh and revocation with consent. |
+| S06 Performance and artwork | 75% | 6–11 | S04 | S09 | **Offline** · [Focused swatches](skin-plan.md#keep-artwork-inside-the-focused-row) and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure device latency, requests and memory. Check rights before use. |
+| S07 Details and return | 85% | 3–8 | S04, P06, D06 | S09 | **Offline** · [Rich details and page return](skin-plan.md#reach-a-distant-result), confirmed Next and [scoped source choice](skin-plan.md#limit-home-and-search-work) | Test episode choice and focus after batches 2–6. Local checks skip providers. |
 | S08 Kodi integration | 0% | 7–12 | S04 | S09 | **Pending** · No installable skin manifest | Supply licensed fonts, windows, settings, accessibility, packaging and a safe switch back. |
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
 
 ## Sprint evidence
 
+[Page 500](remote-journeys.md#choose-an-episode-on-page-500) saved 21 scans.
 [Find](remote-journeys.md#keep-find-across-the-filter-bar) saved eight checks.
 
 [Home return](remote-journeys.md#return-from-home-filters) saved 16 checks.

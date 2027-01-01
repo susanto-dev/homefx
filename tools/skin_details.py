@@ -3,7 +3,28 @@ from dataclasses import dataclass
 
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError, _identifier
+from tools.skin_unified_search import SearchDetails, _Origin
 from tools.skin_view import HomeWindow, VisibleRow, _home_window
+
+
+def _standalone_local(selection):
+    return (type(selection) is SearchDetails and type(selection._origin) is _Origin
+            and selection._origin.session is None and not selection._origin.trakt_page)
+
+
+def _poll_card(rows, selection):
+    """Recheck an already resolved card between episode, source and player callbacks."""
+    if not _standalone_local(selection):
+        return selection.card(rows)
+    # Even a standalone local result is fixed after the initial full lookup:
+    # the same catalogue can only lose lists. Check both profile probes and
+    # the active page again, rejecting any withdrawal that could move aliases.
+    selection._origin.check(rows, selection)
+    remaining = rows._read(lambda source: source._checked_remaining())
+    selection._origin.check(rows, selection)
+    if remaining != selection._remaining:
+        raise PlaylistError('selection_lost')
+    return selection._kind, selection._title_id, selection._label
 
 
 def _only_index(indices):

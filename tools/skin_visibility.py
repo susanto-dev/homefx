@@ -72,7 +72,8 @@ def edit_display(editor, prompt, artwork_limit):
     all pages in Home order. Count checked pins, including empty lists,
     up to checked_matches. This does not limit future additions.
     'checked_only' reviews just staged rows, 'all_pins' returns to
-    the full layout. Both clear the text and composition filters.
+    the last full-layout page in this dialog. Both clear text and composition.
+    The full order is fixed while the profile and all pins remain available.
     Outside both filters, ('keep_through',
     checked_id) hides later rows in Home order. Back, None or errors cancel.
     ('page', n) jumps within current matches, counting from one.
@@ -104,7 +105,7 @@ def edit_display(editor, prompt, artwork_limit):
         checked_only = False
         needle = ''
         composition = 'all'
-        page = 1
+        page = full_page = 1
         while True:
             if (not catalogue.current() or rows.revision is not revision
                     or not catalogue._retains_all(rows._pins)):
@@ -123,6 +124,8 @@ def edit_display(editor, prompt, artwork_limit):
             start = (page - 1) * 10
             items = tuple((key, label(key), key in chosen) for key, _ in matches[start:start + 10])
             filtered = bool(needle) or composition != 'all'
+            if not checked_only and not filtered:
+                full_page = page
             can_edit_matches = filtered and bool(matches)
             can_trim = not filtered and any(checked for _, _, checked in items)
             if counted is not matches:
@@ -142,7 +145,8 @@ def edit_display(editor, prompt, artwork_limit):
                 pending = reply[1]
             elif type(reply) is str and reply in ('checked_only', 'all_pins'):
                 checked_only = reply == 'checked_only'
-                needle, composition, page, matches = '', 'all', 1, options
+                needle, composition, matches = '', 'all', options
+                page = 1 if checked_only else full_page
             elif pair and reply[0] in ('filter', 'composition'):
                 checked_only = False
                 text = reply[1]

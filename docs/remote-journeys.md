@@ -5,6 +5,18 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Choose an episode on page 500
+
+For [show 10,000](../tests/test_skin_episode_local_projection.py), choose
+S2E3, redraw its details, explicitly select a local file, resume at 40
+minutes and verify the landing. Stop returns to slot 20. From episode
+choice through return the standalone Search path needed four catalogue
+scans versus 25 on `3021b43`. Both used 210 profile checks, 11 series
+reads, one local file request and three progress reads. With those counters
+in place the median CPU time over five runs after one warmup was 16.25 ms
+versus 74.35 ms. This measures local test work only. Removing a list during
+episode choice blocks the next series read.
+
 ## Choose a local file and subtitles
 
 On [standalone Search](../tests/test_skin_source_local_projection.py),
@@ -931,6 +943,13 @@ used five local series reads and four replies. The timing excludes index
 publication, text entry, the initial Trakt fixture lookup and source choice.
 
 ## Correct Home settings
+
+In [Display](../tests/test_skin_display_return.py), hide pin 2 on page
+ten, review checked rows, then choose All pins to hide its neighbour.
+The full order returns to page ten even if the review is empty. Against
+`3021b43`, this took six replies and ten profile checks instead of seven
+and 11 with a direct page jump. No title previews opened. Losing a pin
+blocks the return. A fresh dialog starts on page one.
 
 In Reorder, choose Another after a swap to keep browsing. Even if the
 next filter finds nothing, Apply still stages the swap. Back discards
