@@ -622,3 +622,27 @@ Kodi drawing, network latency and remote input.
   titles. Reusing the verified order avoided six full title scans with
   all 72 profile checks intact. A withdrawal invalidates that order even
   when the current page looks unchanged.
+
+## Check one Home title
+
+When a selected title needs another access check, Home verifies the
+surrounding headers and reads cards from the selected row only. Back
+still renders the full window. In the [four-row rehearsal](../tests/test_skin_focus_cost.py),
+choosing a local file and stopping the recording took 30 preview reads
+instead of 120, with 371 profile checks in both cases. Returning to the
+third row read all four previews again and focused the eighth card.
+
+In saved Video, [change an episode range](../tests/test_widget_episode_range_change.py)
+once within the last group of ten-row ranges. Moving from 491–500 to
+481–490 and choosing episode 490 took four replies and six season checks.
+Backing out and reopening took six replies and eight checks. Both chose
+the same episode. The corrected route returned to 490 after Stop. The
+range change itself never selects a file or starts playback.
+
+For an [exact Search request](../tests/test_skin_episode_projection.py)
+on a mutable 5,000-episode fixture, opening
+S2E5000 through recording and return needed eight series reads and 13
+full validations. Projecting the requested episode after validation cut
+title checks and option tuples from 65,000 each to 13 each. Median CPU
+time fell from 205.5 to 149.9 ms over 20 alternating pairs after two
+warmup pairs. This excludes device and service time.

@@ -212,14 +212,15 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Video handoff](remote-journeys.md#check-one-home-title) cut preview reads from 120 to 30.
 [Large lists](remote-journeys.md#revisit-large-lists) saved six Search scans offline.
-[Trakt lookup](remote-journeys.md#measure-one-search-lookup) kept 14 checks with five fewer view builds.
+[Trakt lookup](remote-journeys.md#measure-one-search-lookup) kept 14 checks and saved five builds.
 
 - [Video source correction](remote-journeys.md#correct-a-saved-video-source-choice)
   halved group reads. [Track correction](subtitle-feasibility.md#correct-a-subtitle-range)
   saved one reply and two reads.
 - [Embedded tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu)
-  took one reply instead of two in Video and the native adapter.
+  halved replies in Video and the native adapter.
 - [Poster movement](remote-journeys.md#move-focus-across-posters) took
   10 reads instead of 30. [Episode menus](remote-journeys.md#check-a-name-before-choosing-an-episode)
   show optional names. [Resume](remote-journeys.md#return-from-a-named-episode)
@@ -238,7 +239,7 @@ owner choices in [decisions](decisions.md).
   all 17 focus positions.
 
 - [Filter performance](remote-journeys.md#switch-filters-on-large-results)
-  improved from seven order reads to one over six switches on 10,000 titles.
+  cut order reads from seven to one on 10,000 titles.
 - [My List](remote-journeys.md#change-media-inside-my-list) changes media
   in one action. [Long seasons](remote-journeys.md#choose-from-a-long-season)
   avoid a repeated check. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)

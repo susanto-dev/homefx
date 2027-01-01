@@ -8,6 +8,11 @@ def _range_label(first, last):
 
 def _narrow(selected, picker, limit, label, current):
     """Narrow by story order, using actual endpoints even with gaps."""
+    return _narrow_pages(selected, picker, limit, label, current)[0]
+
+
+def _narrow_pages(selected, picker, limit, label, current):
+    """Keep the last sibling pages only when the viewer chose a page-sized range."""
     while len(selected) > limit:
         width = limit
         while len(selected) > 10 * width:
@@ -16,12 +21,15 @@ def _narrow(selected, picker, limit, label, current):
                        for i in range(0, len(selected), width))
         index = picker(labels)
         if type(index) is not int or not 0 <= index < len(labels):
-            return ()
+            return (), (), None
         # Check the original scope each time. Insertions can shift every range.
         if not current():
-            return ()
-        selected = selected[index * width:(index + 1) * width]
-    return selected
+            return (), (), None
+        page = selected[index * width:(index + 1) * width]
+        if width == limit:
+            return page, selected, index
+        selected = page
+    return selected, (), None
 
 
 def _candidate(row):
@@ -44,7 +52,9 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
     Narrow by name or exact number only in this open season. Check every
     ordered identity, airing and match across dialogs. Titles are labels,
     never the authority for selecting a row. With show_titles enabled
-    only the final ten or fewer rows need names for number browsing.
+    only the displayed rows need names for number browsing. On the first
+    episode menu, ('range', index) can switch once to another ten-row
+    range in the last menu. A replacement always needs its own choice.
     """
     if type(show_titles) is not bool:
         return None
@@ -90,7 +100,7 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
     def retained():
         return current() and unchanged()
 
-    choices = _narrow(options, picker, 10, _range_label, retained)
+    choices, siblings, page = _narrow_pages(options, picker, 10, _range_label, retained)
     if not choices:
         return None
 
@@ -108,8 +118,18 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
         plain = name.replace('[', '(').replace(']', ')').replace('$', '＄')
         return f'{number} · {plain}'
 
-    shown = displayed_names()
-    index = picker(tuple(label(s, e, name) for (s, e, _), name in zip(choices, shown)))
+    def prompt():
+        shown = displayed_names()
+        return shown, picker(tuple(label(s, e, name) for (s, e, _), name in zip(choices, shown)))
+
+    shown, index = prompt()
+    if (type(index) is tuple and len(index) == 2 and type(index[0]) is str and index[0] == 'range'
+            and type(index[1]) is int and index[1] != page and 0 <= index[1] * 10 < len(siblings)):
+        if not retained() or displayed_names() != shown:
+            return None
+        start = index[1] * 10
+        choices = siblings[start:start + 10]
+        shown, index = prompt()
     if (type(index) is not int or not 0 <= index < len(choices)
             or not retained() or displayed_names() != shown):
         return None

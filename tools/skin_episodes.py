@@ -143,11 +143,18 @@ def _option(item):
     return item['season'], item['episode'], item['trakt_id'], item['watched'], item['release_at']
 
 
-def _episodes(view, show, titles=None):
-    """Validate the whole series before projecting any selectable labels."""
+def _episodes(view, show, titles=None, *, episode_key=None):
+    """Validate the whole series before projecting all options or one coordinate."""
     if type(view) is _EpisodeRevision:
         owner = view.owner()
-        return view.options if owner is not None and owner() is view and view.show == show else ()
+        if owner is None or owner() is not view or view.show != show:
+            return ()
+        if episode_key is None:
+            return view.options
+        index = bisect_left(view.options, episode_key)
+        if index < len(view.options) and view.options[index][:2] == episode_key:
+            return (view.options[index],)
+        return ()
     if view is None or len(view.series) > 5000:
         return ()
     for item in view.series:
@@ -166,6 +173,10 @@ def _episodes(view, show, titles=None):
     # invalid progress, then filter by the playback model's season range.
     def selectable(regular):
         for item in regular:
+            # Even an exact choice requires complete validation above. Only
+            # the selected row needs a label or an option tuple afterwards.
+            if episode_key is not None and (item['season'] != episode_key[0] or item['episode'] != episode_key[1]):
+                continue
             if item['release_status'] == 'aired' and item['season'] <= 999:
                 if (titles is not None and item.get('title_unknown', False) is False
                         and _name(item.get('title'))):
@@ -237,13 +248,11 @@ def _still_listed(rows, details, read, episode, *, title=None):
     def retained():
         # A late card or cancellation check can change the retained series.
         # Recheck it locally without invoking the reader again.
-        if type(view) is _EpisodeRevision:
-            options = _episodes(view, details._title_id)
-            index = bisect_left(options, episode[:2])
-            return (index < len(options) and options[index] == episode
-                    and (title is None or view.titles.get(episode[2]) == title))
         titles = {} if title is not None else None
-        return (episode in _episodes(view, details._title_id, titles)
+        options = _episodes(view, details._title_id, titles, episode_key=episode[:2])
+        if type(view) is _EpisodeRevision:
+            titles = view.titles
+        return (episode in options
                 and (title is None or titles.get(episode[2]) == title))
 
     return retained if retained() else None
@@ -251,20 +260,17 @@ def _still_listed(rows, details, read, episode, *, title=None):
 
 def _story_options(view, details, season, *, needle, episode_key, show_titles):
     titles = {} if needle is not None or show_titles else None
-    options = _episodes(view, details._title_id, titles)
+    options = _episodes(view, details._title_id, titles, episode_key=episode_key)
     if type(view) is _EpisodeRevision:
         # A published revision is already sorted. Retain only the chosen
         # season when comparing its scope after a further range choice.
         titles = view.titles if titles is not None else None
-        if episode_key is not None:
-            index = bisect_left(options, episode_key)
-            options = options[index:index + 1]
-        elif season is not None:
+        if season is not None:
             options = options[bisect_left(options, (season,)):bisect_left(options, (season + 1,))]
     elif episode_key is None:
         options = tuple(sorted(item for item in options if season is None or item[0] == season))
     if episode_key is not None:
-        return tuple(item for item in options if item[:2] == episode_key), titles
+        return tuple(options), titles
     if needle is None:
         return options, titles
     # Keep the title for menu freshness only. It never becomes an identity.
