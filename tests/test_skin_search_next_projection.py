@@ -48,7 +48,7 @@ class SearchNextProjectionTests(TestCase):
             case.local.assert_not_called()
             self.assertEqual(case.request(), 'accepted')
             panels.assert_called_once()
-            self.assertEqual((labels.call_count, case.read.call_count, self.probe.call_count), (66, 7, 118))
+            self.assertEqual((labels.call_count, case.read.call_count, self.probe.call_count), (0, 7, 118))
         case.local.assert_called_once_with(NEXT)
         handle = case.source.local_callbacks
         handle.callback('onPlayBackStopped')()

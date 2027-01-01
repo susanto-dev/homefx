@@ -24,13 +24,13 @@ class SearchSession:
     """
 
     __slots__ = ('_local', '_matches', '_visible', '_control', '_page', '_busy',
-                 '_current', '_selected', '__weakref__')
+                 '_current', '_selected', '_response_labels', '__weakref__')
 
     def __init__(self, local):
         if type(local) is not SearchResults or local.source != 'local':
             raise PlaylistError('invalid_search')
         self._local = local._origin
-        self._matches = self._current = self._selected = None
+        self._matches = self._current = self._selected = self._response_labels = None
         self._visible = ()
         self._control = None
         self._busy = False
@@ -40,7 +40,7 @@ class SearchSession:
         raise TypeError('noncopyable_search')
 
     def close(self):
-        self._local = self._matches = self._current = self._selected = None
+        self._local = self._matches = self._current = self._selected = self._response_labels = None
         self._visible = ()
 
     def _back_from_page(self, rows):
@@ -102,6 +102,9 @@ class SearchSession:
             items = self._visible[(page - 1) * 20:page * 20]
             result = local.trakt_result(control, page, items, session=ref(self))
             self._current = result._origin
+            # One immutable response page only. Keep raw strings separately
+            # so even a change with identical escaped text invalidates reuse.
+            self._response_labels = tuple((item.title, card) for item, card in zip(items, result.cards))
             self._selected = None
             return result
         except PlaylistError:

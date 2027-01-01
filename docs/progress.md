@@ -57,11 +57,13 @@ Elapsed hours assume independent capacity and immediate approvals, excluding wai
 | Search through playback and return | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 | 30–54 |
 | Full scope including skin | Q01 → R02 → R01 → B01 → T01 → T02 → T06 → B06 → P05 → P06 → S07 → S09 | 34–62 |
 
-**Search to playback.** B07 now explicitly feeds S04. Search can be
-rehearsed separately while the full interaction waits for the S04 adapter,
-P06 playback and conditional D06 trial to join at S07. S08 runs alongside
-S07. Both must finish before S09. These milestone times overlap. Do not
-add them to the project hours. T04 ties T02 on the path into T06.
+**Search to playback.** B07 feeds S04. S04, P06 and conditional D06
+join at S07. S08 runs alongside S07. Both precede S09. Milestones
+overlap. T04 ties T02 into T06.
+
+[Result redraws](catalogue-workloads.md#redraw-the-current-result) and
+[cut confirmation](playback-events.md#confirm-a-different-cut) keep the
+same device gates. Recalculation holds at 63.79% and 34–62 hours.
 
 [Search return](progress-workloads.md#return-from-explicit-trakt-search),
 [saved resume](progress-workloads.md#resume-from-a-saved-result) and
@@ -99,7 +101,7 @@ govern S07. The local-only rehearsal can skip D06.
 
 [Earlier validation](progress-workloads.md#validation-through-the-first-roadmap-review)
 and [sprint evidence](#sprint-evidence) separate prior measurements from
-the current estimates. [Automatic Pages verification for #375](https://github.com/susanto-dev/homefx/actions/runs/53044204876)
+the current estimates. [Pages for #391](https://github.com/susanto-dev/homefx/actions/runs/53107951010)
 matched 466 public files and 63,407,656 bytes. The dependency graph
 included all 37 local pins and another filelock version. Private alerts
 remained inaccessible.

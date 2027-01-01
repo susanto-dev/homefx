@@ -6,7 +6,7 @@ from tools.direct_selection import _title
 from tools.native_playback import _playback_interruption
 from tools.restart_progress import restart_view
 from tools.resume_choice import Activity, _utc, recommend
-from tools.resume_prompt import ResumeView
+from tools.resume_prompt import ResumeView, _recordable_view
 from tools.source_grants import FixtureRecorder
 from tools.widget_source import WidgetSource
 
@@ -56,21 +56,23 @@ def _view(progress, source, selection, previous, as_of, route):
                       local.at if local else None, progress.trakt, local.edition if local else None)
 
 
-def resume_local(source, callbacks, *, started_ns, as_of, read, prompt, restart=None, read_trakt=None):
+def resume_local(source, callbacks, *, started_ns, as_of, read, prompt, restart=None, read_trakt=None, confirm=None):
     """Offer R9C after AV start. On restart, read supplies media facts only.
 
     The first local attempt can compare an exact saved pause or its
     confirmed completion. Optional read_trakt is a pure local probe of
     a fabricated Activity or TraktProgress pair. None means unavailable.
     Never fetch or refresh from this probe, including at final comparison.
+    For a different edition or duration, optionally ask confirm(choice,
+    times, index) after an integer row pick instead of a combined reply.
     """
     return _resume(source, callbacks, started_ns, as_of, read, prompt, provider=False,
-                   restart=restart, read_trakt=read_trakt)
+                   restart=restart, read_trakt=read_trakt, confirm=confirm)
 
 
-def resume_provider(source, callbacks, *, started_ns, as_of, read, prompt):
-    """Offer only verified Trakt activity for the selected direct or cloud fixture."""
-    return _resume(source, callbacks, started_ns, as_of, read, prompt, provider=True)
+def resume_provider(source, callbacks, *, started_ns, as_of, read, prompt, confirm=None):
+    """Verified Trakt activity only. Optional confirm works as in resume_local."""
+    return _resume(source, callbacks, started_ns, as_of, read, prompt, provider=True, confirm=confirm)
 
 
 def _bound(source, account):
@@ -78,8 +80,10 @@ def _bound(source, account):
             and source._account == source._menu._resume_account == account)
 
 
-def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, restart=None, read_trakt=None):
+def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, confirm, restart=None, read_trakt=None):
     stale = ('stale', None)
+    if confirm is not None and not callable(confirm):
+        return stale
     if read_trakt is not None and (restart is None or not callable(read_trakt)):
         return stale
     if (type(source) is not WidgetSource or type(source._account) is not str or not _utc(as_of)
@@ -211,11 +215,27 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, res
                     and compared(view) == view and owns_progress()
                     and revision == restart._revision())
 
-        def guarded_prompt(*args):
+        def guarded_prompt(choice, actions, times):
+            nonlocal withdrawn
             # The final view probe may have replaced a local-only stop too.
             if not eligible() or not visible() or (restart is not None and not unchanged()):
                 return None
-            return prompt(*args)
+            answer = prompt(choice, actions, times)
+            if confirm is None or not choice.media or type(answer) is str:
+                return answer
+            if type(answer) is not int or not 0 <= answer < len(choice.options):
+                return None
+            # Reopen the same evidence before disclosing the selected offset
+            # again. A restart also has a separate private stop to compare.
+            original = view
+            if (fresh() != original or not _recordable_view(view) or not visible()
+                    or restart is not None and not unchanged()):
+                withdrawn = True
+                return None
+            approved = confirm(choice, times, answer)
+            if approved is False:
+                return 'cancel'
+            return ('confirm', answer) if approved is True else None
 
         observation = None
         if restart is None:
