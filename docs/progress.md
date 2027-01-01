@@ -26,14 +26,11 @@ maintenance and major rework.
 
 ## How to read the estimates
 
-- Each percentage estimates progress toward the named acceptance checks.
-  Use 0 for untouched work, 10–30 for investigation or disconnected scaffolding,
-  35–60 for partial or offline behavior, 65–85 for integrated paths with gaps
-  and 90–95 for repeatable checks awaiting final confirmation. Reserve 100 for
-  accepted scope. Test counts do not set estimates.
-- Average the percentages within each area and round once. B10 uses the unrounded mean
-  of S01–S09. The project mean gives B10 one vote. Sum hours independently
-  using the nine skin estimates in place of B10. Allow one correction and retest at the high end.
+- Estimate against acceptance checks. Use 0 for untouched work, 10–30 for
+  investigation or scaffolding, 35–60 for partial or offline work, 65–85 for
+  integration with gaps, 90–95 for pending confirmation and 100 for acceptance.
+- Round each area mean once. B10 counts once at the unrounded S01–S09 mean.
+  Sum skin hours in place of B10. The high end includes a correction and retest.
 - **Offline** means simulated behavior. **Built** means implementation or
   automation exists. **Trial** means some device evidence exists for the stated
   scope. **Hold** needs a decision or outside evidence. **Pending** has no
@@ -208,6 +205,9 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Episode recovery](remote-journeys.md#recover-an-episode-choice) kept Find
+and blocked two ineligible rows after Stop.
+
 [List return, episode correction and Continue](remote-journeys.md#revisit-a-matching-list)
 saved 12 Jump replies, three series reads and blocked five stale actions.
 
@@ -254,7 +254,7 @@ two previews instead of eight. Kodi timing and position checks remain.
 - [Find Next](remote-journeys.md#advance-without-retyping) and
   [Previous](remote-journeys.md#return-to-the-previous-match) reuse one query.
 - [Display](remote-journeys.md#limit-home-and-correct-a-source-range)
-  kept 12 pins in three replies. Correcting a source range saved three reads.
+  kept 12 pins in three replies. [31 screens](remote-journeys.md#review-100-pins) used one summary. A range correction saved three reads.
 - [Exact episode entry](remote-journeys.md#choose-a-known-episode-number)
   reached S50E24 in two reads. [Indexed Find](remote-journeys.md#find-across-an-indexed-series) filtered 5,000 episodes once. [Search resume](remote-journeys.md#resume-from-the-open-search-preview)
   used three list reads through landing.

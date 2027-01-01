@@ -5,6 +5,39 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Recover an episode choice
+
+If a [Search episode](../tests/test_skin_search_source_recovery.py)
+changes while choosing a source, discard its name and Resume text.
+When the series still belongs to the active result, choose another
+episode there. In the synthetic Trakt trial the viewer selected S2E2
+after a correction to S2E1. Stop restored the same Find result and
+Find Next wrapped without a second search. Ordinary Back from a source
+picker kept the saved 2:07 Resume choice. A withdrawn result cannot
+reopen the series.
+
+In [saved Video](../tests/test_widget_returned_airing.py), the All
+season still shows upcoming episodes and those with unknown dates after
+Stop. Neither can open a source by direct selection or episode number.
+The seven-row trial retained focus on an aired rewatch and allowed a
+different aired episode to record a 143-second stop. The original
+return took seven fixture reads. Further selections needed none.
+
+## Review 100 pins
+
+In [Display](../tests/test_skin_display_review_work.py), review the 99
+checked pins, move to the end and back, filter all 100 by name, move
+to the last page and try text only. Back discards the edits. Those
+31 screens used one Home summary calculation instead of 31. Both runs
+made 35 profile checks and opened no previews. The summary changes when
+the checked set changes, including Undo. A withdrawn hidden pin ends
+the review before the next page.
+
+Across 101 alternating pairs after two warmup pairs, median process
+CPU fell from 0.81 to 0.43 ms against `f0c4839`. All displayed fields
+matched on 11,500 screens across 500 seeded editing sequences. These
+synthetic timings exclude setup, rendering and user input.
+
 ## Revisit a matching list
 
 On a local title, open matching lists and jump to list 100. Back from

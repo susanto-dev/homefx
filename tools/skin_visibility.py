@@ -99,6 +99,7 @@ def edit_display(editor, prompt, artwork_limit):
         catalogue = rows._snapshot()
         chosen = frozenset(key for key, visible in options if visible)
         previous = None
+        summarized = counted = checked_rows = None
         matches = options
         checked_only = False
         needle = ''
@@ -108,17 +109,27 @@ def edit_display(editor, prompt, artwork_limit):
             if (not catalogue.current() or rows.revision is not revision
                     or not catalogue._retains_all(rows._pins)):
                 return None
+            # The headers are fixed for this review. Page moves and artwork
+            # changes still check access above but do not change the draft.
+            if chosen is not summarized:
+                summary = _home_summary(options, counts, chosen)
+                summarized = chosen
+                counted = checked_rows = None
             if checked_only:
-                matches = tuple(row for row in options if row[0] in chosen)
+                if checked_rows is None:
+                    checked_rows = tuple(row for row in options if row[0] in chosen)
+                matches = checked_rows
                 page = min(page, max(1, (len(matches) + 9) // 10))
             start = (page - 1) * 10
             items = tuple((key, label(key), key in chosen) for key, _ in matches[start:start + 10])
             filtered = bool(needle) or composition != 'all'
             can_edit_matches = filtered and bool(matches)
             can_trim = not filtered and any(checked for _, _, checked in items)
-            checked_matches = sum(key in chosen for key, _ in matches) if filtered else len(chosen)
+            if counted is not matches:
+                checked_matches = sum(key in chosen for key, _ in matches) if filtered else len(chosen)
+                counted = matches
             reply = prompt(PinPage(items, page, len(matches), len(chosen), can_edit_matches, can_trim, composition,
-                                   checked_only, pending, _home_summary(options, counts, chosen), checked_matches,
+                                   checked_only, pending, summary, checked_matches,
                                    can_undo=previous is not None))
             if type(reply) is str and reply == 'undo' and previous is not None:
                 chosen, previous = previous, None
