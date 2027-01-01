@@ -22,6 +22,7 @@ class PinPage:
     home_summary: str = ''
     checked_matches: int = 0
     can_undo: bool = False
+    can_return_filter: bool = False
 
     def __reduce__(self):
         raise TypeError('private_page')
@@ -74,6 +75,8 @@ def edit_display(editor, prompt, artwork_limit):
     'checked_only' reviews just staged rows, 'all_pins' returns to
     the last full-layout page in this dialog. Both clear text and composition.
     The full order is fixed while the profile and all pins remain available.
+    From checked_only, return_filter restores the prior filtered page
+    when can_return_filter is true. All pins or a new filter forgets it.
     Outside both filters, ('keep_through',
     checked_id) hides later rows in Home order. Back, None or errors cancel.
     ('page', n) jumps within current matches, counting from one.
@@ -101,6 +104,7 @@ def edit_display(editor, prompt, artwork_limit):
         chosen = frozenset(key for key, visible in options if visible)
         previous = None
         summarized = counted = checked_rows = None
+        saved_filter = None
         matches = options
         checked_only = False
         needle = ''
@@ -133,7 +137,7 @@ def edit_display(editor, prompt, artwork_limit):
                 counted = matches
             reply = prompt(PinPage(items, page, len(matches), len(chosen), can_edit_matches, can_trim, composition,
                                    checked_only, pending, summary, checked_matches,
-                                   can_undo=previous is not None))
+                                   can_undo=previous is not None, can_return_filter=saved_filter is not None))
             if type(reply) is str and reply == 'undo' and previous is not None:
                 chosen, previous = previous, None
                 continue
@@ -143,12 +147,21 @@ def edit_display(editor, prompt, artwork_limit):
                 if type(reply[1]) is not int or not 0 <= reply[1] <= 20:
                     return None
                 pending = reply[1]
+            elif type(reply) is str and reply == 'return_filter' and saved_filter is not None:
+                needle, composition, matches, page = saved_filter
+                saved_filter = None
+                checked_only = False
             elif type(reply) is str and reply in ('checked_only', 'all_pins'):
+                if reply == 'all_pins':
+                    saved_filter = None
+                elif filtered:
+                    saved_filter = needle, composition, matches, page
                 checked_only = reply == 'checked_only'
                 needle, composition, matches = '', 'all', options
                 page = 1 if checked_only else full_page
             elif pair and reply[0] in ('filter', 'composition'):
                 checked_only = False
+                saved_filter = None
                 text = reply[1]
                 if type(text) is not str or len(text) > 128 or not text.isprintable():
                     return None

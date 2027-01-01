@@ -30,6 +30,11 @@ class _TypedOrigin(_Origin):
         self.check(rows, details)
         if owner._selected is not previous:
             raise PlaylistError('stale')
+        if remaining != count and rows._snapshot()._remaining() == remaining:
+            # Reuse the newly verified private page for later card probes
+            # and Back. A shorter query may now reveal different neighbours.
+            owner._prefix_length = None
+            owner._projection = owner._session._projection = remaining, result
         return replace(result, _origin=self)
 
     def lookup(self, rows, fixture, *, page=1, browse=False):

@@ -42,10 +42,9 @@ maintenance and major rework.
 
 [Display estimates](progress-workloads.md#estimate-the-first-home-window-in-display), [saved progress costs](progress-workloads.md#recheck-saved-progress-on-home-and-search), [return recovery](progress-workloads.md#explain-a-failed-video-return) and [paused polls](progress-workloads.md#pause-during-a-subtitle-dialog) have offline evidence. Device and restart work still determine the estimates.
 
-For each endpoint, add its hours to the longest incoming path. Calculate
-each end of the range separately. Parallel branches finish before their join.
-This model assumes independent capacity and immediate approvals. The hours
-below are elapsed working time under those assumptions, excluding waits.
+[Remote recovery](remote-recovery.md) saves two replies in Display and Video.
+Add each endpoint to its longest incoming path separately for low and high estimates.
+Elapsed hours assume independent capacity and immediate approvals, excluding waits.
 
 | Milestone | Longest chain of remaining checks | Hours |
 |---|---|---:|
