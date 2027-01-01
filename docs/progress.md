@@ -98,17 +98,18 @@ govern S07. The local-only rehearsal can skip D06.
 
 ## Evidence and maintenance
 
-[Earlier validation](progress-workloads.md#validation-through-the-first-roadmap-review)
-and [sprint evidence](#sprint-evidence) separate prior measurements from
-the current estimates. [Pages for #391](https://github.com/susanto-dev/homefx/actions/runs/53107951010)
-matched 466 public files and 63,407,656 bytes. The dependency graph
-included all 37 local pins and another filelock version. Private alerts
-remained inaccessible.
+[Display](remote-recovery.md#edit-the-visible-pins) saved nine replies.
+[Next](remote-recovery.md#wait-for-duration-at-startup) survived two early polls.
 
-On each scope change, update the dated evidence, stage, effort and edges
-together. Recalculate the means, both hour totals and longest chains after
-checking for missing IDs and cycles. Retain the original IDs and record
-owner choices in [decisions](decisions.md).
+[Earlier validation](progress-workloads.md#validation-through-the-first-roadmap-review)
+and [sprint evidence](#sprint-evidence) cover prior runs.
+[Pages for #395](https://github.com/susanto-dev/homefx/actions/runs/53116835294)
+matched 466 files (63,407,656 bytes). Graph #396 matched 37/37
+pins plus another filelock version. Dependabot alerts returned HTTP 403.
+
+Date evidence. Update stages, effort and dependencies together.
+Check cycles. Recalculate totals, means and critical paths.
+Keep IDs and record [owner decisions](decisions.md).
 
 ## Browsing and personal library
 

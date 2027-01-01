@@ -80,6 +80,8 @@ def edit_display(editor, prompt, artwork_limit):
     Outside both filters, ('keep_through',
     checked_id) hides later rows in Home order. Back, None or errors cancel.
     ('page', n) jumps within current matches, counting from one.
+    On a nonempty page, show_page or hide_page changes only its displayed
+    pins. A checked-only page can refill after hiding the displayed rows.
     With a session limit, ('artwork', count) previews a new read cap
     in the same dialog, preserving the active page, filter and checks.
     'undo' restores only the last changed set of checks while can_undo
@@ -196,6 +198,10 @@ def edit_display(editor, prompt, artwork_limit):
                 return None
             elif reply == 'apply':
                 return tuple(key for key, _ in options if key in chosen)
+            elif items and reply == 'show_page':
+                chosen = chosen.union(key for key, _, _ in items)
+            elif items and reply == 'hide_page':
+                chosen = chosen.difference(key for key, _, _ in items)
             elif reply == 'clear':
                 chosen = frozenset()
             elif reply == 'all':
