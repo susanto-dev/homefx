@@ -82,3 +82,31 @@ Across 24 paired trials, ten page-100 membership checks took a median
 10.19 ms of CPU instead of 11.73 ms. Across 12 paired trials, the full
 saved detail including local storage took 15.12 ms instead of 15.51 ms.
 Filtered views still scan the list to locate their page.
+
+## Edit the visible pins
+
+In the [offline Display dialog](../tests/test_skin_display_page_edits.py),
+use `hide_page` or `show_page` to change only the pins shown on a nonempty
+page. Unlike changing all matches, this leaves other pages alone. In the
+checked view, new rows may fill the gaps. Undo reverses the last change.
+Back discards the draft. Apply changes the current layout and Save keeps
+it for restart.
+
+With 100 pins in custom order, jump to page ten, hide the page and Apply.
+This took three replies and seven profile checks versus twelve replies and
+sixteen checks for individual edits. Both read the headers twice, loaded
+no previews and saved the same order. On TV, check focus after the page
+refills and time the separate Save.
+
+## Wait for duration at startup
+
+The [recording adapter](../tests/test_native_adapter_initial_duration.py)
+can report position zero before it knows the running time. Waiting earns
+no viewing credit. A fresh zero with a known duration starts the measured
+interval. Missing duration after that point still invalidates coverage.
+
+In a 100-second fixture, two early polls and a pause preceded the known
+zero. After 95 measured seconds, End allowed one Next prompt. Repeating
+the review produced none. A nonzero first known position or five seconds
+of measured viewing after a long wait earned no offer. Nothing starts
+automatically.

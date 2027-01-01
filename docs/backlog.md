@@ -41,13 +41,13 @@ After approval, test [Finish checking](remote-recovery.md#finish-from-a-source-p
 | S03 | Check [filters](remote-journeys.md#narrow-home-without-restoring-hidden-lists) and [page removals](remote-journeys.md#remove-a-page-of-pins) after restart. |
 | P01, B02 | Time [early choice and Finish checking](remote-journeys.md#choose-a-saved-source-early) from a saved row, including focus after reorder. |
 | P01, P03 | Test Back [before a read](remote-journeys.md#cancel-before-sharing-a-movie-title) and [between groups](remote-journeys.md#cancel-before-the-next-source-group). |
-| B07, S01, S06 | Measure [My List](remote-journeys.md#preview-a-title-on-my-list) text fit and [strip scrolling](remote-journeys.md#slide-a-strip-of-posters) on the target device. Verify [Find and Back](remote-journeys.md#find-a-title-inside-an-explicit-trakt-result) with the remote keyboard. |
-| S01, S03 | Compare [named row selection and swaps](remote-journeys.md) with direct page entry including keyboard time on a remote. |
-| P03, P06, S07 | Check [Next from a preview](remote-journeys.md#confirm-next-from-the-open-list) and a [subtitle pause before the first sample](remote-journeys.md#pause-before-the-first-timer-sample) on device. |
+| B07, S01, S06 | Measure [My List](remote-journeys.md#preview-a-title-on-my-list) text fit and [scrolling](remote-journeys.md#slide-a-strip-of-posters) on TV. Try [Find and Back](remote-journeys.md#find-a-title-inside-an-explicit-trakt-result) by remote keyboard. |
+| S01, S03 | Time [row swaps](remote-journeys.md), direct entry and [page edits](remote-recovery.md#edit-the-visible-pins) including typing. |
+| P03, P06, S07 | Check [Next from a preview](remote-journeys.md#confirm-next-from-the-open-list) and a [subtitle pause](remote-journeys.md#pause-before-the-first-timer-sample) before sampling. Test [late duration](remote-recovery.md#wait-for-duration-at-startup). |
 | B03, B04 | Count presses to [choose an aired episode](remote-journeys.md#choose-an-aired-episode-by-number) and check folder order after Back. |
-| B07, S07 | Verify [progress in the open list](remote-journeys.md#check-progress-in-the-open-list) on a shared title without repeating the list picker. |
-| B07, S07 | Check [Search to a saved Video folder and Back](remote-journeys.md#visit-a-saved-video-folder-from-search) with the remote. Verify page, filter and focus after a second-page visit. |
-| B04, B07 | Compare [repeated Find and season selection](progress.md#move-through-long-lists-and-seasons) with the first distant lookup on device. Include rendering time. |
+| B07, S07 | Verify [progress in the open list](remote-journeys.md#check-progress-in-the-open-list) for a shared title without reopening the picker. |
+| B07, S07 | Check [Search to saved Video and Back](remote-journeys.md#visit-a-saved-video-folder-from-search) for page, filter and focus on page two. |
+| B04, B07 | Time [repeat Find and season choice](progress.md#move-through-long-lists-and-seasons) against first lookup including rendering. |
 | B04, S01 | Compare the [Home estimate](progress-workloads.md#estimate-the-first-home-window-in-display) with the rendered screen. Check [saved progress](progress-workloads.md#recheck-saved-progress-on-home-and-search) on large lists and [return messages](progress-workloads.md#explain-a-failed-video-return) after an interrupted refresh. |
 | B07, S07 | Compare [Back from Trakt](progress-workloads.md#return-from-explicit-trakt-search) on a deep result and [saved resume](progress-workloads.md#resume-from-a-saved-result) after restart. |
 | P03, P06 | Verify [pause delivery](progress-workloads.md#wait-for-a-captured-pause) when the timer fires before Kodi delivers a tagged callback. |

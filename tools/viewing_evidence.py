@@ -81,9 +81,14 @@ class ViewingEvidence:
             transition = ('playing', 'paused') if event == 'pause' else ('paused', 'playing')
             return ((last.state, sample.state) == transition and sample.position == last.position
                     and sample.duration == last.duration)
-        if sample.duration is None or last.duration is not None and sample.duration != last.duration:
-            return False
         if sample.state != last.state:
+            return False
+        if last.duration is None and event == 'sample':
+            # An initial zero poll may precede duration discovery. Keep
+            # checking sequence and clock, but credit nothing until a new
+            # zero sample with known duration anchors the first interval.
+            return sample.position == 0
+        if sample.duration is None or last.duration is not None and sample.duration != last.duration:
             return False
         if event == 'seek':
             return True
