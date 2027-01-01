@@ -75,6 +75,29 @@ setup fell from 197.91 to 27.42 ms across 12 alternating pairs.
 Another withdrawal requires a fresh lookup. Editing during the lookup
 prevents the previous results from replacing the new query.
 
+## Retry one timed-out source
+
+In [saved Video](../tests/test_widget_source_retry.py), the compact fixture
+menu can offer a single retry for a measured personal reader timeout.
+Enable `compact=True` and `retry_failed=True`. Choose `('retry', index)`
+from the first menu's zero-based retry list. This discards the old choices
+and checks only that group. Make a fresh selection or press Back.
+The action never retries a handoff or starts playback.
+
+After a supplied link timed out, Back and reopen took six reads and
+200 ms of fixture time. A scoped retry took four reads and 107 ms across
+both passes, excluding dialog time. Stop restored the movie once after
+reordering. Check focus and wait labels on TV before acceptance.
+
+## Change focus on one poster strip
+
+With stable color reuse enabled, [new Find queries and My List title picks](../tests/test_skin_refocus_artwork.py)
+can move within the same row and page without reading the same colors again.
+Moving through cards 1, 5, 2, 4 and 1 on a five-card strip used five color
+reads instead of 25. Both paths made 30 cancellation checks. A missed Find,
+a cancelled picker, a page change or loss of access prevents further reuse.
+Compare visual focus and redraw time separately on TV.
+
 ## Skip unmatched titles
 
 With a stable palette and `reuse_adjacent=True`, [Find Next and Previous](../tests/test_skin_sparse_find_artwork.py)

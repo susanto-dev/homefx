@@ -85,23 +85,23 @@ without downloads.
 
 B04, B11 and T07 share a [midnight recovery check](progress-workloads.md#recover-across-midnight).
 
-Check [Kodi widgets](widgets.md) before the skin. B10 and Q04 [platform checks](development.md#platform-verification) reject alternate entry points. Include P04 for TV focus and Back.
-Verify [movie](playback-plan.md#return-to-a-selected-list) and
+Test [widgets](widgets.md) before the skin. B10/Q04 [checks](development.md#platform-verification) reject alternate entry points. P04 covers TV focus and Back.
+Test [movie](playback-plan.md#return-to-a-selected-list) and
 [episode](playback-plan.md#return-to-a-selected-episode) return.
-Time seasons and episodes separately. B04 and P03 now share a
+Time seasons, episodes, [retry](remote-recovery.md#retry-one-timed-out-source) and [refocusing](remote-recovery.md#change-focus-on-one-poster-strip). B04/P03 share a
 [tagged widget return](progress.md#refresh-after-a-tagged-stop).
-P01 and P03 cover [Video sources](playback-plan.md#personal-sources-from-a-saved-video-row)
-and [tagged local selection](progress.md#personal-menu-to-local-recording). R4 and R5 cover [Cloud](playback-plan.md#existing-cloud-download-from-video)
+P01/P03 cover [Video sources](playback-plan.md#personal-sources-from-a-saved-video-row)
+and [tagged local selection](progress.md#personal-menu-to-local-recording). R4/R5 cover [Cloud](playback-plan.md#existing-cloud-download-from-video)
 confirmation and return. A [host link](playback-plan.md#supplied-host-link-from-video)
-requires a one-use action. A lost reply blocks resubmission across restart.
+requires a one-use action. A lost reply blocks resubmission even after restart.
 P05 connects [resume](progress.md#seek-and-restart-evidence) to
 [continuous viewing and Next](progress.md#from-a-recording-to-next)
 offline. On TV, verify [failed seeks](remote-journeys.md#resume-after-a-manual-seek), callback ownership and Continue focus.
-P03 rejects swapped readers and late samples on Video. Home also checks
+Video rejects swapped readers and late samples (P03). Home checks
 [terminal events at dispatch](../tests/test_skin_discovery.py).
 [Supplied media](../tests/test_direct_media.py) and Cloud reject a
 replacement reader even on the same URL. Live playback stays off.
-P04 and P05 bind [Video controls](playback-plan.md#local-video-controls-after-av-start)
+P04/P05 bind [Video controls](playback-plan.md#local-video-controls-after-av-start)
 to both resume attempts. Block detached readers and pending samples before
 landing reads. Recheck Cloud rights locally for [provider controls](playback-plan.md#manual-tracks-on-supplied-media-and-cloud)
 and D05 grants after the final Video probe. R9C rehearses [Trakt resume](playback-plan.md#resume-on-supplied-media-and-cloud)

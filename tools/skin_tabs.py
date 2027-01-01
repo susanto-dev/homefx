@@ -26,8 +26,8 @@ class SkinTabs:
     callbacks. Route directional keys and Back here. Settings edits are staged
     on the shared editor and need a separate explicit save. With
     reuse_adjacent=True, stable swatches may follow adjacent title
-    movements on a single row. Find Next and Previous can skip cards
-    within the same immutable page and row.
+    movements on a single row. Find, Find Next and Previous and My List
+    title moves can skip cards within the same immutable page and row.
     """
 
     def __init__(self, editor, *, cancelled=None, tracks=None, track_fixtures=None, reuse_adjacent=False):
@@ -88,11 +88,13 @@ class SkinTabs:
                 if key in ('find_next', 'find_previous'):
                     action = self._active.find_next if key == 'find_next' else self._active.find_previous
                     return self._move(last, key, action)
-                return self._active.find_title(query)
+                return self._move(last, key, lambda: self._active.find_title(query))
             if key == 'title':
                 # Home and Search open details. My List only moves focus.
                 if self._active is None or not callable(prompt):
                     return TabView('invalid', self._control)
+                if type(self._active) is ListRemote:
+                    return self._move(last, key, lambda: self._active.pick_title(prompt))
                 return self._active.pick_title(prompt)
             if key == 'jump':
                 return self._jump(prompt)
@@ -144,10 +146,14 @@ class SkinTabs:
         view = action()
         if before is not None:
             after = self._strip_position(view)
-            step = 1 if key in ('right', 'find_next') else -1
-            if (after is not None and after[0] is before[0] and after[1] == before[1]
-                    and (key in ('find_next', 'find_previous') or after[2] - before[2] in (0, step))):
-                self._swatches = ref(view), last[1], last[2]
+            if after is not None and after[0] is before[0] and after[1] == before[1]:
+                # A cancelled title picker keeps its old focus. Carry slots
+                # only on an actual move there. A Find miss owns no strip.
+                delta = after[2] - before[2]
+                if (key in ('find', 'find_next', 'find_previous')
+                        or key == 'title' and delta != 0
+                        or key in ('left', 'right') and delta in (0, 1 if key == 'right' else -1)):
+                    self._swatches = ref(view), last[1], last[2]
         return view
 
     def _strip_position(self, view):
