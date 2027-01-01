@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from tools.direct_selection import _title
 from tools.native_tracks import _compact_track, _snapshot, _valid_track_filter
 from tools.skin_source import SkinSource
+from tools.skin_tracks import _same_streams
 from tools.widget_subtitles import TrackRecorder, _bound
 
 
@@ -64,15 +65,22 @@ def _choose_track(source, callbacks, current, picker, preferred, compact, langua
     selection = callbacks._selection
     target = _title(selection._identity), selection._selected._fixture
     catalogue = source._track_catalogue
-    if type(source._recorder) is not TrackRecorder or source._track_target != target or not callable(picker):
+    player = source._recorder
+    if type(player) is not TrackRecorder or source._track_target != target or not callable(picker):
+        streams = None
+    else:
+        try:
+            streams = _snapshot(player.tracks)
+        except ValueError:
+            # A mutable fixture can become invalid after dispatch.
+            streams = None
+    if streams is None:
         # A manual action closes startup even if this file has no stream
         # fixture. Never enumerate a preceding recording's tracks.
         result = selection._manual_subtitles(True, selection._attempt_id, selection._generation,
                                               lambda: 'unavailable')
         return SubtitleView(result if current() else 'stale')
-    player = source._recorder
     controls = source._menu._local.controls
-    streams = _snapshot(player.tracks)
     requests = player.selected
     recorded = False
 
@@ -83,7 +91,7 @@ def _choose_track(source, callbacks, current, picker, preferred, compact, langua
                 and (_title(selection._identity), selection._selected._fixture) == target and _bound(player)
                 and source._track_catalogue is catalogue
                 and (catalogue is None or catalogue.current(*target, player.tracks))
-                and player.selected is requests and _snapshot(player.tracks) == streams)
+                and player.selected is requests and _same_streams(player.tracks, streams))
 
     def prepare(choice):
         if player._accept is not None:

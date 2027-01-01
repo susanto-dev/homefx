@@ -6,7 +6,7 @@ from tools.list_restart import RestartRecovery
 from tools.native_origin import _reference
 from tools.selection_lists import _SelectionLists
 from tools.widget_source import WidgetSource
-from tools.widget_target import WidgetTarget
+from tools.widget_target import WidgetTarget, _readback_scope
 from resources.lib.trakt_actions import _ident
 from resources.lib.trakt_preferences import account_uuid
 from resources.lib.trakt_views import list_members
@@ -70,14 +70,16 @@ def _check_list(profile, source, session, *, list_id=None, ref=None, preferences
         revision = session.data_revision
         selection = None
 
+        def selected():
+            return selection is None or preferences.widget_snapshot(account) == selection
+
         def current():
-            if selection is not None and preferences.widget_snapshot(account) != selection:
+            # Polling can unpin the folder or restore an already withdrawn
+            # selection. Check both sides, including after the last page.
+            if not selected():
                 return None
-            session.assert_current(generation)
-            if (source._owned() and source._generation == generation
-                    and session.data_revision == revision):
-                return account, generation
-            return None
+            scope = _readback_scope(source, session, account, generation, revision)
+            return scope if scope is not None and selected() else None
 
         def read(operation, *args):
             if current() is None:

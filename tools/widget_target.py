@@ -7,6 +7,19 @@ from tools.widget_source import WidgetSource
 from resources.lib.trakt_preferences import PreferencesError, _account_key
 
 
+def _readback_scope(source, session, account, generation, revision):
+    """Poll the widget before verifying the original session for a journal read."""
+    if not source._owned():
+        return None
+    # Polling can process a profile switch even when the widget still
+    # reports its old generation. Finish on the independent session.
+    session.assert_current(generation)
+    if (source._same_account() and (source._account, source._generation) == (account, generation)
+            and session.data_revision == revision):
+        return account, generation
+    return None
+
+
 class WidgetTarget:
     """The fixture pairs the saved view with its original account and generation.
 

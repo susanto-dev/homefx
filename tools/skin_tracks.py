@@ -19,6 +19,12 @@ def _key(title, fixture):
     return frozenset(title.items()), fixture
 
 
+def _same_streams(values, snapshot):
+    # _snapshot returns an exact tuple of exact strings. Only that object
+    # can skip validation. A list must be sampled again after every probe.
+    return values is snapshot or _snapshot(values) == snapshot
+
+
 class TrackCatalogue:
     """Index the original pairs once. Editing a fixture cannot retarget its tracks."""
 
@@ -53,4 +59,4 @@ class TrackCatalogue:
             return False
         entry, original = pair
         return (streams is original and _title(entry.identity) == title
-                and entry.fixture == fixture and _snapshot(entry.streams) == original)
+                and entry.fixture == fixture and _same_streams(entry.streams, original))
