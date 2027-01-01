@@ -9,12 +9,12 @@ from tools.direct_selection import _title
 from tools.native_playback import EventResult
 from tools.native_sampling import PositionSampler
 from tools.source_grants import FixtureRecorder, SourceGrants
-from tools.skin_details import CardDetails
+from tools.skin_details import CardDetails, _poll_card, _standalone_local
 from tools.skin_episodes import EpisodeChoice
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
 from tools.skin_tracks import TrackCatalogue
-from tools.skin_unified_search import SearchDetails, _Origin
+from tools.skin_unified_search import SearchDetails
 from tools.source_discovery import SourceDiscovery, _FINISH
 from tools.widget_subtitles import TrackRecorder
 
@@ -64,26 +64,6 @@ def _retained(rows, selection):
     if type(selection) is SearchDetails:
         return selection._retained(rows)
     return rows.revision is selection._revision and rows._snapshot()._retains(selection._row_id)
-
-
-def _standalone_local(selection):
-    return (type(selection) is SearchDetails and type(selection._origin) is _Origin
-            and selection._origin.session is None and not selection._origin.trakt_page)
-
-
-def _poll_card(rows, selection):
-    """Recheck an already resolved card between source and player callbacks."""
-    if not _standalone_local(selection):
-        return selection.card(rows)
-    # Even a standalone local result is fixed after the initial full lookup:
-    # the same catalogue can only lose lists. Check both profile probes and
-    # the active page again, rejecting any withdrawal that could move aliases.
-    selection._origin.check(rows, selection)
-    remaining = rows._read(lambda source: source._checked_remaining())
-    selection._origin.check(rows, selection)
-    if remaining != selection._remaining:
-        raise PlaylistError('selection_lost')
-    return selection._kind, selection._title_id, selection._label
 
 
 class SkinSource:

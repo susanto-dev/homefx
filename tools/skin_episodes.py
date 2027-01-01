@@ -8,7 +8,7 @@ from weakref import ref
 
 from tools.native_next import next_identity
 from tools.native_series import _identity
-from tools.skin_details import CardDetails
+from tools.skin_details import CardDetails, _poll_card, _standalone_local
 from tools.skin_home import HomeRows
 from tools.skin_list_remote import _valid_query
 from tools.skin_playlists import _identifier, _name, _scope
@@ -123,9 +123,17 @@ def _valid_airing(item, as_of):
             and (pause is None or type(pause) is datetime and pause.tzinfo is timezone.utc and pause <= as_of))
 
 
-def _read_series(rows, details, read):
+def _read_series(rows, details, read, *, resolved):
     """Read once and ensure the card and account still own the snapshot."""
-    kind, _, _ = details.card(rows)
+    if resolved:
+        kind, _, _ = _poll_card(rows, details)
+    else:
+        # Check the complete page once before trusting a standalone selection.
+        # Session and preview origins retain their own per-read checks.
+        kind, _, _ = details.card(rows)
+        if (_standalone_local(details)
+                and (type(details._remaining) is not int or not details._retained(rows))):
+            return None
     if kind != 'show':
         return None
     view = read()
@@ -135,7 +143,7 @@ def _read_series(rows, details, read):
             or not rows._read(lambda source: source.belongs_to(view.account, view.generation))):
         return None
     # Reading series or probing the profile may withdraw the original card.
-    details.card(rows)
+    _poll_card(rows, details)
     return view
 
 
@@ -243,7 +251,7 @@ def _bind_episode(rows, details, read, episode, verify, *, menu_title=None):
 
 
 def _still_listed(rows, details, read, episode, *, title=None):
-    view = _read_series(rows, details, read)
+    view = _read_series(rows, details, read, resolved=True)
 
     def retained():
         # A late card or cancellation check can change the retained series.
@@ -370,12 +378,14 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
             read = _ordered_reader(read)
         titles = None
         previous = None
+        resolved = False
 
         def story(season=None):
             # The last validated scope supplies the final labels, without
             # fetching another snapshot or decorating entire indexed seasons.
-            nonlocal titles, previous
-            view = _read_series(rows, details, read)
+            nonlocal titles, previous, resolved
+            view = _read_series(rows, details, read, resolved=resolved)
+            resolved = view is not None
             # Recheck the card, account and publisher on every dialog. Only a
             # still-current immutable publication can reuse a matching scope.
             if previous is not None and previous[0] is view and _episodes(view, details._title_id):
