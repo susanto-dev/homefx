@@ -69,3 +69,16 @@ class SavedLandingMemoryTests(TestCase):
         review.land()
         flow.event('onPlayBackStopped')
         self.assertEqual(flow.video.take_focus(flow.handle), flow.card)
+
+    def test_stop_before_sample_releases_list_only_on_delivered_return(self):
+        flow = self.open(later=True)
+        stop = flow.handle.callback('onPlayBackStopped')
+        self.assertIsNone(flow.video.take_focus(flow.handle))
+        collect()
+        self.assertIsNotNone(self.markers[-1]())
+        self.assertEqual(stop(), EventResult.ACCEPTED)
+        self.assertEqual(flow.video.take_focus(flow.handle), flow.card)
+        collect()
+        self.assertEqual([marker() for marker in self.markers], [None, None])
+        self.assertFalse(flow.video.landing(flow.handle, 1))
+        self.case.unchanged()

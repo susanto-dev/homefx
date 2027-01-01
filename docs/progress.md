@@ -562,7 +562,8 @@ Python allocations since the sample, excluding Kodi and earlier setup.
 A matching sample at 127 seconds allowed a
 fresh stop at 40 seconds and return to the original card. A missed
 landing on Search released the list without permitting another attempt
-or overwriting the saved stop.
+or overwriting the saved stop. Stopping before any sample also
+released the list on return after stop delivery.
 
 With [5,000 episodes](../tests/test_native_series_correction.py),
 undoing completion during source selection cancelled Next. All four
