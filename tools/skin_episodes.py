@@ -14,7 +14,7 @@ from tools.skin_list_remote import _valid_query
 from tools.skin_playlists import _identifier, _name, _scope
 from tools.skin_view import _plain
 from tools.skin_unified_search import SearchDetails
-from tools.widget_episode_picker import _narrow, _range_label
+from tools.widget_episode_picker import _narrow, _narrow_pages, _range_label, _replacement_page
 from resources.lib import trakt_views
 
 
@@ -328,7 +328,9 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
     an episode. The optional range_picker narrows the resulting list to
     at most 25 entries. With compact=True, supply range_picker to keep
     season and episode menus to ten rows. Choosing a range never chooses
-    the final episode, even when only one remains.
+    the final episode, even when only one remains. In compact mode the
+    first episode page accepts ('range', index) once to switch to another
+    entry in the last episode range menu. Confirm the episode separately.
     An explicit title_query narrows known aired names before any menus.
     Alternatively supply episode_key=(season, episode) for a single confirmation.
     With range_picker or episode_key, show_titles adds available names only
@@ -378,11 +380,12 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
             return None
         if options and season_picker is not None and episode_key is None:
             options = _season_options(story, season_picker, options, range_picker if compact else None)
+        siblings, page = (), None
         if options and range_picker is not None and episode_key is None:
             season = options[0][0] if season_picker is not None else None
             scope = options
-            options = _narrow(scope, range_picker, 10 if compact else 25, _range_label,
-                              lambda: story(season) == scope)
+            options, siblings, page = _narrow_pages(scope, range_picker, 10 if compact else 25,
+                                                    _range_label, lambda: story(season) == scope)
         if not options:
             return None
 
@@ -391,8 +394,19 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
             title = titles.get(item[2]) if titles is not None else None
             return f"{number} · {_plain(title)}" if title is not None else number
 
-        labels = tuple(map(label, options))
-        index = picker(labels)
+        index = picker(tuple(map(label, options)))
+        replacement = _replacement_page(index, siblings, page) if compact else ()
+        if replacement:
+            # Recheck all range boundaries and the raw names already shown.
+            # A refreshed snapshot can replace the title map in story().
+            def names():
+                return tuple(titles.get(item[2]) for item in options) if titles is not None else ()
+
+            shown = names()
+            if story(season) != scope or names() != shown:
+                return None
+            options = replacement
+            index = picker(tuple(map(label, options)))
         if type(index) is not int or not 0 <= index < len(options):
             return None
         chosen = options[index]

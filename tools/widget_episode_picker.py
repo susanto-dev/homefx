@@ -32,6 +32,15 @@ def _narrow_pages(selected, picker, limit, label, current):
     return selected, (), None
 
 
+def _replacement_page(answer, siblings, page):
+    """Accept one correction only within the last ten-row range menu."""
+    if (type(answer) is tuple and len(answer) == 2 and type(answer[0]) is str and answer[0] == 'range'
+            and type(answer[1]) is int and answer[1] != page and 0 <= answer[1] * 10 < len(siblings)):
+        start = answer[1] * 10
+        return siblings[start:start + 10]
+    return ()
+
+
 def _candidate(row):
     title = row.get('title')
     if (row.get('title_unknown', False) is False and type(title) is str
@@ -123,12 +132,11 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
         return shown, picker(tuple(label(s, e, name) for (s, e, _), name in zip(choices, shown)))
 
     shown, index = prompt()
-    if (type(index) is tuple and len(index) == 2 and type(index[0]) is str and index[0] == 'range'
-            and type(index[1]) is int and index[1] != page and 0 <= index[1] * 10 < len(siblings)):
+    replacement = _replacement_page(index, siblings, page)
+    if replacement:
         if not retained() or displayed_names() != shown:
             return None
-        start = index[1] * 10
-        choices = siblings[start:start + 10]
+        choices = replacement
         shown, index = prompt()
     if (type(index) is not int or not 0 <= index < len(choices)
             or not retained() or displayed_names() != shown):

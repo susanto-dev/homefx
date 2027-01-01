@@ -19,9 +19,8 @@ milestone needs the optional HomeFX skin or a provider account.
 
 Allow **118–206 hours** outside the skin and **36–71 hours** for the
 skin. That is **20–35 eight-hour days** for one engineer.
-This includes conditional experiments and one pass of recurring safeguards.
-It excludes waiting for approvals, services, hardware or legal review,
-future maintenance and major rework. No release date follows from these figures.
+Includes conditional work and one safeguard pass. Excludes external waits,
+maintenance and major rework.
 
 [Critical path](#critical-path) · [Owner decisions](#execution-waves-and-owner-decisions) · [Skin details](#optional-skin) · [Sprint evidence](#sprint-evidence)
 
@@ -39,9 +38,8 @@ future maintenance and major rework. No release date follows from these figures.
   automation exists. **Trial** means some device evidence exists for the stated
   scope. **Hold** needs a decision or outside evidence. **Pending** has no
   accepted implementation. Every row has remaining work.
-- **After** gives direct predecessors for the proposed verification order.
-  **Feeds** lists their direct successors. A dash means no internal dependency
-  in that direction. Device sequencing permits parallel fixture work.
+- **After** lists direct predecessors and **Feeds** direct successors.
+  A dash means none. Device sequencing permits parallel fixture work.
   Live activity still needs approval.
 
 ## Critical path
@@ -209,6 +207,9 @@ owner choices in [decisions](decisions.md).
 | S09 Skin acceptance | 0% | 4–8 | S05, S06, S07, S08, G02, R03, Q04 | B10 | **Pending** · Device and release review outstanding | Verify privacy, disconnect, mixed lists, rollback, rights and capacity before distribution. |
 
 ## Sprint evidence
+
+[List return, episode correction and Continue](remote-journeys.md#revisit-a-matching-list)
+saved 12 Jump replies, three series reads and blocked five stale actions.
 
 [Apply after a miss](remote-journeys.md#correct-home-settings) saved two
 replies. Search reversals kept 80 checks. Missing tracks blocked late Resume.

@@ -5,6 +5,40 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Revisit a matching list
+
+On a local title, open matching lists and jump to list 100. Back from
+its preview returns to that header. Back again returns to the title.
+Immediately [reopening the lists](../tests/test_skin_list_reentry.py)
+focuses the same ID after a fresh header read. An earlier removal can
+move its position. Losing that ID clears the selection. Moving to another
+title or retyping starts fresh. An unsuccessful title Find still blocks
+Select after visiting a preview.
+
+Six visits to the last header on `e6663c4` needed 12 Jump replies and
+60 profile checks. With focus restored they needed no replies and 24
+checks. Both trials read headers six times and opened zero previews
+after the initial visit.
+
+## Correct an episode page
+
+In the [compact Home and Search chooser](../tests/test_skin_episode_range_change.py),
+change to another range from the last menu once, then confirm an episode.
+With 5,000 episodes the viewer switched from the last ten to the preceding
+ten and chose S2E4990. Correcting in place took five replies and six
+series reads. Cancelling and reopening took eight and nine. The synthetic
+Search trial used one explicit lookup. The personal reader waited for
+a separate source request and Stop returned to the same result.
+
+## Disconnect during Continue
+
+A [Continue feed](../tests/test_native_continue_recovery.py) can disconnect
+while the recorder checks the playing file. The adapter now checks the
+original feed again locally. Five independent interruptions blocked
+the activity read, the prompt, a 25-second Resume decision, confirmation
+of the new position or a subtitle visibility change. No extra file
+probes or fixture requests were needed.
+
 ## Cancel before sharing a movie title
 
 From Home or Search, press Back during the final profile check before

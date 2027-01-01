@@ -27,14 +27,14 @@ Once authorized, compare device and offline presses, replies and requests.
 | S01, S04, S07 | Verify [poster focus](remote-journeys.md#move-focus-across-posters) during rapid moves and held keys at both ends. Check [episode names](remote-journeys.md#check-a-name-before-choosing-an-episode), missing titles and Back on TV. |
 | S04, S07 | Time [filter switches](remote-journeys.md#switch-filters-on-large-results) with 100 lists. Compare focus, memory and rendering. |
 | Skin and Video | Check [Find Next](remote-journeys.md#advance-without-retyping) after changing sections and [first N and range correction](remote-journeys.md#limit-home-and-correct-a-source-range) with a remote. Include digit entry, focus after Apply and cancellation on the replacement page. |
-| B03, B04, S07 | Compare [episode number entry](remote-journeys.md#choose-a-known-episode-number) with range menus including keypad time. Verify separate saved stops after restart. |
+| B03, B04, S07 | Time [number entry](remote-journeys.md#choose-a-known-episode-number) and [correction](remote-journeys.md#correct-an-episode-page). Verify saved stops after restart. |
 | P04, S04 | Confirm [Search preview resume](remote-journeys.md#resume-from-the-open-search-preview) and return to the correct list after playback. |
 | S04, S07 | Verify [media changes](remote-journeys.md#keep-a-title-when-switching-media) on a remote. Check excluded titles, restored focus and zero repeat lookups. |
 | S01, S06 | Check [footer fit](remote-journeys.md#show-useful-directions) on all four tabs and compare [Find and Jump](remote-journeys.md#find-in-the-active-section) with a remote keyboard. |
 | S02, S06 | Verify [My List filter changes](remote-journeys.md#change-media-inside-my-list) with the remote and check Back after the header position changes. |
 | B03 | Time [indexed Search](remote-journeys.md#find-across-an-indexed-series), [broad episode matches](remote-journeys.md#find-across-a-long-saved-season) and [long season selection](remote-journeys.md#choose-from-a-long-season) after device restart. |
-| P06 | Check [Next after subtitle changes](remote-journeys.md#preserve-next-during-a-subtitle-change) while a paused player sends timer events. |
-| S06, S07 | Measure [local Find](remote-journeys.md#find-inside-local-search-results) on a large catalogue including keyboard time, memory and return focus. |
+| P06 | Test [Next after subtitles](remote-journeys.md#preserve-next-during-a-subtitle-change) with paused timers. |
+| S06, S07 | Time [Find](remote-journeys.md#find-inside-local-search-results) and [list return](remote-journeys.md#revisit-a-matching-list) at scale. Check memory and focus. |
 | S03 | Reopen a [grouped layout](remote-journeys.md#move-matching-home-rows-together) after restart and verify hidden slots and focus. |
 | B03 | Check [saved season Find](remote-journeys.md#find-a-title-in-a-saved-video-season) before and after a stop with the remote keyboard. |
 | B03, S07 | Compare [episode name and number entry](remote-journeys.md#choose-an-episode-by-title) with remote keyboard time and check return focus. |
