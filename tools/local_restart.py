@@ -65,9 +65,9 @@ def _time(value):
 _MAX_TITLES = 32
 
 
-def _entries(owner, data, key):
+def _entries(owner, data, key, validated=None):
     if data == ['v1']:
-        return {}, None
+        return {}, None, None
     if type(data) is not list or not data:
         raise ValueError
     if data[0] != 'v2':
@@ -75,23 +75,30 @@ def _entries(owner, data, key):
         # single-slot replacement rules until the next successful write.
         # Preserve the last global clock even if a different movie
         # replaces this legacy row. A delayed stop must not revive it.
-        return {key: data}, _stamp(owner, data)
+        stamp = _stamp(owner, data)
+        return {key: data}, stamp, stamp
     if (len(data) != 4 or type(data[1]) is not list or not 1 <= len(data[1]) <= _MAX_TITLES
             or data[3] != _digest(data[:3])):
         raise ValueError
     floor = None if data[2] is None else _time(data[2])
     entries = {}
+    selected = None
     for item in data[1]:
         if type(item) is not list or len(item) != 2:
             raise ValueError
         title, row = item
         if not _valid_digest(title) or title in entries:
             raise ValueError
-        stamp = _stamp(owner, row)
-        if floor is not None and stamp < floor:
-            raise ValueError
+        # The complete v2 payload checksum was recomputed above. For an
+        # unchanged journal, only the selected row needs another stamp.
+        if title == key or validated != data[3]:
+            stamp = _stamp(owner, row)
+            if floor is not None and stamp < floor:
+                raise ValueError
+            if title == key:
+                selected = stamp
         entries[title] = row
-    return entries, floor
+    return entries, floor, selected
 
 
 class LocalRestart(PrivateCheckpoint):
@@ -107,6 +114,7 @@ class LocalRestart(PrivateCheckpoint):
         super().__init__(profile, 'simulated-local-stop.json', current)
         self._owner = self._identity()
         self._lock = Lock()
+        self._validated_v2 = None
 
     def _transaction(self, action):
         # A view probe can reenter this object during the final save check.
@@ -209,13 +217,12 @@ class LocalRestart(PrivateCheckpoint):
             # Never treat another writer's first actual stop as that marker.
             if owner != self._owner or require_empty and data != ['v1']:
                 return False
-            entries, floor = _entries(owner, data, key)
+            entries, floor, previous = _entries(owner, data, key)
             old = entries.get(key)
             if old is None:
                 if retire or len(entries) >= _MAX_TITLES or floor is not None and at <= floor:
                     return False
             else:
-                previous = _stamp(owner, old)
                 if at < previous or at == previous and old != row:
                     return False
                 if retire and (old[3] != exact or old[6] != duration):
@@ -251,13 +258,17 @@ class LocalRestart(PrivateCheckpoint):
 
         def inspect(owner, data):
             key, target = _target(owner, identity, fixture, edition, episode_id)
-            entries, _ = _entries(owner, data, key)
+            if owner != self._owner:
+                return None
+            entries, _, at = _entries(owner, data, key, self._validated_v2)
+            # Keep only a checksum under the original owner and transaction
+            # lock. Never retain positions or use a file timestamp as proof.
+            self._validated_v2 = data[3] if data[0] == 'v2' else None
             row = entries.get(key)
             if row is None:
                 return None
-            at = _stamp(owner, row)
             completed = row[0] == 'v1-retired'
-            if (row[3] != target or owner != self._owner or not self._owns(account, generation)
+            if (row[3] != target or not self._owns(account, generation)
                     or completed and include_completion is not True):
                 return None
             return Activity(account, generation, identity, edition, row[6], at, row[5], True, completed=completed)

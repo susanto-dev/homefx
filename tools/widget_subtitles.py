@@ -107,9 +107,15 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None, visi
             return 'stale'
         if player is None:
             return 'stale'
-        has_tracks = track and type(player) is TrackRecorder and player._tracks_available
         original = FixtureRecorder.getPlayingFile(player)
-        streams = _snapshot(player.tracks) if has_tracks else None
+        streams = None
+        if track and type(player) is TrackRecorder and player._tracks_available:
+            try:
+                streams = _snapshot(player.tracks)
+            except ValueError:
+                # A malformed refresh still counts as a manual request.
+                # Use the reserved unavailable path to close startup.
+                streams = None
 
         connected = source._recording_guard(menu, callbacks, callbacks._selection, player)
         if not connected():
@@ -130,11 +136,19 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None, visi
             except Exception:
                 return False
 
+        def same_tracks():
+            if streams is None:
+                return True
+            # Only the exact validated tuple can skip a rescan. Lists and
+            # replacements still need every raw name checked, even off page.
+            values = player.tracks
+            return _bound(player) and (values is streams or _snapshot(values) == streams)
+
         def unchanged():
             try:
                 return (attached() and not callbacks.terminal_captured
                         and FixtureRecorder.getPlayingFile(player) == original
-                        and (not has_tracks or _bound(player) and _snapshot(player.tracks) == streams)
+                        and same_tracks()
                         and attached() and connected() and not callbacks.terminal_captured)
             except ValueError:
                 return False
@@ -179,7 +193,7 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None, visi
                 return current() and player.visibility is source._visibility is requests
 
             return menu._record_visibility(callbacks, visible, requests, bound_visibility)
-        if not callable(dialog) or track and not has_tracks:
+        if not callable(dialog) or track and streams is None:
             # Spend a manual action under the same reservations even if
             # there is no stream fixture or local search service. Never
             # enumerate a different recording or open a fallback dialog.

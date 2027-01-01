@@ -55,12 +55,25 @@ class HomeRows:
         try:
             if catalogue._scope != old._scope:
                 raise PlaylistError('stale')
-            fresh = {row.id: row.creator for row in catalogue.find()}
+            # Only configured pins can survive. Include hidden rows and
+            # run both profile guards even when no pins remain.
+            fresh = catalogue._pin_headers(self._pins, None)
             # Verify the old grant last, including withdrawals pumped by
             # the new catalogue probe. A new snapshot cannot undo a revoke.
-            previous = {row.id: row.creator for row in old.find()}
-            self._pins = {key: visible for key, visible in self._pins.items()
-                          if key in previous and previous[key] == fresh.get(key)}
+            if fresh:
+                previous = old._pin_headers(fresh, None)
+                self._pins = {key: self._pins[key] for key, row in previous.items()
+                              if row.creator == fresh[key].creator}
+            else:
+                old._checked_remaining()
+                self._pins = {}
+            # The old probe can also revoke a fresh pin. Prune it now,
+            # without another callback, and reject an expired snapshot.
+            if not catalogue._retains_all(self._pins):
+                self._pins = {key: visible for key, visible in self._pins.items()
+                              if catalogue._retains(key)}
+                if not catalogue._retains_all(self._pins):
+                    raise PlaylistError('stale')
             self._catalogue = catalogue
             self._used.add(catalogue)
             self._revision = object()
