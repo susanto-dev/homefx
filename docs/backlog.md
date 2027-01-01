@@ -24,7 +24,7 @@ After approval, compare TV and offline controls.
 | P06, S07 | Check [named Next](remote-journeys.md#confirm-a-named-successor) and [its file picker](remote-journeys.md#correct-the-next-episode-file) for long titles, Back to the exact saved list and a corrected name during source choice. |
 | P04 | Check [filtered tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu) for entry time, duplicate languages and stream after pause. |
 | S07, P04 | Check [episode recovery](remote-journeys.md#recover-an-episode-choice) and [subtitle return](remote-journeys.md#return-from-a-named-episode) for timing and focus. |
-| S01, S04, S07 | Verify [poster focus](remote-journeys.md#move-focus-across-posters) during rapid moves and held keys at both ends. Check [episode names](remote-journeys.md#check-a-name-before-choosing-an-episode), missing titles and Back on TV. |
+| S01, S04, S07 | Verify [poster focus](remote-journeys.md#move-focus-across-posters), [Find reversals](remote-journeys.md#follow-adjacent-find-results), held keys and [episode names](remote-journeys.md#check-a-name-before-choosing-an-episode) on TV. |
 | S04, S07 | Time [filter switches](remote-journeys.md#switch-filters-on-large-results) with 100 lists. Compare focus, memory and rendering. |
 | Skin and Video | Check [Find Next](remote-journeys.md#advance-without-retyping), [lookup return](remote-journeys.md#resume-find-after-search-trakt) and [range correction](remote-journeys.md#limit-home-and-correct-a-source-range). Test digits, Apply focus and cancellation. |
 | B03, B04, S07 | Time [number entry](remote-journeys.md#choose-a-known-episode-number) and [correction](remote-journeys.md#correct-an-episode-page). Verify saved stops after restart. |

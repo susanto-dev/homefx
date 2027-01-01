@@ -204,17 +204,18 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Find](remote-journeys.md#resume-find-after-search-trakt) skipped retyping.
+[Find](remote-journeys.md#resume-find-after-search-trakt) avoided retyping
+and [saved 40 reads](remote-journeys.md#follow-adjacent-find-results).
 [Pin review](remote-journeys.md#remove-a-page-of-pins) saved nine replies.
 
 [Episode recovery](remote-journeys.md#recover-an-episode-choice) kept Find
 and blocked two ineligible rows after Stop.
 
-[List return, episode correction and Continue](remote-journeys.md#revisit-a-matching-list)
-saved 12 Jump replies, three series reads and blocked five stale actions.
+[List return and corrections](remote-journeys.md#revisit-a-matching-list)
+saved 12 replies and three reads, blocking five stale actions.
 
 [Apply after a miss](remote-journeys.md#correct-home-settings) saved two
-replies. Search reversals kept 80 checks. Missing tracks blocked late Resume.
+replies. Missing tracks blocked late Resume.
 
 [Paired edits](remote-journeys.md#type-between-screen-updates) cut
 Search scans from seven to two with 14 probes.

@@ -108,6 +108,7 @@ class ReturnedFolder:
 
     def __init__(self, origin, view, index, retained, report=lambda _: None, *, _continue=None):
         self._report, self._season = report, None
+        self._loss_reported = False
         self._origin, self._view, self._index = origin, view, index
         self._guard, self._retained = view['guard'], retained
         self._lock = Lock()
@@ -171,9 +172,20 @@ class ReturnedFolder:
 
     def _current(self):
         try:
-            return self._ordered_current()
+            current = self._ordered_current()
         except Exception:
-            return False
+            current = False
+        # A spent return can lose access after a successful first display.
+        # Explain the transition once, even if the host redraws repeatedly.
+        # A child of the lost view must not replace its parent's guidance.
+        if not current and not self._loss_reported:
+            self._season = None
+            self._loss_reported = True
+            self._report('changed')
+        elif current and self._loss_reported:
+            self._loss_reported = False
+            self._report(None)
+        return current
 
     def select(self, index, *, requested):
         """Bind the chosen row on the original route, including its filter."""
@@ -233,9 +245,11 @@ class ReturnedFolder:
             # Only the latest explicit season may issue guidance for this
             # page. A new request supersedes any unconsumed old failure.
             self._season = None
+            self._loss_reported = False
             self._report(None)
             if type(self._select(index)) is not ShowOrigin:
-                self._report('changed')
+                if not self._loss_reported:
+                    self._report('changed')
                 return None
             child = _Season(self, route, read(*route))
             if any(item[1] != row[1] for item in child._rows):
@@ -653,7 +667,7 @@ class WidgetLocal:
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, details=route)
 
     def take_return_notice(self, *, origins=(), local_status=None):
-        """Explain a spent return or a failed season on that returned list once.
+        """Explain a spent return, lost folder or failed child season once.
 
         Optionally pass the same fabricated profile's Session.status. An
         interrupted refresh can expire between the lost view and this

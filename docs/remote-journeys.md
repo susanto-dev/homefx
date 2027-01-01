@@ -5,6 +5,33 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Follow adjacent Find results
+
+With a stable synthetic palette and `reuse_adjacent=True`, [Find Next
+and Previous](../tests/test_skin_find_artwork.py) can keep the five
+visible colours while focus moves between neighbours on one page.
+Moving four places forward and back took five reads instead of 45 on
+Home, My List, local Search and an explicit Trakt response. Each run
+kept all 54 cancellation checks. Skipping 40 reader calls also avoided
+80 profile probes around those calls. Changing pages starts fresh.
+Cancellation discards reuse. These numbers exclude image decoding.
+
+## Correct the season before choosing an episode
+
+In the [compact picker](../tests/test_skin_episode_season_change.py),
+return to a different season from the last displayed season menu once.
+Confirm the new episode separately. On a 999-season fixture, correcting
+season 999 to 998 and choosing episode five took five replies and six
+series reads instead of eight replies and nine reads. A separate source
+request used that episode. Stop returned to the same Search result
+after one lookup.
+
+If a [saved folder](../tests/test_widget_folder_recovery.py) loses
+access after Stop and a successful return, the next redraw can explain
+the loss once. Disconnect requires authorization. A refresh in progress
+requires waiting. Repeated redraws made no additional fixture requests
+and the notice needed only one local status check.
+
 ## Resume Find after Search Trakt
 
 From the second local match, press Down, explicitly choose Search Trakt,
