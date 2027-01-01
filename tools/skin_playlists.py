@@ -201,6 +201,33 @@ class PlaylistCatalogue:
             # Rows can only disappear. Re-project locally, never fetch again.
             return project() if count != len(self._rows) else result
 
+    def _matching_headers(self, keys, key_for):
+        """Project saved headers only. key_for is a pure local layout key."""
+        # Reuse the parsed keys instead of retaining a second set of digests.
+        matched = dict.fromkeys(keys)
+        scanned = False
+
+        def project():
+            nonlocal scanned
+            if scanned:
+                # The closing profile check can only remove rows.
+                for key, row in matched.items():
+                    if row is not None and row.id not in self._rows:
+                        matched[key] = None
+                return matched
+            scanned = True
+            missing = len(keys)
+            for row, _ in self._rows.values():
+                key = key_for(row)
+                if key in matched:
+                    matched[key] = row
+                    missing -= 1
+                    if not missing:
+                        break
+            return matched
+
+        return self._read(project)
+
     def _pin_headers(self, pins, candidate):
         """Read only configured rows and an optional new pin under one account guard."""
         def project():

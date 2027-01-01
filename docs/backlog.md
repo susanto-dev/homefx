@@ -294,7 +294,7 @@ subtitle events, and cancellation before resolution.
 
 | Work remaining | Items | Next evidence |
 |---|---:|---|
-| Device and browsing checks | 18 | Restore one saved row, compare lists and history with consent, then test Preview upgrades on a disposable profile. |
+| Device and browsing checks | 18 | Restore one saved row, [check Home](progress.md#restore-a-short-home-layout), compare lists and history with consent, then test Preview upgrades on a disposable profile. |
 | Native playback and provider sessions | 10 | Check callback identity across local, supplied and provider routes. Verify local media on TV before trying an authorized provider link. |
 | Lists, corrections and reporting | 4 | Verify corrections and reporting across restarts without replaying uncertain actions. |
 | Access, optional adapters and rights | 4 | Complete the [licence review](licence-review.md). Keep Trakt private and Umbrella optional. |

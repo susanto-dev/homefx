@@ -49,6 +49,8 @@ def _catalogue(lists, counts):
             return result
         return counted
 
+    catalogue._matching_headers = monitor(PlaylistCatalogue._matching_headers, 'header_reads',
+                                          lambda matches: sum(row is not None for row in matches.values()))
     catalogue.find = monitor(PlaylistCatalogue.find, 'header_reads', len)
     catalogue._home_headers = monitor(PlaylistCatalogue._home_headers, 'header_reads', lambda result: len(result[0] or ()))
     catalogue.preview = monitor(PlaylistCatalogue.preview, 'page_reads')

@@ -897,31 +897,20 @@ B04 stays at 70% and P03 at 60%. The recorder supplies its own tag.
 Kodi still needs reliable callback attribution and actual focus checks,
 so the 62.89% estimate, hours and dependencies stand.
 
+### Restore a short Home layout
+
+With the first three lists pinned out of 100, [cold Home](../tests/test_skin_performance.py)
+returned five headers instead of 102, including two for the first row
+and its continuation. Both runs checked the profile eight times and read
+one title page. Warm Home still returned two headers. A missing pin can
+require [visiting every remaining list](../tests/test_skin_layout.py).
+Device timing remains open. The 154–277 hours and 34–62 hour critical
+path are unchanged.
+
 ### Time to first sample
 
-Run `python3 -m tools.benchmark_tagged_startup` to trace a fabricated
-episode from personal discovery through a local recording, tagged AV
-start and the first accepted position and duration. Each column of host
-times shows an independent median of seven runs in milliseconds. The
-total excludes fixture setup and the picker body, including a simulated
-30 seconds of viewer deliberation. Reader waits use a separate virtual clock.
-
-| Choices | Virtual reader wait | To picker | Choice to recorder | Recorder to AV | AV to sample | Host total |
-|---|---:|---:|---:|---:|---:|---:|
-| One local | 4 | 0.21 | 0.25 | 0.04 | 0.10 | 0.57 |
-| 20 local | 4 | 0.66 | 1.31 | 0.09 | 0.12 | 2.26 |
-| 60 combined | 100 | 3.07 | 1.18 | 0.10 | 0.12 | 4.37 |
-| 40 after cloud timeout | 510 | 1.99 | 1.35 | 0.11 | 0.12 | 3.74 |
-
-Local scope skips both other readers. A cloud timeout leaves the
-available personal choices intact. No case searched externally.
-[Controls](../tests/test_tagged_startup.py) show that Back, local-only
-timeout and revoked authorization stop before recording. A failed
-position read stops before duration and yields no accepted sample.
-
-AV and polling are immediate here. P01 and P03 still need device timing
-and callback evidence. Host variance and simulated waits give no basis
-to change the 62.89% estimate, hours or critical path.
+The [tagged episode measurements](validation-history.md#time-to-first-sample)
+separate virtual reader waits from host work through the first accepted sample.
 
 ### Next from a personal source
 
