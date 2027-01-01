@@ -16,9 +16,9 @@ an aired episode. These checks need no skin or provider account.
 | [Optional skin](#optional-skin) | 9 under B10 | 56% | 36–71 |
 | **All work counting B10 once** | **41** | **64%** | **154–277** |
 
-Allow **118–206 hours** outside the skin and **36–71 hours** for the
-skin. That is **20–35 eight-hour days** for one engineer.
-Includes conditional work and one safeguard pass. Excludes external waits,
+**118–206 hours** outside the skin plus **36–71 hours** for it
+amount to **20–35 eight-hour days** for one engineer.
+Includes conditional work and one safeguard pass. Excludes waits,
 maintenance and major rework.
 
 [Critical path](#critical-path) · [Owner decisions](#execution-waves-and-owner-decisions) · [Skin details](#optional-skin) · [Sprint evidence](#sprint-evidence)
@@ -38,6 +38,9 @@ maintenance and major rework.
   A dash means none. Fixtures can run in parallel. Live work needs approval.
 
 ## Critical path
+
+[Refocusing](remote-recovery.md#change-focus-on-one-poster-strip) saved 20 reads.
+[Retry](remote-recovery.md#retry-one-timed-out-source) saved two.
 
 [Display estimates](progress-workloads.md#estimate-the-first-home-window-in-display), [saved progress costs](progress-workloads.md#recheck-saved-progress-on-home-and-search), [return recovery](progress-workloads.md#explain-a-failed-video-return) and [paused polls](progress-workloads.md#pause-during-a-subtitle-dialog) have offline evidence. Device and restart work still determine the estimates.
 
@@ -112,7 +115,7 @@ owner choices in [decisions](decisions.md).
 
 ## Browsing and personal library
 
-[Detailed evidence and acceptance criteria](backlog.md#browsing-and-personal-library)
+[Acceptance checks](backlog.md#browsing-and-personal-library)
 
 | Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
 |---|---:|---:|---|---|---|---|
@@ -130,7 +133,7 @@ owner choices in [decisions](decisions.md).
 
 ## Trakt and account data
 
-[Detailed evidence and acceptance criteria](backlog.md#trakt-and-account-data)
+[Acceptance checks](backlog.md#trakt-and-account-data)
 
 | Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
 |---|---:|---:|---|---|---|---|
@@ -145,7 +148,7 @@ owner choices in [decisions](decisions.md).
 
 ## Real-Debrid
 
-[Detailed evidence and acceptance criteria](backlog.md#real-debrid)
+[Acceptance checks](backlog.md#real-debrid)
 
 | Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
 |---|---:|---:|---|---|---|---|
@@ -158,7 +161,7 @@ owner choices in [decisions](decisions.md).
 
 ## Sources and playback
 
-[Detailed evidence and acceptance criteria](backlog.md#sources-and-playback)
+[Acceptance checks](backlog.md#sources-and-playback)
 
 | Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
 |---|---:|---:|---|---|---|---|
@@ -171,7 +174,7 @@ owner choices in [decisions](decisions.md).
 
 ## Distribution, quality and governance
 
-[Detailed evidence and acceptance criteria](backlog.md#distribution-quality-and-governance)
+[Acceptance checks](backlog.md#distribution-quality-and-governance)
 
 | Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
 |---|---:|---:|---|---|---|---|
@@ -188,7 +191,7 @@ owner choices in [decisions](decisions.md).
 
 ## Optional skin
 
-[Detailed evidence and acceptance criteria](skin-plan.md#parallel-batches)
+[Acceptance checks](skin-plan.md#parallel-batches)
 
 | Item | Progress | Hours | After | Feeds | Evidence | Remaining check |
 |---|---:|---:|---|---|---|---|

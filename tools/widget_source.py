@@ -346,7 +346,7 @@ class WidgetSource:
     def discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
                  confirm_cloud=None, confirm_host=None, search=None, reviewed=False,
                  configured=False, enabled=False, before_group=None, when_ready=None, compact=False,
-                 finish_on_page=False):
+                 finish_on_page=False, retry_failed=False):
         """Rehearse one saved-row menu with optional, fabricated alternatives.
 
         Only a combined search with all three gates can call the injected
@@ -368,6 +368,9 @@ class WidgetSource:
         from menu.other_ranges. A fresh final reply is always required.
         With when_ready and finish_on_page=True, numbered pages also
         offer Finish checking while personal groups remain pending.
+        With compact=True and retry_failed=True, ('retry', index) from
+        menu.retries discards this pass and rereads only one timed-out
+        personal group. The fresh menu requires a separate choice.
         """
         if requested is not True:
             return 'ignored'
@@ -375,6 +378,8 @@ class WidgetSource:
             return 'invalid'
         if type(compact) is not bool or compact and (search is not None or reviewed is not False
                                                       or configured is not False or enabled is not False):
+            return 'invalid'
+        if type(retry_failed) is not bool or retry_failed and not compact:
             return 'invalid'
         if type(finish_on_page) is not bool or finish_on_page and (not compact or when_ready is None):
             return 'invalid'
@@ -389,14 +394,14 @@ class WidgetSource:
                                   picker=picker, scope=scope, confirm_cloud=confirm_cloud, confirm_host=confirm_host,
                                   search=search, reviewed=reviewed, configured=configured, enabled=enabled,
                                   before_group=before_group, when_ready=when_ready, compact=compact,
-                                  finish_on_page=finish_on_page)
+                                  finish_on_page=finish_on_page, retry_failed=retry_failed)
         finally:
             self._lock.release()
 
     def _discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
                   confirm_cloud=None, confirm_host=None, next_guard=None, next_finish=None,
                   search=None, reviewed=False, configured=False, enabled=False, before_group=None,
-                  when_ready=None, compact=False, finish_on_page=False):
+                  when_ready=None, compact=False, finish_on_page=False, retry_failed=False):
         """Run under the existing dialog reservation, including a separate Next choice."""
         if requested is not True:
             return 'ignored'
@@ -447,8 +452,19 @@ class WidgetSource:
                 # slow read starts. Keep both checks outside the read time.
                 return may_disclose() and before_group(group) is True and confirmed()
 
+            timeouts = set()
+            retry = previous_timing = None
+
             def reader(group, callback):
-                read = self._grants.wrap(group, callback)
+                def attempt(identity):
+                    try:
+                        return callback(identity)
+                    except TimeoutError as exc:
+                        if type(exc) is TimeoutError:
+                            timeouts.add(group)
+                        raise
+
+                read = self._grants.wrap(group, attempt if retry_failed and retry is None else callback)
 
                 def guarded(identity):
                     # The last owner or Next probe may withdraw this saved
@@ -483,13 +499,19 @@ class WidgetSource:
                         and self._grants is grants and grants.current())
 
             def pick(labels, unknown, can_search):
-                nonlocal early
+                nonlocal early, retry
                 if compact:
+                    groups = tuple(group for group in unknown if retry is None and group in timeouts
+                                   and menu.waits_ns.get(group) is not None)
                     answer = _compact_choice(picker, labels, unknown, early, current_menu, menu.timing,
-                                             finish_on_page=finish_on_page)
+                                             finish_on_page=finish_on_page, retry_groups=groups,
+                                             previous=previous_timing)
                 else:
                     answer = picker(labels, unknown, can_search)
                 if not (current_menu() if compact else confirmed()):
+                    return -1
+                if compact and type(answer) is tuple:
+                    retry = answer[1]
                     return -1
                 if early and type(answer) is str and answer == 'finish':
                     early = ()
@@ -548,17 +570,28 @@ class WidgetSource:
             media.confirm = confirmed
             previous = self.media_callbacks
             previous_cloud = self.cloud_callbacks
-            status, ticket = menu.choose(
-                title, local=reader('local', local), supplied=reader('supplied', supplied),
-                cloud=reader('cloud', cloud), picker=pick, scope=scope, before_picker=confirmed,
-                view_current=view_current, before_group=progress if before_group is not None else None,
-                when_ready=ready if when_ready is not None else None,
-                # SourceDiscovery checks the saved view and shutdown immediately
-                # before counting an external read. Retain its mutable grants too.
-                search=self._grants.wrap('external', search) if callable(search) else None,
-                reviewed=reviewed, configured=configured, enabled=enabled,
-                confirm=approve_host if callable(confirm_host) else None,
-                confirm_cloud=approve if callable(confirm_cloud) else None)
+
+            def choose():
+                return menu.choose(
+                    title, local=reader('local', local), supplied=reader('supplied', supplied),
+                    cloud=reader('cloud', cloud), picker=pick, scope=scope, before_picker=confirmed,
+                    view_current=view_current, before_group=progress if before_group is not None else None,
+                    when_ready=ready if when_ready is not None and retry is None else None,
+                    # SourceDiscovery checks the saved view and shutdown immediately
+                    # before counting an external read. Retain its mutable grants too.
+                    search=self._grants.wrap('external', search) if callable(search) else None,
+                    reviewed=reviewed, configured=configured, enabled=enabled,
+                    confirm=approve_host if callable(confirm_host) else None,
+                    confirm_cloud=approve if callable(confirm_cloud) else None)
+
+            status, ticket = choose()
+            if status == 'cancelled' and retry is not None:
+                # Retain the reservation and title, never the previous grants.
+                if menu._interruption is not None or not current_menu():
+                    return 'cancelled'
+                previous_timing, scope, early = menu.timing, retry, ()
+                grants = self._grants = SourceGrants(title, self._generation)
+                status, ticket = choose()
             if status == 'ready' and ticket is not None:
                 if not self._host_ready():
                     return 'unavailable'
