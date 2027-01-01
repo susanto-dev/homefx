@@ -72,7 +72,7 @@ class _TypedSession(SearchSession):
         return tab.back()
 
 
-def _refine(previous, control, query, prefix_length):
+def _refine(previous, pending, control, query, prefix_length):
     """A narrower literal cannot add matches, even after a miss.
 
     Track only the length of a prefix that produced the same first page.
@@ -80,17 +80,23 @@ def _refine(previous, control, query, prefix_length):
     A dropped name might have a later alias, or another card might move
     into the page. Either requires a fresh search.
     """
-    if previous is None:
+    if previous is not None:
+        count, page = previous
+        if page.page != 1 or page.control != control:
+            return None
+        text, items = page.query, page._items
+    elif pending is not None and pending[0] == control and pending[3] is not None:
+        # More than one edit can arrive before the next idle turn. Only
+        # carry forward a proof that survived every intervening edit.
+        _, text, _, (count, items, prefix_length) = pending
+    else:
         return None
-    count, page = previous
     needle = query.strip().casefold()
-    proven = page.query.strip().casefold()[:prefix_length]
-    if page.page != 1 or page.control != control or proven not in needle:
-        return None
-    if all(needle in item.title.casefold() for item in page._items):
+    proven = text.strip().casefold()[:prefix_length]
+    if proven in needle and all(needle in item.title.casefold() for item in items):
         # A prepended word can move the proven text away from the start.
         # In that case the next correction must keep the full new literal.
-        return count, page._items, len(proven) if needle.startswith(proven) else None
+        return count, items, len(proven) if needle.startswith(proven) else None
     return None
 
 
@@ -122,7 +128,7 @@ class TypingSearch:
 
     def edit(self, control, query):
         """Replace the single queued input. Blank text and keyboard exit clear it."""
-        previous, length = self._projection, self._prefix_length
+        previous, pending, length = self._projection, self._pending, self._prefix_length
         self.cancel()
         if query is None:
             return
@@ -130,7 +136,7 @@ class TypingSearch:
                 or type(control) is not int or control not in _FILTERS):
             raise PlaylistError('invalid_search')
         if query.strip():
-            self._pending = (control, query, 1, _refine(previous, control, query, length))
+            self._pending = (control, query, 1, _refine(previous, pending, control, query, length))
 
     def local_page(self, page):
         """Move through local results while keeping the current text and filter."""

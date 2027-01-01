@@ -5,6 +5,84 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Type between screen updates
+
+Enter “Northern Glass” two letters at a time across 100 lists containing
+10,000 titles. Flush once per pair. Against `dccccca`, the seven turns
+needed two catalogue scans instead of seven. Both paths made 14 profile
+probes. Median host CPU fell from 6.88 to 2.24 ms across 30 runs after
+two warmups. These timings exclude keyboard entry and rendering.
+
+A pending edit can reuse the first page only while every intervening
+edit preserves its filter, verified text and matching cards. A withdrawn
+list requires fresh results. Blank input clears the queue. A separate
+comparison of 5,000 synthetic bursts with fresh searches matched across
+aliases, Unicode, filter changes and four withdrawals. Verify actual
+remote input latency separately on Kodi.
+
+On Home, replace the selected episode ID during local source choice.
+The old S1E2 Resume label must disappear and the show must remain
+available for a fresh episode choice. A corrected Next must lose its
+name, too. Hiding the pin clears the panel. Back with no correction
+keeps the choice ready to retry without rereading the saved list.
+
+With the recording adapter, pause at 10 seconds for subtitle search.
+Repeat a delivered resume callback with the same dispatch and timestamp.
+The duplicate is invalid and cannot supply elapsed viewing time.
+A fresh independent measurement can still record a stop at 95 seconds.
+A pending callback or a different timestamp must not unlock a timer.
+Do not infer completion or Next from a gap in verified coverage.
+
+## Retain a saved choice
+
+On My List, open Movies and find the last of 2,000 titles. Press Right
+ten times on page 100. Compared with `208d91c`, the same card and Find
+state now need zero preview reads instead of ten. The row header still
+gets two profile probes per press. Median host CPU for 100 repeated
+presses fell from 6.44 to 2.02 ms over 21 runs after two warmups.
+Only the current preview can stage a pin. The title picker uses verified
+captions even if the displayed copy changes. Repeat with a public reference
+and withdraw a list during the last profile probe in local Search.
+
+Choose a saved pin for S1E2, then use the direction keys and Select
+on the same details. The plain redraw clears private progress text.
+Cancel a source choice, explicitly choose again and check that the
+recording still offers Resume at 127 seconds. Stop and return to the
+same result. For a movie shared by 100 pins, refresh saved details after
+moving Right. The initial two picker replies and one membership scan
+suffice for both views. A new layout invalidates the old choice.
+
+In saved Video, withdraw the list on the last activity comparison before
+the prompt, after consent or while verifying the landing. The first case
+must suppress the prompt, the second must withhold the 40-second offset
+and the third must reject the matching landing. The previous checkpoint
+must survive all three. Repeat on Kodi when authorized.
+
+## Stop at the last Home card
+
+Pin 100 synthetic rows of 20 mixed titles. Move to the last card of the
+first row and press Right ten times. Compared with `4c216a6`, checking
+the live row size avoids 30 preview reads, including the second visible
+row. The remaining 20 profile probes still detect a withdrawn sibling.
+Focus stays put. Repeat with Movies and Series and with a full second
+page. For 100 repeated presses the median host CPU fell from 12.00 to
+0.99 ms across 21 runs after two warmups.
+
+In Search, confirm Next on page 100 of 2,000 shows with a 3,600-character
+overview and choose a local source. Rechecking the choice without
+redrawing hidden panels cut panel builds from seven to one and title
+formatting calls from 180 to 66. All seven progress reads and 118 profile
+probes remained. Median CPU fell from 5.427 to 3.035 ms across 40
+alternating pairs after two warmups. Verify actual input delay on Kodi.
+
+In saved Video, cancel during the last library check before a progress
+or early choice dialog. Neither prompt should open after cancellation.
+Check that no later group starts and earlier completed reads keep their
+own wait measurements. The interrupted fixture now stops after one local
+read at 3 simulated ns instead of three reads at 100 ns. Library and
+profile checks remain separate. A concurrent account change may only
+become visible at the next ownership check.
+
 ## Leave Search with Up
 
 In the four-tab model, Up from input or any Search filter returns to
@@ -585,6 +663,25 @@ publication, text entry, the initial Trakt fixture lookup and source choice.
 
 ## Correct Home settings
 
+In Reorder, choose Another after a swap to keep browsing. Even if the
+next filter finds nothing, Apply still stages the swap. Back discards
+it. Only Save changes the next session. In the [100-pin check](../tests/test_skin_order_apply.py)
+with pin 2 hidden, swapping pins 1 and 100 and applying after a miss took
+seven replies and 11 profile checks. Clearing the filter and selecting
+again took nine replies and 13 checks. Both paths needed two header reads
+and no previews.
+
+## Avoid a late Resume prompt
+
+A [manual subtitle request](../tests/test_skin_unavailable_startup.py)
+after AV start ends the Resume window even if no tracks or dialog are
+available. In saved Home and Search trials the unavailable action
+prevented two subsequent list reads and a prompt at 127 seconds. Stop
+still returned to the original card. An ignored request leaves the
+window open.
+
+## Undo display and removal edits
+
 In Display, Undo restores the last change to checked rows. It leaves the
 current filter and artwork limit alone. In [a 100-pin check](../tests/test_skin_display_undo.py),
 correcting Clear took 10 replies instead of 17 with Back and re-entry.
@@ -660,6 +757,15 @@ current filter and require a separate Select. A miss disables both.
   Find, input and rendering. In the separate Trakt fixture, reversing,
   opening details, stopping a recording and changing direction used one
   explicit lookup and one response scan in total.
+
+When comparing distant [Search matches](../tests/test_skin_find_reversal.py),
+reversing the last step uses one extra offset. No other titles need to
+be inspected between those hits. A change of query clears it, and a
+withdrawal during navigation discards the selection. With two hits at
+opposite ends of 10,000 titles across 100 lists, ten pairs of Previous
+and Next took 0.88 ms of median process CPU versus 20.08 ms on
+`7218045`. Both paths kept 80 profile probes. These were 21 synthetic
+trials after two warmups each, excluding initial Find and rendering.
 
 ## Measure one Search lookup
 

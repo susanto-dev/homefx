@@ -74,7 +74,7 @@ class PositionSampler:
 
             # Do not probe the playing file while a captured notification
             # still needs delivery. A failed probe permanently retires the file.
-            if (selection._selected is None or selection._selected._events._sequence != sequence
+            if (selection._selected is None or callbacks._settled_sequence != sequence
                     or not active()):
                 return EventResult.STALE
             position = read_time()

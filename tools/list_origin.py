@@ -93,6 +93,15 @@ class _GuardedOrigin:
         self._guard = self._library_guard = None
         return False
 
+    def _library_current(self):
+        """Check only the original library after an independent activity read."""
+        if not self._lock.acquire(blocking=False):
+            return False
+        try:
+            return self._active(library=True)
+        finally:
+            self._lock.release()
+
     def valid(self, *, final_check=None):
         if not self._lock.acquire(blocking=False):
             return False

@@ -425,10 +425,19 @@ class WidgetSource:
                 return (self._view_current(origin, menu) and _playback_interruption(self._stopped) is None
                         and self._same_account())
 
+            def may_disclose():
+                # The last library check can outlast shutdown or a grant.
+                # A dialog must not revive a pass a reader would reject.
+                if (not confirmed() or _playback_interruption(self._stopped) is not None
+                        or not self._same_account()):
+                    self._lost = True
+                    return False
+                return True
+
             def progress(group):
                 # A progress dialog can withdraw the saved row before a
                 # slow read starts. Keep both checks outside the read time.
-                return confirmed() and before_group(group) is True and confirmed()
+                return may_disclose() and before_group(group) is True and confirmed()
 
             def reader(group, callback):
                 read = self._grants.wrap(group, callback)
@@ -436,9 +445,7 @@ class WidgetSource:
                 def guarded(identity):
                     # The last owner or Next probe may withdraw this saved
                     # view. Finish locally before handing a title to a reader.
-                    if (not confirmed() or _playback_interruption(self._stopped) is not None
-                            or not self._same_account()):
-                        self._lost = True
+                    if not may_disclose():
                         raise ValueError('stale')
                     return read(identity)
                 return guarded
@@ -447,7 +454,7 @@ class WidgetSource:
 
             def ready(remaining):
                 nonlocal early
-                if not confirmed():
+                if not may_disclose():
                     return -1
                 # Missing readers stay unavailable, never "skipped". If
                 # nothing can still be read, open the ordinary picker.

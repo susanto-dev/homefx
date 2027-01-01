@@ -40,10 +40,10 @@ def _offer(rows, details, read, *, show_titles, confirmed=None):
     if title.kind != 'show':
         return None
     snapshot = read()
-    if confirmed is not None and type(read) is _SavedNext:
+    if confirmed is not None and (type(read) is _SavedNext or type(details) is SearchDetails):
         # No panel is displayed during source and recorder checks. Recheck
         # the card and account around the private read, then reconcile the
-        # complete series before and after the interactive recorder probe.
+        # series. Saved Next also needs a second check after its recorder probe.
         request = _request(snapshot)
         if request is None or Title(*details.card(rows)) != title or _request(snapshot) != request:
             return None
@@ -56,13 +56,17 @@ def _offer(rows, details, read, *, show_titles, confirmed=None):
             return None
         # A late callback could restore a previously invalid series.
         # Validate all rows before it can run, including earlier gaps.
-        if (_project(title, snapshot).state != 'next' or _pair(snapshot, show_titles) != confirmed
-                or not read.current(details, confirmed[0])):
+        if _project(title, snapshot).state != 'next' or not _retained(rows, details):
             return None
-        if (not _retained(rows, details) or _request(snapshot) != request
-                or _project(title, snapshot).state != 'next'):
-            return None
-        return title, snapshot, None, _pair(snapshot, show_titles)
+        pair = _pair(snapshot, show_titles)
+        if type(read) is _SavedNext:
+            if pair != confirmed or not read.current(details, confirmed[0]):
+                return None
+            if (not _retained(rows, details) or _request(snapshot) != request
+                    or _project(title, snapshot).state != 'next'):
+                return None
+            pair = _pair(snapshot, show_titles)
+        return title, snapshot, None, pair
 
     render = search_panel if type(details) is SearchDetails else details_panel
     panel = render(rows, details, snapshot)

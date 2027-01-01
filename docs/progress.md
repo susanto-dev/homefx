@@ -2,8 +2,8 @@
 
 1 January 2027 · [Sprint baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
-**63.79% estimated engineering progress across 41 items.** The next device
-milestone is one saved widget row that survives restart. Native playback
+**63.79% estimated engineering progress across 41 items.** Verify on device
+that one saved widget row survives restart. Native playback
 starts with one authorized local movie and one aired episode. Neither
 milestone needs the optional HomeFX skin or a provider account.
 
@@ -31,7 +31,7 @@ future maintenance and major rework. No release date follows from these figures.
   Use 0 for untouched work, 10–30 for investigation or disconnected scaffolding,
   35–60 for partial or offline behavior, 65–85 for integrated paths with gaps
   and 90–95 for repeatable checks awaiting final confirmation. Reserve 100 for
-  accepted scope. These are planning judgments, independent of test pass rates.
+  accepted scope. Test counts do not set estimates.
 - Average the percentages within each area and round once. B10 uses the unrounded mean
   of S01–S09. The project mean gives B10 one vote. Sum hours independently
   using the nine skin estimates in place of B10. The low end assumes a clean
@@ -42,9 +42,8 @@ future maintenance and major rework. No release date follows from these figures.
   accepted implementation. Every row has remaining work.
 - **After** gives direct predecessors for the proposed verification order.
   **Feeds** lists their direct successors. A dash means no internal dependency
-  in that direction. These are planning relationships, including conservative
-  sequencing for shared device checks. They do not block independent fixture
-  work or grant permission for live activity.
+  in that direction. Device sequencing permits parallel fixture work.
+  Live activity still needs approval.
 
 ## Critical path
 
@@ -212,24 +211,32 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Up returns to Search](remote-journeys.md#leave-search-with-up) in one
-press from filters. A manual seek during a saved Video dialog interrupts
-the old position. Kodi timing remains open.
+[Apply after a miss](remote-journeys.md#correct-home-settings) saved two
+replies. Search reversals kept 80 checks. Missing tracks blocked late Resume.
+
+[Paired edits](remote-journeys.md#type-between-screen-updates) cut
+Search scans from seven to two with 14 profile probes.
+
+[Saved Search pins](remote-journeys.md#retain-a-saved-choice) survive
+redraws. Resume rechecks access. My List skips repeat page reads.
+
+[Holding Right](remote-journeys.md#stop-at-the-last-home-card) saved
+30 previews. Search Next built one panel instead of seven.
+
+[Up from filters](remote-journeys.md#leave-search-with-up) reaches Search
+in one press. Scrubbing interrupts the old position.
 
 [Settings and typing](remote-journeys.md#correct-a-search-with-many-pins)
-format 10 of 100 pin labels on opening and save four scans per tested
-correction. A large Video season trades one reference per episode for
-faster checks. Device storage and latency still gate acceptance.
+format 10 of 100 labels and save four scans per correction. Video
+retains one extra reference per episode.
 
 [Home, Search and Video](remote-journeys.md#keep-the-selected-title)
-now use one scan for ten filter switches, 20% less peak memory on a dense
-Jump and 50 fewer identity builds on return. Device timing remains open.
+used one scan for ten switches, 20% less peak memory on a dense Jump
+and 50 fewer identity builds on return.
 
-[Manual seek recovery](remote-journeys.md#resume-after-a-manual-seek)
-blocks a stale pause and a false Resume confirmation after a timer failure.
-Opening details and saved progress on a four-row Home screen takes two
-previews instead of eight. P03 and P05 still need Kodi callback timing
-and independent position evidence. The 34–62 hour critical path holds.
+[Seek recovery](remote-journeys.md#resume-after-a-manual-seek) rejects
+stale pauses and Resume after timer failure. Four-row details needed
+two previews instead of eight. Kodi timing and position checks remain.
 
 [Video handoff](remote-journeys.md#check-one-home-title) cut preview reads from 120 to 30.
 [Large lists](remote-journeys.md#revisit-large-lists) saved six Search scans offline.
