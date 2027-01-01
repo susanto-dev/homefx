@@ -21,6 +21,7 @@ class PinPage:
     artwork_limit: int | None = None
     home_summary: str = ''
     checked_matches: int = 0
+    can_undo: bool = False
 
     def __reduce__(self):
         raise TypeError('private_page')
@@ -77,6 +78,8 @@ def edit_display(editor, prompt, artwork_limit):
     ('page', n) jumps within current matches, counting from one.
     With a session limit, ('artwork', count) previews a new read cap
     in the same dialog, preserving the active page, filter and checks.
+    'undo' restores only the last changed set of checks while can_undo
+    is true. Navigation, filtering and artwork changes do not consume it.
     Only editor.save() persists the staged layout. Artwork is session-only.
     """
     if artwork_limit is not None and (type(artwork_limit) is not int or not 0 <= artwork_limit <= 20):
@@ -91,7 +94,8 @@ def edit_display(editor, prompt, artwork_limit):
         rows = editor.rows
         revision = rows.revision
         catalogue = rows._snapshot()
-        chosen = {key for key, _, visible in options if visible}
+        chosen = frozenset(key for key, _, visible in options if visible)
+        previous = None
         matches = options
         checked_only = False
         needle = ''
@@ -111,7 +115,12 @@ def edit_display(editor, prompt, artwork_limit):
             can_trim = not filtered and any(checked for _, _, checked in items)
             checked_matches = sum(key in chosen for key, _, _ in matches) if filtered else len(chosen)
             reply = prompt(PinPage(items, page, len(matches), len(chosen), can_edit_matches, can_trim, composition,
-                                   checked_only, pending, _home_summary(options, counts, chosen), checked_matches))
+                                   checked_only, pending, _home_summary(options, counts, chosen), checked_matches,
+                                   can_undo=previous is not None))
+            if type(reply) is str and reply == 'undo' and previous is not None:
+                chosen, previous = previous, None
+                continue
+            before = chosen
             pair = type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
             if pair and reply[0] == 'artwork' and artwork_limit is not None:
                 if type(reply[1]) is not int or not 0 <= reply[1] <= 20:
@@ -139,7 +148,7 @@ def edit_display(editor, prompt, artwork_limit):
                 if type(limit) is not int or not 1 <= limit <= checked_matches:
                     return None
                 checked = (key for key, _, _ in matches if key in chosen)
-                chosen = set(islice(checked, limit))
+                chosen = frozenset(islice(checked, limit))
             elif can_trim and pair and reply[0] == 'keep_through' and _identifier(reply[1]):
                 # Resolve only a displayed, checked row. Never bring back
                 # earlier hidden pins or store a rule for future additions.
@@ -147,33 +156,36 @@ def edit_display(editor, prompt, artwork_limit):
                             if checked and key == reply[1]), None)
                 if end is None:
                     return None
-                chosen.difference_update(key for key, _, _ in matches[end:])
+                chosen = chosen.difference(key for key, _, _ in matches[end:])
             elif _pin_page(reply, len(matches)):
                 page = reply[1]
             elif _identifier(reply) and any(key == reply for key, _, _ in items):
-                chosen.symmetric_difference_update((reply,))
+                chosen = chosen.symmetric_difference((reply,))
             elif type(reply) is not str:
                 return None
             elif reply == 'apply':
                 return tuple(key for key, _, _ in options if key in chosen)
             elif reply == 'clear':
-                chosen.clear()
+                chosen = frozenset()
             elif reply == 'all':
-                chosen = {key for key, _, _ in options}
+                chosen = frozenset(key for key, _, _ in options)
             elif can_edit_matches and reply == 'only_matches':
-                chosen = {key for key, _, _ in matches}
+                chosen = frozenset(key for key, _, _ in matches)
             elif can_edit_matches and reply == 'keep_matches':
-                chosen.intersection_update(key for key, _, _ in matches)
+                chosen = chosen.intersection(key for key, _, _ in matches)
             elif can_edit_matches and reply == 'show_matches':
-                chosen.update(key for key, _, _ in matches)
+                chosen = chosen.union(key for key, _, _ in matches)
             elif can_edit_matches and reply == 'hide_matches':
-                chosen.difference_update(key for key, _, _ in matches)
+                chosen = chosen.difference(key for key, _, _ in matches)
             elif reply == 'next' and start + 10 < len(matches):
                 page += 1
             elif reply == 'previous' and page > 1:
                 page -= 1
             else:
                 return None
+
+            if chosen != before:
+                previous = before
 
     state = editor.choose_visible(choose, include_counts=True)
     if state not in ('changed', 'unchanged'):

@@ -508,3 +508,27 @@ Median CPU for the Search choice fell from 41.47 to 10.96 ms against
 `6c221ab` over 31 alternating pairs after two warmup pairs. Both paths
 used five local series reads and four replies. The timing excludes index
 publication, text entry, the initial Trakt fixture lookup and source choice.
+
+## Correct Home settings
+
+In Display, Undo restores the last change to checked rows. It leaves the
+current filter and artwork limit alone. In [a 100-pin check](../tests/test_skin_display_undo.py),
+correcting Clear took 10 replies instead of 17 with Back and re-entry.
+Profile checks fell from 25 to 14 and header reads from four to two.
+Neither path opened any title previews.
+
+In Reorder, Undo reverses the last move, swap or group change. In removal
+review, choose Keep on a displayed pin to leave it on Home with its
+existing visibility. Review restarts at page one for the remaining pins.
+Keeping the final one returns to the selection page. Back discards the
+dialog. Apply stages edits and Save persists them.
+
+The [combined rehearsal](../tests/test_skin_unpin_keep.py) corrected all
+three edits before one Save. Settings opened no previews. Restart retained
+99 of 100 pins and read only the two visible rows, in order 3 then 1.
+
+In the [reorder comparison](../tests/test_skin_order_undo.py), a mistaken
+49-pin group move followed a long swap. Undo kept the swap and the hidden
+slot. Compared with cancelling and repeating the swap, replies fell from
+14 to 10, profile checks from 22 to 14 and header reads from four to two.
+Neither route loaded titles.

@@ -1,6 +1,6 @@
 # HomeFX progress and dependencies
 
-31 December 2026 · [Sprint baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
+1 January 2027 · [Sprint baseline #340](https://github.com/susanto-dev/homefx/pull/340) · [Backlog and acceptance criteria](backlog.md#how-to-read-the-backlog)
 
 **63.79% estimated engineering progress across 41 items.** The next device
 milestone is one saved widget row that survives restart. Native playback
@@ -202,7 +202,7 @@ owner choices in [decisions](decisions.md).
 |---|---:|---:|---|---|---|---|
 | S01 Four-tab layout | 70% | 5–10 | — | S04 | **Offline** · Static 1080p XML and [remote model](skin-plan.md#move-between-four-tabs) | Verify Kodi rendering, safe areas, remote navigation and Back. |
 | S02 Playlist catalogue | 55% | 3–5 | — | S03, S04, S05 | **Offline** · Synthetic visibility and preview cases | Verify Trakt IDs, permissions, pagination and limits. |
-| S03 Row controls | 80% | 2–4 | S02 | S04 | **Offline** · [Filter visible pins](skin-plan.md#limit-home-and-search-work), reorder and restart | Check persistence and isolation on actual device storage. |
+| S03 Row controls | 80% | 2–4 | S02 | S04 | **Offline** · [Filter visible pins](skin-plan.md#limit-home-and-search-work), [correct edits](remote-journeys.md#correct-home-settings) and restart | Check persistence and isolation on actual device storage. |
 | S04 Video adapter | 80% | 3–7 | B07, S01, S02, S03 | S05, S06, S07, S08 | **Offline** · [Remote folder return](skin-plan.md#open-one-distant-home-row) and [saved stop and restart](skin-plan.md#save-a-measured-stop) | Verify loading, denial, revocation and Back on Kodi. |
 | S05 Discovery and refresh | 55% | 3–6 | S02, S04 | S09 | **Offline** · Saved refresh prunes withdrawals independently of pending edits | Verify public URLs, private refresh and revoked access with consent. |
 | S06 Performance and artwork | 75% | 6–11 | S04 | S09 | **Offline** · [Focused swatches](skin-plan.md#keep-artwork-inside-the-focused-row) and [shared-title preview measurements](skin-plan.md#preview-a-title-shared-by-many-lists) | Measure hardware latency, requests and memory. Verify asset rights before replacing placeholders. |
@@ -260,14 +260,11 @@ and then the original Search card. A series requires an episode choice.
 
 ### Choose an aired episode by number
 
-In a [500-episode Video season](../tests/test_widget_episode_picker.py),
-the picker reached S1E500 in three menus of five, ten and ten rows.
-That is 25 Down and Select presses from the first slots, without
-reordering the underlying folder or reading another page. Cancelling
-the final choice selected nothing. Reopening the recorded stop after
-clearing the cache took seven synthetic reads. Selecting S1E3 and
-checking its separate 143-second position needed no further reads
-and preserved the S1E500 return position and parent focus.
+The [500-episode Video season](../tests/test_widget_episode_picker.py)
+reached S1E500 in three menus (5, 10 and 10 rows), or 25 Down and Select
+presses from the first slots. Back cancelled the final choice. Reopening
+the stop after cache clearing used seven synthetic reads. Checking S1E3’s
+143-second position needed no more reads and retained S1E500 and parent focus.
 
 ### Visit a saved Video folder from Search
 

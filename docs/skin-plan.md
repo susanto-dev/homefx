@@ -817,6 +817,8 @@ the selected title, then the list header and the original search.
 
 In Settings, [remove local pins](../tests/test_skin_unpin.py) from Display.
 Check rows across filters and review them in Home order, ten at a time.
+[Keep](remote-journeys.md#correct-home-settings) removes a row from review.
+Use Undo in Display or Reorder before applying changes.
 Apply on the last page stages the removal. Save separately. A rehearsal
 selected two pins across two filters in six replies without opening any
 titles. Removing even a hidden pin leaves the underlying list intact.
