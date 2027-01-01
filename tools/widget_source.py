@@ -564,10 +564,12 @@ class WidgetSource:
                     return 'unavailable'
                 self._pending_host = ticket, origin, self._grants
             if status == 'accepted':
-                handle = self.media_callbacks if self.media_callbacks is not previous else self.local_callbacks
                 if self.cloud_callbacks is not previous_cloud:
-                    handle = self.cloud_callbacks
-                if handle is self.local_callbacks:
+                    handle, player = self.cloud_callbacks, sink
+                elif self.media_callbacks is not previous:
+                    handle, player = self.media_callbacks, media
+                else:
+                    handle, player = self.local_callbacks, recorder
                     # Personal discovery keeps the saved origin outside the
                     # native session. Link a local pause only to the same
                     # exact episode, even on a same-file replay after Back.
@@ -582,6 +584,8 @@ class WidgetSource:
                         self._last_episode = ref(current), episode
                     else:
                         self._last_episode = None
+                if type(player) is TrackRecorder:
+                    player._bind_widget_tracks(origin, handle)
                 self._return = handle, origin
             return status
         except Exception:

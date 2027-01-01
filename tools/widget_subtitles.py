@@ -14,9 +14,22 @@ class TrackRecorder(FixtureRecorder):
         self.tracks = tracks
         self.selected = []
         self._accept = None
+        self._first_widget_target = None
+        self._tracks_available = True
+
+    def _bind_widget_tracks(self, origin, handle):
+        # Each saved Video recorder has one stream fixture. Bind on the
+        # first accepted recording, even when the viewer never opens it.
+        # The recorder's translated file key avoids retaining a provider URL.
+        title = origin.identity
+        episode = origin._item[-1] if title['kind'] == 'episode' else None
+        target = title, episode, handle._selection._selected._fixture
+        if self._first_widget_target is None:
+            self._first_widget_target = target
+        self._tracks_available = self._first_widget_target == target
 
     def getAvailableSubtitleStreams(self):
-        return self.tracks
+        return self.tracks if self._tracks_available else ()
 
     def setSubtitleStream(self, index):
         accept, self._accept = self._accept, None
@@ -94,7 +107,7 @@ def _manual(source, callbacks, dialog, requested, *, track, preferred=None, visi
             return 'stale'
         if player is None:
             return 'stale'
-        has_tracks = track and type(player) is TrackRecorder
+        has_tracks = track and type(player) is TrackRecorder and player._tracks_available
         original = FixtureRecorder.getPlayingFile(player)
         streams = _snapshot(player.tracks) if has_tracks else None
 

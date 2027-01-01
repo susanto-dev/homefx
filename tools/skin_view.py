@@ -134,11 +134,18 @@ def _home_window(rows, control, *, first, count, page, selected=None, only_row=N
                 return HomeWindow('unavailable'), None
             if page > 1 and not items:
                 return HomeWindow('selection_lost'), None
+            matches = None
             if selected is not None and selected[0] == header.id:
-                info = next((item.info for item in items if (item.kind, item.id) == selected[1:]), None)
+                matches = tuple(item for item in items if (item.kind, item.id) == selected[1:])
+                info = matches[0].info if len(matches) == 1 else None
+            if matches is not None and only_row is not None:
+                # A detail or player check needs just this card. Keep
+                # duplicate detection and the final layout probes intact.
+                items, label = matches, ''
+            else:
+                visibility = 'Private' if header.private else 'Public'
+                label = f'{_plain(header.name)} · {_plain(header.creator)} · {visibility}'
             cards = tuple((item.kind, item.id, _plain(item.title)) for item in items)
-            visibility = 'Private' if header.private else 'Public'
-            label = f'{_plain(header.name)} · {_plain(header.creator)} · {visibility}'
             visible.append(VisibleRow(header.id, label, cards))
         # A catalogue can only lose rows. Repeat the header scan on a
         # withdrawal, including one pumped by the final profile check.

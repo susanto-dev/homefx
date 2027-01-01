@@ -165,7 +165,7 @@ owner choices in [decisions](decisions.md).
 | P01 Personal sources | 60% | 4–7 | — | P03 | **Offline** · [Back before disclosure](remote-journeys.md#cancel-before-sharing-a-movie-title) | Time authorized local input. Errors block automatic search. External sources remain gated. |
 | P02 Umbrella option | 15% | 3–6 | G02, P03 | — | **Hold** · Route and licence inspection | Only if adopted, verify provenance and a supported movie, episode and cancel path. |
 | P03 Native callbacks | 65% | 6–9 | P01, B01 | P02, P04 | **Offline** · [Tagged manual seeks](#seek-and-restart-evidence) and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
-| P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · [Show and hide subtitles](subtitle-feasibility.md#offline-manual-controls), seek and stop on the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
+| P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · [Track ownership](subtitle-feasibility.md#bind-the-track-menu), seek and stop | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
 | P05 Resume and reporting | 70% | 4–7 | P04, B06 | P06 | **Offline** · [Confirmed completion across tabs](#completion-from-search-to-home) and independent timer evidence | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
 | P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · [Named Next](remote-journeys.md#confirm-a-named-successor), [compact local choice](remote-journeys.md#correct-the-next-episode-file) and dispatch checks | Check verified completion, seek-only stop, cancellation and failure before Next. |
 
@@ -246,8 +246,9 @@ and 50 fewer identity builds on return.
 stale pauses and Resume after timer failure. Four-row details needed
 two previews instead of eight. Kodi timing and position checks remain.
 
-[Video handoff](remote-journeys.md#check-one-home-title) cut preview reads from 120 to 30.
-[Large lists](remote-journeys.md#revisit-large-lists) saved six Search scans offline.
+[Video](remote-journeys.md#check-one-home-title) cut reads from 120 to 30.
+[Home](progress-workloads.md#refresh-and-open-home) saved 1,323 labels.
+[Large lists](remote-journeys.md#revisit-large-lists) saved six scans.
 [Trakt lookup](remote-journeys.md#measure-one-search-lookup) kept 14 checks and saved five builds.
 
 - [Video source correction](remote-journeys.md#correct-a-saved-video-source-choice)

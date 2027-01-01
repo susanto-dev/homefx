@@ -1211,3 +1211,19 @@ total reader time. Back and reopen took four reads and 104 ms. Both
 exclude viewer time and still require choosing the final source.
 A failed reader stays failed until explicitly retried. A restricted
 scope cannot expand and no external search starts.
+
+## Refresh and open Home
+
+With 100 lists and a saved hidden pin in slot two, [refresh](../tests/test_skin_refresh_cost.py)
+derived two storage keys instead of 200. It checked every creator and
+privacy flag. Reopening restored the renamed hidden pin without saving
+pending edits. Missing keys may require a full scan. Across 64 alternating
+trials against ff71dbb, median CPU with the first five pins saved fell
+from 1.525 to 0.912 ms. With all pins it fell from 1.608 to 1.254 ms.
+
+On [page 100](../tests/test_skin_home_card_cost.py), open the last show,
+choose S2E3, a local file and subtitles. Label formatting fell from 1,386
+calls to 63 with 454 profile checks, seven series reads and one file read.
+Median CPU fell from 30.62 to 9.30 ms across 16 alternating pairs with
+long Unicode labels. Stop restored all 20 cards and both header fields.
+Device timing remains open.
