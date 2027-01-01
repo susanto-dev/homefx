@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from tools.skin_source import SkinSource, _RetryGroup, _SourceRange
 from tools.source_discovery import _FINISH
+from tools.source_wait import duration, source_wait
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,23 +25,6 @@ _UNSUPPORTED = {
     ('supplied', 'cloud'): 'Supplied RD Cloud links',
     ('cloud', 'cloud'): 'RD Cloud items',
 }
-
-
-def _duration(ns):
-    if 0 < ns < 1_000_000:
-        return '<1 ms'
-    return f'{ns // 1_000_000} ms'
-
-
-def _wait(timing):
-    if timing.total_ns is None:
-        return 'Source check time unavailable'
-    elapsed = _duration(timing.total_ns)
-    total = f'Sources checked in {elapsed}'
-    if timing.first_match_ns is None:
-        return total
-    first = _duration(timing.first_match_ns)
-    return total if first == elapsed else f'First match in {first} · {total}'
 
 
 def _range_label(items):
@@ -82,10 +66,10 @@ def source_picker(source, prompt, *, compact=False, retry_groups=(), _previous=N
         notices = [f'Skipped {_GROUPS[group]}' if group in _skipped else f'Could not check {_GROUPS[group]}'
                    for group in unknown]
         notices.extend(f'{name} unavailable here ({count})' for name, count in unsupported.items())
-        wait = _wait(source.timing)
+        wait = source_wait(source.timing)
         if _previous is not None:
             before, after = _previous.total_ns, source.timing.total_ns
-            elapsed = 'unavailable' if before is None or after is None else _duration(before + after)
+            elapsed = 'unavailable' if before is None or after is None else duration(before + after)
             wait += f' · Total including retry: {elapsed}'
         notices = tuple(notices)
         failed = tuple(group for group in unknown if group in retry_groups and group not in _skipped)

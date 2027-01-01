@@ -14,6 +14,7 @@ from tools.list_origin import ListOrigin
 from tools.native_playback import _blocked_owner, _playback_interruption
 from tools.source_discovery import SourceDiscovery, _FINISH
 from tools.source_grants import FixtureRecorder, SourceGrants
+from tools.widget_source_picker import _compact_choice
 from tools.widget_subtitles import TrackRecorder
 from resources.lib.playback_events import _integer
 
@@ -342,7 +343,7 @@ class WidgetSource:
 
     def discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
                  confirm_cloud=None, confirm_host=None, search=None, reviewed=False,
-                 configured=False, enabled=False, before_group=None, when_ready=None):
+                 configured=False, enabled=False, before_group=None, when_ready=None, compact=False):
         """Rehearse one saved-row menu with optional, fabricated alternatives.
 
         Only a combined search with all three gates can call the injected
@@ -356,10 +357,19 @@ class WidgetSource:
         match. Return 0 to open the picker now, 1 to keep reading or -1
         for Back. The early picker's unknown groups include remaining.
         Reply 'finish' there to check just those groups and choose again.
+
+        With compact=True and external search disabled, picker(menu)
+        receives up to ten numbered choices. Reply with a zero-based
+        visible index, -1 or None for Back, or 'finish' when offered.
+        On the first detail page, ('range', index) opens one alternative
+        from menu.other_ranges. A fresh final reply is always required.
         """
         if requested is not True:
             return 'ignored'
         if type(origin) not in (ListOrigin, EpisodeOrigin) or not callable(picker):
+            return 'invalid'
+        if type(compact) is not bool or compact and (search is not None or reviewed is not False
+                                                      or configured is not False or enabled is not False):
             return 'invalid'
         if when_ready is not None and (not callable(when_ready) or search is not None or scope is not None):
             return 'invalid'
@@ -371,13 +381,14 @@ class WidgetSource:
             return self._discover(origin, requested=requested, local=local, supplied=supplied, cloud=cloud,
                                   picker=picker, scope=scope, confirm_cloud=confirm_cloud, confirm_host=confirm_host,
                                   search=search, reviewed=reviewed, configured=configured, enabled=enabled,
-                                  before_group=before_group, when_ready=when_ready)
+                                  before_group=before_group, when_ready=when_ready, compact=compact)
         finally:
             self._lock.release()
 
     def _discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
                   confirm_cloud=None, confirm_host=None, next_guard=None, next_finish=None,
-                  search=None, reviewed=False, configured=False, enabled=False, before_group=None, when_ready=None):
+                  search=None, reviewed=False, configured=False, enabled=False, before_group=None,
+                  when_ready=None, compact=False):
         """Run under the existing dialog reservation, including a separate Next choice."""
         if requested is not True:
             return 'ignored'
@@ -391,7 +402,7 @@ class WidgetSource:
             # Even Back on a newer choice supersedes a prior return target.
             self._return = self._pending_host = self._landing_check = None
             title = origin.identity
-            self._grants = SourceGrants(title, self._generation)
+            grants = self._grants = SourceGrants(title, self._generation)
 
             def confirmed():
                 # Keep profile access at the interaction boundaries, outside
@@ -432,7 +443,7 @@ class WidgetSource:
                     return read(identity)
                 return guarded
 
-            early = False
+            early = ()
 
             def ready(remaining):
                 nonlocal early
@@ -447,18 +458,26 @@ class WidgetSource:
                 answer = when_ready(pending)
                 if type(answer) is not int or answer not in (0, 1) or not confirmed():
                     return -1
-                early = answer == 0
+                early = pending if answer == 0 else ()
                 return answer
 
-            def pick(*args):
+            def current_menu():
+                # Additional prompts share the original reservation. Recheck
+                # both saved membership and all grants between replies.
+                return (self._grants is grants and grants.current() and confirmed() and view_current()
+                        and self._grants is grants and grants.current())
+
+            def pick(labels, unknown, can_search):
                 nonlocal early
-                answer = picker(*args)
-                if not confirmed():
+                if compact:
+                    answer = _compact_choice(picker, labels, unknown, early, current_menu, menu.timing)
+                else:
+                    answer = picker(labels, unknown, can_search)
+                if not (current_menu() if compact else confirmed()):
                     return -1
                 if early and type(answer) is str and answer == 'finish':
-                    early = False
+                    early = ()
                     return _FINISH
-                labels = args[0]
                 if (self._sink is not None and type(answer) is int and 0 <= answer < len(labels)
                         and labels[answer][0] != 'external' and labels[answer][1] in ('cloud', 'host')):
                     self._preparing = origin

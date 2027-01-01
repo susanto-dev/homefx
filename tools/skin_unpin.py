@@ -55,6 +55,18 @@ def _choose(rows, pins, marker, prompt):
         elif return_to is not None:
             if type(reply) is str and reply == 'apply' and start + 10 >= len(matches):
                 return chosen
+            if (type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str and reply[0] == 'keep'
+                    and _identifier(reply[1]) and any(item[0] == reply[1] for item in items)):
+                # Only subtract a displayed removal. A changed selection needs
+                # a complete new review, even when we were on the last page.
+                chosen.remove(reply[1])
+                if chosen:
+                    matches = tuple(item for item in matches if item[0] in chosen)
+                    page = 1
+                else:
+                    matches, page = return_to
+                    return_to = None
+                continue
             if type(reply) is not str or reply != 'edit':
                 return None
             matches, page = return_to
@@ -106,6 +118,8 @@ def edit_unpin(editor, prompt):
     includes all selected pins, regardless of the current filter.
     ('page', n) jumps within matches before review. Review stays sequential.
     'review' shows every checked pin in Home order. 'edit' resumes selection.
+    ('keep', id) in review drops a visible removal and restarts review
+    or restores the previous selection page if nothing is left to remove.
     'apply' on the last review page stages removal. Back or invalid input
     cancels. Only a separate editor.save() persists the change.
     """

@@ -508,3 +508,60 @@ Median CPU for the Search choice fell from 41.47 to 10.96 ms against
 `6c221ab` over 31 alternating pairs after two warmup pairs. Both paths
 used five local series reads and four replies. The timing excludes index
 publication, text entry, the initial Trakt fixture lookup and source choice.
+
+## Correct Home settings
+
+In Display, Undo restores the last change to checked rows. It leaves the
+current filter and artwork limit alone. In [a 100-pin check](../tests/test_skin_display_undo.py),
+correcting Clear took 10 replies instead of 17 with Back and re-entry.
+Profile checks fell from 25 to 14 and header reads from four to two.
+Neither path opened any title previews.
+
+In Reorder, Undo reverses the last move, swap or group change. In removal
+review, choose Keep on a displayed pin to leave it on Home with its
+existing visibility. Review restarts at page one for the remaining pins.
+Keeping the final one returns to the selection page. Back discards the
+dialog. Apply stages edits and Save persists them.
+
+The [combined rehearsal](../tests/test_skin_unpin_keep.py) corrected all
+three edits before one Save. Settings opened no previews. Restart retained
+99 of 100 pins and read only the two visible rows, in order 3 then 1.
+
+In the [reorder comparison](../tests/test_skin_order_undo.py), a mistaken
+49-pin group move followed a long swap. Undo kept the swap and the hidden
+slot. Compared with cancelling and repeating the swap, replies fell from
+14 to 10, profile checks from 22 to 14 and header reads from four to two.
+Neither route loaded titles.
+
+## Correct a saved Video source choice
+
+Set `compact=True` on the offline saved Video discovery menu for a
+personal-only choice. Pick a range, then a numbered source. To change
+range once, reply with `('range', index)` using the zero-based position
+in `menu.other_ranges`. The new page still requires a visible selection.
+Back cancels. Source labels omit fixture names. The original recording
+and confirmation checks still apply.
+
+With [40 sources](../tests/test_widget_compact_sources.py), correcting
+the first range to the last and selecting supplied link 40 took three
+replies and three group reads. Back and reopening took four replies
+and six reads. Both routes selected the same recording. The corrected
+route returned to the reordered movie after Stop. With an early local
+choice, correcting the range did not trigger either remaining reader.
+
+[Reader waits](../tests/test_widget_menu_wait.py) exclude dialog time.
+In a scripted example, the early menu reported 3 ms and listed supplied
+and cloud checks as pending. Finish checking read only those groups and
+reported the original 3 ms first match and 100 ms total. A failed local
+read stayed unknown and did not appear in the pending group list.
+These values test timing arithmetic, not provider speed.
+
+## Correct the Next episode file
+
+After confirming Next, use the [compact local picker](../tests/test_widget_next_compact.py)
+to change ranges without spending a second approval. In a 20-file fixture,
+choosing the first range, correcting to the second and selecting file 20
+used one local reader call. The final series check ran once. Stop returned
+focus to the successor. Back consumed the approval without that final read
+or another dispatch. A replacement file matching the previous episode
+blocked the corrected page. No range choice starts playback.

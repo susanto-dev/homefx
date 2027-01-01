@@ -22,6 +22,8 @@ class OrderPage:
     review: tuple = ()
     leading_matches: int = 0
     can_group: bool = False
+    can_undo: bool = False
+    can_apply: bool = False
 
     def __reduce__(self):
         raise TypeError('private_page')
@@ -41,12 +43,24 @@ def _preview(rows, pins, marker, prompt):
     leading_matches = 0
     positions = range(len(order))
     page = 1
+    previous = None
+    restored = False
 
     def layout():
         if not visible_only:
             return order
         moved = iter(order)
         return [next(moved) if visibility[key] else key for key in draft]
+
+    def remember():
+        nonlocal previous, restored
+        # Only one effective edit is reversible. The full draft includes
+        # hidden positions. Filter positions are replaced, never mutated.
+        previous = list(layout()), visible_only, positions, page, selected, swapped
+        restored = False
+
+    def scoped():
+        return [key for key in draft if visibility[key]] if visible_only else draft
 
     def item(index):
         key = order[index]
@@ -59,9 +73,10 @@ def _preview(rows, pins, marker, prompt):
         if not source.current() or rows.revision is not marker or not source._retains_all(rows._pins):
             return None
         can_group = selected is None and 0 < len(positions) < len(order)
+        can_apply = selected is not None or leading_matches > 0 or restored
         try:
             reply = prompt(OrderPage(items, page, len(positions), len(order), selected, visible_only, review,
-                                     leading_matches, can_group))
+                                     leading_matches, can_group, previous is not None, can_apply))
         except Exception:
             return None
         pair = type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
@@ -71,9 +86,15 @@ def _preview(rows, pins, marker, prompt):
             page += 1
         elif type(reply) is str and reply == 'previous' and page > 1:
             page -= 1
+        elif previous is not None and type(reply) is str and reply == 'undo':
+            draft, visible_only, positions, page, selected, swapped = previous
+            previous = None
+            order = scoped()
+            leading_matches = 0
+            restored = True
+        elif can_apply and type(reply) is str and reply == 'apply':
+            return layout()
         elif leading_matches:
-            if type(reply) is str and reply == 'apply':
-                return layout()
             if type(reply) is not str or reply != 'another':
                 return None
             leading_matches = 0
@@ -85,8 +106,6 @@ def _preview(rows, pins, marker, prompt):
             positions = [i for i, key in enumerate(order) if needle in labels[key].casefold()]
             page = 1
         elif selected is not None:
-            if type(reply) is str and reply == 'apply':
-                return layout()
             if type(reply) is str and reply == 'another':
                 selected = swapped = None
                 continue
@@ -95,6 +114,7 @@ def _preview(rows, pins, marker, prompt):
                 if not _identifier(target) or target == selected or not any(row[0] == target for row in items):
                     return None
                 left, right = order.index(selected), order.index(target)
+                remember()
                 order[left], order[right] = target, selected
                 swapped = target
                 # Return to the destination in the full scope for review.
@@ -108,6 +128,8 @@ def _preview(rows, pins, marker, prompt):
                 position = reply[1]
             else:
                 return None
+            if order[position - 1] != selected:
+                remember()
             swapped = None
             order.remove(selected)
             order.insert(position - 1, selected)
@@ -117,6 +139,8 @@ def _preview(rows, pins, marker, prompt):
             # Stable partition of the current draft, including earlier moves.
             # layout() puts visible pins back into the same visible slots.
             matched = {order[i] for i in positions}
+            if set(order[:len(matched)]) != matched:
+                remember()
             order.sort(key=lambda key: key not in matched)
             leading_matches = len(matched)
             positions = range(len(order))
@@ -128,7 +152,7 @@ def _preview(rows, pins, marker, prompt):
         elif type(reply) is str and reply in ('visible_only', 'all_pins'):
             draft = layout()
             visible_only = reply == 'visible_only'
-            order = [key for key in draft if visibility[key]] if visible_only else draft
+            order = scoped()
             positions = range(len(order))
             page = 1
         else:
@@ -168,7 +192,9 @@ def edit_order(editor, prompt):
     to visible slots and 'all_pins' restores absolute positions. With
     a row selected, locate a second row and reply ('swap', displayed_id)
     to exchange just those two positions. Check both in review. Reply
-    'another' to select another row. 'apply' stages the whole preview. Back
+    'another' to select another row. When can_undo is true, 'undo' restores
+    the draft and menu before the last effective move, swap or group.
+    When can_apply is true, 'apply' stages the whole preview. Back
     or invalid input cancels. Only a separate editor.save() persists it.
     """
     if type(editor) is not SavedHome or not callable(prompt):

@@ -47,7 +47,11 @@ _NO_MATCH = object()
 
 
 def _compact_track(picker, labels, streams, preferred, attached, *, language=None):
-    """Navigate a single guarded snapshot. Only the final reply names a stream."""
+    """Navigate one guarded snapshot. Only the final reply names a stream.
+
+    On the first track page, ('range', index) may switch once to a
+    different zero-based range from the original menu. Back cancels.
+    """
     codes = tuple(_language(value) or 'Unknown' for value in streams)
     hint = preferred.lower() if preferred else None
     positions = range(len(streams))
@@ -60,16 +64,19 @@ def _compact_track(picker, labels, streams, preferred, attached, *, language=Non
         labels = tuple(labels[i] for i in positions)
         codes = tuple(codes[i] for i in positions)
 
-    def ask(options, focus):
-        index = picker(options, focus)
+    def visible_index(index, size):
         if index is None or type(index) is int and index == -1:
             return -1
         # An invalid visible index might be a valid index in the full menu.
-        return index if type(index) is int and 0 <= index < len(options) else None
+        return index if type(index) is int and 0 <= index < size else None
+
+    def track_page(start):
+        group = codes[start:start + 10]
+        return picker(labels[start:start + 10], group.index(hint) if hint in group else 0)
 
     start = 0
+    ranges = []
     if len(labels) > 10:
-        ranges = []
         for offset in range(0, len(labels), 10):
             group = codes[offset:offset + 10]
             end = offset + len(group)
@@ -78,14 +85,21 @@ def _compact_track(picker, labels, streams, preferred, attached, *, language=Non
             else:
                 span = f'Matches {offset + 1}–{end}' if len(group) > 1 else f'Match {end}'
             ranges.append(f'{span} · {", ".join(dict.fromkeys(group))}')
-        choice = ask(tuple(ranges), codes.index(hint) // 10 if hint in codes else 0)
+        reply = picker(tuple(ranges), codes.index(hint) // 10 if hint in codes else 0)
+        choice = visible_index(reply, len(ranges))
         if choice is None or choice == -1:
             return choice
         if not attached():
             return _STALE
         start = choice * 10
-    group = codes[start:start + 10]
-    index = ask(labels[start:start + 10], group.index(hint) if hint in group else 0)
+    reply = track_page(start)
+    if (type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str and reply[0] == 'range'
+            and type(reply[1]) is int and 0 <= reply[1] < len(ranges) and reply[1] * 10 != start):
+        if not attached():
+            return _STALE
+        start = reply[1] * 10
+        reply = track_page(start)
+    index = visible_index(reply, min(10, len(labels) - start))
     return index if index is None or index == -1 else positions[start + index]
 
 
