@@ -344,8 +344,6 @@ class SkinSource:
                 if not confirmed():
                     return -1
                 answer = picker(labels, unknown, can_search)
-                if answer is _FINISH:
-                    return _FINISH if confirmed() else -1
                 if type(answer) is _RetryGroup:
                     if type(answer.origin) is str and answer.origin in unknown and callable(answer.picker):
                         retry = answer
@@ -358,6 +356,8 @@ class SkinSource:
                     if not confirmed() or group is not None and not group.current():
                         return -1
                     answer = answer.choose()
+                if answer is _FINISH:
+                    return _FINISH if confirmed() else -1
                 # Back can arrive with a corrected episode. Recheck the
                 # choice before restoring its name and Resume label.
                 if (type(identity) is EpisodeChoice or type(answer) is int and answer >= 0) and not confirmed():

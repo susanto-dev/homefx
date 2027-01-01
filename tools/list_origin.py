@@ -168,13 +168,17 @@ class _GuardedList(_GuardedOrigin):
         return super()._selection(source_ref, result)
 
     @staticmethod
-    def _unchanged(source_ref, result, snapshot):
+    def _unchanged(source_ref, result, snapshot, *, require_title=False):
         # Ordered equality preserves uniqueness and both validated strings
         # without formatting each title ID again after every local callback.
         page, total, items = _page(result)
         previous_page, previous_total, rows = snapshot
-        return (page == previous_page and total == previous_total and len(items) == len(rows)
-                and all(_fields(item) == row for item, row in zip(items, rows)))
+        if page != previous_page or total != previous_total or len(items) != len(rows):
+            return False
+        for item, row in zip(items, rows):
+            if _fields(item) != row or require_title and 'title' not in item:
+                return False
+        return True
 
 
 class ListOrigin(_GuardedList):

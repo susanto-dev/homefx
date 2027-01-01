@@ -31,7 +31,8 @@ def _range_label(items):
     return f'{items[0]} – {items[-1]}' if len(items) > 1 else items[0]
 
 
-def source_picker(source, prompt, *, compact=False, retry_groups=(), _previous=None, _skipped=()):
+def source_picker(source, prompt, *, compact=False, retry_groups=(), finish_on_page=False,
+                  _previous=None, _skipped=()):
     """Pass as picker to this SkinSource or its HomeRemote request.
 
     Compact menus offer up to ten visible choices at a time. Even a
@@ -40,12 +41,14 @@ def source_picker(source, prompt, *, compact=False, retry_groups=(), _previous=N
     -1/None for Back. When offered, ('retry', index) opens a single
     fresh check of one failed group. Never reuse the earlier choices.
     Reply 'finish' when menu.finish is offered to complete skipped checks.
+    Set finish_on_page to keep that action available inside early ranges.
     On the first compact page, ('range', index) switches once to a
     zero-based entry in other_ranges without repeating the readers.
     Back still cancels. A replacement page requires a fresh choice.
     No external search or resolution is installed on this recording path.
     """
-    if type(source) is not SkinSource or not callable(prompt) or type(compact) is not bool:
+    if (type(source) is not SkinSource or not callable(prompt) or type(compact) is not bool
+            or type(finish_on_page) is not bool or finish_on_page and not compact):
         raise ValueError('invalid_source_picker')
 
     def pick(labels, unknown, can_search):
@@ -78,7 +81,7 @@ def source_picker(source, prompt, *, compact=False, retry_groups=(), _previous=N
         def ask(items, *, ranges=False, root=True, alternatives=()):
             nonlocal _skipped
             offer = retries if root else ()
-            finish = 'Finish checking' if root and _skipped else None
+            finish = 'Finish checking' if (root or finish_on_page) and _skipped else None
             others = tuple(label for _, label in alternatives)
             answer = prompt(SourceMenu(items, notices, wait, ranges, offer, finish, others))
             if (others and type(answer) is tuple and len(answer) == 2
