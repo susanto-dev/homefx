@@ -163,9 +163,9 @@ class TypingSearch:
         try:
             order = self._order
             count = self._projection[0] if order is not None else self._rows._snapshot()._remaining()
-            # A single list already guarantees unique identities. Keep the
-            # first jump cheap and only index repeated multi-list browsing.
-            if order is None and (count <= 1 or current.local_page == 1 or page == 1):
+            # Jumping straight to the catalogue limit already requires a
+            # full scan. Retain its order for Find, unlike early first jumps.
+            if order is None and (count <= 1 or page == 1 or (current.local_page == 1 and page < 500)):
                 result = local_search(self._rows, current.control, current.query, page=page)
             else:
                 if order is None or not order.complete and len(order.titles) < page * 20:

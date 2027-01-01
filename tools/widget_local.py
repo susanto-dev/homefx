@@ -131,7 +131,8 @@ class ReturnedFolder:
         origin = self._origin
 
         def same():
-            return (origin._source is self._route and origin._item == self._rows[self._index]
+            return (type(self._index) is int and 0 <= self._index < len(self._rows)
+                    and origin._source is self._route and origin._item == self._rows[self._index]
                     and self._view.get('guard') is self._guard and self._same())
 
         def verify():
@@ -141,17 +142,19 @@ class ReturnedFolder:
                     and origin._active() and self._guard() is None and same()
                     and self._retained() is True)
 
+        if type(origin) is ContinueOrigin:
+            # Continue has no final_check hook. Preserve locate's guard order
+            # and reject a changed sibling before either owner probe can undo it.
+            return (same() and self._guard() is None and origin.valid() and same()
+                    and self._retained() is True and origin.valid() and self._guard() is None
+                    and same() and self._retained() is True and same())
+
         # The last library-only guard in valid can still change the rows.
         return same() and origin.valid(final_check=verify) and same()
 
     def _current(self):
-        origin = self._origin
         try:
-            if type(origin) is EpisodeOrigin or self._choices is not None:
-                return self._ordered_current()
-            return (self._view.get('guard') is self._guard and self._same()
-                    and origin.locate(origin._source, self._view, final_check=self._retained) == self._index
-                    and self._same())
+            return self._ordered_current()
         except Exception:
             return False
 
@@ -176,7 +179,10 @@ class ReturnedFolder:
         if type(self._origin) is EpisodeOrigin:
             selected = _selected_episode(self._route, self._view, index)
         elif self._choices is None:
-            selected = ContinueOrigin(self._route, self._view, index)
+            # Full ordered checks bracket this guard. Only the chosen pause
+            # needs a new identity, never a second index of all siblings.
+            pause = dict(items=[self._view['items'][index]], guard=self._guard)
+            selected = ContinueOrigin(self._route, pause, 0)
         else:
             selected = self._choices.select(index, requested=True)
             if selected is None or selected._page != self._origin._page:

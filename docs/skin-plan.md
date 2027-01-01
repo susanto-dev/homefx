@@ -839,7 +839,7 @@ from episode two to one and cancelling without leaving the result.
 
 [Home details](../tests/test_skin_rich_home.py) format the selected
 overview, rating and votes on Select. In a 100-pin fixture with 100 titles
-per list, Down, Down, Select and Back used two, zero, two and two local
+per list, Down, Down, Select and Back used two, zero, one and two local
 preview reads respectively. Only Select formatted a description. A saved
 position refresh keeps it while access remains valid.
 

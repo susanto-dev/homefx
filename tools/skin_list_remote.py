@@ -7,6 +7,7 @@ from tools.skin_home import HomeRows
 from tools.skin_list_preview import preview_list
 from tools.skin_playlists import PlaylistError
 from tools.skin_reference import preview_reference
+from tools.skin_row_picker import _correct_range
 from tools.skin_search import _FILTERS
 from tools.skin_unified_search import SearchResults, _Origin
 from tools.skin_view import _plain
@@ -48,13 +49,34 @@ def _label(row):
     return f'{_plain(row.name)} · {_plain(row.creator)} · {visibility}{owner}'
 
 
-def _prompt_index(prompt, verify, labels, focus):
+def _reply(prompt, verify, labels, focus):
     try:
         answer = prompt(labels, focus)
     except Exception:
         answer = None
     verify()
+    return answer
+
+
+def _prompt_index(prompt, verify, labels, focus):
+    answer = _reply(prompt, verify, labels, focus)
     return answer if type(answer) is int and 0 <= answer < len(labels) else None
+
+
+def _pick_slice(prompt, verify, label, focus, start, count):
+    """One correction within the last offered group. Always confirm a replacement."""
+    for attempt in range(2):
+        labels = tuple(label(i) for i in range(start, min(start + 10, count)))
+        slot = focus - start
+        answer = _reply(prompt, verify, labels, slot if 0 <= slot < len(labels) else 0)
+        if type(answer) is int and 0 <= answer < len(labels):
+            return start + answer, labels
+        if attempt:
+            break
+        start = _correct_range(answer, start, count)
+        if start is None:
+            break
+    return None, ()
 
 
 def _title_slot(cards, focus, prompt, verify):
@@ -75,10 +97,7 @@ def _title_slot(cards, focus, prompt, verify):
         # The last singleton was explicitly labelled in the range prompt.
         if start and count == start + 1:
             return start
-    labels = tuple(label(i) for i in range(start, min(start + 10, count)))
-    slot = focus - start
-    answer = _prompt_index(prompt, verify, labels, slot if 0 <= slot < len(labels) else 0)
-    return None if answer is None else start + answer
+    return _pick_slice(prompt, verify, label, focus, start, count)[0]
 
 
 def _pick_page(total, current, prompt, verify, *, compact=False):
@@ -90,6 +109,7 @@ def _pick_page(total, current, prompt, verify, *, compact=False):
     if end <= 1:
         return None
     start = 0
+    base, stop = start, end
     while end - start > 10:
         # Local search can span 500 pages. Keep the existing ten-page
         # grouping for smaller responses and list previews.
@@ -102,11 +122,14 @@ def _pick_page(total, current, prompt, verify, *, compact=False):
             return None
         start += group * step
         end = min(end, start + step)
+        if step == 100:
+            # A correction stays inside this hundred, even for a short tail.
+            base, stop = start, end
     if compact and end == start + 1:
         return end
-    labels = tuple(label(i) for i in range(start, end))
-    index = _prompt_index(prompt, verify, labels, current - start - 1 if start < current <= end else 0)
-    return None if index is None else start + index + 1
+    index, _ = _pick_slice(prompt, verify, lambda i: label(base + i), current - base - 1,
+                           start - base, stop - base)
+    return None if index is None else base + index + 1
 
 
 class _PreviewOrigin(_Origin):
@@ -478,11 +501,10 @@ class ListRemote:
             if group is None:
                 return self._display_headers()
             start = group * 10
-        labels = tuple(_label(row) for row in self._entries[start:start + 10])
-        focus = self._index - start
-        selected = _prompt_index(prompt, verify, labels, focus if 0 <= focus < len(labels) else 0)
+        selected, labels = _pick_slice(prompt, verify, lambda i: _label(self._entries[i]),
+                                       self._index, start, count)
         if selected is not None:
-            self._index = start + selected
+            self._index = selected
             self._labels = labels
         return self._display_headers()
 

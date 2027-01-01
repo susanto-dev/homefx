@@ -150,7 +150,7 @@ def _card_access(home, selection, restart, episode, search_list, home_scope, sna
         stop = restart._revision() if bind_stop else None
         catalogue = rows._snapshot()
         if search_list is None:
-            window, row, index = selection.return_focus(rows)
+            (window, row, index), _ = selection._resolve(rows, focused=True)
             visible = window.rows[row]
             title = Title(*visible.cards[index])
             key, page = visible.list_id, window.page

@@ -6,12 +6,12 @@
 
 ## Owner rulings and next work
 
-When device checks are authorized, compare the following against the
-offline measurements. Count remote presses separately from dialog
-replies, and source requests separately from local work.
+Once authorized, compare device and offline results. Separate presses
+from dialog replies and source requests from local work.
 
 | Area | Remaining check |
 |---|---|
+| S01, S06 | Check [range corrections](remote-journeys.md#correct-a-range-without-reopening-search) with a remote, including Back and a short final page. |
 | S04, S07 | Verify [Home handoff and episode selection](remote-journeys.md#check-one-home-title) with four visible rows. Time exact episode entry and range correction through Stop and return. |
 | S03, S06 | Compare [large lists](remote-journeys.md#revisit-large-lists) on Kodi with five and 100 pins. Check focus after filter switches and withdrawal during Search return. |
 | P03, P04 | Check [source correction](remote-journeys.md#correct-a-saved-video-source-choice) and [track correction](subtitle-feasibility.md#correct-a-subtitle-range) with a physical remote. Verify that range labels and Back remain clear. |
@@ -41,9 +41,9 @@ replies, and source requests separately from local work.
 | B07, S01, S06 | Measure [My List](remote-journeys.md#preview-a-title-on-my-list) text fit and [strip scrolling](remote-journeys.md#slide-a-strip-of-posters) on the target device. Verify [Find and Back](remote-journeys.md#find-a-title-inside-an-explicit-trakt-result) with the remote keyboard. |
 | S01, S03 | Compare [named row selection and swaps](remote-journeys.md) with direct page entry including keyboard time on a remote. |
 | P03, P06, S07 | Check [Next from a preview](remote-journeys.md#confirm-next-from-the-open-list) and a [subtitle pause before the first sample](remote-journeys.md#pause-before-the-first-timer-sample) on device. |
-| B03, B04 | Count presses to [choose an aired episode](progress.md#choose-an-aired-episode-by-number) and check folder order after Back. |
-| B07, S07 | Verify [progress in the open list](progress.md#check-progress-in-the-open-list) on a shared title without repeating the list picker. |
-| B07, S07 | Check [Search to a saved Video folder and Back](progress.md#visit-a-saved-video-folder-from-search) with the remote. Verify page, filter and focus after a second-page visit. |
+| B03, B04 | Count presses to [choose an aired episode](remote-journeys.md#choose-an-aired-episode-by-number) and check folder order after Back. |
+| B07, S07 | Verify [progress in the open list](remote-journeys.md#check-progress-in-the-open-list) on a shared title without repeating the list picker. |
+| B07, S07 | Check [Search to a saved Video folder and Back](remote-journeys.md#visit-a-saved-video-folder-from-search) with the remote. Verify page, filter and focus after a second-page visit. |
 | B04, B07 | Compare [repeated Find and season selection](progress.md#move-through-long-lists-and-seasons) with the first distant lookup on device. Include rendering time. |
 | B04, S01 | Compare the [Home estimate](progress-workloads.md#estimate-the-first-home-window-in-display) with the rendered screen. Check [saved progress](progress-workloads.md#recheck-saved-progress-on-home-and-search) on large lists and [return messages](progress-workloads.md#explain-a-failed-video-return) after an interrupted refresh. |
 | B07, S07 | Compare [Back from Trakt](progress-workloads.md#return-from-explicit-trakt-search) on a deep result and [saved resume](progress-workloads.md#resume-from-a-saved-result) after restart. |
@@ -92,7 +92,7 @@ confirmation and return. A [host link](playback-plan.md#supplied-host-link-from-
 requires a one-use action. A lost reply blocks resubmission across restart.
 P05 connects [resume](progress.md#seek-and-restart-evidence) to
 [continuous viewing and Next](progress.md#from-a-recording-to-next)
-offline. Verify landing and callback attribution on TV.
+offline. On TV, verify [failed seeks](remote-journeys.md#resume-after-a-manual-seek), callback ownership and Continue focus.
 P03 rejects swapped readers and late samples on Video. Home also checks
 [terminal events at dispatch](../tests/test_skin_discovery.py).
 [Supplied media](../tests/test_direct_media.py) and Cloud reject a

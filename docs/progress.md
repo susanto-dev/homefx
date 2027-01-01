@@ -212,6 +212,12 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Manual seek recovery](remote-journeys.md#resume-after-a-manual-seek)
+blocks a stale pause and a false Resume confirmation after a timer failure.
+Opening details and saved progress on a four-row Home screen takes two
+previews instead of eight. P03 and P05 still need Kodi callback timing
+and independent position evidence. The 34–62 hour critical path holds.
+
 [Video handoff](remote-journeys.md#check-one-home-title) cut preview reads from 120 to 30.
 [Large lists](remote-journeys.md#revisit-large-lists) saved six Search scans offline.
 [Trakt lookup](remote-journeys.md#measure-one-search-lookup) kept 14 checks and saved five builds.
@@ -250,39 +256,14 @@ owner choices in [decisions](decisions.md).
   survived subtitle changes during a verified pause. Device checks still
   need callback identity, episode freshness and focus.
 
-### Check progress in the open list
-
-[Checking progress in a Search preview](../tests/test_skin_preview_progress.py)
-saved two replies and one membership scan across 100 lists sharing a movie.
-Both paths read Video once and showed 2:07. Median CPU fell from 13.50 to
-11.46 ms over 21 alternating trials after two warmups. Reading [one header](../tests/test_skin_progress_headers.py)
-still catches withdrawals elsewhere in the layout.
-
-Page two resume used four Video reads.
-Stop restored Find. Back reached the header and Search card.
-Series still require an episode choice.
-
-### Choose an aired episode by number
-
-The [500-episode Video season](../tests/test_widget_episode_picker.py)
-reached S1E500 in three menus (5, 10 and 10 rows), or 25 Down and Select
-presses from the first slots. Back cancelled the final choice. Reopening
-the stop after cache clearing used seven synthetic reads. Checking S1E3’s
-143-second position needed no more reads and retained S1E500 and parent focus.
-
-### Visit a saved Video folder from Search
-
-From a [Search preview](../tests/test_skin_search_folder.py), finding movie
-22 on page two made no Video request. Opening the same pin read one saved
-list. Back restored Movies, Find, the header and original result without
-another search. Hidden or same-name substitutes failed.
-
-With 100 visible pins and a preloaded 2,000-title mixed Video list,
-visiting page 100 from Search took 5.48 ms median CPU and peaked at
-135,713 traced bytes. Home rose from 6.09 to 6.28 ms while peak memory
-fell from 234,945 to 135,025 bytes. These synthetic measurements used
-31 interleaved trials after two warmups and five separate memory trials,
-excluding selection setup.
+- [Large Search jumps](remote-journeys.md#reuse-the-result-order-after-a-large-jump)
+  cut three scans to one at a cost of about 79 KB between Jump and Find.
+- [Correct a range](remote-journeys.md#correct-a-range-without-reopening-search)
+  reached page 500 with four replies instead of six.
+- [Open-list progress](remote-journeys.md#check-progress-in-the-open-list)
+  saved one membership scan. [Saved folders](remote-journeys.md#visit-a-saved-video-folder-from-search)
+  retained Find on Back. [Episode 500](remote-journeys.md#choose-an-aired-episode-by-number)
+  survived a cache clear.
 
 ### Move through long lists and seasons
 

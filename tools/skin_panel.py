@@ -23,7 +23,7 @@ def details_panel(rows, selection, snapshot=None):
         return DetailsPanel('unavailable')
     try:
         request = _request(snapshot)
-        (window, row, index), info = selection._resolve(rows, include_info=True)
+        (window, row, index), info = selection._resolve(rows, include_info=True, focused=True)
         if _request(snapshot) != request:
             return DetailsPanel('unavailable')
         title = Title(*window.rows[row].cards[index])
