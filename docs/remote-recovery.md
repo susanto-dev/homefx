@@ -200,6 +200,57 @@ dialog replies either way. Keeping the local result cut group reads from
 four to three and scripted reader time from 104 to 100 ms. Only a recording
 player and synthetic readers were used.
 
+## Correct a filtered pin before moving it
+
+In [Settings order](../tests/test_skin_order_reselect.py), show visible
+pins, filter by creator and go to page five of 49 matches. Pick pin 98
+and immediately choose Another. The same page returns, so you can pick
+84 and move it first without retyping. After navigating to a destination,
+moving a pin or using Undo, Another keeps the newer position instead.
+
+| Across 100 pins, one hidden | Repeat the filter and page | Return directly |
+|---|---:|---:|
+| Replies through Apply | 10 | 8 |
+| Profile checks | 14 | 12 |
+| Header reads | 2 | 2 |
+| Title previews | 0 | 0 |
+
+Both routes kept the hidden pin in place. Only Save persisted the change.
+Withdrawing the hidden pin during Another prevented redisplay. On TV,
+check the restored page, cancellation and focus after Save.
+
+## Stop reading after a changed Resume choice
+
+On [saved Video restart](../tests/test_widget_restart_changed_view.py),
+the viewer chooses Resume or Start over for one edition and one set of
+progress observations. Stop as soon as either changes. A later read cannot
+restore the earlier consent.
+
+| Change | Synthetic activity reads | Saved stop reads |
+|---|---:|---:|
+| Edition during Start over | 3 → 2 | 3 → 2 |
+| Corrected pause after the prompt | 3 → 3 | 3 → 2 |
+| Duration before checking the landing | 5 → 4 | 5 → 4 |
+| Older completion before the landing | 5 → 5 | 5 → 4 |
+
+Reopening after the correction allows a fresh choice. The recording
+fixture landed at 900 seconds after three media checks, six activity
+reads and six saved stop reads. A failed landing cannot be retried.
+
+## Leave a source menu before recording
+
+In the [discovery rehearsal](../tests/test_source_discovery_selection.py),
+close the original view while choosing a local file or supplied direct
+link. Reopening the view cannot revive the reply. Start a fresh search
+and choose explicitly. Neither cancellation nor a failed view check
+starts an external search.
+
+With ordinary recording players, withdrawing the view at each of five
+ownership checks before recording cancelled both routes. Closing the
+menu after entry to the recorder left the new callbacks intact. Saved
+Video still checks the row inside its own recorder. A provider choice
+keeps its separate confirmation.
+
 ## Recheck a saved Search match
 
 A [local Search result](../tests/test_skin_saved_search_window.py) on
