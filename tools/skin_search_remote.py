@@ -286,9 +286,13 @@ class SearchRemote:
             else:
                 parked = self._local_find
                 self._local_find = None
-                if (state == 'card' and self._state == 'search_trakt' and parked is not None
-                        and parked[:3] == (remaining, page.page, index)):
-                    find = parked[3]
+                if state == 'card' and self._state == 'search_trakt' and parked is not None:
+                    if parked[:3] == (remaining, page.page, index):
+                        find = parked[3]
+                    elif parked[3].last is None:
+                        # Expire the query and offsets, but a withdrawal
+                        # cannot turn a miss into a selectable title.
+                        find = _ResponseFind('')
         self._return_list = None
         self._find = find
         self._page, self._state, self._index = page, state, index

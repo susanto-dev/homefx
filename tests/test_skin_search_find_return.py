@@ -73,6 +73,19 @@ class LocalFindReturnTests(TestCase):
         self.assertEqual(remote.press('up'), miss)
         self.assertEqual(remote.press('select'), miss)
 
+    def test_withdrawal_drops_offsets_but_cannot_authorize_a_miss(self):
+        remote = self.remote
+        remote.press('up')
+        miss = remote.find_title('absent')
+        remote.press('down')
+        remote.search_trakt(read=self.read, cancelled=lambda: False)
+        self.catalogue.revoke(2)
+        remote.press('back')
+        self.assertEqual(remote.press('up'), miss)
+        self.assertEqual(remote.press('select'), miss)
+        self.assertEqual(remote.find_next(), SearchView('invalid'))
+        self.assertEqual(remote.find_title('Bay'), self.first)
+
     def test_edit_and_profile_loss_discard_saved_find(self):
         remote = self.remote
         remote.edit(402, 'Night')
