@@ -5,6 +5,29 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Retry from a distant Search result
+
+In a [10,000-film catalogue](../tests/test_skin_search_retry_page.py),
+choose Search Trakt on page 500. A duplicate response leaves the action
+focused and reports unavailability. A new local selection token reuses
+the verified page. This took zero catalogue scans instead of two,
+11 profile checks instead of 13 and one explicit lookup. A withdrawal
+during validation discards the selection. The next lookup requires
+another request from the viewer.
+
+In [saved Video](../tests/test_widget_page_finish.py), enable
+`finish_on_page=True` with compact early source choices. Finish checking
+can then continue from a numbered page, even after correcting the range.
+Reaching the last of 40 sources took three group reads instead of four.
+Back and re-entry repeated the local read. Losing authorization at Finish
+prevented the remaining reads. A source still needs explicit selection.
+
+[Independent Resume](../tests/test_skin_resume_episode_identity.py)
+checks the selected episode after source choice. Replacing the episode
+at S2E3 used to offer and accept a 40-minute position from the old one.
+The replacement now stops before any of the three private reads or the
+prompt. Stop returns to the same Search card without another lookup.
+
 ## Follow adjacent Find results
 
 With a stable synthetic palette and `reuse_adjacent=True`, [Find Next

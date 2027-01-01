@@ -6,7 +6,7 @@
 
 ## Owner rulings and next work
 
-After approval, compare TV and offline controls.
+Compare on TV after approval.
 
 | Area | Remaining check |
 |---|---|
@@ -18,7 +18,7 @@ After approval, compare TV and offline controls.
 | S04, S07 | With four rows, time [Home handoff](remote-journeys.md#check-one-home-title), episode entry and range correction through Stop and return. |
 | S03, S06 | Time [Display](remote-journeys.md#review-100-pins) and [rapid edits](remote-journeys.md#type-between-screen-updates) with 5 and 100 pins. Check [focus and withdrawal](remote-journeys.md#revisit-large-lists). |
 | P03, P04 | Check [source](remote-journeys.md#correct-a-saved-video-source-choice) and [track](subtitle-feasibility.md#correct-a-subtitle-range) range labels, corrections and Back on TV. |
-| S04, S06 | Time [lookup to display](remote-journeys.md#measure-one-search-lookup) and cancellation. |
+| S04, S06 | Time [lookup](remote-journeys.md#measure-one-search-lookup), [retry](remote-journeys.md#retry-from-a-distant-search-result) and cancellation. |
 | S01, S04 | Time [Find reversals](remote-journeys.md#return-to-the-previous-match) after Stop. |
 | S03 | Check [Apply after a miss](remote-journeys.md#correct-home-settings), Undo and Keep. Check focus, previews and isolation after Save and restart. |
 | P06, S07 | Check [named Next](remote-journeys.md#confirm-a-named-successor) and [its file picker](remote-journeys.md#correct-the-next-episode-file) for long titles, Back to the exact saved list and a corrected name during source choice. |

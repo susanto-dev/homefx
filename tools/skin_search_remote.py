@@ -234,17 +234,21 @@ class SearchRemote:
             return replace(local, state='unavailable')
         if fixture is None:
             return replace(local, state='unavailable')
+        projection = self._typing._projection
         try:
             return self._navigate('select', fixture)
         except PlaylistError as error:
             if error.args != ('invalid_fixture',):
                 raise
-            # A malformed fixture retires the typing session. Reopen the
-            # original local page and verify the focused title before retry.
-            self._typing.edit(local.control, local.query)
-            page = self._typing.flush()
-            if local.page != 1:
-                page = self._typing.local_page(local.page)
+            # The failed lookup retired the typing session. Only a fresh
+            # origin may reuse its private page. Within this revision the
+            # catalogue can only shrink, including during validation.
+            count, original = projection
+            original._origin.check(self._rows)
+            remaining = self._rows._read(lambda source: source._checked_remaining())
+            if remaining != count:
+                raise PlaylistError('selection_lost') from None
+            page = self._typing._publish_local(original, count)
             return replace(self._local_return(page), state='unavailable')
 
     def _turn(self, action, *args):

@@ -82,6 +82,7 @@ class SkinSource:
         self._return = None
         self._episode = None
         self._saved_guard = None
+        self._landing_episode_guard = None
         self._timer = None
         self._resume_media = None
         self._landed = self._saved_stop = False

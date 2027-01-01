@@ -204,6 +204,8 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Retry](remote-journeys.md#retry-from-a-distant-search-result) saved two scans.
+
 [Find](remote-journeys.md#resume-find-after-search-trakt) avoided retyping
 and [saved 40 reads](remote-journeys.md#follow-adjacent-find-results).
 [Pin review](remote-journeys.md#remove-a-page-of-pins) saved nine replies.
@@ -212,7 +214,7 @@ and [saved 40 reads](remote-journeys.md#follow-adjacent-find-results).
 and blocked two ineligible rows after Stop.
 
 [List return and corrections](remote-journeys.md#revisit-a-matching-list)
-saved 12 replies and three reads, blocking five stale actions.
+saved 12 replies and three reads.
 
 [Apply after a miss](remote-journeys.md#correct-home-settings) saved two
 replies. Missing tracks blocked late Resume.
@@ -220,11 +222,10 @@ replies. Missing tracks blocked late Resume.
 [Paired edits](remote-journeys.md#type-between-screen-updates) cut
 Search scans from seven to two with 14 probes.
 
-[Saved Search pins](remote-journeys.md#retain-a-saved-choice) survive
-redraws. Resume rechecks access. My List skips repeat page reads.
+[Saved Search pins](remote-journeys.md#retain-a-saved-choice) survive redraws.
 
 [Holding Right](remote-journeys.md#stop-at-the-last-home-card) saved
-30 previews. Search Next built one panel instead of seven.
+30 previews. Search Next built one panel.
 
 [Up from filters](remote-journeys.md#leave-search-with-up) reaches Search
 in one press. Scrubbing interrupts the old position.
