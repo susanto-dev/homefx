@@ -14,7 +14,7 @@ replies, and source requests separately from local work.
 |---|---|
 | P03, P04 | Check [source correction](remote-journeys.md#correct-a-saved-video-source-choice) and [track correction](subtitle-feasibility.md#correct-a-subtitle-range) with a physical remote. Verify that range labels and Back remain clear. |
 | S03 | Verify [Undo and Keep](remote-journeys.md#correct-home-settings) on a remote. Check focus, preview counts and isolation after Save and restart with 100 pins. |
-| P06, S07 | Check [named Next](remote-journeys.md#confirm-a-named-successor) for long titles, Back to the exact saved list and a corrected name during source choice. |
+| P06, S07 | Check [named Next](remote-journeys.md#confirm-a-named-successor) and [its file picker](remote-journeys.md#correct-the-next-episode-file) for long titles, Back to the exact saved list and a corrected name during source choice. |
 | P04 | Check [filtered tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu) on Kodi, including code entry time, duplicate languages and the actual selected stream after a pause. |
 | S07, P04 | Verify [details and subtitle return](remote-journeys.md#return-from-a-named-episode) on device. Confirm the displayed language, timing, pause state and both Search positions. |
 | S01, S04, S07 | Verify [poster focus](remote-journeys.md#move-focus-across-posters) during rapid and settled moves. Check [episode names](remote-journeys.md#check-a-name-before-choosing-an-episode), missing titles and Back in Video and the skin on TV. |

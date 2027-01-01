@@ -143,8 +143,12 @@ class WidgetCompletion:
             self._binding = self._attached = None
             source._lock.release()
 
-    def choose_next(self, callbacks, origin, *, requested, local, picker):
-        """Spend one approval on the exact successor, even on Back or an error."""
+    def choose_next(self, callbacks, origin, *, requested, local, picker, compact=False):
+        """Spend one approval on the exact successor, even on Back or an error.
+
+        With compact=True use the same numbered local menus as discover.
+        Changing range stays within this approval and never opens discovery again.
+        """
         if requested is not True:
             return 'ignored'
         source = self._source
@@ -157,7 +161,7 @@ class WidgetCompletion:
             binding, previous, following = approved
             if (source._return is not binding or callbacks is not binding[0]
                     or callbacks is not source.local_callbacks or previous is not self._session.current
-                    or not callable(local) or not callable(picker)):
+                    or not callable(local) or not callable(picker) or type(compact) is not bool):
                 return 'stale'
             if not source._recording_guard(source._menu, callbacks, previous, source._local)():
                 return 'stale'
@@ -205,11 +209,18 @@ class WidgetCompletion:
                 answer = picker(labels, unknown, can_search)
                 return answer if self._exclusive() is True else -1
 
+            def compact_pick(menu):
+                # The compact menu checks grants around next_guard, including
+                # exclusive ownership. Do not pump another probe between the
+                # viewer's reply and the first check of the original files.
+                return picker(menu) if menu.choices and not menu.unknown else -1
+
             def finish():
                 return following.matches(origin, policy=policy, exclusive=self._exclusive)
 
             return source._discover(origin, requested=True, local=read, supplied=None, cloud=None,
-                                    picker=pick, scope='local', next_guard=current, next_finish=finish)
+                                    picker=compact_pick if compact else pick, scope='local',
+                                    next_guard=current, next_finish=finish, compact=compact)
         except Exception:
             return 'unavailable'
         finally:

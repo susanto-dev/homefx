@@ -555,3 +555,13 @@ and cloud checks as pending. Finish checking read only those groups and
 reported the original 3 ms first match and 100 ms total. A failed local
 read stayed unknown and did not appear in the pending group list.
 These values test timing arithmetic, not provider speed.
+
+## Correct the Next episode file
+
+After confirming Next, use the [compact local picker](../tests/test_widget_next_compact.py)
+to change ranges without spending a second approval. In a 20-file fixture,
+choosing the first range, correcting to the second and selecting file 20
+used one local reader call. The final series check ran once. Stop returned
+focus to the successor. Back consumed the approval without that final read
+or another dispatch. A replacement file matching the previous episode
+blocked the corrected page. No range choice starts playback.

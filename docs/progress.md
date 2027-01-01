@@ -175,7 +175,7 @@ owner choices in [decisions](decisions.md).
 | P03 Native callbacks | 65% | 6–9 | P01, B01 | P02, P04 | **Offline** · [Tagged manual seeks](#seek-and-restart-evidence) and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
 | P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · [Show and hide subtitles](subtitle-feasibility.md#offline-manual-controls), seek and stop on the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
 | P05 Resume and reporting | 70% | 4–7 | P04, B06 | P06 | **Offline** · [Confirmed completion across tabs](#completion-from-search-to-home) and independent timer evidence | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
-| P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · [Named Next](remote-journeys.md#confirm-a-named-successor), series and method checked through dispatch | Check verified completion, seek-only stop, cancellation and failure before Next. |
+| P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · [Named Next](remote-journeys.md#confirm-a-named-successor), [compact local choice](remote-journeys.md#correct-the-next-episode-file) and dispatch checks | Check verified completion, seek-only stop, cancellation and failure before Next. |
 
 ## Distribution, quality and governance
 
