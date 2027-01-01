@@ -212,6 +212,10 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Saved choices](remote-journeys.md#retain-a-saved-choice) survive Search
+redraws. Video rechecks list access before Resume. Holding Right at the
+end of My List avoids repeated preview reads.
+
 [Holding Right](remote-journeys.md#stop-at-the-last-home-card) saved
 30 previews. Confirmed Search Next built one panel instead of seven.
 
@@ -226,11 +230,9 @@ Faster Video checks cost one reference per episode.
 use one scan for ten switches, 20% less peak memory on a dense Jump
 and 50 fewer identity builds on return.
 
-[Manual seek recovery](remote-journeys.md#resume-after-a-manual-seek)
-blocks a stale pause and a false Resume confirmation after a timer failure.
-Opening details and saved progress on a four-row Home screen takes two
-previews instead of eight. P03 and P05 still need Kodi callback timing
-and independent position evidence. The 34–62 hour critical path holds.
+[Seek recovery](remote-journeys.md#resume-after-a-manual-seek) rejects
+stale pauses and Resume after timer failure. Four-row details needed
+two previews instead of eight. Kodi timing and position checks remain.
 
 [Video handoff](remote-journeys.md#check-one-home-title) cut preview reads from 120 to 30.
 [Large lists](remote-journeys.md#revisit-large-lists) saved six Search scans offline.

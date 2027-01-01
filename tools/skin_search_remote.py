@@ -522,7 +522,9 @@ class SearchRemote:
         if self._details is not None:
             if key == 'back':
                 return self._restore(self._details.return_focus(self._rows))
-            return self._display_details()
+            # A key on the same details is not a new episode or pin
+            # choice. Redraw without disclosing old progress.
+            return self._display_details(keep_pin=True)
         if key == 'back':
             if page.source == 'trakt':
                 return self._local_return(self._typing.back())
@@ -699,11 +701,13 @@ class SearchRemote:
         read = self._episode._read if self._episode is not None else None
         return read._chosen if type(read) is _SavedNext else None
 
-    def _display_details(self):
+    def _display_details(self, *, keep_pin=False):
+        chosen = self._saved_pin if keep_pin else self._successor_pin()
         panel = search_panel(self._rows, self._details, episode=self._episode)
-        if panel.state == 'unavailable':
+        if panel.state == 'unavailable' or chosen is not None and (
+                not chosen.current(chosen.home) or not self._rows._snapshot()._retains(chosen.list_id)):
             raise PlaylistError('selection_lost')
-        self._saved_pin = self._successor_pin()
+        self._saved_pin = chosen
         self._panel = panel
         self._shows_episode = self._episode is not None
         return SearchView('details', control=self._page.control, panel=panel)
@@ -721,7 +725,8 @@ class SearchRemote:
         """Explicitly refresh the current details from independently authorized fixtures.
 
         Set use_preview=True to request the exact list already open in
-        local Search. Never select another pin or open a picker on a miss.
+        local Search. With no new selection, recheck the pin already
+        chosen in these details. Never fall back to another pin on a miss.
         """
         if self.busy:
             return SearchView('busy')
@@ -739,6 +744,8 @@ class SearchRemote:
 
         def refresh():
             bound = self._successor_pin()
+            if bound is None and not use_preview and pin_prompt is None and list_id is None:
+                bound = self._saved_pin
             chosen = bound
             key = list_id
             if bound is not None and not bound.current(home):

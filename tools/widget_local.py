@@ -474,6 +474,7 @@ class WidgetLocal:
         if selection._attempt_id != 1 or selection._resume_source is not None:
             return stale
         account = dispatch.resume_account
+        origin = session._origin
         episode_id = session._episode_id
         fixture = selection._selected._fixture
         menu = self._menu
@@ -488,7 +489,8 @@ class WidgetLocal:
             return (revision is not None and self._owned() and self._menu is menu
                     and menu.local_adapter is tagged and tagged._adapter is adapter and menu._local is session
                     and type(menu._resume_account) is str and menu._resume_account == account
-                    and session._episode_id == episode_id and selection._identity == identity
+                    and session._origin is origin and session._episode_id == episode_id
+                    and selection._identity == identity
                     and selection._selected._fixture == fixture and selection._check_recording())
 
         def unchanged():
@@ -539,10 +541,13 @@ class WidgetLocal:
 
         def verify(visible):
             # The checkpoint read can wait on another recorder. Recheck
-            # ownership before consulting the independent snapshot last.
+            # ownership before consulting independent activity. That read
+            # can lose the saved row. Finish with the passive library guard
+            # and original profile/revision, without another interactive poll.
             try:
                 return (observation is not None and checkpoint() == observation
-                        and visible() and media() == view and unchanged())
+                        and visible() and media() == view and bound()
+                        and origin._library_current() and unchanged())
             except Exception:
                 return False
 

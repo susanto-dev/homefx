@@ -5,6 +5,31 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Retain a saved choice
+
+On My List, open Movies and find the last of 2,000 titles. Press Right
+ten times on page 100. Compared with `208d91c`, the same card and Find
+state now need zero preview reads instead of ten. The row header still
+gets two profile probes per press. Median host CPU for 100 repeated
+presses fell from 6.44 to 2.02 ms over 21 runs after two warmups.
+Only the current preview can stage a pin. The title picker uses verified
+captions even if the displayed copy changes. Repeat with a public reference
+and withdraw a list during the last profile probe in local Search.
+
+Choose a saved pin for S1E2, then use the direction keys and Select
+on the same details. The plain redraw clears private progress text.
+Cancel a source choice, explicitly choose again and check that the
+recording still offers Resume at 127 seconds. Stop and return to the
+same result. For a movie shared by 100 pins, refresh saved details after
+moving Right. The initial two picker replies and one membership scan
+suffice for both views. A new layout invalidates the old choice.
+
+In saved Video, withdraw the list on the last activity comparison before
+the prompt, after consent or while verifying the landing. The first case
+must suppress the prompt, the second must withhold the 40-second offset
+and the third must reject the matching landing. The previous checkpoint
+must survive all three. Repeat on Kodi when authorized.
+
 ## Stop at the last Home card
 
 Pin 100 synthetic rows of 20 mixed titles. Move to the last card of the

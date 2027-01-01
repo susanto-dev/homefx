@@ -113,6 +113,14 @@ class ContinueOrigin:
         except Exception:  # noqa: BLE001 - never expose private view or guard details
             raise ValueError('invalid_continue_origin') from None
         self._source, self._item, self._guard = source_ref, item, guard
+        self._library_guard = guard
+
+    def _library_current(self):
+        """Validate the original feed without invoking an interactive view."""
+        try:
+            return self._guard is not None and self._library_guard() is None
+        except Exception:
+            return False
 
     @property
     def identity(self):

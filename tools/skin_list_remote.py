@@ -198,7 +198,7 @@ class ListRemote:
 
     def _clear_preview(self):
         self._current = self._selected = None
-        self._preview = self._display = self._focused_view = None
+        self._preview = self._cards = self._display = self._focused_view = None
         self._focus = None
         self._reset_find()
 
@@ -278,7 +278,7 @@ class ListRemote:
             if preview is not self._preview or not self._has_header(row):
                 raise PlaylistError('selection_lost')
 
-        slot = _title_slot(self._display.cards, self._focus or 0, prompt, verify)
+        slot = _title_slot(self._cards, self._focus or 0, prompt, verify)
         if slot is None:
             return False
         self._focus = slot
@@ -351,7 +351,7 @@ class ListRemote:
                     return ListView('invalid')
                 return self._filter_preview(control)
             if key == 'pick_title':
-                if (self._preview_only or self._display is None or not self._display.cards
+                if (self._preview_only or self._display is None or not self._cards
                         or not callable(prompt)):
                     return ListView('invalid')
                 if not self._rows._dialog_lock.acquire(blocking=False):
@@ -586,6 +586,13 @@ class ListRemote:
         else:
             step = {'left': -1, 'right': 1}.get(key, 0)
             page = max(1, min(self._page + step, (count + 19) // 20))
+        if page == self._page and self._preview is not None:
+            # One immutable row within the same revision. A held arrow
+            # must still notice withdrawal, but need not reopen its page.
+            if not self._has_header(row):
+                raise PlaylistError('selection_lost')
+            self._display = None
+            return self._preview_view()
         if page != self._page:
             self._focus = None
             self._reset_find()
@@ -606,13 +613,19 @@ class ListRemote:
         return result.cards
 
     def _show_preview(self, result, page):
-        cards = self._preview_cards(result)
+        self._cards = self._preview_cards(result)
         self._page = page
         self._preview = result
-        self._display = PreviewPage(result.header, self._entries[self._index].owned, cards)
+        self._display = None
         return self._preview_view()
 
     def _preview_view(self):
+        # Keep the original immutable tuple for prompts, independent of
+        # the caller's display. Retire a replaced display before reuse.
+        owned = self._entries[self._index].owned
+        if (self._display is None or self._display.cards is not self._cards
+                or self._display.header is not self._preview.header or self._display.owned is not owned):
+            self._display = PreviewPage(self._preview.header, owned, self._cards)
         view = ListView('preview', self._control, focus=self._focus, preview=self._display,
                         page=self._page, matched=self._matched)
         focused = self._focus is not None and self._matched is not False
@@ -648,7 +661,7 @@ class ListRemote:
 
         self._busy = True
         try:
-            return artwork(self._preview_cards(self._preview), self._focus, read, cancelled, current,
+            return artwork(self._cards, self._focus, read, cancelled, current,
                            viewport=viewport, featured=featured)
         finally:
             self._busy = False
