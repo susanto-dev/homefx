@@ -115,11 +115,10 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
         if type(answer) is str and answer == 'cancel':
             result = ('cancelled', None)
             return False
-        if not active() or load() != snapshot:
-            return False
-        if type(answer) is str and answer == 'beginning':
-            result = ('beginning', None)
-        else:
+        # A withdrawn prompt or unusable reply spends the offer. Do not
+        # reopen private progress unless the viewer chose a valid action.
+        beginning = type(answer) is str and answer == 'beginning'
+        if not beginning:
             if review:
                 if (type(answer) is not tuple or len(answer) != 2
                         or type(answer[0]) is not str or answer[0] != 'confirm'):
@@ -127,7 +126,9 @@ def _prompt_resume(session, selection, *, account, as_of, read, prompt, recordin
                 answer = answer[1]
             if type(answer) is not int or not 0 <= answer < len(choice.options):
                 return False
-            result = ('resume', choice.options[answer][1])
+        if not active() or load() != snapshot:
+            return False
+        result = ('beginning', None) if beginning else ('resume', choice.options[answer][1])
         confirmed = snapshot
         return True
 
