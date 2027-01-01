@@ -265,15 +265,14 @@ class RecordingAdapter:
             # A late poll cannot revise the last observation before the stop.
             return EventResult.STALE
         selection = dispatch.selection
-        marker = selection._pending_seek
-        if seek is True and (marker is None or marker.delivered):
+        if seek is True:
             # An explicit scrub without a notification still interrupts the
             # previous position and any Resume choice, even if the timer
             # cannot run. Never acknowledge a queued callback on its behalf.
-            deliver = dispatch.callbacks._capture_seek()
+            deliver = dispatch.callbacks._capture_seek(hint=True)
             if deliver() != EventResult.ACCEPTED:
                 return EventResult.STALE
-            marker = selection._pending_seek
+        marker = selection._pending_seek
         if type(seek) is not bool or at_ns is not None and not _integer(at_ns):
             dispatch.coverage.eligible = False
             return EventResult.INVALID
@@ -573,10 +572,10 @@ class RecordingAdapter:
             return 'uncertain' if issued else 'stale'
         return outcome
 
-    def return_index(self, source_ref, result, *, origins=()):
+    def return_index(self, source_ref, result, *, origins=(), _continue_folder=False):
         """Consume the saved return only after delivery of this tag's terminal event."""
         dispatch = self._resolve(origins)
         if dispatch is None or not dispatch.callbacks.terminal_accepted or not self._attached(dispatch):
             return None
-        index = self.session.return_index(dispatch.selection, source_ref, result)
-        return index if index is not None and self._attached(dispatch) else None
+        target = self.session.return_index(dispatch.selection, source_ref, result, _continue_folder=_continue_folder)
+        return target if target is not None and self._attached(dispatch) else None

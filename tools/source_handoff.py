@@ -140,8 +140,17 @@ class _TaggedLocal:
             self._reservation.release()
 
     def sample(self, *, origins=(), at_ns=None, seek=False):
-        return self._run(EventResult.BUSY, EventResult.STALE, self._adapter.sample,
-                         origins=origins, at_ns=at_ns, seek=seek)
+        result = self._run(None, EventResult.STALE, self._adapter.sample,
+                           origins=origins, at_ns=at_ns, seek=seek)
+        if result is not None:
+            return result
+        # The dialog owns the timer, but a scrub still interrupts Resume
+        # and the previous position. Deliver only the interruption, no poll.
+        if seek is True and self._active:
+            dispatch = self._adapter._resolve(origins)
+            if dispatch is not None:
+                dispatch.callbacks._capture_seek(hint=True)()
+        return EventResult.BUSY
 
     def resume(self, **kwargs):
         return self._run(('busy', None), ('stale', None), self._adapter.resume, **kwargs)

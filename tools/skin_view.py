@@ -19,9 +19,29 @@ class PlaylistView:
     control: int | None = None
 
 
+_ESCAPES = str.maketrans({'[': '(', ']': ')', '$': '＄'})
+
+
 def _plain(value):
     # Avoid Kodi formatting and info-label syntax in user-provided names.
-    return value.translate(str.maketrans({'[': '(', ']': ')', '$': '＄'}))
+    return value.translate(_ESCAPES)
+
+
+def _pin_label(row):
+    return f"{_plain(row.name)} · {_plain(row.creator)} · {'Private' if row.private else 'Public'}"
+
+
+def _pin_labels(pins):
+    """Format each needed Settings label once within one guarded dialog."""
+    headers = {row.id: row for row, _ in pins}
+    labels = {}
+
+    def label(key):
+        if key not in labels:
+            labels[key] = _pin_label(headers[key])
+        return labels[key]
+
+    return label
 
 
 def playlist_view(rows, control, *, query='', previous=None):

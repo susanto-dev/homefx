@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from tools.skin_playlists import PlaylistError, _identifier
 from tools.skin_restart import SavedHome
-from tools.skin_view import _pin_page, _plain
+from tools.skin_view import _pin_labels, _pin_page, _plain
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -22,24 +22,22 @@ class UnpinPage:
 
 def _choose(rows, pins, marker, prompt):
     source = rows._snapshot()
-    options = tuple(
-        (row.id, f"{_plain(row.name)} · {_plain(row.creator)} · {'Private' if row.private else 'Public'}", visible)
-        for row, visible in pins
-    )
+    label = _pin_labels(pins)
+    options = tuple((row.id, visible) for row, visible in pins)
     chosen = set()
     hidden_only = False
     needle = ''
 
     def filtered():
-        return tuple(item for item in options if (not hidden_only or not item[2])
-                     and needle in item[1].casefold())
+        return tuple(item for item in options if (not hidden_only or not item[1])
+                     and (not needle or needle in label(item[0]).casefold()))
 
     matches = options
     page = 1
     return_to = None
     while True:
         start = (page - 1) * 10
-        items = tuple((key, label, visible, key in chosen) for key, label, visible in matches[start:start + 10])
+        items = tuple((key, label(key), visible, key in chosen) for key, visible in matches[start:start + 10])
         if not source.current() or rows.revision is not marker or not source._retains_all(rows._pins):
             return None
         try:

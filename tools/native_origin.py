@@ -82,6 +82,22 @@ def _unchanged(result, rows):
     return True
 
 
+class _ContinueSnapshot:
+    """The validated order of one refresh, handed directly to a returned folder."""
+
+    __slots__ = ('rows', 'guard')
+
+    def __init__(self, result):
+        self.rows = _rows(result)
+        self.guard = result['guard']
+
+    def __reduce__(self):
+        raise TypeError('private_continue_folder')
+
+    def same(self, result):
+        return result.get('guard') is self.guard and _unchanged(result, self.rows)
+
+
 class ContinueOrigin:
     """Keep private feed references and identity, never the original display position."""
 
@@ -108,14 +124,14 @@ class ContinueOrigin:
         except Exception:  # noqa: BLE001 - expired or unavailable widget
             return False
 
-    def locate(self, source_ref, result, *, final_check=None):
+    def locate(self, source_ref, result, *, final_check=None, _folder=False):
         """Require two valid views. The optional read-only ownership check may run twice."""
         if not _reference(source_ref) or source_ref != self._source:
             return None
         try:
-            rows = _rows(result)
-            index = rows.index(self._item)
-            guard = result['guard']
+            snapshot = _ContinueSnapshot(result)
+            index = snapshot.rows.index(self._item)
+            guard = snapshot.guard
             if guard() is not None or not self.valid():
                 return None
             # An ownership probe can invalidate either view without changing
@@ -126,10 +142,10 @@ class ContinueOrigin:
                 # The view checks can also pump shutdown or a profile switch.
                 # Reject changed rows before a second ownership probe could
                 # undo a reorder. This bounded check cannot lock both stores.
-                if result['guard'] is not guard or not _unchanged(result, rows) or final_check() is not True:
+                if not snapshot.same(result) or final_check() is not True:
                     return None
-            if result['guard'] is guard and _unchanged(result, rows):
-                return index
+            if snapshot.same(result):
+                return (index, snapshot) if _folder else index
         except Exception:  # noqa: BLE001 - missing item, invalid view or failed guard
             return None
         return None

@@ -5,6 +5,80 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Leave Search with Up
+
+In the four-tab model, Up from input or any Search filter returns to
+tab 103 in one press. No additional profile or fixture reads are needed.
+Queued text and any explicit response are discarded. Previously Up stayed
+on the filter. Back from an explicit response still restores the local
+action. Up inside matching lists returns to titles first.
+
+Choose movie 1,999 on page 100 of 2,000 fabricated Trakt results. Request
+a personal local source, stop the recorder and verify the same card.
+Against `fd5b4bf`, formatting only the chosen title during source checks
+reduced title formatting calls from 627 to 87. Median process CPU fell
+from 2.373 to 1.594 ms across 40 alternating pairs after two warmups.
+Both paths made 78 profile probes, one response read and one local read.
+
+In saved Video, scrub during a Resume or subtitle dialog without a
+separate seek callback. The busy poll must leave the timer alone while
+invalidating the old position. Verify on Kodi that the old Resume target
+cannot be confirmed and a new measured stop can still be saved.
+
+## Correct a Search with many pins
+
+Using 100 pins, open each Settings dialog and press Back. Each now
+formats ten labels instead of 100. Next and Previous together bring that
+to 20. A name filter still checks the entire scope. No preview reads
+are needed. Closing the dialog discards the labels. Confirm on Kodi
+that a saved change survives restart and a withdrawn pin disappears.
+
+Median host CPU in microseconds per opening compared with `ab517ec`,
+using 21 alternating pairs of 50 visits after two warmup pairs.
+
+| Dialog | Back before | Back now | Next, Previous, Back before | Now |
+|---|---:|---:|---:|---:|
+| Order | 243.5 | 75.1 | 301.0 | 119.2 |
+| Visibility | 303.9 | 94.2 | 370.3 | 201.5 |
+| Remove pins | 275.5 | 87.8 | 301.7 | 120.2 |
+
+Type “Northern Glass”, erase “Glass” and enter “Light” across 10,000
+local titles. All 24 result pages matched, with 48 profile probes and
+five scans instead of nine. Median CPU fell from 7.545 to 4.030 ms
+over 40 alternating pairs after two warmups. Straight typing still took
+three scans. No previous text is stored and no Trakt request is made.
+
+In Video, choose episode 5,000 from a fabricated season using four
+menus. Retaining one canonical ID reference per row cost about 40 KB
+and reduced median CPU from 253 to 220 ms over 11 alternating pairs
+after two warmups. Every guard still checks the full order and current
+eligibility. Compare memory and actual input latency separately on Kodi.
+
+## Keep the selected title
+
+Compare with the earlier implementation at `7fcbcc8`. These are local
+process CPU medians in milliseconds. They exclude network and rendering.
+
+| Action | Before | After | Checks |
+|---|---:|---:|---|
+| Home, 50 pairs of Movies and All | 24.84 | 4.26 | 100 profile checks per ten switches |
+| Jump, Back at first prompt | 2.531 | 1.566 | 8 profile checks |
+| Jump, confirm | 3.283 | 1.903 | 12 profile checks |
+| Jump, picker then Find and both filters | 5.841 | 4.453 | 18 profile checks |
+| Continue, return to a reordered folder | 2.634 | 2.474 | 1 refresh and 5 guard calls |
+
+- Find movie 999 among 2,000 alternating shows and movies. Over 21 visits
+  after two warmups, the same focused title needs one position scan per
+  visit. Ten switches still read ten previews. Moving focus drops the hint.
+- Match all 10,000 distinct titles in Search. Across 40 alternating pairs
+  after two warmups, each path scans once. Peak traced picker memory fell
+  from 461,766 to 370,262 bytes. Partial matches and aliases still need
+  ordered projection. Verify Back and focus in both cases.
+- Return to 50 pauses already prepared in a new order. Across 21 runs
+  after three warmups, validating the same snapshot through folder creation
+  cut identity builds from 100 to 50. A further reorder, guard replacement
+  or cleared view must withdraw the folder without another refresh.
+
 ## Switch filters on large results
 
 Run `python3 -m tools.benchmark_unified_search` and inspect `filter_cycle`.

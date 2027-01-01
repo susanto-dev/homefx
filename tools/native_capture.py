@@ -158,7 +158,7 @@ class CapturedCallbacks:
             self._closed = True
             return True
 
-    def _capture_seek(self):
+    def _capture_seek(self, *, hint=False):
         # A seek has no measured position. Reserve the next timer pair at
         # capture, even if delivery is delayed or the viewer scrubs again.
         marker = _Seek()
@@ -180,7 +180,10 @@ class CapturedCallbacks:
         with selection._lock:
             # A snapshot's owner probe can capture a seek while holding
             # the observer lock. Record the interruption without polling it.
-            if not eligible():
+            # A polling hint cannot acknowledge or supersede a queued
+            # notification. Check under the same lock as marker replacement.
+            pending = selection._pending_seek
+            if (hint and pending is not None and not pending.delivered) or not eligible():
                 return lambda: EventResult.STALE
             self._seek_captured = True
             selection._resume_closed = True

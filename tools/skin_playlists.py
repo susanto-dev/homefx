@@ -1,5 +1,6 @@
 """Synthetic Trakt playlist discovery for an offline skin rehearsal only."""
 from dataclasses import dataclass
+from itertools import chain
 import re
 from threading import Lock
 
@@ -276,7 +277,7 @@ class PlaylistCatalogue:
             # Beyond one list's capacity, reuse this complete match pass
             # rather than rebuild it for the destination. No memberships.
             if count > 2000:
-                titles = self._cards_only(matches, 0, count, titles_only=True)
+                titles = self._ordered_titles(matches, count)
                 return count, _BrowseOrder(titles, True)
             return count, None
 
@@ -339,10 +340,19 @@ class PlaylistCatalogue:
             limit = 2 * page * 20
             matches = self._title_matches(needle, kind, limit)
             count = len(matches['movie']) + len(matches['show'])
-            titles = self._cards_only(matches, 0, count, titles_only=True) if count else ()
+            titles = self._ordered_titles(matches, count) if count else ()
             return _BrowseOrder(titles, count < limit)
 
         return self._read(project)
+
+    def _ordered_titles(self, matches, count):
+        # If every visible entry produced a distinct match, there cannot
+        # be a missing title or a later alias. Release both identity maps
+        # before collecting the references in their original mixed order.
+        if count > 2000 and count == sum(len(items) for _, items in self._rows.values()):
+            matches.clear()
+            return tuple(chain.from_iterable(items for _, items in self._rows.values()))
+        return self._cards_only(matches, 0, count, titles_only=True)
 
     def _cards_only(self, matches, skip, limit, *, titles_only=False):
         """Keep first appearance order even for a later matching alias."""
