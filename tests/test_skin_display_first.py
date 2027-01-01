@@ -20,7 +20,7 @@ class FirstCheckedTests(TestCase):
         case.open(editor)
         catalogue = editor.rows._snapshot()
         with (patch.object(catalogue, 'preview') as cards,
-              patch.object(catalogue, 'find', wraps=catalogue.find) as headers):
+              patch.object(catalogue, '_pin_headers', wraps=catalogue._pin_headers) as headers):
             self.assertEqual(case.dialog(('composition', 'mixed'), *actions, 'apply'), 'changed')
             cards.assert_not_called()
             self.assertEqual(headers.call_count, 2)

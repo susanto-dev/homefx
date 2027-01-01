@@ -47,7 +47,7 @@ class ListFindTests(TestCase):
                     self.assertEqual(self.remote.pin(page).state, 'pinned')
                     self.assertEqual(self.probe.call_count, 12)
                     self.assertEqual(self.remote.press('back'), found)
-                    self.assertEqual((headers.call_count, pages.call_count, self.probe.call_count), (2, 2, 14))
+                    self.assertEqual((headers.call_count, pages.call_count, self.probe.call_count), (1, 2, 14))
                 self.assertEqual([row.id for row in self.rows.home()], [100])
 
     def test_name_match_respects_media_visibility_and_access(self):

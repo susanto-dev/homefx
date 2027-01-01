@@ -19,7 +19,7 @@ class CheckedRowsTests(TestCase):
     def test_limit_sparse_home_without_reintroducing_hidden_pins(self):
         catalogue = self.rows._snapshot()
         with (patch.object(catalogue, 'preview') as preview,
-              patch.object(catalogue, 'find', wraps=catalogue.find) as headers):
+              patch.object(catalogue, '_pin_headers', wraps=catalogue._pin_headers) as headers):
             self.assertEqual(self.case.dialog('checked_only', ('keep_through', 12), 'apply'), 'changed')
             self.assertEqual(headers.call_count, 2)
             preview.assert_not_called()

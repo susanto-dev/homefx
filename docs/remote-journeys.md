@@ -600,3 +600,25 @@ the reported 37 ms reader wait. The full scripted turn took 837 ms.
 Against `bb50c7b`, the same action built two views instead of seven.
 All 14 profile probes and the single read remained. These are model views
 and scripted times. Kodi drawing and live service latency remain unmeasured.
+
+## Revisit large lists
+
+These offline comparisons use fabricated lists. Local CPU times exclude
+Kodi drawing, network latency and remote input.
+
+- [Home Settings](../tests/test_skin_pin_budget.py) now looks up the
+  configured IDs and any new candidate directly, including hidden pins
+  for withdrawal checks. With five pins among 100 lists, 1,000 Settings
+  reads took 5.8 ms of CPU versus 20.2 ms before. With all 100 pinned,
+  the same comparison was 23.8 versus 30.0 ms. Each figure is the median
+  of seven runs after one warmup. Each read still checked the profile twice.
+- [My List](../tests/test_skin_list_filter_cost.py) kept movie 999 focused
+  through ten switches between Movies and All in a 2,000-title list.
+  The switches needed one position scan instead of ten, with the same
+  ten page reads and 80 profile checks. Selecting another title drops
+  the saved position.
+- [Local Search](../tests/test_skin_search_list_order.py) returned from
+  matching lists to page 500 and repeated Find six times across 10,000
+  titles. Reusing the verified order avoided six full title scans with
+  all 72 profile checks intact. A withdrawal invalidates that order even
+  when the current page looks unchanged.

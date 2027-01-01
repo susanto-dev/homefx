@@ -62,7 +62,7 @@ class CompositionTests(TestCase):
             if key in target:
                 replies.append(key)
         source = manual.rows._snapshot()
-        with patch.object(source, 'preview') as cards, patch.object(source, 'find', wraps=source.find) as headers:
+        with patch.object(source, 'preview') as cards, patch.object(source, '_pin_headers', wraps=source._pin_headers) as headers:
             self.assertEqual(self.dialog(*replies, 'apply'), 'changed')
             self.assertEqual((len(self.pages), self.probes), (36, 40))
             self.assertEqual(headers.call_count, 2)
@@ -71,7 +71,7 @@ class CompositionTests(TestCase):
 
         self.open(self.editor)
         source = self.editor.rows._snapshot()
-        with patch.object(source, 'preview') as cards, patch.object(source, 'find', wraps=source.find) as headers:
+        with patch.object(source, 'preview') as cards, patch.object(source, '_pin_headers', wraps=source._pin_headers) as headers:
             self.assertEqual(self.dialog(('composition', 'mixed'), 'only_matches', 'apply'), 'changed')
             self.assertEqual((len(self.pages), self.probes), (3, 7))
             self.assertEqual(headers.call_count, 2)

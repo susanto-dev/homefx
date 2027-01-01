@@ -18,7 +18,7 @@ milestone needs the optional HomeFX skin or a provider account.
 | **All work counting B10 once** | **41** | **64%** | **154–277** |
 
 Allow **118–206 hours** outside the skin and **36–71 hours** for the
-skin. Together that is roughly **20–35 eight-hour days** for one engineer.
+skin. That is **20–35 eight-hour days** for one engineer.
 This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
@@ -212,7 +212,7 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Offline measurements](remote-journeys.md) exclude device latency.
+[Large lists](remote-journeys.md#revisit-large-lists) saved six Search scans offline.
 [Trakt lookup](remote-journeys.md#measure-one-search-lookup) kept 14 checks with five fewer view builds.
 
 - [Video source correction](remote-journeys.md#correct-a-saved-video-source-choice)

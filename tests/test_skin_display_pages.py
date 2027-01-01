@@ -16,7 +16,7 @@ class DisplayPageTests(TestCase):
     def test_page_ten_stages_visibility_with_three_replies_and_no_previews(self):
         source = self.rows._snapshot()
         with (patch.object(source, 'preview') as preview,
-              patch.object(source, 'find', wraps=source.find) as headers):
+              patch.object(source, '_pin_headers', wraps=source._pin_headers) as headers):
             self.assertEqual(self.case.dialog(('page', 10), 2, 'apply'), 'changed')
             self.assertEqual([p.page for p in self.case.pages], [1, 10, 10])
             self.assertEqual(headers.call_count, 2)

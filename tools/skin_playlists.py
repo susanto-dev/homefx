@@ -200,6 +200,16 @@ class PlaylistCatalogue:
             # Rows can only disappear. Re-project locally, never fetch again.
             return project() if count != len(self._rows) else result
 
+    def _pin_headers(self, pins, candidate):
+        """Read only configured rows and an optional new pin under one account guard."""
+        def project():
+            available = {key: self._rows[key][0] for key in pins if key in self._rows}
+            if candidate in self._rows:
+                available[candidate] = self._rows[candidate][0]
+            return available
+
+        return self._read(project)
+
     def _home_headers(self, pins, kind, first=None, limit=None):
         """Resolve ordered pins under one guard. Hidden pins still need a withdrawal check."""
         def project():

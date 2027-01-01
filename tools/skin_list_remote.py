@@ -182,6 +182,7 @@ class ListRemote:
     def _reset_find(self):
         self._needle = self._matched = None
         self._first_hit = self._last_hit = ()
+        self._alternate_offset = None
 
     @property
     def pending(self):
@@ -496,15 +497,23 @@ class ListRemote:
                 raise PlaylistError('selection_lost')
             return self._preview_view()
 
-        card = None
-        if self._focus is not None and self._matched is not False:
-            card = self._preview.cards[self._focus]
+        focus = self._focus if self._matched is not False else None
+        card = self._preview.cards[focus] if focus is not None else None
+        # A title can belong to just two media filters: All and its kind.
+        # Within this revision its position in either order cannot change.
+        alternate = self._alternate_offset
         self._control = control
         self._load_headers()  # Re-anchor by list ID, including after a withdrawal.
         self._clear_preview()
         page = 1
         if card is not None and self._kind() in ('all', card[0]):
-            offset = self._rows._read(lambda source: source._preview_offset(row, self._kind(), card[:2]))
+            if alternate is None:
+                offset = self._rows._read(lambda source: source._preview_offset(row, self._kind(), card[:2]))
+            else:
+                if self._rows._read(lambda source: source.get(row.id)) is not row:
+                    raise PlaylistError('selection_lost')
+                offset = alternate
+            self._alternate_offset = (self._page - 1) * 20 + focus
             page, self._focus = divmod(offset, 20)
             page += 1
         return self._load_preview(page)
@@ -530,6 +539,8 @@ class ListRemote:
         self._matched = bool(self._last_hit)
         if self._matched:
             self._needle = needle
+            # Find in Movies or Shows already located the mixed-list slot.
+            self._alternate_offset = self._last_hit[0] if self._kind() != 'all' else None
             page, self._focus = divmod(self._last_hit[1], 20)
             if page + 1 != self._page:
                 return self._load_preview(page + 1)

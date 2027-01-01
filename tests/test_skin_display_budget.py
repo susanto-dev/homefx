@@ -17,7 +17,7 @@ class DisplayBudgetTests(TestCase):
     def test_one_review_tames_both_rows_and_reads_without_saving_the_cap(self):
         catalogue = self.case.rows._snapshot()
         with (patch.object(catalogue, 'preview') as preview,
-              patch.object(catalogue, 'find', wraps=catalogue.find) as headers):
+              patch.object(catalogue, '_pin_headers', wraps=catalogue._pin_headers) as headers):
             self.assertEqual(self.dialog(('keep_through', 98), ('artwork', 0), 'apply'), 'changed')
             self.assertEqual([(p.selected, p.artwork_limit) for p in self.case.pages],
                              [(99, 20), (3, 20), (3, 0)])

@@ -23,7 +23,7 @@ class OrderUndoTests(TestCase):
         source = editor.rows._snapshot()
         pages = []
         with (patch.object(source, '_probe', wraps=source._probe) as probes,
-              patch.object(source, 'find', wraps=source.find) as headers,
+              patch.object(source, '_pin_headers', wraps=source._pin_headers) as headers,
               patch.object(source, 'preview') as preview):
             for replies in rounds:
                 prompt = Mock(side_effect=replies)

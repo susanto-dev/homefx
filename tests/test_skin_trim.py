@@ -41,7 +41,7 @@ class TrimTests(TestCase):
     def test_two_replies_limit_home_in_pin_order_and_keep_hidden_rows_across_restart(self):
         catalogue = self.rows._snapshot()
         with (patch.object(catalogue, 'preview') as preview,
-              patch.object(catalogue, 'find', wraps=catalogue.find) as headers):
+              patch.object(catalogue, '_pin_headers', wraps=catalogue._pin_headers) as headers):
             self.assertEqual(self.dialog(('keep_through', 98), 'apply'), 'changed')
             self.assertEqual([page.selected for page in self.pages], [99, 3])
             self.assertEqual(headers.call_count, 2)

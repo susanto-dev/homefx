@@ -12,6 +12,7 @@ replies, and source requests separately from local work.
 
 | Area | Remaining check |
 |---|---|
+| S03, S06 | Compare [large lists](remote-journeys.md#revisit-large-lists) on Kodi with five and 100 pins. Check focus after filter switches and withdrawal during Search return. |
 | P03, P04 | Check [source correction](remote-journeys.md#correct-a-saved-video-source-choice) and [track correction](subtitle-feasibility.md#correct-a-subtitle-range) with a physical remote. Verify that range labels and Back remain clear. |
 | S04, S06 | Compare [lookup time](remote-journeys.md#measure-one-search-lookup) with first visible results on Kodi, including loading and cancellation. |
 | S01, S04 | Check [Find Previous](remote-journeys.md#return-to-the-previous-match) with a remote, including a reverse wrap and focus after Stop. |

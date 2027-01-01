@@ -484,7 +484,16 @@ class SearchRemote:
         self._empty_lists = False
         # Return to the same local title. Recheck access because a
         # withdrawal can shift the index or remove the original match.
-        page = self._typing.local_page(self._page.page)
+        self._page._origin.check(self._rows)
+        typing = self._typing
+        count, original = typing._projection
+        order, mixed = typing._order, typing._all_order
+        page = typing.local_page(self._page.page)
+        # local_page retires the old selection token. Only the exact same
+        # verified projection can retain its browsing order. A withdrawal
+        # can change later aliases even when the visible cards still match.
+        if count == self._remaining and typing._projection[1] is original:
+            typing._order, typing._all_order = order, mixed
         if self._page.cards:
             card = self._page.cards[self._index]
             if card not in page.cards:

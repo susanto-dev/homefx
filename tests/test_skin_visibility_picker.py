@@ -34,7 +34,7 @@ class PickerTests(TestCase):
             return next(actions)
 
         source = self.editor.rows._snapshot()
-        with patch.object(source, 'preview') as read, patch.object(source, 'find', wraps=source.find) as find:
+        with patch.object(source, 'preview') as read, patch.object(source, '_pin_headers', wraps=source._pin_headers) as find:
             self.assertEqual(edit_visible(self.editor, prompt), 'changed')
             read.assert_not_called()
             self.assertLessEqual(find.call_count, 2)

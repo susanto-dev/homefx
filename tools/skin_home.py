@@ -91,8 +91,8 @@ class HomeRows:
         return tuple(row for row in rows
                      if visibility == 'all' or row.private == (visibility == 'private'))
 
-    def _ordered(self):
-        available = {row.id: row for row in self._read(lambda source: source.find())}
+    def _ordered(self, candidate=None):
+        available = self._read(lambda source: source._pin_headers(self._pins, candidate))
         if not self._pins.keys() <= available.keys():
             self._pins = {key: visible for key, visible in self._pins.items() if key in available}
             self._revision = object()
@@ -100,7 +100,7 @@ class HomeRows:
 
     def pin(self, list_id):
         """Idempotent. Re-pinning a hidden row restores its place."""
-        if not _identifier(list_id) or list_id not in self._ordered():
+        if not _identifier(list_id) or list_id not in self._ordered(list_id):
             raise PlaylistError('unavailable')
         if not self._pins.get(list_id):
             self._pins[list_id] = True

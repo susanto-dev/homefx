@@ -16,7 +16,7 @@ class NarrowDisplayTests(TestCase):
         case.open(editor)
         source = editor.rows._snapshot()
         with (patch.object(source, 'preview') as preview,
-              patch.object(source, 'find', wraps=source.find) as headers):
+              patch.object(source, '_pin_headers', wraps=source._pin_headers) as headers):
             self.assertEqual(case.dialog(('composition', 'mixed'), *replies, 'apply'), 'changed')
             self.assertEqual(headers.call_count, 2)
             preview.assert_not_called()

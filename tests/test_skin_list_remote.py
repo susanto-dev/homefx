@@ -188,11 +188,11 @@ class ListRemoteTests(TestCase):
         with self.assertRaises(TypeError):
             copy(preview)
 
-        def withdraw(query=''):
+        def withdraw(pins, candidate):
             self.catalogue.revoke(1)
-            return PlaylistCatalogue.find(self.catalogue, query)
+            return PlaylistCatalogue._pin_headers(self.catalogue, pins, candidate)
 
-        with patch.object(self.catalogue, 'find', side_effect=withdraw):
+        with patch.object(self.catalogue, '_pin_headers', side_effect=withdraw):
             self.assertEqual(self.remote.pin(preview), ListView('selection_lost', 301))
         self.assertEqual(self.rows.settings(), ())
 

@@ -21,7 +21,7 @@ class DisplayUndoTests(TestCase):
                  ('artwork', 0), 'next', 4)
         replies = checks = 0
         with (patch.object(catalogue, 'preview') as previews,
-              patch.object(catalogue, 'find', wraps=catalogue.find) as headers):
+              patch.object(catalogue, '_pin_headers', wraps=catalogue._pin_headers) as headers):
             if reopen:
                 self.assertEqual(case.dialog(*draft, 'clear', 'back'), 'cancelled')
                 replies, checks = len(case.pages), case.probes
