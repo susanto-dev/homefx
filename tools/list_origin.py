@@ -120,7 +120,7 @@ class _GuardedOrigin:
         finally:
             self._lock.release()
 
-    def locate(self, source_ref, result, *, final_check=None):
+    def locate(self, source_ref, result, *, final_check=None, _folder=False):
         """Return a zero-based title index, never the previous position by default."""
         if (not self._valid_source(source_ref) or source_ref != self._source
                 or not self._lock.acquire(blocking=False)):
@@ -148,7 +148,9 @@ class _GuardedOrigin:
             # Never pump an interactive view guard after the last owner check.
             if (self._active(library=True) and result['guard'] is guard
                     and self._unchanged(source_ref, result, snapshot)):
-                return index
+                # A tagged season return can keep this validated order.
+                # Carry the exact guard too, never just the visible position.
+                return (index, (guard, snapshot)) if _folder else index
         except Exception:
             return None
         finally:

@@ -220,7 +220,7 @@ class RecordingSession:
             return PlaybackResult.INVALID_INPUT
         return self._choose(None, candidates, picker, previous, origin, compact=compact)
 
-    def return_index(self, previous, source_ref, result, *, _continue_folder=False):
+    def return_index(self, previous, source_ref, result, *, _return_folder=False):
         """Consume a terminal selection's return target. Never read a feed or move focus."""
         with self._lock:
             if (self._origin is None or previous is not self._current
@@ -233,8 +233,8 @@ class RecordingSession:
             if not self._returnable(previous):
                 return None
             # Check ownership after feed guards but before the final row comparison.
-            if _continue_folder:
-                if type(origin) is not ContinueOrigin:
+            if _return_folder:
+                if type(origin) not in (ContinueOrigin, EpisodeOrigin):
                     return None
                 return origin.locate(source_ref, result, final_check=lambda: self._returnable(previous), _folder=True)
             return origin.locate(source_ref, result, final_check=lambda: self._returnable(previous))

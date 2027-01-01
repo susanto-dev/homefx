@@ -480,7 +480,10 @@ class SearchRemote:
             slot = _title_slot(self._page.cards, self._index, prompt, self._verify_page)
             if slot is None:
                 return self._show(self._page, index=self._index)
-            self._find = None
+            # Confirming the focused hit is equivalent to Select. A different
+            # title or an explicit recovery from a miss starts fresh.
+            if slot != self._index or self._find is not None and self._find.last is None:
+                self._find = None
             self._index = slot
             return self._navigate('select', None)
         if lists._preview is None or not lists._preview.cards:
