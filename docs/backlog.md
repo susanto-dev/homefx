@@ -227,21 +227,20 @@ interrupted pause reports but keeps the recording. Check focus and callbacks on 
 
 ### Resume and Next follow-up
 
+P05, P06 — Verify [interruptions](remote-recovery.md#interrupt-a-resume-decision) during the prompt and landing on device.
+
 P06 checks the [episode ID](../tests/test_native_return.py) from Continue,
-a selected episode or an approved series handoff before prompting. A
-conflicting show ID blocks the offer. After return to the list, verify on
-device that a delayed Next request cannot reopen the prompt.
+a selected episode or an approved series handoff. A conflicting show ID
+blocks Next. Test delayed requests after return on TV.
 
 The [offline review](playback-plan.md#completion-and-resume-evidence)
-now covers different cuts and durations, early pauses and malformed
-position readings. P05 still needs device evidence for timing, focus
-and the actual position after a confirmed choice.
-
-P05 and P06 now have [offline handoff checks](playback-plan.md#completion-and-resume-evidence).
-On TV, compare an accepted resume with the first measured position and
-check that correcting watched history during an offer blocks the next start.
+covers cuts, durations, early pauses and malformed readings. On TV,
+compare Resume with the measured landing, verify timing and focus,
+and ensure a history correction during Next blocks the start.
 
 ### Read-only search follow-up
+
+S04 — Verify [list-only return](remote-recovery.md#restore-a-list-only-match) after withdrawal.
 
 Development checks the account again after the last cancellation poll
 before revealing [timing results](catalogue-workloads.md#optional-timing-check-on-the-tv).

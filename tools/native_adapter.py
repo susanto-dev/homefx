@@ -38,7 +38,14 @@ class _Coverage:
     paused_ns: int | None = None
     waiting: _WaitingPause | None = None
     observed: bool = False
-    eligible: bool = False
+    continuous: bool = False
+    suspended: bool = False
+
+    @property
+    def eligible(self):
+        # Resume can release its own hold, never reverse a failed callback
+        # or timer pair that arrived while the decision was pending.
+        return self.continuous and not self.suspended
 
 
 class _Dispatch(NamedTuple):
@@ -173,7 +180,7 @@ class RecordingAdapter:
         if not (coverage.eligible and self._same_profile(dispatch)
                 and (coverage.paused_ns is None or _integer(at_ns, coverage.paused_ns))
                 and self.evidence.observe(dispatch.selection, event, at_ns) and self._same_profile(dispatch)):
-            coverage.eligible = False
+            coverage.continuous = False
         elif event == 'resume':
             coverage.paused_ns = None
         elif event == 'pause' or coverage.paused_ns is not None:
@@ -208,7 +215,7 @@ class RecordingAdapter:
         if event and at_ns is not None and not _integer(at_ns):
             # A malformed pause cannot disappear between valid timer pairs.
             if not dispatch.callbacks.terminal_captured:
-                dispatch.coverage.eligible = False
+                dispatch.coverage.continuous = False
             return lambda: EventResult.INVALID
         coverage = dispatch.coverage
         timed_pause = event == 'pause' and at_ns is not None and coverage.eligible
@@ -229,10 +236,10 @@ class RecordingAdapter:
             if result != EventResult.ACCEPTED:
                 return result
             if not same_profile or not self._same_profile(dispatch):
-                coverage.eligible = False
+                coverage.continuous = False
             elif event == 'start':
                 coverage.started_ns = at_ns
-                coverage.eligible = True
+                coverage.continuous = True
                 # The recorder may announce AV start inside play(). Queue
                 # the original observation for acknowledgement so a pause
                 # before the first timer cannot overtake it.
@@ -273,7 +280,7 @@ class RecordingAdapter:
                 return EventResult.STALE
         marker = selection._pending_seek
         if type(seek) is not bool or at_ns is not None and not _integer(at_ns):
-            dispatch.coverage.eligible = False
+            dispatch.coverage.continuous = False
             return EventResult.INVALID
         if marker is not None and not marker.delivered:
             return EventResult.STALE
@@ -281,7 +288,7 @@ class RecordingAdapter:
         if at_ns is not None and coverage.eligible and self._same_profile(dispatch):
             self._start(dispatch)
         else:
-            coverage.eligible = False
+            coverage.continuous = False
         # A single captured pause already precedes this poll. Keep it
         # pending, without reading either timer or assuming delivery.
         waiting = coverage.waiting
@@ -307,7 +314,7 @@ class RecordingAdapter:
             self._observe(dispatch, 'seek' if seek else 'sample', at_ns)
         else:
             # A failed timer pair cannot bridge two successful observations.
-            coverage.eligible = False
+            coverage.continuous = False
         return result
 
     def _timer(self, dispatch, marker):
@@ -365,7 +372,7 @@ class RecordingAdapter:
             accepted = withdrawn = False
 
             def current(sequence):
-                return (not withdrawn and selection._pending_seek is None and self._attached(dispatch)
+                return (not withdrawn and coverage.continuous and selection._pending_seek is None and self._attached(dispatch)
                         and self.session._origin is origin and self._player is selection._player
                         and type(self._resume_account) is str and self._resume_account == account
                         and dispatch.callbacks.sequence == sequence and not dispatch.callbacks.terminal_captured
@@ -420,7 +427,7 @@ class RecordingAdapter:
                 return stale
             # A pending or rejected choice must not be bypassed by an
             # ordinary timer sample, even one that happens to read zero.
-            coverage.eligible = False
+            coverage.suspended = True
             decision, landing = _record_resume(self.session, selection, account=account, as_of=as_of,
                                                read=fresh, prompt=guarded_prompt,
                                                restart_read=checkpoint if restart_read is not None else None)
@@ -433,7 +440,7 @@ class RecordingAdapter:
                         return stale
                     self._landing = dispatch, landing, visible
             elif decision[0] in ('empty', 'completed'):
-                coverage.eligible = True
+                coverage.suspended = False
             return decision
         except EventError:
             return stale
@@ -451,8 +458,8 @@ class RecordingAdapter:
         try:
             if (visible(1, reconcile=True) and self._timer(dispatch, None) == EventResult.ACCEPTED
                     and visible(2) and landing.observe(self.evidence, at_ns) and visible(2, verify=True)):
-                dispatch.coverage.eligible = True
-                return True
+                dispatch.coverage.suspended = False
+                return dispatch.coverage.eligible
             return False
         except EventError:
             return False

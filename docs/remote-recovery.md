@@ -87,6 +87,31 @@ and 5,000 title comparisons instead of 10,000. The season order and
 parent focus stayed fixed with zero service calls. The correction uses
 the one available switch. Even a single remaining episode needs a choice.
 
+## Interrupt a Resume decision
+
+In the [recording adapter](../tests/test_native_resume_interruption.py),
+choose Start over on a 100-second episode. Capture an invalid start,
+pause or resume timestamp during the prompt, before the landing or
+inside the position read. Follow with a sample at 95 seconds and End.
+
+Across those nine combinations, test a boolean, negative integer,
+fraction and string. Before the fix, all 36 cases incorrectly reported
+watched and offered Next. All 36 now finish unverified with no report
+or Next prompt. Confirming a landing can release the Resume hold only
+if observations stayed continuous.
+
+## Restore a list-only match
+
+[Search for Queue](../tests/test_skin_search_list_only.py) among 100
+matching lists where every movie title starts with Film. Visit Queue 100,
+open its preview and press Back twice. Reopening matching lists restores
+Queue 100 instead of Queue 1. This saves two Jump replies and reduces
+profile checks from eight to two. No preview opens until Select and no Trakt lookup runs.
+
+Remove Queue 55 and the same list moves to the ninth slot on page ten.
+Remove Queue 100 and Search reports a lost selection. Select cannot
+open a neighbour. Typing the query again starts a new search.
+
 ## Keep the surviving show in Search
 
 Open [Show 9982](../tests/test_skin_typing_withdrawal.py) in typed

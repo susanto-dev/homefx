@@ -450,39 +450,36 @@ The 154–277 hours, dependencies and 34–62 hour critical path hold.
 ### Reopen a reordered feed
 
 [B04 and Q04](progress-workloads.md#reopen-continue-watching-after-a-reorder)
-now cover a mixed episode moving from first to last. Binding and return
-avoid 150 identity builds together. The unchanged 58 reads per open
-still need device measurements.
+cover an episode moving from first to last. Binding and return save 150
+identity builds. Measure the remaining 58 reads per open on device.
 
 ### Find within a list
 
 [Preview, artwork and track counts](progress-workloads.md#find-a-title-and-choose-a-track)
-cover B07, S06 and S07. Device input and rendering still determine
-acceptance. The 34–62 hour critical path holds.
+cover B07, S06 and S07. Device input and rendering remain open.
 
 ### Keep the selected list
 
 [Display, Search and saved Next](progress-workloads.md#fewer-prompts-on-long-lists)
-reduce mixed-list replies from 36 to three, avoid repeated scans at the
-last card and carry the chosen pin into a confirmed successor. S03, S06
-and S07 still need device storage, timing and return checks. Hours and
-dependencies hold.
+cut replies from 36 to three, avoid last-card rescans and keep the chosen
+pin for Next. [List-only Search](remote-recovery.md#restore-a-list-only-match)
+now retains the list ID. S03, S06 and S07 need device checks.
 
 ### Choosing from a long menu
 
-[Remote list and source choices](progress-workloads.md#remote-list-and-source-choices)
-cover a 100-list jump and a 40-source choice without reading neighbouring
-previews or rescanning groups. P01, S04 and S07 still need hardware,
-permission and remote checks. Estimates and critical path hold.
+[Remote choices](progress-workloads.md#remote-list-and-source-choices)
+cover 100 lists and 40 sources without adjacent previews or group rescans.
+P01, S04 and S07 need hardware, permission and remote checks.
 
 ### Limit a large Home in Settings
 
-[Keep through here](skin-plan.md#choose-a-last-home-row) trims the
-visible rows in pin order, including across pages. S03 remains at 75%.
-The local edit reuses existing persisted checks. Storage isolation and
-remote usability still need device evidence. The critical path holds.
+[Keep through here](skin-plan.md#choose-a-last-home-row) trims visible
+rows in pin order across pages. S03 stays at 75% pending device storage
+and remote checks. The 34–62 hour critical path holds.
 
 ### Rewind before returning
+
+[Interrupted Resume](remote-recovery.md#interrupt-a-resume-decision) blocked 36 false watched reports and Next offers in offline checks.
 
 [Measured rewinds and source selection](progress-workloads.md#tagged-rewinds-and-personal-sources)
 connect P03 and S04 to independent Home and Search timer pairs. P01
