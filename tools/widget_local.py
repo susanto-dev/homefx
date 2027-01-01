@@ -389,16 +389,25 @@ class WidgetLocal:
     def timing(self):
         return self._menu.timing
 
-    def discover(self, origin, *, requested, local, picker):
-        """Only an explicit request can share the selected title with a fixture reader."""
+    def discover(self, origin, *, requested, local, picker, before_group=None):
+        """Only an explicit request can share the selected title with a fixture reader.
+
+        Optional before_group('local') must return True before the read.
+        """
         if requested is not True:
             return 'ignored'
         if (type(origin) not in (ListOrigin, EpisodeOrigin, ContinueOrigin)
-                or not callable(local) or not callable(picker)):
+                or not callable(local) or not callable(picker)
+                or before_group is not None and not callable(before_group)):
             return 'invalid'
+
+        def progress(group):
+            return _current(origin, self._owned) and before_group(group) is True
+
         status, _ = self._menu.choose(origin.identity, local=local, supplied=None, cloud=None,
                                       scope='local', picker=picker, local_origin=origin,
-                                      view_current=lambda: _current(origin, self._owned))
+                                      view_current=lambda: _current(origin, self._owned),
+                                      before_group=progress if before_group is not None else None)
         return status
 
     def save_stop(self, *, edition, at, origins=()):

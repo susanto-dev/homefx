@@ -3,6 +3,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from inspect import getattr_static
 from time import monotonic_ns
+from weakref import ref
 
 from tools.direct_selection import _title
 from tools.native_playback import EventResult
@@ -80,7 +81,7 @@ class SkinSource:
         self._scope = rows._snapshot()._scope
         self._lock = rows._dialog_lock
         self._return = None
-        self._episode = None
+        self._episode = self._episode_dispatch = None
         self._saved_guard = None
         self._landing_episode_guard = None
         self._timer = None
@@ -449,6 +450,7 @@ class SkinSource:
                 self._landed = self._saved_stop = False
                 self._saved_guard = None
                 self._episode = identity if type(identity) is EpisodeChoice else None
+                self._bind_episode_resume(handle)
                 self._return = handle, selection
             return status
         except Exception:
@@ -458,6 +460,22 @@ class SkinSource:
             recorder.confirm = media.confirm = None
             self._check = None
             self._lock.release()
+
+    def _bind_episode_resume(self, handle):
+        """A corrected episode can reuse both the old number and the file."""
+        prior, self._episode_dispatch = self._episode_dispatch, None
+        if self._episode is None or handle is not self.local_callbacks:
+            return
+        episode_id = self._episode._episode[2]
+        current = handle._selection
+        previous = self._menu._previous_local
+        if previous is not None and (prior is None or prior[0]() is not previous or prior[1] != episode_id):
+            # Retire both the progress reader's reference and the native
+            # one-shot link, even when a caller retained the old callbacks.
+            with current._lock:
+                current._resume_source = None
+                self._menu._previous_local = None
+        self._episode_dispatch = ref(current), episode_id
 
     def take_focus(self, callbacks):
         """Consume one return after delivery, never merely on capture of a stop."""

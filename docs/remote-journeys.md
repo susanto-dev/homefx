@@ -5,6 +5,29 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Return from Home filters
+
+On a distant Home row, press Up to its filter and Down to
+[restore the same card](../tests/test_skin_home_filter_return.py).
+A cancelled Jump keeps the position. Changing filters or leaving the
+tab starts fresh. A miss stays unselected. The remote keeps coordinates,
+discards the Find query and verifies the pin and title again.
+
+For film 1,999 on page 100 of pin 100, Down took one preview and six
+profile checks. Repeating Jump and Find took two menu replies, another
+text submission, two previews and 22 checks against `419d0cc`.
+
+In [Search replay](../tests/test_skin_source_episode_replay.py),
+a different episode ID using the old file and S2E3 cannot inherit
+the 65-minute local stop. The stale offer now ends after one progress
+read instead of three and never prompts. The new episode can still use
+its independent 40-minute position and record a new stop at 41:40.
+
+Before [Next reads local files](../tests/test_widget_next_progress.py),
+the optional progress callback can cancel either saved Video route.
+Back spends the approval without a file read or a second dispatch.
+Continuing still requires an explicit file choice.
+
 ## Retry from a distant Search result
 
 In a [10,000-film catalogue](../tests/test_skin_search_retry_page.py),

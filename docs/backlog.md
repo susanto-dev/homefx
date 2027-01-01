@@ -15,7 +15,7 @@ Compare on TV after approval.
 | P03, S01 | Test [Up](remote-journeys.md#leave-search-with-up) and [late Resume](remote-journeys.md#avoid-a-late-resume-prompt). |
 | S04, S07 | Time [Home, Jump and Continue](remote-journeys.md#keep-the-selected-title) on Kodi after a reorder. |
 | S01, S06 | Check [range corrections](remote-journeys.md#correct-a-range-without-reopening-search), Back and short final pages. |
-| S04, S07 | With four rows, time [Home handoff](remote-journeys.md#check-one-home-title), episode entry and range correction through Stop and return. |
+| S04, S07 | Time [Home handoff](remote-journeys.md#check-one-home-title), [filter return and replay](remote-journeys.md#return-from-home-filters) on TV. |
 | S03, S06 | Time [Display](remote-journeys.md#review-100-pins) and [rapid edits](remote-journeys.md#type-between-screen-updates) with 5 and 100 pins. Check [focus and withdrawal](remote-journeys.md#revisit-large-lists). |
 | P03, P04 | Check [source](remote-journeys.md#correct-a-saved-video-source-choice) and [track](subtitle-feasibility.md#correct-a-subtitle-range) range labels, corrections and Back on TV. |
 | S04, S06 | Time [lookup](remote-journeys.md#measure-one-search-lookup), [retry](remote-journeys.md#retry-from-a-distant-search-result) and cancellation. |
