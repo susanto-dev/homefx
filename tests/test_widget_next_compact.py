@@ -54,3 +54,30 @@ class NextCompactTests(TestCase):
         self.assertEqual(prompt.call_count, 2)
         self.assertEqual(self.case.source.recorded, (choices.fixture.FILE,))
         self.assertEqual(self.flow.choose(), 'unavailable')
+
+    def test_folder_probe_cannot_restore_lost_reporter_at_any_reply(self):
+        for stage in range(3):
+            with self.subTest(stage=stage):
+                flow = NextCompactTests()
+                self.addCleanup(flow.doCleanups)
+                flow.setUp()
+                original = flow.flow.origin._guard
+
+                def restore():
+                    flow.case.exclusive.return_value = True
+                    return original()
+
+                flow.flow.origin._guard = restore
+                answers = [0, ('range', 0), 9]
+
+                def show(menu):
+                    if prompt.call_count == stage + 1:
+                        flow.case.exclusive.return_value = False
+                    return answers[prompt.call_count - 1]
+
+                prompt = Mock(side_effect=show)
+                self.assertNotEqual(flow.choose(prompt), 'accepted')
+                self.assertEqual(prompt.call_count, stage + 1)
+                self.assertEqual(flow.case.source.recorded, (choices.fixture.FILE,))
+                self.assertEqual(flow.case.read.call_count, 2)
+                self.assertEqual(flow.flow.choose(), 'unavailable')

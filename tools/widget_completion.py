@@ -210,10 +210,18 @@ class WidgetCompletion:
                 return answer if self._exclusive() is True else -1
 
             def compact_pick(menu):
-                # The compact menu checks grants around next_guard, including
-                # exclusive ownership. Do not pump another probe between the
-                # viewer's reply and the first check of the original files.
-                return picker(menu) if menu.choices and not menu.unknown else -1
+                grants = source._grants
+
+                def permitted():
+                    # Observe both before a saved-folder probe can restore
+                    # lost ownership. The reporter may itself revoke a file.
+                    return (source._grants is grants and grants.current() and self._exclusive() is True
+                            and source._grants is grants and grants.current())
+
+                if not menu.choices or menu.unknown or not permitted():
+                    return -1
+                answer = picker(menu)
+                return answer if permitted() else -1
 
             def finish():
                 return following.matches(origin, policy=policy, exclusive=self._exclusive)
