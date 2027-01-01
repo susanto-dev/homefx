@@ -30,8 +30,8 @@ class _Decision:
 
 
 def _current(origin, owned):
-    # Continue's guard has no final_check argument. Owner probes must be
-    # pure flag reads, including when the view check itself changes profile.
+    # These owner probes are pure flag reads. Keep the original Continue
+    # order here, with the owner check after the feed guard.
     if type(origin) is ContinueOrigin:
         return origin.valid() and owned()
     return origin.valid(final_check=owned)
@@ -71,6 +71,19 @@ def _selected_episode(route, view, index):
     return EpisodeOrigin(route, selected, 0)
 
 
+def _select_aired(folder, index):
+    view = folder._view
+    # All displays upcoming and undated rows. A return from Stop must
+    # retain the same selection rules as the original child season.
+    if view['items'][index].get('release_status') != 'aired':
+        return None
+    episode = _selected_episode(folder._route, view, index)
+    if (episode._item == folder._rows[index] and episode._guard is folder._guard and folder._current()
+            and folder._view is view and view['items'][index].get('release_status') == 'aired'):
+        return episode
+    raise ValueError('changed_episode')
+
+
 def _choose_episode(folder, lock, picker, requested, title_query, episode_number, show_titles):
     if requested is not True or not callable(picker) or not lock.acquire(blocking=False):
         return None
@@ -95,6 +108,7 @@ class ReturnedFolder:
 
     def __init__(self, origin, view, index, retained, report=lambda _: None, *, _continue=None):
         self._report, self._season = report, None
+        self._loss_reported = False
         self._origin, self._view, self._index = origin, view, index
         self._guard, self._retained = view['guard'], retained
         self._lock = Lock()
@@ -147,8 +161,8 @@ class ReturnedFolder:
                     and self._retained() is True)
 
         if type(origin) is ContinueOrigin:
-            # Continue has no final_check hook. Preserve locate's guard order
-            # and reject a changed sibling before either owner probe can undo it.
+            # Preserve Continue.locate's two-view guard order and reject a
+            # changed sibling before either owner probe can undo it.
             return (same() and self._guard() is None and origin.valid() and same()
                     and self._retained() is True and origin.valid() and self._guard() is None
                     and same() and self._retained() is True and same())
@@ -158,9 +172,20 @@ class ReturnedFolder:
 
     def _current(self):
         try:
-            return self._ordered_current()
+            current = self._ordered_current()
         except Exception:
-            return False
+            current = False
+        # A spent return can lose access after a successful first display.
+        # Explain the transition once, even if the host redraws repeatedly.
+        # A child of the lost view must not replace its parent's guidance.
+        if not current and not self._loss_reported:
+            self._season = None
+            self._loss_reported = True
+            self._report('changed')
+        elif current and self._loss_reported:
+            self._loss_reported = False
+            self._report(None)
+        return current
 
     def select(self, index, *, requested):
         """Bind the chosen row on the original route, including its filter."""
@@ -181,8 +206,8 @@ class ReturnedFolder:
     def _select_current(self, index):
         """Bind after the reserved preflight, then recheck across the origin guard."""
         if type(self._origin) is EpisodeOrigin:
-            selected = _selected_episode(self._route, self._view, index)
-        elif self._choices is None:
+            return _select_aired(self, index)
+        if self._choices is None:
             # Full ordered checks bracket this guard. Only the chosen pause
             # needs a new identity, never a second index of all siblings.
             pause = dict(items=[self._view['items'][index]], guard=self._guard)
@@ -220,9 +245,11 @@ class ReturnedFolder:
             # Only the latest explicit season may issue guidance for this
             # page. A new request supersedes any unconsumed old failure.
             self._season = None
+            self._loss_reported = False
             self._report(None)
             if type(self._select(index)) is not ShowOrigin:
-                self._report('changed')
+                if not self._loss_reported:
+                    self._report('changed')
                 return None
             child = _Season(self, route, read(*route))
             if any(item[1] != row[1] for item in child._rows):
@@ -300,13 +327,7 @@ class _Season:
     def _select_current(self, index):
         """The caller holds the parent reservation and just checked this season."""
         try:
-            if self._view['items'][index]['release_status'] != 'aired':
-                return None
-            episode = _selected_episode(self._route, self._view, index)
-            if (episode._item == self._rows[index] and episode._guard is self._guard and self._current()
-                    and self._view['items'][index]['release_status'] == 'aired'):
-                return episode
-            self._lost()
+            return _select_aired(self, index)
         except ValueError:
             self._lost()
         return None
@@ -646,7 +667,7 @@ class WidgetLocal:
         return tagged._run(None, None, self._refresh, tagged._adapter, read, origins, details=route)
 
     def take_return_notice(self, *, origins=(), local_status=None):
-        """Explain a spent return or a failed season on that returned list once.
+        """Explain a spent return, lost folder or failed child season once.
 
         Optionally pass the same fabricated profile's Session.status. An
         interrupted refresh can expire between the lost view and this

@@ -5,6 +5,124 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Follow adjacent Find results
+
+With a stable synthetic palette and `reuse_adjacent=True`, [Find Next
+and Previous](../tests/test_skin_find_artwork.py) can keep the five
+visible colours while focus moves between neighbours on one page.
+Moving four places forward and back took five reads instead of 45 on
+Home, My List, local Search and an explicit Trakt response. Each run
+kept all 54 cancellation checks. Skipping 40 reader calls also avoided
+80 profile probes around those calls. Changing pages starts fresh.
+Cancellation discards reuse. These numbers exclude image decoding.
+
+## Correct the season before choosing an episode
+
+In the [compact picker](../tests/test_skin_episode_season_change.py),
+return to a different season from the last displayed season menu once.
+Confirm the new episode separately. On a 999-season fixture, correcting
+season 999 to 998 and choosing episode five took five replies and six
+series reads instead of eight replies and nine reads. A separate source
+request used that episode. Stop returned to the same Search result
+after one lookup.
+
+If a [saved folder](../tests/test_widget_folder_recovery.py) loses
+access after Stop and a successful return, the next redraw can explain
+the loss once. Disconnect requires authorization. A refresh in progress
+requires waiting. Repeated redraws made no additional fixture requests
+and the notice needed only one local status check.
+
+## Resume Find after Search Trakt
+
+From the second local match, press Down, explicitly choose Search Trakt,
+then Back and Up. [Find Next](../tests/test_skin_search_find_return.py)
+continues from the second match even if you used another Find in the
+response. A cancelled lookup also keeps the local match. A local miss
+still blocks Select. Editing the query or losing a list clears the
+remembered offsets.
+
+In 1,999 movies, the next match was on page 100. Compared with
+`9a3ae24`, reaching it after Down took 18 profile checks instead of
+26, one explicit lookup and one local ordering pass in both cases.
+The viewer skipped retyping the term and stepping past the first match.
+
+In [My List](../tests/test_skin_list_preview_return.py), press Back from
+a preview and reopen the same header. The Movies fixture had 1,983 films
+and one series. Returning to the third film on page 100 took one fresh
+preview read and four profile checks. Repeating Find took two reads and
+ten checks. Jump and title selection took two reads, 18 checks and three
+dialog replies. Moving to another header discards the remembered position.
+
+The [saved season picker](../tests/test_widget_episode_slots.py) sorts
+row positions, leaving the original progress order intact. Across 5,000
+shuffled episodes, peak traced memory fell from 579,239 to 271,493 bytes.
+Both runs used four replies and no fixture requests. A reorder during
+selection cancels the choice. Device memory and latency remain unmeasured.
+
+## Remove a page of pins
+
+In Settings → Display, [check or clear a page](../tests/test_skin_unpin_page.py)
+of up to ten Home pins. Only the displayed rows change. Keep individual
+pins during review, Apply on the last page and Save separately. Back
+cancels the selection. The lists themselves stay in My List.
+
+With 100 pins, check pin 1 and the last ten matches for Mira.
+Reaching the same two review pages and cancelling took 7 replies
+instead of 16, with nine fewer profile checks and no title previews.
+Repeating with Apply and Save left 89 pins and all 100 lists after restart.
+
+## Confirm Next on Home
+
+[Home Next](../tests/test_skin_home_next_projection.py) formats the
+description once for confirmation instead of seven times through source
+choice. The same seven progress reads and 306 profile checks still run.
+Withdrawing a hidden pin stops the handoff. Stop returns to the same card.
+
+With a 3,840-character multiline overview, median host CPU for confirmation
+and source request fell from 11.28 ms to 3.95 ms against `c8384c0` over
+101 alternating pairs after two warmup pairs. Setup and Stop were excluded.
+
+After AV starts, an [explicit subtitle action](../tests/test_native_tagged_startup.py)
+on a tagged recorder without the requested control now closes startup.
+The 75-second local stop survives. A revised 40-second position no longer
+prompts after the action. Each history reader went from four reads to zero.
+Ignored and busy requests still permit Resume.
+
+## Recover an episode choice
+
+If a [Search episode](../tests/test_skin_search_source_recovery.py)
+changes while choosing a source, discard its name and Resume text.
+When the series still belongs to the active result, choose another
+episode there. In the synthetic Trakt trial the viewer selected S2E2
+after a correction to S2E1. Stop restored the same Find result and
+Find Next wrapped without a second search. Ordinary Back from a source
+picker kept the saved 2:07 Resume choice. Back rechecks the episode
+so a simultaneous rename clears the old name and position. This local
+series check needs no extra saved list or checkpoint read. Withdrawing
+the list clears private text before the next key.
+
+In [saved Video](../tests/test_widget_returned_airing.py), the All
+season still shows upcoming episodes and those with unknown dates after
+Stop. Neither can open a source by direct selection or episode number.
+The seven-row trial retained focus on an aired rewatch and allowed a
+different aired episode to record a 143-second stop. The original
+return took seven fixture reads. Further selections needed none.
+
+## Review 100 pins
+
+In [Display](../tests/test_skin_display_review_work.py), review the 99
+checked pins, move to the end and back, filter all 100 by name, move
+to the last page and try text only. Back discards the edits. Those
+31 screens used one Home summary calculation instead of 31. Both runs
+made 35 profile checks and opened no previews. The summary changes when
+the checked set changes, including Undo. A withdrawn hidden pin ends
+the review before the next page.
+
+Across 101 alternating pairs after two warmup pairs, median process
+CPU fell from 0.81 to 0.43 ms against `f0c4839`. All displayed fields
+matched on 11,500 screens across 500 seeded editing sequences. These
+synthetic timings exclude setup, rendering and user input.
+
 ## Revisit a matching list
 
 On a local title, open matching lists and jump to list 100. Back from

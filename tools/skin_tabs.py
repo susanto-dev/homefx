@@ -26,7 +26,7 @@ class SkinTabs:
     callbacks. Route directional keys and Back here. Settings edits are staged
     on the shared editor and need a separate explicit save. With
     reuse_adjacent=True, stable swatches may follow adjacent title
-    movements and repeated edge presses on one Home row or Search page.
+    movements on a single row, including Find Next and Previous in previews.
     """
 
     def __init__(self, editor, *, cancelled=None, tracks=None, track_fixtures=None, reuse_adjacent=False):
@@ -84,10 +84,9 @@ class SkinTabs:
                 # submit a Trakt request or keep a query in the tab bar.
                 if self._active is None:
                     return TabView('invalid', self._control)
-                if key == 'find_next':
-                    return self._active.find_next()
-                if key == 'find_previous':
-                    return self._active.find_previous()
+                if key in ('find_next', 'find_previous'):
+                    action = self._active.find_next if key == 'find_next' else self._active.find_previous
+                    return self._move(last, key, action)
                 return self._active.find_title(query)
             if key == 'title':
                 # Home and Search open details. My List only moves focus.
@@ -97,21 +96,15 @@ class SkinTabs:
             if key == 'jump':
                 return self._jump(prompt)
             if self._active is not None:
-                before = None
-                if self._reuse_adjacent and last is not None and key in ('left', 'right'):
-                    before = self._strip_position(last[0]())
-                if type(self._active) is SearchRemote:
-                    if key == 'up' and self._active._up_to_tab():
-                        self._active = None
-                        return TabView('tab', self._control)
+                if type(self._active) is SearchRemote and key == 'up' and self._active._up_to_tab():
+                    self._active = None
+                    return TabView('tab', self._control)
+                if key in ('left', 'right'):
+                    view = self._move(last, key, lambda: self._active.press(key))
+                elif type(self._active) is SearchRemote:
                     view = self._active.press(key, fixture=fixture)
                 else:
                     view = self._active.press(key)
-                if before is not None:
-                    after = self._strip_position(view)
-                    if (after is not None and after[0] is before[0] and after[1] == before[1]
-                            and after[2] - before[2] in (0, 1 if key == 'right' else -1)):
-                        self._swatches = ref(view), last[1], last[2]
                 if view.state in ('closed', 'tab'):
                     self._active.close()
                     self._active = None
@@ -145,6 +138,17 @@ class SkinTabs:
         finally:
             self._busy = False
 
+    def _move(self, last, key, action):
+        before = self._strip_position(last[0]()) if self._reuse_adjacent and last is not None else None
+        view = action()
+        if before is not None:
+            after = self._strip_position(view)
+            step = 1 if key in ('right', 'find_next') else -1
+            if (after is not None and after[0] is before[0] and after[1] == before[1]
+                    and after[2] - before[2] in (0, step)):
+                self._swatches = ref(view), last[1], last[2]
+        return view
+
     def _strip_position(self, view):
         # Only the controller knows whether a new display still represents
         # the original page. Never compare caller-provided labels or IDs.
@@ -155,7 +159,10 @@ class SkinTabs:
                 return remote._window, focus.row, focus.card
             if type(remote) is SearchRemote and remote._lists is None and view is remote._card_view:
                 return remote._page, 0, remote._index
-        # My List and other playlist previews move entire pages on Left/Right.
+            if type(remote) is SearchRemote:
+                remote = remote._lists
+            if type(remote) is ListRemote and remote._can_decorate(view):
+                return remote._preview, 0, remote._focus
         return None
 
     def _jump(self, prompt):

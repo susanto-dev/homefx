@@ -157,7 +157,8 @@ class ListRemote:
     """Down enters the XML filters, then the headers. Select previews one list.
 
     Left and Right step ten headers or one preview page. Back reopens the
-    same header by ID. Only an explicit pin can stage a local Home edit.
+    same header by ID. Reopen it in My List to return to the last preview
+    position. Only an explicit pin can stage a local Home edit.
     """
 
     def __init__(self, rows):
@@ -191,7 +192,7 @@ class ListRemote:
         self._reference = None
         self._query = ''
         self._revision = None
-        self._return_id = None
+        self._return_id = self._return_preview = None
         self._entries = self._labels = ()
         self._remaining = self._index = 0
         self._clear_preview()
@@ -404,6 +405,11 @@ class ListRemote:
                 if self._reference is not None:
                     self._clear()
                     return ListView('filter', self._control)
+                if not self._preview_only and self._display is not None and self._matched is not False:
+                    # Retain coordinates only, never a Find query or old
+                    # display. The same revision owns the filtered order.
+                    identity = self._cards[self._focus][:2] if self._focus is not None else None
+                    self._return_preview = self._entries[self._index].id, self._page, self._focus, identity
                 self._page = 0
                 self._clear_preview()
                 return self._headers()
@@ -484,6 +490,8 @@ class ListRemote:
         if not self._labels or page != self._index // 10:
             start = page * 10
             self._labels = tuple(_label(row) for row in self._entries[start:start + 10])
+        if index != self._index:
+            self._return_preview = None
         self._index = index
         return self._display_headers()
 
@@ -511,6 +519,8 @@ class ListRemote:
         selected, labels = _pick_slice(prompt, verify, lambda i: _label(self._entries[i]),
                                        self._index, start, count)
         if selected is not None:
+            if selected != self._index:
+                self._return_preview = None
             self._index = selected
             self._labels = labels
         return self._display_headers()
@@ -579,6 +589,16 @@ class ListRemote:
         row = self._entries[self._index]
         kind = self._kind()
         count = {'movie': row.movies, 'show': row.shows, 'all': row.movies + row.shows}[kind]
+        if key == 'select' and not self._page and self._return_preview is not None:
+            list_id, page, focus, identity = self._return_preview
+            self._return_preview = None
+            if row.id != list_id:
+                raise PlaylistError('selection_lost')
+            self._focus = focus
+            view = self._load_preview(page)
+            if focus is not None and (focus >= len(self._cards) or self._cards[focus][:2] != identity):
+                raise PlaylistError('selection_lost')
+            return view
         if key == 'pick_page':
             def verify():
                 visible = self._rows._read(lambda source: source.get(row.id))

@@ -6,7 +6,7 @@
 
 ## Owner rulings and next work
 
-Once authorized, compare device and offline presses, replies and requests.
+After approval, compare TV and offline controls.
 
 | Area | Remaining check |
 |---|---|
@@ -16,17 +16,17 @@ Once authorized, compare device and offline presses, replies and requests.
 | S04, S07 | Time [Home, Jump and Continue](remote-journeys.md#keep-the-selected-title) on Kodi after a reorder. |
 | S01, S06 | Check [range corrections](remote-journeys.md#correct-a-range-without-reopening-search), Back and short final pages. |
 | S04, S07 | With four rows, time [Home handoff](remote-journeys.md#check-one-home-title), episode entry and range correction through Stop and return. |
-| S03, S06 | Time [Settings](remote-journeys.md#correct-a-search-with-many-pins) and [rapid edits](remote-journeys.md#type-between-screen-updates) with 5 and 100 pins. Check [focus and withdrawal](remote-journeys.md#revisit-large-lists). |
+| S03, S06 | Time [Display](remote-journeys.md#review-100-pins) and [rapid edits](remote-journeys.md#type-between-screen-updates) with 5 and 100 pins. Check [focus and withdrawal](remote-journeys.md#revisit-large-lists). |
 | P03, P04 | Check [source](remote-journeys.md#correct-a-saved-video-source-choice) and [track](subtitle-feasibility.md#correct-a-subtitle-range) range labels, corrections and Back on TV. |
 | S04, S06 | Time [lookup to display](remote-journeys.md#measure-one-search-lookup) and cancellation. |
 | S01, S04 | Time [Find reversals](remote-journeys.md#return-to-the-previous-match) after Stop. |
 | S03 | Check [Apply after a miss](remote-journeys.md#correct-home-settings), Undo and Keep. Check focus, previews and isolation after Save and restart. |
 | P06, S07 | Check [named Next](remote-journeys.md#confirm-a-named-successor) and [its file picker](remote-journeys.md#correct-the-next-episode-file) for long titles, Back to the exact saved list and a corrected name during source choice. |
 | P04 | Check [filtered tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu) for entry time, duplicate languages and stream after pause. |
-| S07, P04 | Verify [details and subtitle return](remote-journeys.md#return-from-a-named-episode) for language, timing, pause and both Search positions. |
-| S01, S04, S07 | Verify [poster focus](remote-journeys.md#move-focus-across-posters) during rapid moves and held keys at both ends. Check [episode names](remote-journeys.md#check-a-name-before-choosing-an-episode), missing titles and Back on TV. |
+| S07, P04 | Check [episode recovery](remote-journeys.md#recover-an-episode-choice) and [subtitle return](remote-journeys.md#return-from-a-named-episode) for timing and focus. |
+| S01, S04, S07 | Verify [poster focus](remote-journeys.md#move-focus-across-posters), [Find reversals](remote-journeys.md#follow-adjacent-find-results), held keys and [episode names](remote-journeys.md#check-a-name-before-choosing-an-episode) on TV. |
 | S04, S07 | Time [filter switches](remote-journeys.md#switch-filters-on-large-results) with 100 lists. Compare focus, memory and rendering. |
-| Skin and Video | Check [Find Next](remote-journeys.md#advance-without-retyping) after changing sections and [first N and range correction](remote-journeys.md#limit-home-and-correct-a-source-range) with a remote. Include digit entry, focus after Apply and cancellation on the replacement page. |
+| Skin and Video | Check [Find Next](remote-journeys.md#advance-without-retyping), [lookup return](remote-journeys.md#resume-find-after-search-trakt) and [range correction](remote-journeys.md#limit-home-and-correct-a-source-range). Test digits, Apply focus and cancellation. |
 | B03, B04, S07 | Time [number entry](remote-journeys.md#choose-a-known-episode-number) and [correction](remote-journeys.md#correct-an-episode-page). Verify saved stops after restart. |
 | P04, S04 | Confirm [Search preview resume](remote-journeys.md#resume-from-the-open-search-preview) and return to the correct list after playback. |
 | S04, S07 | Verify [media changes](remote-journeys.md#keep-a-title-when-switching-media) on a remote. Check excluded titles, restored focus and zero repeat lookups. |
@@ -38,7 +38,7 @@ Once authorized, compare device and offline presses, replies and requests.
 | S03 | Reopen a [grouped layout](remote-journeys.md#move-matching-home-rows-together) after restart and verify hidden slots and focus. |
 | B03 | Check [saved season Find](remote-journeys.md#find-a-title-in-a-saved-video-season) before and after a stop with the remote keyboard. |
 | B03, S07 | Compare [episode name and number entry](remote-journeys.md#choose-an-episode-by-title) with remote keyboard time and check return focus. |
-| S03 | Check [narrowing and hidden pin review](remote-journeys.md#narrow-home-without-restoring-hidden-lists) after restart with the same list order. |
+| S03 | Check [filters](remote-journeys.md#narrow-home-without-restoring-hidden-lists) and [page removals](remote-journeys.md#remove-a-page-of-pins) after restart. |
 | P01, B02 | Time [early choice and Finish checking](remote-journeys.md#choose-a-saved-source-early) from a saved row, including focus after reorder. |
 | P01, P03 | Test Back [before a read](remote-journeys.md#cancel-before-sharing-a-movie-title) and [between groups](remote-journeys.md#cancel-before-the-next-source-group). |
 | B07, S01, S06 | Measure [My List](remote-journeys.md#preview-a-title-on-my-list) text fit and [strip scrolling](remote-journeys.md#slide-a-strip-of-posters) on the target device. Verify [Find and Back](remote-journeys.md#find-a-title-inside-an-explicit-trakt-result) with the remote keyboard. |

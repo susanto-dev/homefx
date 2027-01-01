@@ -266,7 +266,7 @@ def _story_options(view, details, season, *, needle, episode_key, show_titles):
         # season when comparing its scope after a further range choice.
         titles = view.titles if titles is not None else None
         if season is not None:
-            options = options[bisect_left(options, (season,)):bisect_left(options, (season + 1,))]
+            options = _season_slice(options, season)
     elif episode_key is None:
         options = tuple(sorted(item for item in options if season is None or item[0] == season))
     if episode_key is not None:
@@ -278,26 +278,39 @@ def _story_options(view, details, season, *, needle, episode_key, show_titles):
                  if needle in titles.get(item[2], '').casefold()), titles
 
 
+def _season_slice(options, season):
+    return options[bisect_left(options, (season,)):bisect_left(options, (season + 1,))]
+
+
 def _season_options(story, picker, options, ranges):
-    """Keep the selected season fixed even if earlier seasons appear or disappear."""
+    """Return the fixed choice and only the explicitly displayed compact seasons."""
     seasons = tuple(dict.fromkeys(item[0] for item in options))
     if len(seasons) == 1:
-        return options
+        return options, ()
     if ranges is not None:
         seasons = _narrow(seasons, ranges, 10, _season_label,
                           lambda: story() == options)
         if not seasons:
-            return ()
+            return (), ()
         if len(seasons) == 1:
             # The range was labelled with that exact season and just
             # rechecked. Skip a duplicate menu, never the episode choice.
-            return tuple(item for item in options if item[0] == seasons[0])
+            return _season_slice(options, seasons[0]), ()
     index = picker(tuple(f'Season {number}' for number in seasons))
     if type(index) is not int or not 0 <= index < len(seasons):
-        return ()
+        return (), ()
     season = seasons[index]
-    selected = tuple(item for item in options if item[0] == season)
-    return selected if selected == story(season) else ()
+    selected = _season_slice(options, season)
+    if selected != story(season):
+        return (), ()
+    return selected, seasons if ranges is not None else ()
+
+
+def _replacement_season(answer, seasons, current):
+    if (type(answer) is tuple and len(answer) == 2 and type(answer[0]) is str and answer[0] == 'season'
+            and type(answer[1]) is int and 0 <= answer[1] < len(seasons) and seasons[answer[1]] != current):
+        return seasons[answer[1]]
+    return None
 
 
 def _season_label(first, last):
@@ -329,8 +342,9 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
     at most 25 entries. With compact=True, supply range_picker to keep
     season and episode menus to ten rows. Choosing a range never chooses
     the final episode, even when only one remains. In compact mode the
-    first episode page accepts ('range', index) once to switch to another
-    entry in the last episode range menu. Confirm the episode separately.
+    first episode page accepts one correction: ('range', index) for another
+    page in the last episode range menu or ('season', index) for another
+    entry in the last explicit season menu. Confirm the episode separately.
     An explicit title_query narrows known aired names before any menus.
     Alternatively supply episode_key=(season, episode) for a single confirmation.
     With range_picker or episode_key, show_titles adds available names only
@@ -369,23 +383,29 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
                 if scope == season:
                     return matches
                 if scope is None and season is not None:
-                    return matches[bisect_left(matches, (season,)):bisect_left(matches, (season + 1,))]
+                    return _season_slice(matches, season)
             items, titles = _story_options(view, details, season, needle=needle,
                                            episode_key=episode_key, show_titles=show_titles)
             previous = (view, season, items) if type(view) is _EpisodeRevision and needle is not None else None
             return items
 
-        options = story()
-        if episode_key is not None and len(options) != 1:
+        def pages(scope):
+            if not scope or range_picker is None or episode_key is not None:
+                return scope, (), None
+            season = scope[0][0] if season_picker is not None else None
+            return _narrow_pages(scope, range_picker, 10 if compact else 25,
+                                 _range_label, lambda: story(season) == scope)
+
+        scope = story()
+        if episode_key is not None and len(scope) != 1:
             return None
-        if options and season_picker is not None and episode_key is None:
-            options = _season_options(story, season_picker, options, range_picker if compact else None)
-        siblings, page = (), None
-        if options and range_picker is not None and episode_key is None:
-            season = options[0][0] if season_picker is not None else None
-            scope = options
-            options, siblings, page = _narrow_pages(scope, range_picker, 10 if compact else 25,
-                                                    _range_label, lambda: story(season) == scope)
+        seasons = original = ()
+        if scope and season_picker is not None and episode_key is None:
+            selected, seasons = _season_options(story, season_picker, scope, range_picker if compact else None)
+            if seasons:
+                original = scope
+            scope = selected
+        options, siblings, page = pages(scope)
         if not options:
             return None
 
@@ -396,16 +416,25 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
 
         index = picker(tuple(map(label, options)))
         replacement = _replacement_page(index, siblings, page) if compact else ()
-        if replacement:
+        target = _replacement_season(index, seasons, options[0][0])
+        if replacement or target is not None:
             # Recheck all range boundaries and the raw names already shown.
             # A refreshed snapshot can replace the title map in story().
             def names():
                 return tuple(titles.get(item[2]) for item in options) if titles is not None else ()
 
             shown = names()
-            if story(season) != scope or names() != shown:
-                return None
-            options = replacement
+            if target is not None:
+                if story() != original or names() != shown:
+                    return None
+                options, _, _ = pages(_season_slice(original, target))
+                if not options:
+                    return None
+            else:
+                season = scope[0][0] if season_picker is not None else None
+                if story(season) != scope or names() != shown:
+                    return None
+                options = replacement
             index = picker(tuple(map(label, options)))
         if type(index) is not int or not 0 <= index < len(options):
             return None

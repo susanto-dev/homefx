@@ -78,7 +78,7 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
     needle = title_query.strip().casefold() if title_query is not None else None
 
     rows = view['items']
-    available = tuple(row['release_status'] == 'aired' for row in rows)
+    available = bytes(row['release_status'] == 'aired' for row in rows)
     names = None
     if needle is not None:
         # Retain immutable inputs only for this dialog. Reusing the row itself
@@ -101,26 +101,38 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
                     return False
         return True
 
-    options = sorted((row['season'], row['episode'], index)
-                     for index, row in enumerate(view['items'])
-                     if available[index] and (episode_number is None or row['episode'] == episode_number)
-                     and (names is None or names[index] is not None))
+    def ordered_slots():
+        # The guarded folder already verifies one season and unique episode
+        # numbers. Sort only positions, leaving the progress order untouched.
+        slots = [i for i, row in enumerate(rows)
+                 if available[i] and (episode_number is None or row['episode'] == episode_number)
+                 and (names is None or names[i] is not None)]
+        slots.sort(key=lambda i: rows[i]['episode'])
+        return slots
 
     def retained():
         return current() and unchanged()
 
-    choices, siblings, page = _narrow_pages(options, picker, 10, _range_label, retained)
+    def coordinates(slot):
+        row = view['items'][slot]
+        return row['season'], row['episode']
+
+    def span(first, last):
+        return _range_label(coordinates(first), coordinates(last))
+
+    choices, siblings, page = _narrow_pages(ordered_slots(), picker, 10, span, retained)
     if not choices:
         return None
 
     def displayed_names():
         if names is not None:
-            return tuple(names[slot] for _, _, slot in choices)
+            return tuple(names[slot] for slot in choices)
         if not show_titles:
             return (None,) * len(choices)
-        return tuple(_match(_candidate(view['items'][slot]), '') for _, _, slot in choices)
+        return tuple(_match(_candidate(view['items'][slot]), '') for slot in choices)
 
-    def label(season, episode, name):
+    def label(slot, name):
+        season, episode = coordinates(slot)
         number = f'S{season}E{episode}'
         if name is None:
             return number
@@ -129,7 +141,7 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
 
     def prompt():
         shown = displayed_names()
-        return shown, picker(tuple(label(s, e, name) for (s, e, _), name in zip(choices, shown)))
+        return shown, picker(tuple(label(slot, name) for slot, name in zip(choices, shown)))
 
     shown, index = prompt()
     replacement = _replacement_page(index, siblings, page)
@@ -141,5 +153,5 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
     if (type(index) is not int or not 0 <= index < len(choices)
             or not retained() or displayed_names() != shown):
         return None
-    episode = select(choices[index][2])
+    episode = select(choices[index])
     return episode if episode is not None and unchanged() and displayed_names() == shown else None
