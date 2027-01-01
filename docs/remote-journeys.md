@@ -5,6 +5,31 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Stop at the last Home card
+
+Pin 100 synthetic rows of 20 mixed titles. Move to the last card of the
+first row and press Right ten times. Compared with `4c216a6`, checking
+the live row size avoids 30 preview reads, including the second visible
+row. The remaining 20 profile probes still detect a withdrawn sibling.
+Focus stays put. Repeat with Movies and Series and with a full second
+page. For 100 repeated presses the median host CPU fell from 12.00 to
+0.99 ms across 21 runs after two warmups.
+
+In Search, confirm Next on page 100 of 2,000 shows with a 3,600-character
+overview and choose a local source. Rechecking the choice without
+redrawing hidden panels cut panel builds from seven to one and title
+formatting calls from 180 to 66. All seven progress reads and 118 profile
+probes remained. Median CPU fell from 5.427 to 3.035 ms across 40
+alternating pairs after two warmups. Verify actual input delay on Kodi.
+
+In saved Video, cancel during the last library check before a progress
+or early choice dialog. Neither prompt should open after cancellation.
+Check that no later group starts and earlier completed reads keep their
+own wait measurements. The interrupted fixture now stops after one local
+read at 3 simulated ns instead of three reads at 100 ns. Library and
+profile checks remain separate. A concurrent account change may only
+become visible at the next ownership check.
+
 ## Leave Search with Up
 
 In the four-tab model, Up from input or any Search filter returns to

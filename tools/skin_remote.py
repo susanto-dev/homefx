@@ -479,6 +479,9 @@ class HomeRemote:
             raise PlaylistError('selection_lost')
         return header
 
+    def _row_size(self, header):
+        return {202: header.movies, 203: header.shows}.get(self._control, header.movies + header.shows)
+
     def _row_page(self, window, key, page):
         target = home_window(self._rows, self._control, first=key, count=1, page=page)
         if (target.state != 'ready' or target.revision is not window.revision
@@ -523,7 +526,7 @@ class HomeRemote:
                 return self._panel()
 
             header = verify()
-            count = {202: header.movies, 203: header.shows}.get(self._control, header.movies + header.shows)
+            count = self._row_size(header)
             page = _pick_page(count, window.page, prompt, verify, compact=True)
             if page is None or page == window.page:
                 return self._display(window)
@@ -678,7 +681,15 @@ class HomeRemote:
                     or target._page != window.page):
                 return self._restore()
 
-        self._check_window(window)
+        # At a full right edge check the same live pins and revision,
+        # but ask for the focused header instead of just a membership count.
+        # Never open a nonexistent page and then rebuild the visible rows.
+        if key == 'right' and focus.selected and card == 19:
+            header = self._row_header(window, window.rows[row].list_id)
+            if self._row_size(header) <= window.page * 20:
+                return self._display(window)
+        else:
+            self._check_window(window)
         if revisit:
             return self._display(window)
 
@@ -700,13 +711,7 @@ class HomeRemote:
             return self._focus(window, row, target)
         if ((step < 0 and window.page > 1)
                 or (step > 0 and len(item.cards) == 20 and window.page < 100)):
-            other = home_window(self._rows, self._control, first=item.list_id, count=1, page=window.page + step)
-            # An exactly full final page can still have no continuation.
-            # Revalidate the original card before keeping focus there.
-            if step > 0 and other.state == 'selection_lost':
-                return self._restore()
-            if other.revision is not window.revision:
-                raise PlaylistError('selection_lost')
+            other = self._row_page(window, item.list_id, window.page + step)
             self._trail.pop()
             return self._focus(other, card=0 if step > 0 else len(other.rows[0].cards) - 1)
         return self._display(window)

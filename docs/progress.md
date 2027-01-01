@@ -212,18 +212,19 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Up returns to Search](remote-journeys.md#leave-search-with-up) in one
-press from filters. A manual seek during a saved Video dialog interrupts
-the old position. Kodi timing remains open.
+[Holding Right](remote-journeys.md#stop-at-the-last-home-card) saved
+30 previews. Confirmed Search Next built one panel instead of seven.
+
+[Up from filters](remote-journeys.md#leave-search-with-up) reaches Search
+in one press. Scrubbing during a Video dialog interrupts the old position.
 
 [Settings and typing](remote-journeys.md#correct-a-search-with-many-pins)
-format 10 of 100 pin labels on opening and save four scans per tested
-correction. A large Video season trades one reference per episode for
-faster checks. Device storage and latency still gate acceptance.
+format 10 of 100 labels on opening and save four scans per correction.
+Faster Video checks cost one reference per episode.
 
 [Home, Search and Video](remote-journeys.md#keep-the-selected-title)
-now use one scan for ten filter switches, 20% less peak memory on a dense
-Jump and 50 fewer identity builds on return. Device timing remains open.
+use one scan for ten switches, 20% less peak memory on a dense Jump
+and 50 fewer identity builds on return.
 
 [Manual seek recovery](remote-journeys.md#resume-after-a-manual-seek)
 blocks a stale pause and a false Resume confirmation after a timer failure.

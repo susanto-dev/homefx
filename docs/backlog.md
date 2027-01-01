@@ -6,18 +6,18 @@
 
 ## Owner rulings and next work
 
-Once authorized, compare device and offline results. Separate presses
-from dialog replies and source requests from local work.
+Once authorized, compare device and offline results. Count presses, replies and source requests separately.
 
 | Area | Remaining check |
 |---|---|
-| P03, S01 | Check [Up from Search and scrubbing during dialogs](remote-journeys.md#leave-search-with-up) on Kodi. |
+| S04, P06 | Test [held Right and Search Next](remote-journeys.md#stop-at-the-last-home-card) on TV. |
+| P03, S01 | Test [Up and scrubbing](remote-journeys.md#leave-search-with-up) on Kodi. |
 | S04, S07 | Time [Home, Jump and Continue](remote-journeys.md#keep-the-selected-title) on Kodi after a reorder. |
 | S01, S06 | Check [range corrections](remote-journeys.md#correct-a-range-without-reopening-search), Back and short final pages. |
 | S04, S07 | With four rows, time [Home handoff](remote-journeys.md#check-one-home-title), episode entry and range correction through Stop and return. |
 | S03, S06 | Time [Settings and typing](remote-journeys.md#correct-a-search-with-many-pins) with 5 and 100 pins. Check [focus and withdrawal](remote-journeys.md#revisit-large-lists) on return. |
 | P03, P04 | Check [source](remote-journeys.md#correct-a-saved-video-source-choice) and [track](subtitle-feasibility.md#correct-a-subtitle-range) range labels, corrections and Back on TV. |
-| S04, S06 | Compare [lookup time](remote-journeys.md#measure-one-search-lookup) with first visible results on Kodi, including loading and cancellation. |
+| S04, S06 | Time [lookup to display](remote-journeys.md#measure-one-search-lookup) and cancellation. |
 | S01, S04 | Check [Find Previous](remote-journeys.md#return-to-the-previous-match) with a remote, including a reverse wrap and focus after Stop. |
 | S03 | Verify [Undo and Keep](remote-journeys.md#correct-home-settings) on a remote. Check focus, preview counts and isolation after Save and restart with 100 pins. |
 | P06, S07 | Check [named Next](remote-journeys.md#confirm-a-named-successor) and [its file picker](remote-journeys.md#correct-the-next-episode-file) for long titles, Back to the exact saved list and a corrected name during source choice. |
