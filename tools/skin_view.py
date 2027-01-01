@@ -19,12 +19,11 @@ class PlaylistView:
     control: int | None = None
 
 
-_ESCAPES = str.maketrans({'[': '(', ']': ')', '$': '＄'})
-
-
 def _plain(value):
     # Avoid Kodi formatting and info-label syntax in user-provided names.
-    return value.translate(_ESCAPES)
+    # Literal replacements leave ordinary titles alone and avoid a table
+    # lookup for each Unicode character in a full poster window.
+    return value.replace('[', '(').replace(']', ')').replace('$', '＄')
 
 
 def _pin_label(row):

@@ -46,11 +46,12 @@ _STALE = object()
 _NO_MATCH = object()
 
 
-def _compact_track(picker, labels, streams, preferred, attached, *, language=None):
+def _compact_track(picker, labels, streams, preferred, attached, *, language=None, _corrected=False):
     """Navigate one guarded snapshot. Only the final reply names a stream.
 
-    The unfiltered range menu accepts ('language', code) once to narrow
-    to exact matches. Even a single result needs an explicit track pick.
+    The unfiltered range menu or numbered page accepts ('language', code)
+    once to narrow to exact matches. A single match still needs a pick.
+    Narrowing keeps the original range correction budget.
     On the first track page, ('range', index) may switch once to a
     different zero-based range from the original menu. Back cancels.
     """
@@ -72,6 +73,19 @@ def _compact_track(picker, labels, streams, preferred, attached, *, language=Non
         # An invalid visible index might be a valid index in the full menu.
         return index if type(index) is int and 0 <= index < size else None
 
+    def narrow(reply):
+        if language is not None or len(reply) != 2 or type(reply[0]) is not str or reply[0] != 'language':
+            return None
+        code = _language(reply[1]) if type(reply[1]) is str else None
+        if code is None:
+            return None
+        if not attached():
+            return _STALE
+        # The unfiltered labels still carry their original stream numbers.
+        # A filtered menu cannot enter this branch a second time.
+        return _compact_track(picker, labels, streams, preferred, attached,
+                              language=code, _corrected=_corrected)
+
     def track_page(start):
         group = codes[start:start + 10]
         return picker(labels[start:start + 10], group.index(hint) if hint in group else 0)
@@ -88,16 +102,8 @@ def _compact_track(picker, labels, streams, preferred, attached, *, language=Non
                 span = f'Matches {offset + 1}–{end}' if len(group) > 1 else f'Match {end}'
             ranges.append(f'{span} · {", ".join(dict.fromkeys(group))}')
         reply = picker(tuple(ranges), codes.index(hint) // 10 if hint in codes else 0)
-        if (language is None and type(reply) is tuple and len(reply) == 2
-                and type(reply[0]) is str and reply[0] == 'language'):
-            code = _language(reply[1]) if type(reply[1]) is str else None
-            if code is None:
-                return None
-            if not attached():
-                return _STALE
-            # Reuse the original numbers and full stream guards. A filtered
-            # menu cannot enter this branch again, even for many matches.
-            return _compact_track(picker, labels, streams, preferred, attached, language=code)
+        if type(reply) is tuple:
+            return narrow(reply)
         choice = visible_index(reply, len(ranges))
         if choice is None or choice == -1:
             return choice
@@ -105,12 +111,15 @@ def _compact_track(picker, labels, streams, preferred, attached, *, language=Non
             return _STALE
         start = choice * 10
     reply = track_page(start)
-    if (type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str and reply[0] == 'range'
+    if (not _corrected and type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str and reply[0] == 'range'
             and type(reply[1]) is int and 0 <= reply[1] < len(ranges) and reply[1] * 10 != start):
         if not attached():
             return _STALE
+        _corrected = True
         start = reply[1] * 10
         reply = track_page(start)
+    if type(reply) is tuple:
+        return narrow(reply)
     index = visible_index(reply, min(10, len(labels) - start))
     return index if index is None or index == -1 else positions[start + index]
 

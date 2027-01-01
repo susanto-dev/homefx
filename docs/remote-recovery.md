@@ -21,6 +21,34 @@ The return restores page two and shows 11 of 12 matching pins checked
 before the second edit. All pins, a new filter or closing the dialog
 clears the return. Losing a hidden pin stops the review before redisplay.
 
+## Format four visible rows
+
+In the [Home window](../tests/test_skin_home_window_labels.py), pin
+100 lists of 100 movies. Show rows 97–100 with 20 titles each.
+The window reads only those four previews and checks the profile 12
+times. Distinct movies that display the same text retain separate IDs.
+A final account change discards the window.
+
+Replacing three special characters directly reduced median CPU time
+for a window with mixed Unicode and Kodi labels from 385 to 104 µs.
+Short English labels took 92 µs instead of 167 µs. These are 31
+alternating pairs of 20 calls per version on a development host.
+They exclude Kodi rendering, artwork and device storage.
+
+## Filter an open subtitle page
+
+In [saved Video](../tests/test_track_page_language.py), open the first
+ten tracks, switch to the last page and filter by Indonesian (`id`).
+Compare streams 1 and 64 and select 64. This took six stream reads
+instead of eight for Back and reopening with a language filter.
+The local, supplied and cloud fixtures kept the original stream numbers.
+Changing an unseen stream or withdrawing access stopped the dialog.
+
+On Home and Search, pause at 125 seconds and narrow three tracks to one.
+The viewer still selects the track. Back leaves it unchanged. Narrowing
+does not restore a spent range correction or accept another language
+filter. The recording stays paused.
+
 ## Correct a season range
 
 In [saved Video](../tests/test_widget_episode_parent_range.py), find

@@ -375,18 +375,16 @@ left completion unverified.
 
 ### My List artwork and saved page return
 
-S06 moves from 70% to 75% because [My List](progress-workloads.md#decorate-a-my-list-preview)
-now respects the same focused artwork budget as Home and Search.
-The skin mean moves from 55% to 55.56%. Counting the skin once in
-41 items moves the project from 63.78% to 63.79%. Switching titles
-on a [restored page](progress-workloads.md#change-titles-on-the-restored-page)
-still needs a device check. The 34–62 hour path and effort ranges hold.
+[Subtitle filtering](remote-recovery.md#filter-an-open-subtitle-page) saved two stream reads.
+[Home](remote-recovery.md#format-four-visible-rows) formatted 80 mixed titles in 104 µs of median CPU time.
 
-S01 moves from 65% to 70% for the Settings layout and
-[one title command](progress-workloads.md#choose-a-title-across-tabs)
-on all three browsing tabs. Skin rises from 54.44% to 55%, the overall
-estimate from 63.77% to 63.78%. Device input and rendering remain open.
-Hours and dependencies hold.
+[My List](progress-workloads.md#decorate-a-my-list-preview) now uses the
+Home and Search artwork budget. S06 rose from 70% to 75%. Settings and
+[title choice across tabs](progress-workloads.md#choose-a-title-across-tabs)
+raised S01 from 65% to 70%. Together these brought the skin to 55.56%
+and the project to 63.79%. Verify input, rendering and
+[restored pages](progress-workloads.md#change-titles-on-the-restored-page)
+on device. The 34–62 hour path and effort ranges hold.
 
 - [Home](progress-workloads.md#read-settings-and-choose-a-home-title)
   uses 15 profile checks instead of 47 for title 20.
