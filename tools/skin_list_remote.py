@@ -194,6 +194,7 @@ class ListRemote:
         self._revision = None
         self._return_id = self._return_preview = None
         self._entries = self._labels = ()
+        self._header_control = None
         self._remaining = self._index = 0
         self._clear_preview()
         self._page = 0
@@ -469,13 +470,14 @@ class ListRemote:
             if self._index is None:
                 raise PlaylistError('selection_lost')
         self._revision = self._rows.revision
+        self._header_control = self._control
         self._entries = entries
         self._labels = ()
 
     def _headers(self, key=None):
         # Within one Home revision this immutable catalogue can only shrink.
         # Keep both profile probes even when the visible page hasn't changed.
-        if (not self._entries
+        if (not self._entries or self._header_control != self._control
                 or self._rows._read(lambda source: source._checked_remaining()) != self._remaining):
             self._load_headers()
         if not self._entries:
@@ -542,7 +544,8 @@ class ListRemote:
         # Within this revision its position in either order cannot change.
         alternate = self._alternate_offset
         self._control = control
-        self._load_headers()  # Re-anchor by list ID, including after a withdrawal.
+        # Only this row is visible. The page read checks its access.
+        # Re-anchor the header menu by ID on Back if its filter changed.
         self._clear_preview()
         page = 1
         if card is not None and self._kind() in ('all', card[0]):

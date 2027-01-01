@@ -99,7 +99,7 @@ class _TaggedLocal:
         return self._run('busy', 'stale', self._choose_next, dispatch.selection,
                          identity, local, picker, view_current)
 
-    def _choose_next(self, previous, identity, local, picker, view_current, *, origin=None):
+    def _choose_next(self, previous, identity, local, picker, view_current, *, origin=None, compact=False):
         session = self._adapter.session
         if previous is not session.current:
             return 'stale'
@@ -116,7 +116,7 @@ class _TaggedLocal:
                 self._guard.local_grants = grants
                 self._guard.local_view = view_current
             # Even an invalid batch must spend the session's one approval.
-            result = session.choose_next(previous, candidates, picker, origin=origin)
+            result = session.choose_next(previous, candidates, picker, origin=origin, compact=compact)
             if result != PlaybackResult.ALREADY_ATTEMPTED:
                 self._active = result in (PlaybackResult.ACCEPTED, PlaybackResult.START_UNCERTAIN)
             return result.value

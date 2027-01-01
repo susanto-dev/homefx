@@ -13,7 +13,8 @@ class FilterCostTests(TestCase):
         self.remote, self.initial = self.fixture.open_last()
 
     def test_alternate_filters_keep_one_position_without_skipping_account_or_page_reads(self):
-        with patch.object(self.source, '_preview_offset', wraps=self.source._preview_offset) as locate, \
+        with patch.object(self.source, 'find', wraps=self.source.find) as scan, \
+                patch.object(self.source, '_preview_offset', wraps=self.source._preview_offset) as locate, \
                 patch.object(self.source, 'preview', wraps=self.source.preview) as read:
             for _ in range(5):
                 movies = self.remote.filter_preview(302)
@@ -21,7 +22,29 @@ class FilterCostTests(TestCase):
                 self.assertEqual((movies.page, movies.focus), (50, 18))
                 self.assertEqual((mixed.page, mixed.focus), (100, 17))
                 self.assertEqual(mixed.preview, self.initial.preview)
-            self.assertEqual((locate.call_count, read.call_count, self.fixture.probe.call_count), (1, 10, 80))
+            self.assertEqual((locate.call_count, read.call_count, self.fixture.probe.call_count), (1, 10, 60))
+
+            header = self.remote.press('back')
+            self.assertEqual((header.page, header.focus), (10, 9))
+            scan.assert_not_called()
+
+    def test_back_rebuilds_only_the_final_filter_after_an_unrelated_list_disappears(self):
+        with patch.object(self.source, 'find', wraps=self.source.find) as scan:
+            self.remote.filter_preview(302)
+            self.source.revoke(90)
+            self.remote.filter_preview(301)
+            movies = self.remote.filter_preview(302)
+            scan.assert_not_called()
+            header = self.remote.press('back')
+            scan.assert_called_once_with('Shelf')
+            self.assertEqual((header.control, header.page, header.focus), (302, 9, 3))
+            self.assertTrue(header.labels[3].startswith('Shelf 100 ·'))
+            self.assertEqual(self.remote.press('select'), movies)
+
+    def test_back_rejects_a_missing_selection_even_if_the_filter_changed(self):
+        self.remote.filter_preview(302)
+        self.source.revoke(100)
+        self.assertEqual(self.remote.press('back').state, 'selection_lost')
 
     def test_find_knows_the_mixed_slot_but_manual_reselection_needs_a_new_lookup(self):
         self.remote.filter_preview(302)

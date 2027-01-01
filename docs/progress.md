@@ -204,27 +204,31 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Find](remote-journeys.md#keep-find-across-the-filter-bar) saved eight checks.
+
+[Home return](remote-journeys.md#return-from-home-filters) saved 16 checks.
+
+[Retry](remote-journeys.md#retry-from-a-distant-search-result) saved two scans.
+
 [Find](remote-journeys.md#resume-find-after-search-trakt) avoided retyping
 and [saved 40 reads](remote-journeys.md#follow-adjacent-find-results).
 [Pin review](remote-journeys.md#remove-a-page-of-pins) saved nine replies.
 
 [Episode recovery](remote-journeys.md#recover-an-episode-choice) kept Find
-and blocked two ineligible rows after Stop.
+after Stop.
 
-[List return and corrections](remote-journeys.md#revisit-a-matching-list)
-saved 12 replies and three reads, blocking five stale actions.
+[List return](remote-journeys.md#revisit-a-matching-list)
+saved 12 replies.
 
-[Apply after a miss](remote-journeys.md#correct-home-settings) saved two
-replies. Missing tracks blocked late Resume.
+[Apply after a miss](remote-journeys.md#correct-home-settings) saved two replies.
 
 [Paired edits](remote-journeys.md#type-between-screen-updates) cut
-Search scans from seven to two with 14 probes.
+scans from seven to two.
 
-[Saved Search pins](remote-journeys.md#retain-a-saved-choice) survive
-redraws. Resume rechecks access. My List skips repeat page reads.
+[Saved Search pins](remote-journeys.md#retain-a-saved-choice) survive redraws.
 
 [Holding Right](remote-journeys.md#stop-at-the-last-home-card) saved
-30 previews. Search Next built one panel instead of seven.
+30 previews. Search Next built one panel.
 
 [Up from filters](remote-journeys.md#leave-search-with-up) reaches Search
 in one press. Scrubbing interrupts the old position.
@@ -269,9 +273,9 @@ two previews instead of eight. Kodi timing and position checks remain.
 
 - [Filter performance](remote-journeys.md#switch-filters-on-large-results)
   cut order reads from seven to one on 10,000 titles.
-- [My List](remote-journeys.md#change-media-inside-my-list) changes media
-  in one action. [Long seasons](remote-journeys.md#choose-from-a-long-season)
-  avoid a repeated check. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
+- [My List](remote-journeys.md#change-media-inside-my-list) changes filters
+  without scanning headers. [Long seasons](remote-journeys.md#choose-from-a-long-season)
+  skip a recheck. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
   found episode 500 in one confirmation. [Broad matches](remote-journeys.md#find-across-a-long-saved-season) cut matching calls from 2,500 to 500.
 - [Early choice](remote-journeys.md#choose-a-saved-source-early) needed
   only the local reader. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)

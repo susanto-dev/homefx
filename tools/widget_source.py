@@ -4,6 +4,7 @@ from inspect import getattr_static
 from threading import Lock
 from time import monotonic_ns
 from types import MethodType
+from weakref import ref
 
 from tools.cloud_handoff import CloudFixture
 from tools.direct_readiness import recheck
@@ -53,6 +54,7 @@ class WidgetSource:
         self._lock = Lock()
         self._return = self._grants = None
         self._landing_check = None
+        self._last_episode = None
         self._lost = False
         self._local = FixtureRecorder() if tracks is None else TrackRecorder(tracks)
         self._visibility = self._local.visibility
@@ -343,7 +345,8 @@ class WidgetSource:
 
     def discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
                  confirm_cloud=None, confirm_host=None, search=None, reviewed=False,
-                 configured=False, enabled=False, before_group=None, when_ready=None, compact=False):
+                 configured=False, enabled=False, before_group=None, when_ready=None, compact=False,
+                 finish_on_page=False):
         """Rehearse one saved-row menu with optional, fabricated alternatives.
 
         Only a combined search with all three gates can call the injected
@@ -363,6 +366,8 @@ class WidgetSource:
         visible index, -1 or None for Back, or 'finish' when offered.
         On the first detail page, ('range', index) opens one alternative
         from menu.other_ranges. A fresh final reply is always required.
+        With when_ready and finish_on_page=True, numbered pages also
+        offer Finish checking while personal groups remain pending.
         """
         if requested is not True:
             return 'ignored'
@@ -370,6 +375,8 @@ class WidgetSource:
             return 'invalid'
         if type(compact) is not bool or compact and (search is not None or reviewed is not False
                                                       or configured is not False or enabled is not False):
+            return 'invalid'
+        if type(finish_on_page) is not bool or finish_on_page and (not compact or when_ready is None):
             return 'invalid'
         if when_ready is not None and (not callable(when_ready) or search is not None or scope is not None):
             return 'invalid'
@@ -381,14 +388,15 @@ class WidgetSource:
             return self._discover(origin, requested=requested, local=local, supplied=supplied, cloud=cloud,
                                   picker=picker, scope=scope, confirm_cloud=confirm_cloud, confirm_host=confirm_host,
                                   search=search, reviewed=reviewed, configured=configured, enabled=enabled,
-                                  before_group=before_group, when_ready=when_ready, compact=compact)
+                                  before_group=before_group, when_ready=when_ready, compact=compact,
+                                  finish_on_page=finish_on_page)
         finally:
             self._lock.release()
 
     def _discover(self, origin, *, requested, local, supplied, cloud, picker, scope=None,
                   confirm_cloud=None, confirm_host=None, next_guard=None, next_finish=None,
                   search=None, reviewed=False, configured=False, enabled=False, before_group=None,
-                  when_ready=None, compact=False):
+                  when_ready=None, compact=False, finish_on_page=False):
         """Run under the existing dialog reservation, including a separate Next choice."""
         if requested is not True:
             return 'ignored'
@@ -477,7 +485,8 @@ class WidgetSource:
             def pick(labels, unknown, can_search):
                 nonlocal early
                 if compact:
-                    answer = _compact_choice(picker, labels, unknown, early, current_menu, menu.timing)
+                    answer = _compact_choice(picker, labels, unknown, early, current_menu, menu.timing,
+                                             finish_on_page=finish_on_page)
                 else:
                     answer = picker(labels, unknown, can_search)
                 if not (current_menu() if compact else confirmed()):
@@ -558,6 +567,21 @@ class WidgetSource:
                 handle = self.media_callbacks if self.media_callbacks is not previous else self.local_callbacks
                 if self.cloud_callbacks is not previous_cloud:
                     handle = self.cloud_callbacks
+                if handle is self.local_callbacks:
+                    # Personal discovery keeps the saved origin outside the
+                    # native session. Link a local pause only to the same
+                    # exact episode, even on a same-file replay after Back.
+                    current = menu._local.current
+                    if type(origin) is EpisodeOrigin:
+                        episode = origin._item[-1]
+                        last = self._last_episode
+                        if last is None or last[0]() is not menu._previous_local or last[1] != episode:
+                            menu._previous_local = None
+                            with current._lock:
+                                current._resume_source = None
+                        self._last_episode = ref(current), episode
+                    else:
+                        self._last_episode = None
                 self._return = handle, origin
             return status
         except Exception:

@@ -3,6 +3,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from inspect import getattr_static
 from time import monotonic_ns
+from weakref import ref
 
 from tools.direct_selection import _title
 from tools.native_playback import EventResult
@@ -13,7 +14,7 @@ from tools.skin_episodes import EpisodeChoice
 from tools.skin_home import HomeRows
 from tools.skin_playlists import PlaylistError
 from tools.skin_tracks import TrackCatalogue
-from tools.skin_unified_search import SearchDetails
+from tools.skin_unified_search import SearchDetails, _Origin
 from tools.source_discovery import SourceDiscovery, _FINISH
 from tools.widget_subtitles import TrackRecorder
 
@@ -65,6 +66,26 @@ def _retained(rows, selection):
     return rows.revision is selection._revision and rows._snapshot()._retains(selection._row_id)
 
 
+def _standalone_local(selection):
+    return (type(selection) is SearchDetails and type(selection._origin) is _Origin
+            and selection._origin.session is None and not selection._origin.trakt_page)
+
+
+def _poll_card(rows, selection):
+    """Recheck an already resolved card between source and player callbacks."""
+    if not _standalone_local(selection):
+        return selection.card(rows)
+    # Even a standalone local result is fixed after the initial full lookup:
+    # the same catalogue can only lose lists. Check both profile probes and
+    # the active page again, rejecting any withdrawal that could move aliases.
+    selection._origin.check(rows, selection)
+    remaining = rows._read(lambda source: source._checked_remaining())
+    selection._origin.check(rows, selection)
+    if remaining != selection._remaining:
+        raise PlaylistError('selection_lost')
+    return selection._kind, selection._title_id, selection._label
+
+
 class SkinSource:
     """Share the same handoff across selections. Retain the callback at dispatch.
 
@@ -80,8 +101,9 @@ class SkinSource:
         self._scope = rows._snapshot()._scope
         self._lock = rows._dialog_lock
         self._return = None
-        self._episode = None
+        self._episode = self._episode_dispatch = None
         self._saved_guard = None
+        self._landing_episode_guard = None
         self._timer = None
         self._resume_media = None
         self._landed = self._saved_stop = False
@@ -93,7 +115,7 @@ class SkinSource:
             tracks = ()
         self._recorder = FixtureRecorder() if tracks is None else TrackRecorder(tracks)
         self._visibility = self._recorder.visibility
-        self._track_target = None
+        self._track_target = self._first_track = None
         self._media = FixtureRecorder()
         self._check = None
         self._menu = SourceDiscovery(self._scope[1], self._stopped, self._generation, clock=clock,
@@ -153,7 +175,7 @@ class SkinSource:
             current = self._menu._local.current
             if current.snapshot().state not in ('playing', 'paused'):
                 return False
-            binding[1].card(self._rows)
+            _poll_card(self._rows, binding[1])
             return (binding is self._return and callbacks is self.local_callbacks
                     and not callbacks.terminal_captured)
         except Exception:
@@ -255,8 +277,8 @@ class SkinSource:
             return True
         return self._check is not None and not self._check()
 
-    def _identity(self, selection, identity, *, final_check=None):
-        kind, key, _ = selection.card(self._rows)
+    def _identity(self, selection, identity, card, *, final_check=None):
+        kind, key, _ = card
         if kind == 'movie':
             title = _title(identity)
             if title == {'kind': 'movie', 'trakt_id': key} and (final_check is None or final_check()):
@@ -302,7 +324,11 @@ class SkinSource:
         try:
             if self._cancelled() is not False:
                 return 'cancelled'
-            title = self._identity(selection, identity)
+            card = selection.card(self._rows)
+            if (_standalone_local(selection)
+                    and (type(selection._remaining) is not int or not selection._retained(self._rows))):
+                return 'cancelled'
+            title = self._identity(selection, identity, card)
             if title is None:
                 return 'invalid'
             grants = SourceGrants(title, self._scope[1])
@@ -317,7 +343,7 @@ class SkinSource:
 
             def current():
                 # Frequent native polls need not reload a full episode list.
-                selection.card(self._rows)
+                _poll_card(self._rows, selection)
                 return granted()
 
             def finish():
@@ -326,7 +352,10 @@ class SkinSource:
             def confirmed():
                 # Keep the final card and cancellation polls inside the
                 # episode check so a late series correction can veto dispatch.
-                return not self._stopped() and self._identity(selection, identity, final_check=finish) == title
+                if self._stopped():
+                    return False
+                card = _poll_card(self._rows, selection)
+                return self._identity(selection, identity, card, final_check=finish) == title
 
             retry = None
 
@@ -438,16 +467,20 @@ class SkinSource:
                 handle = self.media_callbacks if self.media_callbacks is not previous else self.local_callbacks
                 if handle is self.local_callbacks and type(recorder) is TrackRecorder:
                     target = title.copy(), handle._selection._selected._fixture
+                    episode_id = identity._episode[2] if type(identity) is EpisodeChoice else None
                     if self._track_catalogue is not None:
                         # Replace even on a miss, keeping the same recorder and request history.
-                        recorder.tracks = self._track_catalogue.streams(*target)
+                        recorder.tracks = self._track_catalogue.streams(*target, episode_id=episode_id)
                         self._track_target = target if recorder.tracks else None
-                    elif self._track_target is None:
-                        self._track_target = target
+                    else:
+                        if self._first_track is None:
+                            self._first_track = target, episode_id
+                        self._track_target = target if self._first_track == (target, episode_id) else None
                 self._resume_media = None
                 self._landed = self._saved_stop = False
                 self._saved_guard = None
                 self._episode = identity if type(identity) is EpisodeChoice else None
+                self._bind_episode_resume(handle)
                 self._return = handle, selection
             return status
         except Exception:
@@ -457,6 +490,22 @@ class SkinSource:
             recorder.confirm = media.confirm = None
             self._check = None
             self._lock.release()
+
+    def _bind_episode_resume(self, handle):
+        """A corrected episode can reuse both the old number and the file."""
+        prior, self._episode_dispatch = self._episode_dispatch, None
+        if self._episode is None or handle is not self.local_callbacks:
+            return
+        episode_id = self._episode._episode[2]
+        current = handle._selection
+        previous = self._menu._previous_local
+        if previous is not None and (prior is None or prior[0]() is not previous or prior[1] != episode_id):
+            # Retire both the progress reader's reference and the native
+            # one-shot link, even when a caller retained the old callbacks.
+            with current._lock:
+                current._resume_source = None
+                self._menu._previous_local = None
+        self._episode_dispatch = ref(current), episode_id
 
     def take_focus(self, callbacks):
         """Consume one return after delivery, never merely on capture of a stop."""

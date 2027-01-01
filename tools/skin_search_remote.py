@@ -234,17 +234,21 @@ class SearchRemote:
             return replace(local, state='unavailable')
         if fixture is None:
             return replace(local, state='unavailable')
+        projection = self._typing._projection
         try:
             return self._navigate('select', fixture)
         except PlaylistError as error:
             if error.args != ('invalid_fixture',):
                 raise
-            # A malformed fixture retires the typing session. Reopen the
-            # original local page and verify the focused title before retry.
-            self._typing.edit(local.control, local.query)
-            page = self._typing.flush()
-            if local.page != 1:
-                page = self._typing.local_page(local.page)
+            # The failed lookup retired the typing session. Only a fresh
+            # origin may reuse its private page. Within this revision the
+            # catalogue can only shrink, including during validation.
+            count, original = projection
+            original._origin.check(self._rows)
+            remaining = self._rows._read(lambda source: source._checked_remaining())
+            if remaining != count:
+                raise PlaylistError('selection_lost') from None
+            page = self._typing._publish_local(original, count)
             return replace(self._local_return(page), state='unavailable')
 
     def _turn(self, action, *args):
@@ -270,9 +274,10 @@ class SearchRemote:
             self._local_total = None
         if page.source == 'local' and len(page.cards) < 20:
             self._local_total = (page.page - 1) * 20 + len(page.cards)
-        # Details, recorder return and a cancelled jump keep the exact
-        # response origin and slot. Moving elsewhere ends the temporary Find.
-        if (find is None and state == 'card' and self._find is not None
+        # The unchanged filter bar has no focused card but still belongs
+        # to this exact page and slot. A filter change replaces the origin.
+        # Keep a miss too, so coming back cannot silently enable Select.
+        if (find is None and state in ('card', 'filter') and self._find is not None
                 and self._page._origin is page._origin and self._index == index
                 and (page.source != 'local' or self._remaining == remaining)):
             find = self._find
@@ -300,7 +305,7 @@ class SearchRemote:
         self._details = self._panel = self._episode = self._saved_pin = None
         view = SearchView(state, page.query, page.control, page.source, page.page,
                           page.cards, index if state == 'card' else None,
-                          matched=None if find is None else find.last is not None)
+                          matched=None if state != 'card' or find is None else find.last is not None)
         self._card_view = view if state == 'card' and view.matched is not False else None
         return view
 

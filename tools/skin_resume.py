@@ -38,21 +38,43 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, confirm):
     withdrawn = False
     expected = 1
     initial = None
+    episode, card = source._episode, source._return[1]
+    retained = None
+
+    def same_episode():
+        # No interactive probe after the last recorder check. Keep the
+        # original episode ID and displayed title, not just its numbers.
+        try:
+            return episode is source._episode and (retained is None or retained())
+        except Exception:
+            return False
 
     def eligible():
         # A capture can precede delivery. Only AV start authorizes the
         # choice. Only the next independent sample can attest its landing.
         nonlocal withdrawn
-        if not withdrawn and (not current() or callbacks.sequence != expected or callbacks._seek_captured):
+        if not withdrawn and (not current() or callbacks.sequence != expected or callbacks._seek_captured
+                              or not same_episode()):
             withdrawn = True
         return not withdrawn
 
     media = None
 
     def fresh():
-        nonlocal initial, media
+        nonlocal initial, media, retained, withdrawn
         if not eligible():
             return None
+        if identity['kind'] == 'episode':
+            # Reconcile before each private progress read. A corrected
+            # series can legitimately reuse the same season and number.
+            checked = episode._checked_identity(source._rows, card, final_check=current) if episode else None
+            if (checked is None or checked[0] != identity or episode is not source._episode
+                    or callbacks.sequence != expected or callbacks._seek_captured):
+                withdrawn = True
+                return None
+            retained = checked[1]
+            if expected == 2:
+                source._landing_episode_guard = same_episode
         view = read()
         if (type(view) is not ProgressSnapshot or view.trakt_completion is not None
                 or not _utc(view.as_of) or view.as_of != as_of
@@ -110,6 +132,9 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, confirm):
     # if a transient cancellation has cleared by the next observation.
     if not eligible():
         return stale
+    # Landing opens fresh evidence. Do not pin the entire series in
+    # memory while waiting for a timer or reject an equivalent refresh.
+    retained = None
     expected = 2
     return decision
 
@@ -125,9 +150,11 @@ def observe_landing(source, callbacks, at_ns):
         if (current is not None and not callbacks._seek_captured
                 and source._menu.observe_local_landing(callbacks, at_ns)
                 and current() and (source._saved_guard is None or source._saved_guard())
+                and (source._landing_episode_guard is None or source._landing_episode_guard())
                 and callbacks.sequence == 2 and not callbacks._seek_captured):
             source._landed = True
             return True
         return False
     finally:
+        source._landing_episode_guard = None
         source._lock.release()

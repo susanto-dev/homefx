@@ -81,6 +81,7 @@ class HomeRemote:
         self._control = 101
         self._report_loss = False
         self._find = None
+        self._return_row = None
         self._trail = []
         self._below = []
         self._view = self._window = None
@@ -98,6 +99,7 @@ class HomeRemote:
         self._close_panel()
         self._view = self._window = self._rows = None
         self._find = None
+        self._return_row = None
         self._trail.clear()
         self._below.clear()
         return True
@@ -139,6 +141,9 @@ class HomeRemote:
                 self._control = 101
                 return RemoteView('tab')
             if key == 'up' and len(self._trail) == 1:
+                # Retain coordinates only. A failed Find must not turn
+                # the underlying title into a selection on return.
+                self._return_row = replace(self._trail[-1], selected=not self._unselected())
                 self._find = None
                 self._trail.pop()
                 self._below.clear()
@@ -165,6 +170,7 @@ class HomeRemote:
         self._close_panel()
         self._view = self._window = None
         self._find = None
+        self._return_row = None
         self._trail.clear()
         self._below.clear()
         self._control = 101
@@ -569,6 +575,7 @@ class HomeRemote:
             window = pick_window(self._rows, self._control, prompt)
             if window is None:
                 return RemoteView('filter', self._control)
+            self._return_row = None
             return self._focus(window)
         except PlaylistError:
             return self._lost()
@@ -577,7 +584,18 @@ class HomeRemote:
             self._rows._dialog_lock.release()
 
     def _menu(self, key):
+        previous = self._return_row
+        if key != 'select':
+            self._return_row = None
         if key == 'down':
+            if previous is not None:
+                if not self._rows._snapshot()._retains_all(self._rows._pins):
+                    raise PlaylistError('selection_lost')
+                self._trail.append(previous)
+                restored = self._restore()
+                if not self._rows._snapshot()._retains_all(self._rows._pins):
+                    raise PlaylistError('selection_lost')
+                return restored
             if self._control == 101:
                 self._control = 201
             window = home_window(self._rows, self._control)

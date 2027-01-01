@@ -5,6 +5,93 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Choose a local file and subtitles
+
+On [standalone Search](../tests/test_skin_source_local_projection.py),
+select film 10,000 on page 500 and request local sources. Choose one file,
+signal AV start on the recorder and select the second embedded subtitle.
+Against `2b235cf`, catalogue scans fell from 45 to one across this sequence
+while both paths made 158 profile checks and one local request. Median
+process CPU time fell from 139.58 to 6.27 ms over five runs after one warmup
+with a mock profile and scan counter. This excludes the initial Search,
+details selection and Stop. Stop rereads the results to restore slot 20.
+Withdrawing an earlier list in the picker blocks the recording or track
+change. TV timing and the cost of profile checks remain open.
+
+For [tagged Video Next](../tests/test_widget_tagged_next_compact.py),
+the optional compact menu reaches the last of 20 local files in ten Down
+and two Select presses versus 19 Down and one Select starting from the
+first row without wrapping. Both read local files once. Checking the series
+before the second menu adds a fourth series read. Back cancels even a
+one-file group. A changed series or withdrawn file stops the handoff.
+
+## Keep Find across the filter bar
+
+From the second match on page two, press Up, then Down without changing
+the filter. [Find Next](../tests/test_skin_find_filter_return.py) reaches
+the third match on page 100 without retyping. The 2,000-film check used
+eight profile checks instead of 16 against `6a5ebe7`. Local Search made
+no lookup. The explicit Trakt route used one lookup for the entire visit.
+A miss still blocks Select on return. Changing filters drops the cursor.
+
+In [saved Video and native controls](../tests/test_widget_episode_replay.py),
+a corrected episode ID cannot inherit a 65-minute local stop or issue
+a seek just because the number and file match. Independent progress at
+40 minutes remains eligible. Reopening the original episode with its
+unchanged ID preserves its own stop.
+
+In the [subtitle rehearsal](../tests/test_skin_track_replacement.py),
+both the first-file fixture and the track catalogue keep the episode ID
+from the first accepted dispatch for a configured file and title pair.
+A replacement no longer sees the old label or triggers the setter.
+Returning to the original ID still permits selection.
+
+## Return from Home filters
+
+On a distant Home row, press Up to its filter and Down to
+[restore the same card](../tests/test_skin_home_filter_return.py).
+A cancelled Jump keeps the position. Changing filters or leaving the
+tab starts fresh. A miss stays unselected. The remote keeps coordinates,
+discards the Find query and verifies the pin and title again.
+
+For film 1,999 on page 100 of pin 100, Down took one preview and six
+profile checks. Repeating Jump and Find took two menu replies, another
+text submission, two previews and 22 checks against `419d0cc`.
+
+In [Search replay](../tests/test_skin_source_episode_replay.py),
+a different episode ID using the old file and S2E3 cannot inherit
+the 65-minute local stop. The stale offer now ends after one progress
+read instead of three and never prompts. The new episode can still use
+its independent 40-minute position and record a new stop at 41:40.
+
+Before [Next reads local files](../tests/test_widget_next_progress.py),
+the optional progress callback can cancel either saved Video route.
+Back spends the approval without a file read or a second dispatch.
+Continuing still requires an explicit file choice.
+
+## Retry from a distant Search result
+
+In a [10,000-film catalogue](../tests/test_skin_search_retry_page.py),
+choose Search Trakt on page 500. A duplicate response leaves the action
+focused and reports unavailability. A new local selection token reuses
+the verified page. This took zero catalogue scans instead of two,
+11 profile checks instead of 13 and one explicit lookup. A withdrawal
+during validation discards the selection. The next lookup requires
+another request from the viewer.
+
+In [saved Video](../tests/test_widget_page_finish.py), enable
+`finish_on_page=True` with compact early source choices. Finish checking
+can then continue from a numbered page, even after correcting the range.
+Reaching the last of 40 sources took three group reads instead of four.
+Back and re-entry repeated the local read. Losing authorization at Finish
+prevented the remaining reads. A source still needs explicit selection.
+
+[Independent Resume](../tests/test_skin_resume_episode_identity.py)
+checks the selected episode after source choice. Replacing the episode
+at S2E3 used to offer and accept a 40-minute position from the old one.
+The replacement now stops before any of the three private reads or the
+prompt. Stop returns to the same Search card without another lookup.
+
 ## Follow adjacent Find results
 
 With a stable synthetic palette and `reuse_adjacent=True`, [Find Next
@@ -652,8 +739,17 @@ In the [100-list trial](../tests/test_skin_list_filter_preview.py),
 movie 999 appeared in slot 18 of page 100 among 2,000 mixed titles.
 Switching to Movies put it in slot 19 of page 50. Reopening and finding
 it again cost eight actions, two preview reads and 20 profile checks.
-Changing the open filter cost one action, one preview read and eight
-checks. Back returned to the same list at position 85.
+Changing the open filter cost one action, one preview read and six
+checks. Back returned to the same list at position 85. With another movie
+list withdrawn it returned to position 84. With the selected list gone,
+Back retired the preview.
+
+On the same fixture, 40 alternating Movies and All changes took 3.21 ms
+of CPU versus 5.08 ms on `2b235cf` (median of 11 runs after one warmup,
+mock profile included). These offline figures exclude Kodi rendering.
+Only Back needs the matching headers. If the filter returns to its initial
+value and the catalogue count is unchanged, Back reuses the original order
+after checking the profile.
 
 ## Choose from a long season
 
@@ -973,8 +1069,8 @@ Kodi drawing, network latency and remote input.
   of seven runs after one warmup. Each read still checked the profile twice.
 - [My List](../tests/test_skin_list_filter_cost.py) kept movie 999 focused
   through ten switches between Movies and All in a 2,000-title list.
-  The switches needed one position scan instead of ten, with the same
-  ten page reads and 80 profile checks. Selecting another title drops
+  The switches needed one position scan, ten page reads and 60 profile
+  checks instead of 80. Header searches fell from ten to zero. Selecting another title drops
   the saved position.
 - [Local Search](../tests/test_skin_search_list_order.py) returned from
   matching lists to page 500 and repeated Find six times across 10,000

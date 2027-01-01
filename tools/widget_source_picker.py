@@ -25,7 +25,7 @@ _LABELS = {
 }
 
 
-def _compact_choice(prompt, labels, unknown, pending, current, timing):
+def _compact_choice(prompt, labels, unknown, pending, current, timing, *, finish_on_page=False):
     """Choose within this one validated discovery pass. No fixture names leave it."""
     choices = tuple(f'{position + 1}. {_LABELS[origin, route]}' for origin, route, position in labels)
     wait = source_wait(timing)
@@ -46,20 +46,21 @@ def _compact_choice(prompt, labels, unknown, pending, current, timing):
             return -1
         start = 10 * selected
         alternatives = tuple((i * 10, label) for i, label in enumerate(ranges) if i != selected)
-        finish = None
+        if not finish_on_page:
+            finish = None
 
     others = tuple(label for _, label in alternatives)
     visible = choices[start:start + 10]
     answer = prompt(WidgetSourceMenu(visible, unknown, pending, wait, other_ranges=others, finish=finish))
-    if finish and type(answer) is str and answer == 'finish':
-        return answer
     if (others and type(answer) is tuple and len(answer) == 2 and type(answer[0]) is str
             and answer[0] == 'range' and type(answer[1]) is int and 0 <= answer[1] < len(others)):
         if not current():
             return -1
         start = alternatives[answer[1]][0]
         visible = choices[start:start + 10]
-        answer = prompt(WidgetSourceMenu(visible, unknown, pending, wait))
+        answer = prompt(WidgetSourceMenu(visible, unknown, pending, wait, finish=finish))
+    if finish and type(answer) is str and answer == 'finish':
+        return answer
     if answer is None or type(answer) is int and answer == -1:
         return -1
     # A stray visible index could still be a valid raw choice on a different page.

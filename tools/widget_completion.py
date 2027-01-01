@@ -143,11 +143,12 @@ class WidgetCompletion:
             self._binding = self._attached = None
             source._lock.release()
 
-    def choose_next(self, callbacks, origin, *, requested, local, picker, compact=False):
+    def choose_next(self, callbacks, origin, *, requested, local, picker, compact=False, before_group=None):
         """Spend one approval on the exact successor, even on Back or an error.
 
         With compact=True use the same numbered local menus as discover.
         Changing range stays within this approval and never opens discovery again.
+        Optional before_group('local') must return True to share the title.
         """
         if requested is not True:
             return 'ignored'
@@ -161,7 +162,8 @@ class WidgetCompletion:
             binding, previous, following = approved
             if (source._return is not binding or callbacks is not binding[0]
                     or callbacks is not source.local_callbacks or previous is not self._session.current
-                    or not callable(local) or not callable(picker) or type(compact) is not bool):
+                    or not callable(local) or not callable(picker) or type(compact) is not bool
+                    or before_group is not None and not callable(before_group)):
                 return 'stale'
             if not source._recording_guard(source._menu, callbacks, previous, source._local)():
                 return 'stale'
@@ -189,6 +191,11 @@ class WidgetCompletion:
 
             def current():
                 return binding[1].valid() and policy() and following.retained()
+
+            def progress(group):
+                # Check before an interactive saved-view probe can restore
+                # an ownership flag lost in the progress dialog.
+                return before_group(group) is True and self._exclusive() is True
 
             def read(title):
                 # As in RecordingSession.choose_next, reject the entire batch
@@ -228,7 +235,8 @@ class WidgetCompletion:
 
             return source._discover(origin, requested=True, local=read, supplied=None, cloud=None,
                                     picker=compact_pick if compact else pick, scope='local',
-                                    next_guard=current, next_finish=finish, compact=compact)
+                                    next_guard=current, next_finish=finish, compact=compact,
+                                    before_group=progress if before_group is not None else None)
         except Exception:
             return 'unavailable'
         finally:
