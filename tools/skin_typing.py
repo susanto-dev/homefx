@@ -72,21 +72,25 @@ class _TypedSession(SearchSession):
         return tab.back()
 
 
-def _refine(previous, control, query):
+def _refine(previous, control, query, prefix_length):
     """A narrower literal cannot add matches, even after a miss.
 
-    Preserve only title references if every name on page one still
-    matches. A dropped name might have a later alias, or another card
-    might move into the page. Either requires a fresh search.
+    Track only the length of a prefix that produced the same first page.
+    Backspace can return as far as that prefix without losing any cards.
+    A dropped name might have a later alias, or another card might move
+    into the page. Either requires a fresh search.
     """
     if previous is None:
         return None
     count, page = previous
     needle = query.strip().casefold()
-    if page.page != 1 or page.control != control or page.query.strip().casefold() not in needle:
+    proven = page.query.strip().casefold()[:prefix_length]
+    if page.page != 1 or page.control != control or proven not in needle:
         return None
     if all(needle in item.title.casefold() for item in page._items):
-        return count, page._items
+        # A prepended word can move the proven text away from the start.
+        # In that case the next correction must keep the full new literal.
+        return count, page._items, len(proven) if needle.startswith(proven) else None
     return None
 
 
@@ -103,7 +107,7 @@ class TypingSearch:
             raise PlaylistError('invalid_search')
         self._rows = rows
         self._revision = rows.revision
-        self._pending = self._session = None
+        self._pending = self._session = self._prefix_length = None
         self._current = self._selected = self._projection = self._order = self._all_order = None
         self._busy = False
 
@@ -113,12 +117,12 @@ class TypingSearch:
     def cancel(self):
         if self._session is not None:
             self._session.close()
-        self._pending = self._session = None
+        self._pending = self._session = self._prefix_length = None
         self._current = self._selected = self._projection = self._order = self._all_order = None
 
     def edit(self, control, query):
         """Replace the single queued input. Blank text and keyboard exit clear it."""
-        previous = self._projection
+        previous, length = self._projection, self._prefix_length
         self.cancel()
         if query is None:
             return
@@ -126,7 +130,7 @@ class TypingSearch:
                 or type(control) is not int or control not in _FILTERS):
             raise PlaylistError('invalid_search')
         if query.strip():
-            self._pending = (control, query, 1, _refine(previous, control, query))
+            self._pending = (control, query, 1, _refine(previous, control, query, length))
 
     def local_page(self, page):
         """Move through local results while keeping the current text and filter."""
@@ -221,7 +225,8 @@ class TypingSearch:
         self._all_order = mixed if kind != 'all' else None
         return self._publish_local(result, count)
 
-    def _publish_local(self, result, count):
+    def _publish_local(self, result, count, *, prefix_length=None):
+        self._prefix_length = prefix_length
         self._projection = count, result
         # Keep the original local query for Back. The displayed page has
         # a shorter lifetime and expires as soon as focus leaves local search.
@@ -242,7 +247,7 @@ class TypingSearch:
         try:
             count = self._rows._snapshot()._remaining()
             control, query, page, prefix = pending
-            result = None
+            result = prefix_length = None
             if prefix is not None and prefix[0] == count:
                 # The snapshot only shrinks. A withdrawal in either probe
                 # requires a fresh projection under its own access checks.
@@ -251,12 +256,13 @@ class TypingSearch:
                     return None
                 if remaining == count:
                     result = _local_result(self._rows, control, query, page, prefix[1])
+                    prefix_length = prefix[2]
             if result is None:
                 result = local_search(self._rows, control, query, page=page)
             if pending is not self._pending:
                 return None
             self._pending = None
-            return self._publish_local(result, count)
+            return self._publish_local(result, count, prefix_length=prefix_length)
         except PlaylistError:
             self.cancel()
             raise
@@ -268,6 +274,7 @@ class TypingSearch:
         if self._busy or self._current is None:
             raise PlaylistError('invalid_search')
         self._current = self._selected = self._projection = self._order = self._all_order = None
+        self._prefix_length = None
         return self._browse(SearchSession.search_trakt, fixture)
 
     def jump(self, page):

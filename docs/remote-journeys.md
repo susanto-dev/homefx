@@ -5,6 +5,35 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Correct a Search with many pins
+
+Using 100 pins, open each Settings dialog and press Back. Each now
+formats ten labels instead of 100. Next and Previous together bring that
+to 20. A name filter still checks the entire scope. No preview reads
+are needed. Closing the dialog discards the labels. Confirm on Kodi
+that a saved change survives restart and a withdrawn pin disappears.
+
+Median host CPU in microseconds per opening compared with `ab517ec`,
+using 21 alternating pairs of 50 visits after two warmup pairs.
+
+| Dialog | Back before | Back now | Next, Previous, Back before | Now |
+|---|---:|---:|---:|---:|
+| Order | 243.5 | 75.1 | 301.0 | 119.2 |
+| Visibility | 303.9 | 94.2 | 370.3 | 201.5 |
+| Remove pins | 275.5 | 87.8 | 301.7 | 120.2 |
+
+Type “Northern Glass”, erase “Glass” and enter “Light” across 10,000
+local titles. All 24 result pages matched, with 48 profile probes and
+five scans instead of nine. Median CPU fell from 7.545 to 4.030 ms
+over 40 alternating pairs after two warmups. Straight typing still took
+three scans. No previous text is stored and no Trakt request is made.
+
+In Video, choose episode 5,000 from a fabricated season using four
+menus. Retaining one canonical ID reference per row cost about 40 KB
+and reduced median CPU from 253 to 220 ms over 11 alternating pairs
+after two warmups. Every guard still checks the full order and current
+eligibility. Compare memory and actual input latency separately on Kodi.
+
 ## Keep the selected title
 
 Compare with the earlier implementation at `7fcbcc8`. These are local

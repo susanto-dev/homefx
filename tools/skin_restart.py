@@ -5,24 +5,16 @@ from threading import Lock
 from tools.skin_layout import _digest, encode_layout, restore_layout
 from tools.skin_playlists import PlaylistCatalogue, PlaylistError, _identifier
 from tools.skin_store import SkinStore
-from tools.skin_view import _plain
+from tools.skin_view import _pin_label
 
 
-def _choose_visible(rows, choose, *, include_counts):
+def _choose_visible(rows, choose):
     pins = rows.settings()
     if not pins:
         return 'empty'
     marker = rows.revision
-    options = tuple(
-        (row.id, f"{_plain(row.name)} · {_plain(row.creator)} · {'Private' if row.private else 'Public'}", visible)
-        for row, visible in pins
-    )
     try:
-        if include_counts:
-            # Only detached counts from the same guarded pin snapshot.
-            selected = choose(options, {row.id: (row.movies, row.shows) for row, _ in pins})
-        else:
-            selected = choose(options)
+        selected = choose(pins)
     except Exception:
         selected = None
     # Freeze the reply before a profile probe can change a shared list.
@@ -117,11 +109,21 @@ class SavedHome:
         """
         if not callable(choose) or type(include_counts) is not bool:
             return 'invalid'
+
+        def present(pins):
+            options = tuple((row.id, _pin_label(row), visible) for row, visible in pins)
+            if include_counts:
+                return choose(options, {row.id: (row.movies, row.shows) for row, _ in pins})
+            return choose(options)
+
+        return self._select_pins(present)
+
+    def _select_pins(self, choose):
         if not self._rows._dialog_lock.acquire(blocking=False):
             return 'busy'
         try:
             with self._editing():
-                return _choose_visible(self._rows, choose, include_counts=include_counts)
+                return _choose_visible(self._rows, choose)
         except PlaylistError as error:
             return 'busy' if error.args == ('busy',) else 'stale'
         finally:

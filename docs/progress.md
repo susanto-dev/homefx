@@ -212,6 +212,11 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Settings and typing](remote-journeys.md#correct-a-search-with-many-pins)
+format 10 of 100 pin labels on opening and save four scans per tested
+correction. A large Video season trades one reference per episode for
+faster checks. Device storage and latency still gate acceptance.
+
 [Home, Search and Video](remote-journeys.md#keep-the-selected-title)
 now use one scan for ten filter switches, 20% less peak memory on a dense
 Jump and 50 fewer identity builds on return. Device timing remains open.

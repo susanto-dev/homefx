@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from tools.skin_playlists import PlaylistError, _identifier
 from tools.skin_restart import SavedHome
-from tools.skin_view import _pin_page, _plain
+from tools.skin_view import _pin_labels, _pin_page, _plain
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -31,12 +31,9 @@ class OrderPage:
 
 def _preview(rows, pins, marker, prompt):
     source = rows._snapshot()
-    labels = {
-        row.id: f"{_plain(row.name)} · {_plain(row.creator)} · {'Private' if row.private else 'Public'}"
-        for row, _ in pins
-    }
+    label = _pin_labels(pins)
     visibility = {row.id: visible for row, visible in pins}
-    draft = list(labels)
+    draft = list(visibility)
     visible_only = False
     order = draft
     selected = swapped = None
@@ -64,7 +61,7 @@ def _preview(rows, pins, marker, prompt):
 
     def item(index):
         key = order[index]
-        return key, labels[key], visibility[key], index + 1
+        return key, label(key), visibility[key], index + 1
 
     while True:
         start = (page - 1) * 10
@@ -103,7 +100,7 @@ def _preview(rows, pins, marker, prompt):
             if type(text) is not str or len(text) > 128 or not text.isprintable():
                 return None
             needle = _plain(text.strip()).casefold()
-            positions = [i for i, key in enumerate(order) if needle in labels[key].casefold()]
+            positions = [i for i, key in enumerate(order) if not needle or needle in label(key).casefold()]
             page = 1
         elif selected is not None:
             if type(reply) is str and reply == 'another':

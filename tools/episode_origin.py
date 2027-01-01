@@ -20,6 +20,7 @@ def _items(view):
 
 
 def _identity(item, season, selection):
+    """Read exact scalar types and recheck current membership on every pass."""
     if type(item) is not dict:
         raise ValueError
     show, number = item['show_trakt_id'], item['trakt_id']
@@ -27,9 +28,9 @@ def _identity(item, season, selection):
     if (type(item['kind']) is not str or item['kind'] != 'episode'
             or type(status) is not str or status not in ('aired', 'upcoming', 'unknown_date')
             or watched is not None and type(watched) is not bool
-            or type(item['show_id']) is not int or not _integer(show, 1) or show != item['show_id']
-            or not _integer(number, 1) or type(item['episode']) is not int
-            or type(item['id']) is not str or item['id'] != f'trakt:episode:{number}'
+            or type(item['show_id']) is not int or type(show) is not int or show != item['show_id']
+            or type(number) is not int or type(item['episode']) is not int
+            or type(item['id']) is not str
             or type(item['season']) is not int or item['season'] != season
             or item.get('playable', False) is not False):
         raise ValueError
@@ -45,8 +46,16 @@ def _snapshot(source_ref, view):
     items = _items(view)
     if any(type(item) is not dict for item in items):
         raise ValueError
-    rows = [_identity(item, season, selection) for item in _series_rows(items)]
-    return None, len(rows), rows
+    rows, identifiers = [], []
+    for item in _series_rows(items):
+        row = _identity(item, season, selection)
+        _, show, _, _, number = row
+        canonical = item['id']
+        if not _integer(show, 1) or not _integer(number, 1) or canonical != f'trakt:episode:{number}':
+            raise ValueError
+        rows.append(row)
+        identifiers.append(canonical)
+    return None, tuple(identifiers), rows
 
 
 class EpisodeOrigin(_GuardedOrigin):
@@ -63,14 +72,15 @@ class EpisodeOrigin(_GuardedOrigin):
 
     @staticmethod
     def _unchanged(source_ref, result, snapshot):
-        # Matching the exact ordered identities preserves the original
-        # series, coordinate bounds and uniqueness. Recheck eligibility
-        # independently because progress may change during an access probe.
+        # Exact ordered equality preserves bounds, canonical IDs and
+        # uniqueness without reformatting every sibling after each dialog.
+        # Progress can change, so eligibility is checked independently.
         items = _items(result)
         season, selection = source_ref[2:]
-        _, count, rows = snapshot
-        return len(items) == count and all(_identity(item, season, selection) == row
-                                           for item, row in zip(items, rows))
+        _, identifiers, rows = snapshot
+        return len(items) == len(rows) == len(identifiers) and all(
+            _identity(item, season, selection) == row and item['id'] == canonical
+            for item, row, canonical in zip(items, rows, identifiers))
 
     @property
     def identity(self):

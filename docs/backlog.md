@@ -13,8 +13,8 @@ from dialog replies and source requests from local work.
 |---|---|
 | S04, S07 | Time [Home, Jump and Continue](remote-journeys.md#keep-the-selected-title) on Kodi after a reorder. |
 | S01, S06 | Check [range corrections](remote-journeys.md#correct-a-range-without-reopening-search) with a remote, including Back and a short final page. |
-| S04, S07 | Verify [Home handoff and episode selection](remote-journeys.md#check-one-home-title) with four visible rows. Time exact episode entry and range correction through Stop and return. |
-| S03, S06 | Compare [large lists](remote-journeys.md#revisit-large-lists) on Kodi with five and 100 pins. Check focus after filter switches and withdrawal during Search return. |
+| S04, S07 | With four rows, time [Home handoff](remote-journeys.md#check-one-home-title), episode entry and range correction through Stop and return. |
+| S03, S06 | Time [Settings and typing](remote-journeys.md#correct-a-search-with-many-pins) with 5 and 100 pins. Check [focus and withdrawal](remote-journeys.md#revisit-large-lists) on return. |
 | P03, P04 | Check [source correction](remote-journeys.md#correct-a-saved-video-source-choice) and [track correction](subtitle-feasibility.md#correct-a-subtitle-range) with a physical remote. Verify that range labels and Back remain clear. |
 | S04, S06 | Compare [lookup time](remote-journeys.md#measure-one-search-lookup) with first visible results on Kodi, including loading and cancellation. |
 | S01, S04 | Check [Find Previous](remote-journeys.md#return-to-the-previous-match) with a remote, including a reverse wrap and focus after Stop. |
