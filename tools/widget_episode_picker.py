@@ -11,8 +11,10 @@ def _narrow(selected, picker, limit, label, current):
     return _narrow_pages(selected, picker, limit, label, current)[0]
 
 
-def _narrow_pages(selected, picker, limit, label, current):
-    """Keep the last sibling pages only when the viewer chose a page-sized range."""
+def _narrow_pages(selected, picker, limit, label, current, correct_parent=False):
+    """Keep one previous range menu for an optional in-place Video correction."""
+    parent = None
+    corrected = False
     while len(selected) > limit:
         width = limit
         while len(selected) > 10 * width:
@@ -20,6 +22,14 @@ def _narrow_pages(selected, picker, limit, label, current):
         labels = tuple(label(selected[i], selected[min(i + width, len(selected)) - 1])
                        for i in range(0, len(selected), width))
         index = picker(labels)
+        if parent is not None and type(index) is tuple:
+            replacement = _replacement_page(index, *parent)
+            if not replacement or not current():
+                return (), (), None
+            selected = replacement
+            parent = None
+            corrected = True
+            continue
         if type(index) is not int or not 0 <= index < len(labels):
             return (), (), None
         # Check the original scope each time. Insertions can shift every range.
@@ -27,17 +37,20 @@ def _narrow_pages(selected, picker, limit, label, current):
             return (), (), None
         page = selected[index * width:(index + 1) * width]
         if width == limit:
-            return page, selected, index
+            # A parent correction also spends the final page correction.
+            return (page, (), None) if corrected else (page, selected, index)
+        if correct_parent and not corrected:
+            parent = selected, index, width
         selected = page
     return selected, (), None
 
 
-def _replacement_page(answer, siblings, page):
-    """Accept one correction only within the last ten-row range menu."""
+def _replacement_page(answer, siblings, page, width=10):
+    """Accept only another range from the immediately preceding menu."""
     if (type(answer) is tuple and len(answer) == 2 and type(answer[0]) is str and answer[0] == 'range'
-            and type(answer[1]) is int and answer[1] != page and 0 <= answer[1] * 10 < len(siblings)):
-        start = answer[1] * 10
-        return siblings[start:start + 10]
+            and type(answer[1]) is int and answer[1] != page and 0 <= answer[1] * width < len(siblings)):
+        start = answer[1] * width
+        return siblings[start:start + width]
     return ()
 
 
@@ -61,9 +74,9 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
     Narrow by name or exact number only in this open season. Check every
     ordered identity, airing and match across dialogs. Titles are labels,
     never the authority for selecting a row. With show_titles enabled
-    only the displayed rows need names for number browsing. On the first
-    episode menu, ('range', index) can switch once to another ten-row
-    range in the last menu. A replacement always needs its own choice.
+    only the displayed rows need names for number browsing. From a nested
+    range or episode menu, ('range', index) can switch once to another
+    range in the preceding menu. A replacement still needs its own choice.
     """
     if type(show_titles) is not bool:
         return None
@@ -120,7 +133,7 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
     def span(first, last):
         return _range_label(coordinates(first), coordinates(last))
 
-    choices, siblings, page = _narrow_pages(ordered_slots(), picker, 10, span, retained)
+    choices, siblings, page = _narrow_pages(ordered_slots(), picker, 10, span, retained, True)
     if not choices:
         return None
 
