@@ -1106,12 +1106,15 @@ choosing a local file and stopping the recording took 30 preview reads
 instead of 120, with 371 profile checks in both cases. Returning to the
 third row read all four previews again and focused the eighth card.
 
+## Correct a short group
+
 In saved Video, [change an episode range](../tests/test_widget_episode_range_change.py)
-once within the last group of ten-row ranges. Moving from 491–500 to
-481–490 and choosing episode 490 took four replies and six season checks.
-Backing out and reopening took six replies and eight checks. Both chose
-the same episode. The corrected route returned to 490 after Stop. The
-range change itself never selects a file or starts playback.
+once. Switching from 491–500 to 481–490 and picking 490 took four
+replies and six checks versus six and eight on reopen. Stop returned to 490.
+
+[One last match](../tests/test_widget_episode_short_range.py) among 1,001 hits
+can switch back to the first thousand. Picking E2000 took five replies
+instead of six and 2,002 title checks instead of 4,004. Confirm the episode.
 
 For an [exact Search request](../tests/test_skin_episode_projection.py)
 on a mutable 5,000-episode fixture, opening

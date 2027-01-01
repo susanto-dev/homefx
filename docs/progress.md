@@ -25,9 +25,9 @@ maintenance and major rework.
 
 ## How to read the estimates
 
-- Estimate against acceptance checks. Use 0 for untouched work, 10–30 for
-  investigation or scaffolding, 35–60 for partial or offline work, 65–85 for
-  integration with gaps, 90–95 for pending confirmation and 100 for acceptance.
+- Use 0 for untouched work, 10–30 for investigation or scaffolding,
+  35–60 for partial or offline work, 65–85 for integration with gaps,
+  90–95 for pending confirmation and 100 for acceptance.
 - Round each area mean once. B10 counts once at the unrounded S01–S09 mean.
   Sum skin hours in place of B10. The high end includes a correction and retest.
 - **Offline** means simulated behavior. **Built** means implementation or
@@ -35,8 +35,7 @@ maintenance and major rework.
   scope. **Hold** needs a decision or outside evidence. **Pending** has no
   accepted implementation. Every row has remaining work.
 - **After** lists direct predecessors and **Feeds** direct successors.
-  A dash means none. Device sequencing permits parallel fixture work.
-  Live activity still needs approval.
+  A dash means none. Fixtures can run in parallel. Live work needs approval.
 
 ## Critical path
 
@@ -219,18 +218,19 @@ owner choices in [decisions](decisions.md).
 and [saved 40 reads](remote-journeys.md#follow-adjacent-find-results).
 [Pin review](remote-journeys.md#remove-a-page-of-pins) saved nine replies.
 
+[Short final groups](remote-journeys.md#correct-a-short-group) halved title checks.
+
 [Episode recovery](remote-journeys.md#recover-an-episode-choice) kept Find
 after Stop.
 
-[List return](remote-journeys.md#revisit-a-matching-list)
-saved 12 replies.
+[Return](remote-journeys.md#revisit-a-matching-list) saved 12 replies.
 
-[Apply after a miss](remote-journeys.md#correct-home-settings) saved two replies.
+[Apply](remote-journeys.md#correct-home-settings) saved two replies.
 
 [Paired edits](remote-journeys.md#type-between-screen-updates) cut
 scans from seven to two.
 
-[Saved Search pins](remote-journeys.md#retain-a-saved-choice) survive redraws.
+[Search pins](remote-journeys.md#retain-a-saved-choice) survive redraws.
 
 [Holding Right](remote-journeys.md#stop-at-the-last-home-card) saved
 30 previews. Search Next built one panel.
@@ -248,7 +248,7 @@ and 50 fewer identity builds on return.
 
 [Seek recovery](remote-journeys.md#resume-after-a-manual-seek) rejects
 stale pauses and Resume after timer failure. Four-row details needed
-two previews instead of eight. Kodi timing and position checks remain.
+two previews instead of eight. Verify timing and position on Kodi.
 
 [Video](remote-journeys.md#check-one-home-title) cut reads from 120 to 30.
 [Home](progress-workloads.md#refresh-and-open-home) saved 1,323 labels.
@@ -259,7 +259,7 @@ two previews instead of eight. Kodi timing and position checks remain.
   halved group reads. [Track correction](subtitle-feasibility.md#correct-a-subtitle-range)
   saved one reply and two reads.
 - [Embedded tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu)
-  halved replies in Video and the native adapter.
+  halved replies in Video and the native adapter. Filtering in place saved two reads.
 - [Poster movement](remote-journeys.md#move-focus-across-posters) took
   10 reads instead of 30. Holding Left at the edge saved 50. [Episode menus](remote-journeys.md#check-a-name-before-choosing-an-episode)
   show optional names. [Resume](remote-journeys.md#return-from-a-named-episode)

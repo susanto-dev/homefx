@@ -49,6 +49,8 @@ _NO_MATCH = object()
 def _compact_track(picker, labels, streams, preferred, attached, *, language=None):
     """Navigate one guarded snapshot. Only the final reply names a stream.
 
+    The unfiltered range menu accepts ('language', code) once to narrow
+    to exact matches. Even a single result needs an explicit track pick.
     On the first track page, ('range', index) may switch once to a
     different zero-based range from the original menu. Back cancels.
     """
@@ -86,6 +88,16 @@ def _compact_track(picker, labels, streams, preferred, attached, *, language=Non
                 span = f'Matches {offset + 1}–{end}' if len(group) > 1 else f'Match {end}'
             ranges.append(f'{span} · {", ".join(dict.fromkeys(group))}')
         reply = picker(tuple(ranges), codes.index(hint) // 10 if hint in codes else 0)
+        if (language is None and type(reply) is tuple and len(reply) == 2
+                and type(reply[0]) is str and reply[0] == 'language'):
+            code = _language(reply[1]) if type(reply[1]) is str else None
+            if code is None:
+                return None
+            if not attached():
+                return _STALE
+            # Reuse the original numbers and full stream guards. A filtered
+            # menu cannot enter this branch again, even for many matches.
+            return _compact_track(picker, labels, streams, preferred, attached, language=code)
         choice = visible_index(reply, len(ranges))
         if choice is None or choice == -1:
             return choice

@@ -11,14 +11,19 @@ def _narrow(selected, picker, limit, label, current):
     return _narrow_pages(selected, picker, limit, label, current)[0]
 
 
+def _range_width(size, limit):
+    width = limit
+    while size > 10 * width:
+        width *= 10
+    return width
+
+
 def _narrow_pages(selected, picker, limit, label, current, correct_parent=False):
     """Keep one previous range menu for an optional in-place Video correction."""
     parent = None
     corrected = False
     while len(selected) > limit:
-        width = limit
-        while len(selected) > 10 * width:
-            width *= 10
+        width = _range_width(len(selected), limit)
         labels = tuple(label(selected[i], selected[min(i + width, len(selected)) - 1])
                        for i in range(0, len(selected), width))
         index = picker(labels)
@@ -36,7 +41,9 @@ def _narrow_pages(selected, picker, limit, label, current, correct_parent=False)
         if not current():
             return (), (), None
         page = selected[index * width:(index + 1) * width]
-        if width == limit:
+        if width == limit or correct_parent and len(page) <= limit:
+            # A short tail can go straight from hundreds or thousands to
+            # episode labels. Keep its actual parent for the same correction.
             # A parent correction also spends the final page correction.
             return (page, (), None) if corrected else (page, selected, index)
         if correct_parent and not corrected:
@@ -157,11 +164,15 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
         return shown, picker(tuple(label(slot, name) for slot, name in zip(choices, shown)))
 
     shown, index = prompt()
-    replacement = _replacement_page(index, siblings, page)
+    replacement = _replacement_page(index, siblings, page, _range_width(len(siblings), 10))
     if replacement:
         if not retained() or displayed_names() != shown:
             return None
-        choices = replacement
+        # A full sibling of a short tail still needs bounded range menus.
+        # The correction has already been spent, even on a nested page.
+        choices = _narrow(replacement, picker, 10, span, retained) if len(replacement) > 10 else replacement
+        if not choices:
+            return None
         shown, index = prompt()
     if (type(index) is not int or not 0 <= index < len(choices)
             or not retained() or displayed_names() != shown):
