@@ -1,5 +1,6 @@
 """Single-threaded offline remote for one transient Search interaction."""
 from dataclasses import dataclass, replace
+from time import monotonic_ns
 
 from tools.skin_artwork import Artwork, artwork
 from tools.skin_episodes import choose_episode
@@ -89,7 +90,17 @@ class SearchRemote:
         self._typing.cancel()
         self._clear_display()
 
+    @property
+    def lookup_wait_ns(self):
+        """Last explicit Trakt reader duration in this search, including failed reads.
+
+        None before a read or if cancelled before calling it. A new edit,
+        closure or lost selection clears this aggregate. No query is logged.
+        """
+        return self._lookup_wait_ns
+
     def _clear_display(self):
+        self._lookup_wait_ns = None
         self._leave_lists()
         self._state = 'input'
         self._page = self._local_card = self._card_view = None
@@ -179,9 +190,15 @@ class SearchRemote:
                 or show_loading is not None and not callable(show_loading)):
             return SearchView('invalid')
 
-        # Each callback can change access or withdraw a local list. Refresh
-        # even on failure, outside the callback's exception boundary.
+        self._lookup_wait_ns = None
         local = self._navigate('refresh', None)
+
+        def lookup():
+            start = monotonic_ns()
+            try:
+                return read(local.query, local.control)
+            finally:
+                self._lookup_wait_ns = monotonic_ns() - start
 
         def checked(callback, *args):
             try:
@@ -189,7 +206,9 @@ class SearchRemote:
             except Exception:
                 raise _CallbackFailed from None
             finally:
-                self._navigate('refresh', None)
+                # Revalidate after every callback, even failures. Nested keys
+                # are blocked, so no intermediate local redraw is needed.
+                self._verify_page()
 
         try:
             if checked(cancelled) is not False:
@@ -198,7 +217,7 @@ class SearchRemote:
                 checked(show_loading)
                 if checked(cancelled) is not False:
                     return replace(local, state='cancelled')
-            fixture = checked(read, local.query, local.control)
+            fixture = checked(lookup)
             if checked(cancelled) is not False:
                 return replace(local, state='cancelled')
         except _CallbackFailed:

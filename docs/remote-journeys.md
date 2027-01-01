@@ -586,3 +586,17 @@ current filter and require a separate Select. A miss disables both.
   Find, input and rendering. In the separate Trakt fixture, reversing,
   opening details, stopping a recording and changing direction used one
   explicit lookup and one response scan in total.
+
+## Measure one Search lookup
+
+On explicit Search Trakt, `SearchRemote.lookup_wait_ns` measures the last
+reader call only, even when the reader fails or the response is discarded.
+It contains no query or result. Cancelling before the read, editing, losing
+access or closing clears the measurement.
+
+In the [scripted loading check](../tests/test_skin_lookup_wait.py), 500 ms
+for loading and three 100 ms cancellation probes contributed nothing to
+the reported 37 ms reader wait. The full scripted turn took 837 ms.
+Against `bb50c7b`, the same action built two views instead of seven.
+All 14 profile probes and the single read remained. These are model views
+and scripted times. Kodi drawing and live service latency remain unmeasured.

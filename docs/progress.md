@@ -213,6 +213,7 @@ owner choices in [decisions](decisions.md).
 ## Sprint evidence
 
 [Offline measurements](remote-journeys.md) exclude device latency.
+[Trakt lookup](remote-journeys.md#measure-one-search-lookup) kept 14 checks with five fewer view builds.
 
 - [Video source correction](remote-journeys.md#correct-a-saved-video-source-choice)
   halved group reads. [Track correction](subtitle-feasibility.md#correct-a-subtitle-range)
@@ -256,8 +257,8 @@ Both paths read Video once and showed 2:07. Median CPU fell from 13.50 to
 11.46 ms over 21 alternating trials after two warmups. Reading [one header](../tests/test_skin_progress_headers.py)
 still catches withdrawals elsewhere in the layout.
 
-On page two, progress through confirmed resume took four Video reads.
-Stop restored Find. Back reached the header and original Search card.
+Page two resume used four Video reads.
+Stop restored Find. Back reached the header and Search card.
 Series still require an episode choice.
 
 ### Choose an aired episode by number
