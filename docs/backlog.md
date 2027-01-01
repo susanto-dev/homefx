@@ -324,17 +324,17 @@ or [milestone archive](milestone-archive.md).
 
 ## Readiness after PR #234
 
-**TV checks are deferred.** The owner saved a real list and browsed more than
-100 movies in Development Video. The next device milestone is restoring one
-[saved row](testing-on-tv.md#what-the-offline-restart-tests-cover) and its focus
-after a full Kodi restart. Preserve the working login, list selections and
-current home layout. The separate Development program passed
-its own account lifecycle.
+**TV checks are deferred.** The owner saved a list and browsed over 100
+movies in Development Video. Next verify [row and focus](testing-on-tv.md#what-the-offline-restart-tests-cover)
+after Kodi restart. Keep login, selections and layout. The separate
+Development program passed its account lifecycle.
 
 ### What remains across the 41 active items
 
-Each item appears once below under its main remaining check or decision.
-The item counts include ongoing safeguards and do not measure completion.
+Each item appears once. Counts include ongoing safeguards.
+
+After TV approval, [reverse Find and correct an episode](remote-recovery.md#move-between-distant-matches).
+Check focus, cancellation and timing with a remote.
 
 | Next step | Items | Evidence or decision needed |
 |---|---|---|

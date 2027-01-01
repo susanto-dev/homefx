@@ -503,11 +503,10 @@ for live permissions, licensed artwork and hardware checks.
 
 ### Remote navigation and local Search
 
-[Jump and return](skin-plan.md#jump-and-return-with-a-remote) cut preview
-reads from 199 to two on the long Home path. Local Search now skips
-membership work, saving about 0.93 ms per first window in the rehearsal.
-S06 and S07 retain their estimates. Hardware latency, licensed artwork,
-remote bindings and device focus checks remain. Dependencies are unchanged.
+[Jump and return](skin-plan.md#jump-and-return-with-a-remote) cut Home
+previews from 199 to two. Skipping membership saved about 0.93 ms per
+first local Search window offline. S06 and S07 still need licensed
+artwork, hardware timing, remote bindings and focus checks.
 
 ### Save and reopen a local stop
 
@@ -520,21 +519,24 @@ B10 from 51.11% to 51.67% and overall progress from 63.56% to 63.58%.
 The S04 route is now 17–32 hours. P06 still controls the 35–62 hour
 critical path. Reporting and watched history remain separate.
 
+### Navigation in open lists and seasons
+
+[My List and Video](remote-recovery.md#move-between-distant-matches)
+keep S07 and B04 on the existing device path. Ten Find reversals in
+each direction skipped 20 scans. A numbered jump cut four replies to
+two. TV input and return still gate acceptance. Estimates hold.
+
 ### Saved pin selection
 
 [Search to saved Video](skin-plan.md#choose-a-saved-pin-from-search)
-now lets the viewer pick a matching visible pin once and retain it
-through source choice and resume. One membership scan and two replies
-reached pin 100. S04 remains 75% pending Kodi integration. S07 still
-needs real focus and return checks. No dependency or hour change.
+kept pin 100 through source choice and resume with one scan and two
+replies. S04 stayed at 75% pending Kodi integration and S07 focus tests.
 
 ### Local page picker
 
-[Home and Search](skin-plan.md#jump-through-local-titles) now reach
-pages 100 and 500 with two and three picker replies respectively. No
-offscreen previews or Trakt calls were needed. S04 and S07 already allowed
-for direct jumps. Replacing numeric page entry with a compact remote
-picker leaves the device work, estimates and dependencies unchanged.
+[Home and Search](skin-plan.md#jump-through-local-titles) reached pages
+100 and 500 in two and three replies without offscreen previews or Trakt
+calls. S04 and S07 already allowed for direct jumps.
 
 ### Saved startup
 

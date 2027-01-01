@@ -207,7 +207,8 @@ class ListRemote:
 
     def _reset_find(self):
         self._needle = self._matched = None
-        self._first_hit = self._last_hit = ()
+        self._first_hit = self._last_hit = self._prior_hit = ()
+        self._backward = False
         self._alternate_offset = None
 
     @property
@@ -570,7 +571,15 @@ class ListRemote:
             match = source._preview_previous if previous else source._preview_match
             return match(row, self._kind(), needle, self._last_hit)
 
-        hit = self._rows._read(lookup)
+        # Reversing the last step crosses the same gap in this immutable
+        # order. Returning to the same hit also proves it is the only one.
+        # Retain just its two offsets and still verify access on every key.
+        if self._prior_hit and (previous != self._backward or self._prior_hit == self._last_hit):
+            if self._checked_header(row) is None:
+                raise PlaylistError('selection_lost')
+            hit = self._prior_hit
+        else:
+            hit = self._rows._read(lookup)
         # Previous wraps in the catalogue. An empty reverse result cannot
         # belong to the unchanged row that supplied the current hit.
         if hit is None or previous and not hit:
@@ -578,6 +587,8 @@ class ListRemote:
         # Positions are valid only within this guarded preview. At the end
         # wrap directly to the first hit without reading its prefix again.
         self._first_hit = self._first_hit or hit
+        self._prior_hit = self._last_hit
+        self._backward = previous
         self._last_hit = hit or self._first_hit
         self._matched = bool(self._last_hit)
         if self._matched:

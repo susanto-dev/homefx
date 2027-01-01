@@ -56,6 +56,33 @@ posters the three displays used 12 swatch reads instead of 36. All 39
 cancellation checks remained. This held for Home, My List, local Search
 and explicit Trakt results. A different row or page starts fresh.
 
+## Move between distant matches
+
+In [My List](../tests/test_skin_list_find_reversal.py), Find the only two
+matching movies at positions 1 and 2,000. From the second hit, alternate
+Previous and Next ten times each. Reversing a step reuses the two positions
+of the previous hit in the full and filtered lists. Each move still checks
+access and opens the destination page. A new query discards the shortcut.
+
+| Ten round trips | Before | With reuse |
+|---|---:|---:|
+| Scans between hits | 20 | 0 |
+| Destination page reads | 20 | 20 |
+| Profile checks | 120 | 120 |
+
+## Jump inside the matching episodes
+
+Find “chapter” in [saved Video](../tests/test_widget_episode_jump.py).
+Of 5,000 matches, the last is episode 10,000. Enter its number at the
+range menu and confirm the named episode. This took two replies and
+four season checks instead of four replies and six checks. Neither path
+requested another library read or moved the parent focus.
+
+A number can also correct an exact entry once. After stopping at episode
+500, change 30 to 3 and confirm 3. The folder stays focused on 500.
+A miss, a title outside the filter, Back or a second correction ends
+the choice. Source and Resume still require separate decisions.
+
 ## Finish from a source page
 
 For an early compact menu in [Home or Search](../tests/test_skin_source_page_finish.py),

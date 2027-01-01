@@ -18,7 +18,14 @@ def _range_width(size, limit):
     return width
 
 
-def _narrow_pages(selected, picker, limit, label, current, correct_parent=False):
+def _episode_target(answer):
+    if (type(answer) is tuple and len(answer) == 2 and type(answer[0]) is str and answer[0] == 'episode'
+            and type(answer[1]) is int and 1 <= answer[1] <= 10000):
+        return answer[1]
+    return None
+
+
+def _narrow_pages(selected, picker, limit, label, current, correct_parent=False, find_number=None):
     """Keep one previous range menu for an optional in-place Video correction."""
     parent = None
     corrected = False
@@ -27,6 +34,12 @@ def _narrow_pages(selected, picker, limit, label, current, correct_parent=False)
         labels = tuple(label(selected[i], selected[min(i + width, len(selected)) - 1])
                        for i in range(0, len(selected), width))
         index = picker(labels)
+        if find_number is not None and not corrected:
+            target = _episode_target(index)
+            if target is not None:
+                # Jump within the original matches, even from a nested range.
+                # The single result still needs an explicit confirmation.
+                return (find_number(target) if current() else ()), (), None
         if parent is not None and type(index) is tuple:
             replacement = _replacement_page(index, *parent)
             if not replacement or not current():
@@ -83,7 +96,9 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
     never the authority for selecting a row. With show_titles enabled
     only the displayed rows need names for number browsing. From a nested
     range or episode menu, ('range', index) can switch once to another
-    range in the preceding menu. A replacement still needs its own choice.
+    range in the preceding menu. From a range menu or an exact-number
+    confirmation, ('episode', number) can instead jump once within the
+    current season and title filter. Confirm the replacement separately.
     """
     if type(show_titles) is not bool:
         return None
@@ -121,12 +136,19 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
                     return False
         return True
 
+    def find_number(number):
+        for i, row in enumerate(view['items']):
+            if row['episode'] == number and available[i] and (names is None or names[i] is not None):
+                return (i,)
+        return ()
+
     def ordered_slots():
         # The guarded folder already verifies one season and unique episode
         # numbers. Sort only positions, leaving the progress order untouched.
+        if episode_number is not None:
+            return find_number(episode_number)
         slots = [i for i, row in enumerate(rows)
-                 if available[i] and (episode_number is None or row['episode'] == episode_number)
-                 and (names is None or names[i] is not None)]
+                 if available[i] and (names is None or names[i] is not None)]
         slots.sort(key=lambda i: rows[i]['episode'])
         return slots
 
@@ -140,7 +162,7 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
     def span(first, last):
         return _range_label(coordinates(first), coordinates(last))
 
-    choices, siblings, page = _narrow_pages(ordered_slots(), picker, 10, span, retained, True)
+    choices, siblings, page = _narrow_pages(ordered_slots(), picker, 10, span, retained, True, find_number)
     if not choices:
         return None
 
@@ -165,9 +187,12 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
 
     shown, index = prompt()
     replacement = _replacement_page(index, siblings, page, _range_width(len(siblings), 10))
-    if replacement:
+    target = _episode_target(index) if episode_number is not None else None
+    if replacement or target is not None and target != episode_number:
         if not retained() or displayed_names() != shown:
             return None
+        if target is not None:
+            replacement = find_number(target)
         # A full sibling of a short tail still needs bounded range menus.
         # The correction has already been spent, even on a nested page.
         choices = _narrow(replacement, picker, 10, span, retained) if len(replacement) > 10 else replacement
