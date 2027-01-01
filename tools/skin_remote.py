@@ -52,6 +52,8 @@ class _Focus:
     # An excluded title leaves a private page anchor for vertical
     # navigation, never a card that can be opened or decorated.
     selected: bool = True
+    # A focused title occurs in All and in exactly one media filter.
+    alternate: int | None = None
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -380,17 +382,28 @@ class HomeRemote:
             identity = window.rows[focus.row].cards[focus.card][:2]
             selected = not self._unselected() and kind in ('all', identity[0])
             offset = 0
+            alternate = None
             if selected:
-                offset = self._rows._read(lambda source: source._preview_offset(header, kind, identity))
+                if focus.alternate is None:
+                    offset = self._rows._read(lambda source: source._preview_offset(header, kind, identity))
+                else:
+                    # Keep the same live access checks on the return trip.
+                    if self._row_header(window, key) is not header:
+                        raise PlaylistError('selection_lost')
+                    offset = focus.alternate
                 if not self._rows._snapshot()._retains_all(self._rows._pins):
                     raise PlaylistError('selection_lost')
+                alternate = (window.page - 1) * 20 + focus.card
             page, slot = divmod(offset, 20)
             self._control = control
             target = self._row_page(window, key, page + 1)
             # Other rows' coordinates belong to the old media filter.
             self._trail.clear()
             self._below.clear()
-            return self._focus(target, card=slot, selected=selected)
+            if selected and (slot >= len(target.rows[0].cards) or target.rows[0].cards[slot][:2] != identity):
+                raise PlaylistError('selection_lost')
+            self._remember(target, 0, slot, selected=selected, alternate=alternate)
+            return self._display(target)
         except PlaylistError:
             return self._lost()
         finally:
@@ -451,7 +464,7 @@ class HomeRemote:
                     window = self._row_page(window, key, offset + 1)
                     row = 0
                 self._trail.pop()
-                self._remember(window, row, slot)
+                self._remember(window, row, slot, alternate=found.last[0] if kind != 'all' else None)
             self._find = found
             return self._display(window)
         except PlaylistError:
@@ -574,7 +587,7 @@ class HomeRemote:
         self._remember(window, row, card, selected=selected)
         return self._display(window)
 
-    def _remember(self, window, row, card, *, selected=True):
+    def _remember(self, window, row, card, *, selected=True, alternate=None):
         if window.state != 'ready' or window.revision is not self._rows.revision:
             raise PlaylistError('selection_lost')
         item = window.rows[row]
@@ -582,7 +595,7 @@ class HomeRemote:
         details = CardDetails(window.revision, window.control, window.rows[0].list_id,
                               len(window.rows), item.list_id, kind, title_id, window.page)
         self._find = None
-        self._trail.append(_Focus(details, row, card, selected))
+        self._trail.append(_Focus(details, row, card, selected, alternate))
 
     def _display(self, window):
         self._window = window

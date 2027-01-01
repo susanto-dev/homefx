@@ -212,6 +212,10 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Home, Search and Video](remote-journeys.md#keep-the-selected-title)
+now use one scan for ten filter switches, 20% less peak memory on a dense
+Jump and 50 fewer identity builds on return. Device timing remains open.
+
 [Manual seek recovery](remote-journeys.md#resume-after-a-manual-seek)
 blocks a stale pause and a false Resume confirmation after a timer failure.
 Opening details and saved progress on a four-row Home screen takes two

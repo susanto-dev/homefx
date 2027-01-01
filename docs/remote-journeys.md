@@ -5,6 +5,31 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Keep the selected title
+
+Compare with the earlier implementation at `7fcbcc8`. These are local
+process CPU medians in milliseconds. They exclude network and rendering.
+
+| Action | Before | After | Checks |
+|---|---:|---:|---|
+| Home, 50 pairs of Movies and All | 24.84 | 4.26 | 100 profile checks per ten switches |
+| Jump, Back at first prompt | 2.531 | 1.566 | 8 profile checks |
+| Jump, confirm | 3.283 | 1.903 | 12 profile checks |
+| Jump, picker then Find and both filters | 5.841 | 4.453 | 18 profile checks |
+| Continue, return to a reordered folder | 2.634 | 2.474 | 1 refresh and 5 guard calls |
+
+- Find movie 999 among 2,000 alternating shows and movies. Over 21 visits
+  after two warmups, the same focused title needs one position scan per
+  visit. Ten switches still read ten previews. Moving focus drops the hint.
+- Match all 10,000 distinct titles in Search. Across 40 alternating pairs
+  after two warmups, each path scans once. Peak traced picker memory fell
+  from 461,766 to 370,262 bytes. Partial matches and aliases still need
+  ordered projection. Verify Back and focus in both cases.
+- Return to 50 pauses already prepared in a new order. Across 21 runs
+  after three warmups, validating the same snapshot through folder creation
+  cut identity builds from 100 to 50. A further reorder, guard replacement
+  or cleared view must withdraw the folder without another refresh.
+
 ## Switch filters on large results
 
 Run `python3 -m tools.benchmark_unified_search` and inspect `filter_cycle`.

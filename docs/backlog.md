@@ -11,6 +11,7 @@ from dialog replies and source requests from local work.
 
 | Area | Remaining check |
 |---|---|
+| S04, S07 | Time [Home, Jump and Continue](remote-journeys.md#keep-the-selected-title) on Kodi after a reorder. |
 | S01, S06 | Check [range corrections](remote-journeys.md#correct-a-range-without-reopening-search) with a remote, including Back and a short final page. |
 | S04, S07 | Verify [Home handoff and episode selection](remote-journeys.md#check-one-home-title) with four visible rows. Time exact episode entry and range correction through Stop and return. |
 | S03, S06 | Compare [large lists](remote-journeys.md#revisit-large-lists) on Kodi with five and 100 pins. Check focus after filter switches and withdrawal during Search return. |
