@@ -56,16 +56,8 @@ def restore_layout(catalogue, namespace, data):
         catalogue._checked_remaining()
         return rows
 
-    # Keep only saved keys in Settings order. A validated snapshot has
-    # unique playlist IDs, so each match settles one pin, hidden or visible.
-    matches = dict.fromkeys(pins)
-    missing = len(pins)
-    for row in catalogue.find():
-        key = _digest(namespace, row)
-        if key in matches:
-            matches[key] = row.id
-            missing -= 1
-            if not missing:
-                break
-    rows._pins = {list_id: pins[key] for key, list_id in matches.items() if list_id is not None}
+    # Match inside the guarded projection so a sparse layout need not
+    # materialize or filter every playlist name. Restore Settings order.
+    matched = catalogue._matching_headers(pins, lambda row: _digest(namespace, row))
+    rows._pins = {row.id: pins[key] for key, row in matched.items() if row is not None}
     return rows

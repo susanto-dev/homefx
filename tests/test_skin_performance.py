@@ -28,7 +28,7 @@ class SkinPerformanceTests(TestCase):
                 result = skin_performance.measure(pins=pins, visible=3)
                 self.assertEqual((result['playlists'], result['titles']), (100, 10000))
                 self.assertEqual((result['pins'], result['visible']), (pins, 3))
-                for phase, reads, returned, probes in (('cold', 2, 102, 8), ('warm', 1, 2, 6)):
+                for phase, reads, returned, probes in (('cold', 2, pins + 2, 8), ('warm', 1, 2, 6)):
                     sample = result[phase]
                     self.assertEqual((sample['header_reads'], sample['headers_returned']), (reads, returned))
                     self.assertEqual((sample['page_reads'], sample['profile_probes']), (1, probes))

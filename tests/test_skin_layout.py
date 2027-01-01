@@ -127,6 +127,29 @@ class LayoutTests(TestCase):
             return SCOPE
 
         self.probe.side_effect = revoke
-        restored = restore_layout(catalogue, NAMESPACE, data)
+        with patch.object(skin_layout, 'sha256', wraps=skin_layout.sha256) as digest:
+            restored = restore_layout(catalogue, NAMESPACE, data)
+        self.assertEqual(digest.call_count, 100)
         self.assertEqual(self.probe.call_count, 2)
         self.assertEqual([row.id for row, _ in restored.settings()], list(range(2, 101)))
+
+    def test_sparse_restore_visits_only_through_last_saved_key_unless_a_pin_disappears(self):
+        visits = []
+
+        class Metered(dict):
+            def values(self):
+                for entry in super().values():
+                    visits.append(entry[0].id)
+                    yield entry
+
+        extra = [Playlist(i, 'Later', 'viewer', True, ()) for i in range(4, 101)]
+        catalogue = self.snapshot(self.entries + extra)
+        catalogue._rows = Metered(catalogue._rows)
+        restored = restore_layout(catalogue, NAMESPACE, self.data)
+        self.assertEqual(visits, [1, 2, 3])
+        self.assertEqual(encode_layout(restored, NAMESPACE), self.data)
+        visits.clear()
+        catalogue.revoke(1)
+        restored = restore_layout(catalogue, NAMESPACE, self.data)
+        self.assertEqual(visits, list(range(2, 101)))
+        self.assertEqual([row.id for row, _ in restored.settings()], [3, 2])
