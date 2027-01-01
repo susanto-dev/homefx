@@ -4,6 +4,34 @@ These [roadmap checks](progress.md#sprint-evidence) use fabricated data.
 A reply is a dialog choice. Keyboard presses, Kodi rendering and storage
 on a TV still need separate measurements.
 
+## Retry on a source page
+
+In the [Home recording menu](../tests/test_skin_source_page_retry.py),
+open a page of local files after the supplied links check fails.
+With compact menus, failed group retries and `retry_on_page` enabled,
+choose Retry supplied links. Select the new link explicitly. Compared
+with Back and reopening all groups, replies fell from four to three,
+reads from six to four and simulated reader wait from 201 to 107 ms.
+The original choices expire. A second failure ends the retry.
+
+In Search, change range before retrying. Finish checking covers skipped
+groups. Retry covers only the selected failed group. Back on the fresh
+menu records nothing. Page retries default off.
+
+## Recheck the same series for Next
+
+In [saved Video](../tests/test_widget_next_shared_series.py), offer and
+confirm the next episode in a 5,000-row series. When the same snapshot
+returns with unchanged fields, Video verifies the episode relationship
+once instead of three times. Each of three reads still supplies its own
+copy for native validation. All 15 revision checks remain. Correcting
+the successor ID on the second read stops the file picker.
+
+Across 32 alternating offline runs, median CPU time for the offer and
+choice fell from 177.09 to 163.93 ms. Peak traced memory stayed at
+3.93 MB across three pairs. The viewer still confirms Next and chooses
+a file.
+
 ## Return to filtered pins
 
 In [Display](../tests/test_skin_display_filter_return.py), filter 100 pins

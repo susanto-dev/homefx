@@ -23,6 +23,8 @@ maintenance and major rework.
 
 [Critical path](#critical-path) · [Owner decisions](#execution-waves-and-owner-decisions) · [Skin details](#optional-skin) · [Sprint evidence](#sprint-evidence)
 
+[Page retry](remote-recovery.md#retry-on-a-source-page) saved two reads. [Next](remote-recovery.md#recheck-the-same-series-for-next) retained three native checks. Device gates remain.
+
 ## How to read the estimates
 
 - Use 0 for untouched work, 10–30 for investigation or scaffolding,
@@ -997,32 +999,7 @@ withdrawn row blocks confirmation. Return requires a delivered stop and
 a fresh view. The rehearsal issues no seek.
 Device landing and reporter verification remain open.
 
-### Local title search
-
-[Search allocation](skin-plan.md#measure-local-title-search) fell from
-861,974 to 530,494 peak bytes on page 500 of a synthetic 10,000-title
-catalogue. S06 stays at 40% pending artwork rights and device measurements.
-This measurement alone did not change the playback critical path.
-
-### Manual subtitle selection
-
-The [recording adapter](../tests/test_native_adapter_tracks.py) now carries
-an explicit embedded track choice through to the same recording and back
-to a reordered saved movie. Cancelling chooses nothing. A stop during the
-setter leaves the result uncertain. The offline recorder cannot confirm
-visible subtitles or synchronization, so P04 remains at 55%.
-
-### Saved folder recovery and memory
-
-T07 moves from 65% to 70%. The [recovery rehearsal](catalogue-workloads.md#recover-a-saved-folder)
-checks the visible countdown, blocked sibling route and complete recovery
-across fresh Video invocations. The 41-item mean rises from 62.62% to
-**62.74%**. Hardware measurements and the persistent cache decision
-remain open, so the hours and critical paths stand.
-
-S04 stays at 55%. A [smaller display window](skin-plan.md#open-a-saved-video-folder)
-cuts the peak allocation for an already loaded list. The full list read
-still dominates peak memory.
+[Earlier evidence · Search memory, subtitle selection and saved folder recovery](recovery-history.md#recording-and-search)
 
 ### Next on a long show
 

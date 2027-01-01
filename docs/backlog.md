@@ -45,6 +45,7 @@ After approval, test [Finish checking](remote-recovery.md#finish-from-a-source-p
 | S01, S03 | Time [row swaps](remote-journeys.md), direct entry and [page edits](remote-recovery.md#edit-the-visible-pins) including typing. |
 | P03, P06, S07 | Check [Next from a preview](remote-journeys.md#confirm-next-from-the-open-list) and a [subtitle pause](remote-journeys.md#pause-before-the-first-timer-sample) before sampling. Test [late duration](remote-recovery.md#wait-for-duration-at-startup). |
 | B03, B04 | Count presses to [choose an aired episode](remote-journeys.md#choose-an-aired-episode-by-number) and check folder order after Back. |
+| P01, S07 | Time [page retry](remote-recovery.md#retry-on-a-source-page) and [Next](remote-recovery.md#recheck-the-same-series-for-next) on TV. |
 | B07, S07 | Verify [progress in the open list](remote-journeys.md#check-progress-in-the-open-list) for a shared title without reopening the picker. |
 | B07, S07 | Check [Search to saved Video and Back](remote-journeys.md#visit-a-saved-video-folder-from-search) for page, filter and focus on page two. |
 | B04, B07 | Time [repeat Find and season choice](progress.md#move-through-long-lists-and-seasons) against first lookup including rendering. |
@@ -413,85 +414,7 @@ TMDB, provider adoption and live playback activation remain separate decisions.
 
 ## Recent Development Video changes
 
-### Readiness after PR #191
-
-#### Read-only browsing and recovery through PR #191
-
-- **Fewer reads.** [Continue watching](../tests/test_continue_library.py)
-  skips detail requests for watched movies. A fixture with 50 watched
-  movies needed only the pause and watched-history reads. The
-  [combined catalogue](selected-catalogue.md#updates-and-limits) skips
-  list discovery for empty or oversized selections and sorts only matching
-  titles in date folders.
-- **Account changes and shutdown.** [Trakt reads](architecture.md) stay
-  tied to the account that opened a view, including later pages. Reopen
-  the view after an account switch or required refresh. [Account checks](provider-account-flow.md)
-  suppress stale prompts. [List selection](../tests/test_trakt_list_ui.py)
-  stops an uncommitted save on shutdown and preserves a completed save.
-- **Verification.** Use the [test index by scenario](../tests/README.md)
-  and [release notes](recent-releases.md) to match checks to features.
-  [Offline workloads](catalogue-workloads.md) measure request counts and
-  local processing. Skin timing and focus still need the TV checks above.
-
-### Comparing views and recovering saved rows (PRs #126–137)
-
-- **Build and recovery (#126–129, #133).** The phone guides show the
-  verified download identifiers. [Check installed files](install.md#check-the-installed-video-build)
-  against the local build record, inspect the shared Trakt wait offline
-  and confirm before dropping missing selections. The list and catalogue
-  timers separate initial lookup from content loading.
-- **Finding lists and titles (#130–132).** [Find a list by name](widgets.md#find-a-saved-list-by-name),
-  distinguish matching names by saved position or check for missing
-  positions without replacing the selection. Search one list or compare
-  titles across lists with UTC date filters.
-- **Calendar and pauses (#134–135).** [Browse seven UTC dates](calendar-widget.md#browse-by-utc-date)
-  on the personal calendar or narrow it to selected shows. Separately,
-  [find a paused title](continue-widget.md#find-a-paused-title) across
-  the account. This reads history and matches movie or episode titles locally.
-- **Progress (#136–137).** Compare eight [movie groups](combined-movies.md#compare-movie-groups)
-  or eight [show groups](show-dashboard.md#compare-the-eight-groups)
-  from one confirmed load per comparison. [Browse unwatched episodes by show](selected-series.md#browse-unwatched-episodes-by-show)
-  in story order. Offline, comparing the eight show groups took 36 GETs
-  versus 288 for opening each folder separately. The episode browser took
-  46 versus 138 for three folders. Saved widgets still refresh independently.
-  Device latency and focus remain unverified.
-
-### Saved rows and account recovery (0.17.38 through 0.17.41)
-
-The [personal calendar](calendar-widget.md) can filter episodes to selected
-shows. The [catalogue](selected-catalogue.md#separate-movies-and-shows-01740)
-offers separate movie releases and show premieres. Both use metadata without
-reading watch history. The picker builds the folder choices together from
-one local snapshot and checks the account again before returning them.
-
-[Login checks](provider-account-flow.md) preserve the existing grant when
-replacement confirmation times out. [Request deadlines](trakt-authentication.md)
-include connection setup and quota checks. The [offline widget workload](widget-load.md)
-shows how a row can be busy while another refreshes the same login. Verify
-[reopening on TV](testing-on-tv.md#follow-up-checks-once-the-row-works)
-without disconnecting.
-
-### Progress and recovery (0.17.33 through 0.17.37)
-
-#### Source checkpoint after PR #94
-
-[PR #94](https://github.com/susanto-dev/homefx/pull/94) merged at `3edfca5`.
-See the [publication record](releases.md#verified-publications-through-pr-98)
-for the 0.17.37 baseline.
-Development Video added [movie progress filters](combined-movies.md),
-[show availability and pause views](show-dashboard.md), four
-[episode date windows](selected-series.md) and separate movie and episode
-[Continue watching rows](continue-widget.md). [Personal calendar](calendar-widget.md)
-tiles and details show UTC air times.
-
-#### Readiness after PR #94
-
-The [offline ten-show workload](progress-workloads.md#local-work-during-rendering)
-used 99 preference transactions per render, down from 195, with the same
-36 simulated GETs. The [restart tests](testing-on-tv.md#what-the-offline-restart-tests-cover)
-distinguish a local cooldown before token refresh from a server rejection
-after dispatch. Neither test measures TV performance. [Playback guards](playback-plan.md)
-and Trakt writes remain offline only.
+[Earlier evidence · Development Video recovery through PR #191](recovery-history.md#development-video)
 
 ### Filtered local search and saved widgets (0.17.32)
 

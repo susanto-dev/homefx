@@ -121,9 +121,16 @@ class WidgetNext:
     def _checked(self, snapshot, *, detach=False, remember=True):
         if snapshot.guard() is not None:
             raise ValueError
-        if (not detach and snapshot is self._latest and self._evidence is not None
+        if (snapshot is self._latest and self._evidence is not None
                 and _unchanged(snapshot.rows, self._evidence)):
-            return None
+            if not detach:
+                return None
+            # An unchanged publication can reuse its relationship check.
+            # Still project a fresh independent view for native validation.
+            rows = _series_rows(snapshot, self._completed['show_trakt_id'], detach=True, evidence=None)
+            if rows is None:
+                raise ValueError
+            return rows
         self._evidence = None
         evidence = [] if remember else None
         rows = _series_rows(snapshot, self._completed['show_trakt_id'], detach=detach, evidence=evidence)
