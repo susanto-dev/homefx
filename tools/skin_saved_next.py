@@ -29,6 +29,13 @@ class _SavedNext:
         return _stamp(path), _stamp(path.with_name(HISTORY_FILE))
 
     def _open(self):
+        # As in next_identity, order can veto an impossible pair before
+        # opening private journals. Only full reconciliation can accept it.
+        season, number = self._episode._episode[:2]
+        if (self._successor['kind'] != 'episode' or season == 0
+                or self._successor['show_trakt_id'] != self._episode._details._title_id
+                or (self._successor['season'], self._successor['episode']) <= (season, number)):
+            return False
         account, generation = self._home._scope
         reporting = self._reporting
         if (type(self._restart) is not LocalRestart or type(reporting) is not ReportingRestart

@@ -807,28 +807,28 @@ TV measurements, especially the extra 0.46 MB at peak.
 
 ### Next from a saved episode
 
-[Saved Video](../tools/widget_local_review.py) now offers a known
-successor after the tagged episode ends with verified completion.
-The viewer must confirm Next, then choose a fresh authorized local file.
-The second recording has its own tag and return route. Neither the first
-file nor the old callback establishes the new episode's identity.
+[Saved Video](../tools/widget_local_review.py) offers a known successor
+after verified completion. Confirm Next and choose a fresh authorized
+local file. The second recording needs its own tag and return route.
 
 The [two-season rehearsal](../tests/test_tagged_series_journey.py)
-uses the read-only library with synthetic responses. The successful
-path reopens the full series three times. Each pass takes six simulated
-GETs for account settings, the season index, both seasons, watched
-progress and pauses. Those 18 reads exclude opening the two saved rows.
-A truncated season blocks the offer. A history correction during the
-picker prevents dispatch, even after approval.
+reopened the series three times. Each pass read settings, the season
+index, both seasons, watched progress and pauses. The 18 synthetic reads
+exclude opening the two saved rows. A truncated season blocked the offer.
+A history correction during selection prevented dispatch after approval.
 
-[Dispatch checks](../tests/test_widget_tagged_next.py) retain a withdrawn
-grant even when a later view check restores the same value. The startup
-deadline includes saved-view and journal checks. A timeout there keeps
-the second file out of the recorder.
+[Dispatch checks](../tests/test_widget_tagged_next.py) remember a withdrawn
+grant even if later restored. The startup deadline includes saved-view
+and journal checks. Timeout keeps the second file out of the recorder.
 
-P06 stays at 60%. The independent episode relationship, callback tag
-and series freshness are fixture inputs. Kodi focus and end-to-end
-latency remain unmeasured. Hours and dependencies are unchanged.
+P06 stayed at 60%. [One pass](remote-recovery.md#find-both-episodes-in-a-long-series)
+cut pair lookup visits by half. Kodi focus and latency remain unmeasured.
+
+### Correcting local Search
+
+[Leading edits](remote-recovery.md#correct-the-start-of-a-query) cut 11
+updates from nine scans to one. Device timing and callback attribution
+still gate the 34–62 hour path. The 154–277 hour estimate holds.
 
 ### Resume a rewatch after completion
 

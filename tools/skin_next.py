@@ -23,11 +23,24 @@ def _pair(snapshot, show_titles):
         name = snapshot.series.titles.get(pair[1][2]) if show_titles else None
         return pair[0], pair[1], name
 
-    def item(identity):
-        return next(row for row in snapshot.series if type(row) is dict
-                    and row['season'] == identity['season'] and row['episode'] == identity['episode'])
-
-    completed, successor = item(snapshot.identity), item(snapshot.successor)
+    # Reconciliation already proved the pair watched and unwatched,
+    # respectively. Locate both in one pass, in either publication order.
+    season, number = snapshot.identity['season'], snapshot.identity['episode']
+    next_season, next_number = snapshot.successor['season'], snapshot.successor['episode']
+    completed = successor = None
+    for row in snapshot.series:
+        if row['watched']:
+            if row['season'] != season or row['episode'] != number:
+                continue
+            completed = row
+        else:
+            if row['season'] != next_season or row['episode'] != next_number:
+                continue
+            successor = row
+        if completed is not None and successor is not None:
+            break
+    else:
+        return None
     name = None
     if show_titles and successor.get('title_unknown', False) is False and _name(successor.get('title')):
         name = successor['title']
