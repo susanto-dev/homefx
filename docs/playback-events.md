@@ -98,3 +98,18 @@ remains unimplemented.
 
 See the [acceptance matrix](playback-plan.md#offline-evidence-for-the-direct-path)
 for the remaining account, source and device checks.
+
+## Confirm a different cut
+
+[Saved Video](../tests/test_widget_resume_confirmation.py) can ask for a
+separate confirmation when the edition or duration differs. In the
+recording rehearsal, pick the second row to use a 40-minute Trakt pause
+instead of the 65-minute local stop. Recheck the evidence before showing
+the time again. Only an explicit Yes permits that choice. A changed pause
+between prompts ends the attempt without showing the old time.
+
+The changed cut takes three reads through confirmation. A fourth read
+and an independent position sample verify the landing. The matching
+cut still uses one prompt and two reads before landing. Callers without
+a separate confirmation callback keep the combined reply. No player
+is started and no progress is sent.

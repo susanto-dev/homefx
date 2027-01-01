@@ -354,3 +354,26 @@ directory submission and skin drawing. Other widgets can run before the first
 sample or compete for network time. A repeat can be faster or slower. Share only
 the outcome, first and repeat times, and aggregate counts if comfortable. Keep
 titles, list names, credentials, profile paths, screenshots and logs private.
+
+## Redraw the current result
+
+In [My List](../tests/test_skin_reference_artwork_cost.py), open a
+fabricated public list reference and focus film 11. A 20-poster pass
+checked the heading once instead of 42 times. All 84 profile checks
+remained. Cancelling after the first swatch stopped further reads.
+Withdrawing the list during the last read discarded the entire strip.
+Across 501 alternating trials against 399c7dc, median CPU for 20 swatches
+fell from 408 to 214 microseconds. At five swatches it fell from 79 to
+45 microseconds. Setup was excluded.
+
+In [Search](../tests/test_skin_search_response_labels.py), explicitly
+request a fabricated Trakt result and find the last movie on page 100.
+Open details, resume the saved title, then stop the recording player.
+The same card regains focus. Only the current page can reuse its labels.
+Back to local results discards them. The lookup ran once.
+
+After the last page appeared, repeat title formatting calls fell from
+125 to zero through Resume and return. Across 12 alternating pairs, five Select and Back cycles with
+long labels took a median 0.47 ms instead of 6.45 ms. The full saved
+journey improved less, from 69.36 to 68.42 ms including local storage.
+These synthetic measurements exclude TV rendering and network delays.

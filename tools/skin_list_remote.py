@@ -263,14 +263,15 @@ class ListRemote:
         """
         return self._run('filter_preview', control=control)
 
-    def _has_header(self, row):
+    def _checked_header(self, row, previous=None):
         if self._rows.revision is not self._revision:
-            return False
+            return None
         visible = self._rows._read(lambda source: source.get(row.id))
+        if visible is None or visible is previous or visible is row:
+            return visible
         # Public references keep a detached, plain-text header.
-        if self._reference is not None and visible is not None:
-            visible = replace(visible, name=_plain(visible.name))
-        return visible == row
+        header = replace(visible, name=_plain(visible.name)) if self._reference is not None else visible
+        return visible if header == row else None
 
     def _pick_title(self, prompt):
         """Focus an explicit slot on this preview. Preserve Find on cancel."""
@@ -278,7 +279,7 @@ class ListRemote:
         row = self._entries[self._index]
 
         def verify():
-            if preview is not self._preview or not self._has_header(row):
+            if preview is not self._preview or self._checked_header(row) is None:
                 raise PlaylistError('selection_lost')
 
         slot = _title_slot(self._cards, self._focus or 0, prompt, verify)
@@ -534,7 +535,7 @@ class ListRemote:
         row = self._entries[self._index]
         if (control == self._control or control == 302 and not row.movies
                 or control == 303 and not row.shows):
-            if not self._has_header(row):
+            if self._checked_header(row) is None:
                 raise PlaylistError('selection_lost')
             return self._preview_view()
 
@@ -619,7 +620,7 @@ class ListRemote:
         if page == self._page and self._preview is not None:
             # One immutable row within the same revision. A held arrow
             # must still notice withdrawal, but need not reopen its page.
-            if not self._has_header(row):
+            if self._checked_header(row) is None:
                 raise PlaylistError('selection_lost')
             self._display = None
             return self._preview_view()
@@ -684,10 +685,16 @@ class ListRemote:
         """My List or Search owns the dialog lock. Never use display IDs."""
         row = self._entries[self._index]
 
+        checked = None
+
         def current():
-            # In one revision the list can disappear but cannot change its
-            # order or metadata. Recheck its header after every callback.
-            return view is self._focused_view and self._has_header(row)
+            nonlocal checked
+            if view is not self._focused_view:
+                return False
+            # Probe access after every callback. Only reuse the comparison
+            # with this immutable header during this one artwork pass.
+            checked = self._checked_header(row, checked)
+            return checked is not None
 
         self._busy = True
         try:

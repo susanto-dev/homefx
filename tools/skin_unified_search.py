@@ -99,8 +99,22 @@ class _Origin:
         if owner is not None and owner._selected is not selected:
             raise PlaylistError('stale')
 
+    def _response_card(self, index, item):
+        owner = self.session() if type(self) is _Origin and self.trakt_page and self.session is not None else None
+        if owner is None or owner._current is not self:
+            # First display, or a standalone response with no session.
+            return item.kind, item.id, _plain(item.title)
+        if len(self.items) != len(owner._response_labels):
+            raise PlaylistError('selection_lost')
+        raw, card = owner._response_labels[index]
+        if (type(item) is not Title or item.title is not raw
+                or item.kind is not card[0] or item.id is not card[1]):
+            raise PlaylistError('selection_lost')
+        return card
+
     def display(self):
-        return SearchResults(self, tuple((item.kind, item.id, _plain(item.title)) for item in self.items), self.items)
+        cards = tuple(self._response_card(i, item) for i, item in enumerate(self.items))
+        return SearchResults(self, cards, self.items)
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -218,11 +232,11 @@ class SearchDetails:
             # labels for a full return to the page.
             self._check_identity()
             self._origin._check_response(rows, self)
-            for item in self._origin.items:
+            for index, item in enumerate(self._origin.items):
                 if item.kind == self._kind and item.id == self._title_id:
-                    label = _plain(item.title)
-                    self._check_label(label)
-                    return item.kind, item.id, label
+                    card = self._origin._response_card(index, item)
+                    self._check_label(card[2])
+                    return card
             raise PlaylistError('selection_lost')
         result, index = self.return_focus(rows)
         return result.cards[index]

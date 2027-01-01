@@ -10,7 +10,7 @@ from tools.skin_playlists import PlaylistError
 
 
 class SourceIdentityTests(TestCase):
-    def test_source_checks_format_only_the_chosen_movie_then_restore_all_cards(self):
+    def test_source_checks_reuse_only_the_chosen_movie_then_restore_all_cards(self):
         case = find.TraktFindTests()
         case.setUp()
         case.open()
@@ -19,14 +19,17 @@ class SourceIdentityTests(TestCase):
         flow = case.flow
         flow.probe.reset_mock()
         panel = flow.press('select').panel
-        with patch.object(search, '_plain', wraps=search._plain) as labels:
+        with (patch.object(search, '_plain', wraps=search._plain) as labels,
+              patch.object(search._Origin, '_response_card', autospec=True,
+                           side_effect=search._Origin._response_card) as checks):
             self.assertEqual(flow.request(panel), 'accepted')
-            self.assertEqual([args.args[0] for args in labels.call_args_list], ['Night 1999 Encore'] * 30)
-            labels.reset_mock()
+            self.assertEqual([args.args[2].title for args in checks.call_args_list], ['Night 1999 Encore'] * 30)
+            checks.reset_mock()
             callbacks = flow.source.local_callbacks
             callbacks.callback('onPlayBackStopped')()
             self.assertEqual(case.remote.take_focus(callbacks), target)
-            self.assertEqual(labels.call_count, len(target.cards))
+            self.assertEqual(checks.call_count, len(target.cards))
+            labels.assert_not_called()
         self.assertEqual(flow.probe.call_count, 78)
         flow.reader.assert_called_once_with(dict(kind='movie', trakt_id=1999))
         case.read.assert_called_once()
