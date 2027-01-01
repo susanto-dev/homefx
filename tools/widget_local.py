@@ -4,7 +4,7 @@ from threading import Lock
 from time import monotonic_ns
 from weakref import ref
 
-from tools.episode_origin import EpisodeOrigin
+from tools.episode_origin import EpisodeOrigin, _identity as _episode_identity, _items as _episode_items
 from tools.list_origin import ListOrigin, SavedListChoices, ShowOrigin
 from tools.local_restart import LocalRestart, _target
 from tools.native_origin import ContinueOrigin, _ContinueSnapshot
@@ -71,6 +71,38 @@ def _selected_episode(route, view, index):
     return EpisodeOrigin(route, selected, 0)
 
 
+def _episode_guard(folder, index):
+    """Keep one choice through source confirmation without retaining a season."""
+    route, guard, expected = folder._route, folder._guard, folder._rows[index]
+    row = folder._view['items'][index]
+    canonical, count = row['id'], len(folder._rows)
+    parent = ref(folder._parent) if type(folder) is _Season else None
+    opened = folder._parent._season if parent else ref(folder)
+
+    def matches(item):
+        return (_episode_identity(item, *route[2:]) == expected and item['id'] == canonical
+                and item['release_status'] == 'aired')
+
+    def current():
+        page = parent() if parent else None
+        if page is not None and page._season is not opened:
+            return False
+        # Detached playback can outlive presentation, but the chosen row
+        # still has to be aired and meet the original filter.
+        active = opened()
+        if active is None:
+            return matches(row)
+        view = active._view
+        items = _episode_items(view)
+        return (view['guard'] is guard and len(items) == count and matches(items[index]) and matches(row))
+
+    def check():
+        if not current() or guard() is not None or not current():
+            raise ValueError('changed_episode')
+
+    return check
+
+
 def _select_aired(folder, index):
     view = folder._view
     # All displays upcoming and undated rows. A return from Stop must
@@ -80,6 +112,7 @@ def _select_aired(folder, index):
     episode = _selected_episode(folder._route, view, index)
     if (episode._item == folder._rows[index] and episode._guard is folder._guard and folder._current()
             and folder._view is view and view['items'][index].get('release_status') == 'aired'):
+        episode._guard = episode._library_guard = _episode_guard(folder, index)
         return episode
     raise ValueError('changed_episode')
 

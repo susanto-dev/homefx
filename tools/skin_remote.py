@@ -541,8 +541,11 @@ class HomeRemote:
                 if slot is None:
                     return self._display(window)
                 self._view = self._window = None
-                self._trail.pop()
-                self._remember(window, focus.row, slot)
+                # Confirming the focused hit is equivalent to Select. A
+                # miss or filter exclusion still requires a fresh focus.
+                if slot != focus.card or self._unselected():
+                    self._trail.pop()
+                    self._remember(window, focus.row, slot)
                 return self._panel()
 
             header = verify()

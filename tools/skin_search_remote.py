@@ -298,7 +298,10 @@ class SearchRemote:
                         # Expire the query and offsets, but a withdrawal
                         # cannot turn a miss into a selectable title.
                         find = _ResponseFind('')
-        self._return_list = None
+        # A redraw or a held key at the edge leaves the same Search
+        # selection in place. Keep only the ID for a fresh header lookup.
+        if page is not self._page or state != self._state or index != self._index:
+            self._return_list = None
         self._find = find
         self._page, self._state, self._index = page, state, index
         self._remaining = remaining
