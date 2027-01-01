@@ -202,6 +202,24 @@ sixteen checks for individual edits. Both read the headers twice, loaded
 no previews and saved the same order. On TV, check focus after the page
 refills and time the separate Save.
 
+## Keep the current choice
+
+In [Home](../tests/test_skin_home_picker_find.py), save only pins 1 and
+100 for display. Reopen and find Encore on pin 100. Confirm the second
+hit in the title picker. After Back, one Find Next reaches page 100
+with ten profile checks. Previously the viewer had to retype the query
+and advance twice, costing 30 checks. Picking another card clears Find.
+
+In [Search](../tests/test_skin_list_redraw.py), visit the last matching
+list and return to the first title. Refresh or hold Left. Reopening
+matching lists keeps the last header without a new Jump. If it disappears,
+Select cannot open list 1. Moving away and back starts fresh.
+
+[Saved Video](../tests/test_widget_episode_source_view.py) checks the
+selected episode during source choice. Removing the row from an open
+season, changing its identity or losing eligibility cancels the recording
+without a second library read.
+
 ## Wait for duration at startup
 
 The [recording adapter](../tests/test_native_adapter_initial_duration.py)

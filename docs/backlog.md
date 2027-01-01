@@ -160,12 +160,12 @@ Verify widget focus and cancellation on device.
 [Home card actions](skin-plan.md#check-a-list-or-viewing-change-from-home) now rehearse R2 and R3
 with private restart checkpoints. Verify real service and device behavior separately.
 
-- R3 keeps a correction pending when a competing reporter appears during
-  the action or readback. Verify the exact remaining plays after restart
-  with exclusive reporting restored. If the last reporter check fails
-  before the first submission, release the unsent reservation only for
-  the same profile. A vetoed retry retains the original uncertain result.
-  [Restart tests](../tests/test_history_restart.py) also cover failed cleanup.
+- S04, S07, P01 — Test [focus and episode changes](remote-recovery.md#keep-the-current-choice) with a remote.
+- R3 keeps corrections pending when a competing reporter appears during
+  submission or readback. Verify remaining plays after restart with exclusive
+  reporting. A failed last check before first submission releases the unsent
+  reservation only for the same profile. A vetoed retry preserves uncertainty.
+  [Restart tests](../tests/test_history_restart.py) cover cleanup failures.
 - R4 [rejects changed Cloud dialog titles](../tests/test_widget_cloud.py)
   before readback. [Host checks](../tests/test_direct_restart.py) cover
   pending resolution at account lookup and confirmation, shutdown during

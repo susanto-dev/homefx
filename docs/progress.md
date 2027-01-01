@@ -323,20 +323,19 @@ versus 46,536 bytes. These local measurements exclude Kodi rendering.
 
 ### Find a saved list for a shared title
 
-When a Search result belongs to more than ten visible saved pins,
-[filter by list name or creator](../tests/test_skin_saved_pin_filter.py)
-before choosing a pin. Even one match requires an explicit choice.
-Finding the last of 100 mixed lists took one membership scan and one
-Video list read. The original card regained focus on Back. With 75
-series-only pins, only 25 lists needed membership checks for a movie.
-Cancelling after narrowing by creator made no Video request.
+With more than ten visible saved pins, [filter by name or creator](../tests/test_skin_saved_pin_filter.py)
+and confirm even one match. The last of 100 lists needed one scan and
+one Video read. Back restored the card. For a movie, 75 series-only pins
+left 25 lists to check. Cancelling made no Video request.
 
-For a list known by name but last in the ordering, checking groups
-sequentially took 20 replies and ten scans. Filtering and selecting
-took two replies and one scan. Across 21 synthetic trials after two
-warmups, median chooser CPU time fell from 18.08 to 2.05 ms, excluding
-typing and Video reads. A viewer who already knew the position needed
-two replies either way.
+Filtering cut sequential browsing from 20 replies and ten scans to two
+replies and one scan. Median CPU fell from 18.08 to 2.05 ms over 21 runs
+after two warmups, excluding typing and Video reads. A known position
+took two replies either way.
+
+[Home and Search](remote-recovery.md#keep-the-current-choice) retain focus
+across confirmation and redraw. Saved Video rechecks the chosen episode
+during source selection. Device acceptance still gates the estimates.
 
 ### Recover a failed season read
 

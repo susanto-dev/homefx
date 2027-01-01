@@ -4,7 +4,7 @@ from threading import Lock
 from time import monotonic_ns
 from weakref import ref
 
-from tools.episode_origin import EpisodeOrigin
+from tools.episode_origin import EpisodeOrigin, _identity as _episode_identity, _items as _episode_items
 from tools.list_origin import ListOrigin, SavedListChoices, ShowOrigin
 from tools.local_restart import LocalRestart, _target
 from tools.native_origin import ContinueOrigin, _ContinueSnapshot
@@ -71,6 +71,43 @@ def _selected_episode(route, view, index):
     return EpisodeOrigin(route, selected, 0)
 
 
+@dataclass(slots=True)
+class _SeasonSlot:
+    """Remember replacement even after the parent page is collected."""
+    current: ref = None
+
+
+def _episode_guard(folder, index):
+    """Keep one choice through source confirmation without retaining a season."""
+    route, guard, expected = folder._route, folder._guard, folder._rows[index]
+    row = folder._view['items'][index]
+    canonical, count = row['id'], len(folder._rows)
+    slot = folder._parent._season if type(folder) is _Season else None
+    opened = slot.current if slot is not None else ref(folder)
+
+    def matches(item):
+        return (_episode_identity(item, *route[2:]) == expected and item['id'] == canonical
+                and item['release_status'] == 'aired')
+
+    def current():
+        if slot is not None and slot.current is not opened:
+            return False
+        # Detached playback can outlive presentation, but the chosen row
+        # still has to be aired and meet the original filter.
+        active = opened()
+        if active is None:
+            return matches(row)
+        view = active._view
+        items = _episode_items(view)
+        return (view['guard'] is guard and len(items) == count and matches(items[index]) and matches(row))
+
+    def check():
+        if not current() or guard() is not None or not current():
+            raise ValueError('changed_episode')
+
+    return check
+
+
 def _select_aired(folder, index):
     view = folder._view
     # All displays upcoming and undated rows. A return from Stop must
@@ -80,6 +117,7 @@ def _select_aired(folder, index):
     episode = _selected_episode(folder._route, view, index)
     if (episode._item == folder._rows[index] and episode._guard is folder._guard and folder._current()
             and folder._view is view and view['items'][index].get('release_status') == 'aired'):
+        episode._guard = episode._library_guard = _episode_guard(folder, index)
         return episode
     raise ValueError('changed_episode')
 
@@ -184,7 +222,8 @@ class ReturnedFolder:
         # Explain the transition once, even if the host redraws repeatedly.
         # A child of the lost view must not replace its parent's guidance.
         if not current and not self._loss_reported:
-            self._season = None
+            if self._season is not None:
+                self._season.current = None
             self._loss_reported = True
             self._report('changed')
         elif current and self._loss_reported:
@@ -249,7 +288,9 @@ class ReturnedFolder:
                 return None
             # Only the latest explicit season may issue guidance for this
             # page. A new request supersedes any unconsumed old failure.
-            self._season = None
+            if self._season is None:
+                self._season = _SeasonSlot()
+            self._season.current = None
             self._loss_reported = False
             self._report(None)
             if type(self._select(index)) is not ShowOrigin:
@@ -260,7 +301,7 @@ class ReturnedFolder:
             if any(item[1] != row[1] for item in child._rows):
                 self._report('unavailable')
                 return None
-            self._season = ref(child)
+            self._season.current = ref(child)
             return child if child._current() else None
         except Exception as error:
             self._report(_failure(error))
@@ -283,7 +324,7 @@ class _Season:
     def _current(self):
         # A lost or superseded child cannot regain selection by restoring
         # the previous order. Only an explicit season read can replace it.
-        latest = self._parent._season
+        latest = self._parent._season.current
         if latest is None or latest() is not self:
             return False
 
@@ -302,9 +343,9 @@ class _Season:
         return False
 
     def _lost(self, state='changed'):
-        latest = self._parent._season
+        latest = self._parent._season.current
         if latest is not None and latest() is self:
-            self._parent._season = None
+            self._parent._season.current = None
             self._parent._report(state)
 
     def display(self):
