@@ -123,22 +123,19 @@ from the original recorder. Reject detached readers through acknowledgement.
 Check [Next memory](progress.md#rechecking-a-long-series) and [Home focus](skin-plan.md#confirm-next) on TV. No autoplay.
 D05 rechecks the saved row and grant before Cloud recording.
 
+Time [Find after details](catalogue-workloads.md#keep-find-after-details) and [season return](catalogue-workloads.md#return-to-a-long-season).
 [Settings](skin-plan.md#choose-visible-lists) limits Home rows.
 [Search to Video](skin-plan.md#unified-search-and-return) keeps focus.
 S04 [opens folders](skin-plan.md#open-a-saved-video-folder) and [compares pauses](progress.md#compare-progress-on-saved-home-cards). [S05 and S06](skin-plan.md#preview-a-public-list-and-refresh-home)
-cover previews, [saved refresh](skin-plan.md#reopen-a-saved-home) and visible rows.
-Only visible rows need cards.
-[Search](skin-plan.md#measure-local-title-search) uses 38% less peak
-memory on the last broad page in the local sample. Verify on TV.
+cover previews and [refresh](skin-plan.md#reopen-a-saved-home). Only visible rows need cards.
+[Search](skin-plan.md#measure-local-title-search) cut peak memory 38% on the final broad fixture page. Test on TV.
 [S07](skin-plan.md#return-from-details) rejects future pauses and withdrawn episodes.
-[R5 personal discovery](skin-plan.md#choose-a-personal-source-from-home) now measures scoped and combined
-fixture reads from Home. External discovery and real playback remain disabled.
-[Explicit local selection](skin-plan.md#record-a-local-choice) now exercises the recording player
-and returns to the original filtered card after a correlated stop.
+[R5 personal discovery](skin-plan.md#choose-a-personal-source-from-home) measures scoped and combined Home reads offline. External discovery and playback stay off.
+[Explicit local selection](skin-plan.md#record-a-local-choice) restores the filtered card on matching Stop.
 [Home controls](skin-plan.md#resume-and-subtitles-on-the-same-recording)
 pin resume and [subtitle visibility](subtitle-feasibility.md#offline-manual-controls) to one recording.
-Verify rendering, discovery and distribution separately. [Saved rows](skin-plan.md#reopen-a-saved-home)
-survive a simulated restart. Verify storage and disconnect on device.
+Check rendering, discovery and distribution. [Saved rows](skin-plan.md#reopen-a-saved-home)
+survive simulated restart. Test storage and disconnect on TV.
 
 The [first seven rulings](decisions.md#2026-12-29--owner-rulings-r1-through-r7)
 and [R8B and R9C](decisions.md#2026-12-29--r8b-and-r9c) settle direction. The [follow-up batches](playback-plan.md#follow-up-batches)

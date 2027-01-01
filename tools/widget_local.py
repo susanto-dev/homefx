@@ -106,7 +106,7 @@ class ReturnedFolder:
     separate choice, and each recording still needs its own source.
     """
 
-    def __init__(self, origin, view, index, retained, report=lambda _: None, *, _continue=None):
+    def __init__(self, origin, view, index, retained, report=lambda _: None, *, _projection=None):
         self._report, self._season = report, None
         self._loss_reported = False
         self._origin, self._view, self._index = origin, view, index
@@ -119,14 +119,19 @@ class ReturnedFolder:
             page, _, self._rows = choices._snapshot
             self._same = lambda: origin._page == page and choices._same()
         elif type(origin) is ContinueOrigin:
-            if _continue is None:
-                _continue = _ContinueSnapshot(view)
-            elif type(_continue) is not _ContinueSnapshot or not _continue.same(view):
+            if _projection is None:
+                _projection = _ContinueSnapshot(view)
+            elif type(_projection) is not _ContinueSnapshot or not _projection.same(view):
                 raise ValueError('changed_continue_folder')
-            self._rows = _continue.rows
-            self._same = lambda: _continue.same(view)
+            self._rows = _projection.rows
+            self._same = lambda: _projection.same(view)
         else:
-            snapshot = origin._snapshot(origin._source, view)
+            if _projection is None:
+                snapshot = origin._snapshot(origin._source, view)
+            else:
+                guard, snapshot = _projection
+                if self._guard is not guard or not origin._unchanged(self._route, view, snapshot):
+                    raise ValueError('changed_episode_folder')
             self._rows = snapshot[2]
             self._same = lambda: origin._unchanged(origin._source, view, snapshot)
 
@@ -767,13 +772,13 @@ class WidgetLocal:
             if adapter._same_profile(dispatch) and adapter._attached(dispatch):
                 self._notice = None if problem is None else (ref(dispatch.callbacks), problem)
 
-        continuing = folder is ReturnedFolder and type(origin) is ContinueOrigin
-        index = adapter.return_index(source, result, origins=origins, _continue_folder=continuing)
+        project = folder is ReturnedFolder and type(origin) in (ContinueOrigin, EpisodeOrigin)
+        index = adapter.return_index(source, result, origins=origins, _return_folder=project)
         if folder is not None and index is not None:
             try:
-                if continuing:
+                if project:
                     index, snapshot = index
-                    return ReturnedFolder(origin, result, index, retained, report, _continue=snapshot)
+                    return ReturnedFolder(origin, result, index, retained, report, _projection=snapshot)
                 return (ReturnedFolder if browse else folder)(origin, result, index, retained, report)
             except (KeyError, ValueError):
                 # A view may be cleared between the last lookup and handoff.

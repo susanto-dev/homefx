@@ -571,10 +571,10 @@ class RecordingAdapter:
             return 'uncertain' if issued else 'stale'
         return outcome
 
-    def return_index(self, source_ref, result, *, origins=(), _continue_folder=False):
+    def return_index(self, source_ref, result, *, origins=(), _return_folder=False):
         """Consume the saved return only after delivery of this tag's terminal event."""
         dispatch = self._resolve(origins)
         if dispatch is None or not dispatch.callbacks.terminal_accepted or not self._attached(dispatch):
             return None
-        target = self.session.return_index(dispatch.selection, source_ref, result, _continue_folder=_continue_folder)
+        target = self.session.return_index(dispatch.selection, source_ref, result, _return_folder=_return_folder)
         return target if target is not None and self._attached(dispatch) else None

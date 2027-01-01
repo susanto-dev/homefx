@@ -279,27 +279,25 @@ two previews instead of eight. Verify timing and position on Kodi.
   reached S50E24 in two reads. [Indexed Find](remote-journeys.md#find-across-an-indexed-series) filtered 5,000 episodes once. [Search resume](remote-journeys.md#resume-from-the-open-search-preview)
   used three list reads through landing.
 - [Media switching](remote-journeys.md#keep-a-title-when-switching-media)
-  kept movie 999 in one action with no repeat Trakt request.
+  kept movie 999 in one action without another lookup.
 - [Find](remote-journeys.md#find-in-the-active-section) reached page 100 in
   one Home read. [Hints](remote-journeys.md#show-useful-directions) cover
   all 17 focus positions.
 
 - [Filter performance](remote-journeys.md#switch-filters-on-large-results)
-  cut order reads from seven to one on 10,000 titles.
-- [My List](remote-journeys.md#change-media-inside-my-list) changes filters
-  without scanning headers. [Long seasons](remote-journeys.md#choose-from-a-long-season)
+  cut 10,000-title scans from seven to one.
+- [My List](remote-journeys.md#change-media-inside-my-list) filters without a header scan. [Long seasons](remote-journeys.md#choose-from-a-long-season)
   skip a recheck. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
-  found episode 500 in one confirmation. [Broad matches](remote-journeys.md#find-across-a-long-saved-season) cut matching calls from 2,500 to 500.
-- [Early choice](remote-journeys.md#choose-a-saved-source-early) needed
-  only the local reader. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)
+  found episode 500 in one reply. [Broad matches](remote-journeys.md#find-across-a-long-saved-season) cut matches tested from 2,500 to 500.
+- [Early choice](remote-journeys.md#choose-a-saved-source-early) used just the local reader. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)
   retained the result. [Next](remote-journeys.md#preserve-next-during-a-subtitle-change)
-  survived subtitle changes during a verified pause. Device checks still
-  need callback identity, episode freshness and focus.
+  survived a subtitle change on pause. Verify callbacks, episode freshness and focus on TV.
 
+- [Season return](catalogue-workloads.md#return-to-a-long-season) saved one full index.
 - [Large Search jumps](remote-journeys.md#reuse-the-result-order-after-a-large-jump)
-  cut three scans to one at a cost of about 79 KB between Jump and Find.
+  saved two scans for about 79 KB between Jump and Find.
 - [Correct a range](remote-journeys.md#correct-a-range-without-reopening-search)
-  reached page 500 with four replies instead of six.
+  saved two replies reaching page 500.
 - [Open-list progress](remote-journeys.md#check-progress-in-the-open-list)
   saved one membership scan. [Saved folders](remote-journeys.md#visit-a-saved-video-folder-from-search)
   retained Find on Back. [Episode 500](remote-journeys.md#choose-an-aired-episode-by-number)

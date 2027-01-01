@@ -197,6 +197,26 @@ profile for the query and reports counts only. No history is read. The first
 Upcoming page shows premieres one second after midnight UTC. The last shows
 movies released the next day. Actual device timing and focus need a TV check.
 
+## Keep Find after details
+
+In [Search](../tests/test_skin_search_picker_return.py), use the compact
+picker to confirm the current Find hit. After details or a recording,
+Find Next still uses the same query. Choosing a different slot clears it.
+In a 2,000-title fixture with one explicit lookup, reaching the third hit
+from the second took one action and four profile checks. Re-entering
+the query and advancing twice took three actions and twelve checks.
+
+## Return to a long season
+
+After a [tagged Stop](../tests/test_widget_episode_return_index.py), a
+reopened season can reuse its validated order for the folder handoff.
+A changed guard, order, identity or eligibility cancels the return.
+Episode three regained slot 4,998 in a descending 5,000-row fixture.
+Full indexes fell from two to one with the same seven simulated reads.
+Median CPU time for the handoff with the expanded result already built
+fell from 62.94 to 49.33 ms over seven trials per version after warmup.
+Measure actual restart and redraw time separately on TV.
+
 ## Search one saved list
 
 Run `python3 tools/benchmark_catalogue_limits.py --list-search` with the
