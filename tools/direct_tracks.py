@@ -18,12 +18,12 @@ class EmbeddedTracks:
     def busy(self):
         return self._lock.locked()
 
-    def select_subtitle(self, picker, *, requested, preferred=None):
+    def select_subtitle(self, picker, *, requested, preferred=None, compact=False, language=None):
         if requested is not True:
             return 'ignored'
         if not self._lock.acquire(blocking=False):
             return 'busy'
         try:
-            return pick_track(self._player, picker, self._active, preferred)
+            return pick_track(self._player, picker, self._active, preferred, compact=compact, language=language)
         finally:
             self._lock.release()

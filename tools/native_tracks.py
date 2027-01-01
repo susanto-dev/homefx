@@ -43,12 +43,22 @@ def _label(number, value, preferred):
 
 
 _STALE = object()
+_NO_MATCH = object()
 
 
-def _compact_track(picker, labels, streams, preferred, attached):
+def _compact_track(picker, labels, streams, preferred, attached, *, language=None):
     """Navigate a single guarded snapshot. Only the final reply names a stream."""
     codes = tuple(_language(value) or 'Unknown' for value in streams)
     hint = preferred.lower() if preferred else None
+    positions = range(len(streams))
+    if language is not None:
+        # Keep duplicates and the recorder's original numbering. Only
+        # visible menu indices change; guards still compare every stream.
+        positions = tuple(i for i, code in enumerate(codes) if code == language)
+        if not positions:
+            return _NO_MATCH
+        labels = tuple(labels[i] for i in positions)
+        codes = tuple(codes[i] for i in positions)
 
     def ask(options, focus):
         index = picker(options, focus)
@@ -63,7 +73,10 @@ def _compact_track(picker, labels, streams, preferred, attached):
         for offset in range(0, len(labels), 10):
             group = codes[offset:offset + 10]
             end = offset + len(group)
-            span = f'Tracks {offset + 1}–{end}' if len(group) > 1 else f'Track {end}'
+            if language is None:
+                span = f'Tracks {offset + 1}–{end}' if len(group) > 1 else f'Track {end}'
+            else:
+                span = f'Matches {offset + 1}–{end}' if len(group) > 1 else f'Match {end}'
             ranges.append(f'{span} · {", ".join(dict.fromkeys(group))}')
         choice = ask(tuple(ranges), codes.index(hint) // 10 if hint in codes else 0)
         if choice is None or choice == -1:
@@ -73,7 +86,7 @@ def _compact_track(picker, labels, streams, preferred, attached):
         start = choice * 10
     group = codes[start:start + 10]
     index = ask(labels[start:start + 10], group.index(hint) if hint in group else 0)
-    return index if index is None or index == -1 else start + index
+    return index if index is None or index == -1 else positions[start + index]
 
 
 def _same_control(original, current):
@@ -85,7 +98,13 @@ def _same_control(original, current):
     )
 
 
-def pick_track(player, picker, active, preferred=None, *, prepare=None, compact=False):
+def _valid_track_filter(compact, language):
+    if type(compact) is not bool:
+        return False
+    return language is None or (compact and type(language) is str and _language(language) is not None)
+
+
+def pick_track(player, picker, active, preferred=None, *, prepare=None, compact=False, language=None):
     """Require an explicit index, then recheck the same list and playback.
 
     Equal language lists cannot prove track identity. Binding checks detect
@@ -93,7 +112,7 @@ def pick_track(player, picker, active, preferred=None, *, prepare=None, compact=
     prove identity behind an unchanged callable. A normal void
     return records dispatch only. Never retry a possibly issued selection.
     """
-    if type(compact) is not bool:
+    if not _valid_track_filter(compact, language):
         return 'invalid'
     if preferred is not None:
         if type(preferred) is not str or not re.fullmatch('[a-zA-Z]{2,3}', preferred):
@@ -144,11 +163,14 @@ def pick_track(player, picker, active, preferred=None, *, prepare=None, compact=
             def unchanged():
                 return current() and _streams(player, current) == streams
 
-            choice = _compact_track(picker, labels, streams, preferred, unchanged)
+            choice = _compact_track(picker, labels, streams, preferred, unchanged,
+                                    language=language.lower() if language is not None else None)
         else:
             choice = picker(labels)
         if choice is _STALE or active() is not True:
             return 'stale'
+        if choice is _NO_MATCH:
+            return 'no_match'
         if type(choice) is not int or not -1 <= choice < len(streams):
             return 'invalid'
         if choice == -1:

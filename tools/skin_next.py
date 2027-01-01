@@ -1,29 +1,40 @@
 """Confirm the current synthetic Home or Search Next panel before choosing any source."""
+from dataclasses import replace
+
 from tools.skin_details import CardDetails
 from tools.skin_episodes import _EpisodeRevision, _bind_episode, _option
 from tools.skin_home import HomeRows
 from tools.skin_panel import details_panel
-from tools.skin_playlists import Title
+from tools.skin_playlists import Title, _name
 from tools.skin_progress import _project, _request
 from tools.skin_saved_next import _SavedNext
 from tools.skin_search_details import search_panel
 from tools.skin_source import _retained
 from tools.skin_unified_search import SearchDetails
+from tools.skin_view import _plain
 
 
-def _pair(snapshot):
-    """Detach both rows. Only full Next reconciliation can establish uniqueness."""
+def _pair(snapshot, show_titles):
+    """Detach the reconciled pair and, if shown, the exact raw successor name."""
     if type(snapshot.series) is _EpisodeRevision:
-        return snapshot.series.next_pair(snapshot)
+        pair = snapshot.series.next_pair(snapshot)
+        if pair is None:
+            return None
+        name = snapshot.series.titles.get(pair[1][2]) if show_titles else None
+        return pair[0], pair[1], name
 
-    def option(identity):
-        return next(_option(row) for row in snapshot.series
-                    if type(row) is dict and row['season'] == identity['season'] and row['episode'] == identity['episode'])
+    def item(identity):
+        return next(row for row in snapshot.series if type(row) is dict
+                    and row['season'] == identity['season'] and row['episode'] == identity['episode'])
 
-    return option(snapshot.identity), option(snapshot.successor)
+    completed, successor = item(snapshot.identity), item(snapshot.successor)
+    name = None
+    if show_titles and successor.get('title_unknown', False) is False and _name(successor.get('title')):
+        name = successor['title']
+    return _option(completed), _option(successor), name
 
 
-def _offer(rows, details, read, *, confirmed=None):
+def _offer(rows, details, read, *, show_titles, confirmed=None):
     # Check access before reading private progress and again inside the panel.
     title = Title(*details.card(rows))
     if title.kind != 'show':
@@ -45,53 +56,57 @@ def _offer(rows, details, read, *, confirmed=None):
             return None
         # A late callback could restore a previously invalid series.
         # Validate all rows before it can run, including earlier gaps.
-        if (_project(title, snapshot).state != 'next' or _pair(snapshot) != confirmed
+        if (_project(title, snapshot).state != 'next' or _pair(snapshot, show_titles) != confirmed
                 or not read.current(details, confirmed[0])):
             return None
         if (not _retained(rows, details) or _request(snapshot) != request
                 or _project(title, snapshot).state != 'next'):
             return None
-        return title, snapshot, None, _pair(snapshot)
+        return title, snapshot, None, _pair(snapshot, show_titles)
 
     render = search_panel if type(details) is SearchDetails else details_panel
     panel = render(rows, details, snapshot)
     if panel.state != 'next':
         return None
-    pair = _pair(snapshot)
+    pair = _pair(snapshot, show_titles)
     if pair is None:
         return None
     if type(read) is _SavedNext:
         if (not read.current(details, pair[0]) or _project(title, snapshot).state != 'next'
-                or _pair(snapshot) != pair):
+                or _pair(snapshot, show_titles) != pair):
             return None
     return title, snapshot, panel, pair
 
 
-def choose_next(rows, details, read, confirm):
+def choose_next(rows, details, read, confirm, *, show_titles=False):
     """Offer only a verified successor. True selects the episode, never a source.
 
     Read a complete ProgressSnapshot on each check. Replacing either episode
-    under the same displayed number requires a new confirmation.
+    under the same displayed number requires a new confirmation. With
+    show_titles, bind the displayed name as well, never a substitute.
     """
-    if (type(rows) is not HomeRows or type(details) not in (CardDetails, SearchDetails)
+    if (type(show_titles) is not bool or type(rows) is not HomeRows or type(details) not in (CardDetails, SearchDetails)
             or not callable(read) or not callable(confirm) or not rows._dialog_lock.acquire(blocking=False)):
         return None
     try:
-        offer = _offer(rows, details, read)
+        offer = _offer(rows, details, read, show_titles=show_titles)
         if offer is None:
             return None
-        _, snapshot, panel, (completed, successor) = offer
+        _, snapshot, panel, (completed, successor, name) = offer
+        if name is not None:
+            panel = replace(panel, episode_title=_plain(name))
         as_of = snapshot.as_of
         if confirm(panel) is not True:
             return None
 
         def still_next(rows, details, read, episode):
             nonlocal as_of
-            fresh = _offer(rows, details, read, confirmed=(completed, episode))
+            confirmed = completed, episode, name
+            fresh = _offer(rows, details, read, show_titles=name is not None, confirmed=confirmed)
             if fresh is None:
                 return None
             title, view, _, pair = fresh
-            if view.as_of < as_of or pair != (completed, episode):
+            if view.as_of < as_of or pair != confirmed:
                 return None
             as_of = view.as_of
 
@@ -99,11 +114,12 @@ def choose_next(rows, details, read, confirm):
                 # The last shutdown or card probe may correct the retained series.
                 # Finish with a local projection after any pure saved probes.
                 return ((type(read) is not _SavedNext or read.retained(revision))
-                        and _project(title, view).state == 'next' and _pair(view) == (completed, episode))
+                        and _project(title, view).state == 'next'
+                        and _pair(view, name is not None) == confirmed)
 
             return retained
 
-        return _bind_episode(rows, details, read, successor, still_next)
+        return _bind_episode(rows, details, read, successor, still_next, menu_title=name)
     except Exception:
         return None
     finally:

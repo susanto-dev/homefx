@@ -14,6 +14,7 @@ class DetailsPanel:
     title: str = ''
     progress: str = ''
     description: str = ''
+    episode_title: str = ''
 
 
 def details_panel(rows, selection, snapshot=None):

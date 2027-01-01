@@ -24,10 +24,16 @@ def _narrow(selected, picker, limit, label, current):
     return selected
 
 
-def _match(row, needle):
+def _candidate(row):
     title = row.get('title')
     if (row.get('title_unknown', False) is False and type(title) is str
-            and 1 <= len(title) <= 256 and title.isprintable() and needle in title.casefold()):
+            and 1 <= len(title) <= 256):
+        return title
+    return None
+
+
+def _match(title, needle):
+    if title is not None and title.isprintable() and (not needle or needle in title.casefold()):
         return title
     return None
 
@@ -52,24 +58,37 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
         return None
     needle = title_query.strip().casefold() if title_query is not None else None
 
-    def projection():
-        rows = view['items']
-        aired = tuple(row['release_status'] == 'aired' for row in rows)
-        # EpisodeOrigin allows metadata corrections. A renamed hit or
-        # newly matching sibling would change this particular menu.
-        titles = None if needle is None else tuple(
-            _match(row, needle) if aired[i] else None for i, row in enumerate(rows))
-        return aired, titles
+    rows = view['items']
+    available = tuple(row['release_status'] == 'aired' for row in rows)
+    names = None
+    if needle is not None:
+        # Retain immutable inputs only for this dialog. Reusing the row itself
+        # would miss in-place corrections while a menu is open.
+        inputs = tuple(_candidate(row) if available[i] else None for i, row in enumerate(rows))
+        names = tuple(_match(title, needle) for title in inputs)
 
-    snapshot = projection()
-    available, names = snapshot
+    def unchanged():
+        current_rows = view['items']
+        if len(current_rows) != len(available):
+            return False
+        for i, row in enumerate(current_rows):
+            if (row['release_status'] == 'aired') != available[i]:
+                return False
+            if names is not None and available[i]:
+                # A renamed hit or newly matching sibling changes the menu.
+                # Corrections to other non-matches remain harmless.
+                title = _candidate(row)
+                if title is not inputs[i] and _match(title, needle) != names[i]:
+                    return False
+        return True
+
     options = sorted((row['season'], row['episode'], index)
                      for index, row in enumerate(view['items'])
                      if available[index] and (episode_number is None or row['episode'] == episode_number)
                      and (names is None or names[index] is not None))
 
     def retained():
-        return current() and projection() == snapshot
+        return current() and unchanged()
 
     choices = _narrow(options, picker, 10, _range_label, retained)
     if not choices:
@@ -80,7 +99,7 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
             return tuple(names[slot] for _, _, slot in choices)
         if not show_titles:
             return (None,) * len(choices)
-        return tuple(_match(view['items'][slot], '') for _, _, slot in choices)
+        return tuple(_match(_candidate(view['items'][slot]), '') for _, _, slot in choices)
 
     def label(season, episode, name):
         number = f'S{season}E{episode}'
@@ -95,4 +114,4 @@ def pick_by_number(view, picker, current, select, *, title_query=None, episode_n
             or not retained() or displayed_names() != shown):
         return None
     episode = select(choices[index][2])
-    return episode if episode is not None and projection() == snapshot and displayed_names() == shown else None
+    return episode if episode is not None and unchanged() and displayed_names() == shown else None

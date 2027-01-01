@@ -175,7 +175,7 @@ owner choices in [decisions](decisions.md).
 | P03 Native callbacks | 65% | 6–9 | P01, B01 | P02, P04 | **Offline** · [Tagged manual seeks](#seek-and-restart-evidence) and timer reads through replay | Review the Kodi adapter. Verify exact file, cancellation, unrelated callbacks and return focus. |
 | P04 Local playback | 55% | 5–9 | P03 | D06, P05 | **Offline** · [Show and hide subtitles](subtitle-feasibility.md#offline-manual-controls), seek and stop on the active profile | Verify movie and episode picture, audio, subtitle timing, errors and Back. Check S23 airplane mode. |
 | P05 Resume and reporting | 70% | 4–7 | P04, B06 | P06 | **Offline** · [Confirmed completion across tabs](#completion-from-search-to-home) and independent timer evidence | Verify one reporter, conflict choice and completion semantics after corrections. Require separate write consent. |
-| P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · Successor, series revision and original play method checked through dispatch | Check verified completion, seek-only stop, cancellation and failure before Next. |
+| P06 Next episode | 60% | 3–4 | P05, B04 | S07 | **Offline** · [Named Next](remote-journeys.md#confirm-a-named-successor), series and method checked through dispatch | Check verified completion, seek-only stop, cancellation and failure before Next. |
 
 ## Distribution, quality and governance
 
@@ -212,18 +212,20 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Remote checks](remote-journeys.md) still exclude device latency.
-The optional skin and Search work leaves the critical path unchanged.
+[Offline measurements](remote-journeys.md) exclude device latency.
 
-- [Five Right presses](remote-journeys.md#move-focus-across-posters)
-  used 10 swatch reads instead of 30 with stable colours. [Episode menus](remote-journeys.md#check-a-name-before-choosing-an-episode)
-  in Video, Home and Search show optional names before confirmation.
+- [Embedded tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu)
+  took one reply instead of two in Video and the native adapter.
+- [Poster movement](remote-journeys.md#move-focus-across-posters) took
+  10 reads instead of 30. [Episode menus](remote-journeys.md#check-a-name-before-choosing-an-episode)
+  show optional names. [Resume](remote-journeys.md#return-from-a-named-episode)
+  kept focus after a track change.
 - [Find Next](remote-journeys.md#advance-without-retyping) advances within
   Home, My List or Search without another keyboard submission.
 - [Display](remote-journeys.md#limit-home-and-correct-a-source-range)
   kept 12 pins in three replies. Correcting a source range saved three reads.
 - [Exact episode entry](remote-journeys.md#choose-a-known-episode-number)
-  reached S50E24 in two reads. [Search resume](remote-journeys.md#resume-from-the-open-search-preview)
+  reached S50E24 in two reads. [Indexed Find](remote-journeys.md#find-across-an-indexed-series) filtered 5,000 episodes once. [Search resume](remote-journeys.md#resume-from-the-open-search-preview)
   used three list reads through landing.
 - [Media switching](remote-journeys.md#keep-a-title-when-switching-media)
   kept movie 999 in one action with no repeat Trakt request.
@@ -236,7 +238,7 @@ The optional skin and Search work leaves the critical path unchanged.
 - [My List](remote-journeys.md#change-media-inside-my-list) changes media
   in one action. [Long seasons](remote-journeys.md#choose-from-a-long-season)
   avoid a repeated check. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
-  found episode 500 in one confirmation.
+  found episode 500 in one confirmation. [Broad matches](remote-journeys.md#find-across-a-long-saved-season) cut matching calls from 2,500 to 500.
 - [Early choice](remote-journeys.md#choose-a-saved-source-early) needed
   only the local reader. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)
   retained the result. [Next](remote-journeys.md#preserve-next-during-a-subtitle-change)
@@ -245,15 +247,11 @@ The optional skin and Search work leaves the critical path unchanged.
 
 ### Check progress in the open list
 
-After selecting a title in a [local Search preview](../tests/test_skin_preview_progress.py),
-explicitly check progress using that same list. With the last pin open
-among 100 lists sharing a movie, this avoided two picker replies and
-one scan of all lists for membership. Both routes made one Video read
-and showed the same local stop at 2:07. Median CPU time fell from
-13.50 to 11.46 ms across 21 alternating trials after two warmups.
-[Only the chosen header](../tests/test_skin_progress_headers.py)
-is needed for the saved read. A withdrawal elsewhere in the layout
-still blocks it.
+[Checking progress in a Search preview](../tests/test_skin_preview_progress.py)
+saved two replies and one membership scan across 100 lists sharing a movie.
+Both paths read Video once and showed 2:07. Median CPU fell from 13.50 to
+11.46 ms over 21 alternating trials after two warmups. Reading [one header](../tests/test_skin_progress_headers.py)
+still catches withdrawals elsewhere in the layout.
 
 From page two, checking progress, choosing the local recording fixture,
 resuming and confirming the landing took four Video reads in total.

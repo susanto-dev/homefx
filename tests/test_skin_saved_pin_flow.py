@@ -44,6 +44,22 @@ class SavedPinFlowTests(TestCase):
                 self.open(series=series)
                 self.resume_and_return(series=series)
 
+    def test_plain_redraw_cannot_drop_or_renew_a_saved_pin(self):
+        for changed in (False, True):
+            with self.subTest(changed=changed):
+                flow = self.open(series=True)
+                panel = self.choose().panel
+                if changed:
+                    self.case.home.save()
+                self.assertEqual(self.remote.refresh_details(panel).state, 'invalid')
+                self.assertIs(self.remote.panel, panel)
+                self.prompt.assert_called_once()
+                flow.start()
+                self.assertEqual(flow.decide(), startup.STALE if changed else ('resume', 127))
+                if not changed:
+                    flow.land(127)
+                flow.stop()
+
     def test_explicit_lookup_alias_returns_to_original_result_then_local_card(self):
         flow = self.open()
         local = flow.tabs.press('back')

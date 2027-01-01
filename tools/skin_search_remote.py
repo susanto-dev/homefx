@@ -653,6 +653,14 @@ class SearchRemote:
         self._shows_episode = self._episode is not None
         return SearchView('details', control=self._page.control, panel=panel)
 
+    def refresh_details(self, panel):
+        """Redraw plain details. Use saved_details to refresh a bound pin."""
+        if self.busy:
+            return SearchView('busy')
+        if panel is None or panel is not self._panel or self._saved_pin is not None:
+            return SearchView('invalid')
+        return self._turn(self._display_details)
+
     def saved_details(self, panel, home, restart, *, list_id=None, pin_prompt=None, home_scope, snapshot,
                       read_list, grant, edition, duration, as_of, read_trakt=None, use_preview=False):
         """Explicitly refresh the current details from independently authorized fixtures.
@@ -730,9 +738,9 @@ class SearchRemote:
         finally:
             self._busy = False
 
-    def choose_next(self, panel, read, confirm):
+    def choose_next(self, panel, read, confirm, *, show_titles=False):
         """Confirm a fresh successor for the current panel without opening sources."""
-        return self._choose(panel, choose_next, read, confirm)
+        return self._choose(panel, choose_next, read, confirm, show_titles=show_titles)
 
     def _choose(self, panel, choose, read, prompt, **options):
         if self.busy or panel is None or panel is not self._panel:

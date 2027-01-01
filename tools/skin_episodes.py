@@ -178,13 +178,17 @@ def _episodes(view, show, titles=None):
 class EpisodeChoice:
     """Recheck a selected episode, never infer a successor or grant playback."""
 
-    __slots__ = ('_checking', '_details', '_episode', '_read', '_verify')
+    __slots__ = ('_checking', '_details', '_episode', '_read', '_verify', '_menu_title')
 
     def __init__(self):
         raise TypeError('use_choose_episode')
 
     def __reduce__(self):
         raise TypeError('noncopyable_episode_choice')
+
+    def _title_label(self):
+        """Project only after the current redraw has verified this exact choice."""
+        return _plain(self._menu_title) if self._read is not None and self._menu_title is not None else ''
 
     def identity(self, rows, details, *, final_check=None):
         """Return detached playback metadata only while the exact choice remains valid."""
@@ -218,10 +222,11 @@ class EpisodeChoice:
         return None
 
 
-def _bind_episode(rows, details, read, episode, verify):
+def _bind_episode(rows, details, read, episode, verify, *, menu_title=None):
     """Keep the original selection rule active through source dispatch."""
     choice = object.__new__(EpisodeChoice)
     choice._details, choice._episode = details, episode
+    choice._menu_title = menu_title
     choice._read, choice._checking, choice._verify = read, False, verify
     return choice if choice.identity(rows, details) is not None else None
 
@@ -244,8 +249,7 @@ def _still_listed(rows, details, read, episode, *, title=None):
     return retained if retained() else None
 
 
-def _story_options(rows, details, read, season, *, needle, episode_key, show_titles):
-    view = _read_series(rows, details, read)
+def _story_options(view, details, season, *, needle, episode_key, show_titles):
     titles = {} if needle is not None or show_titles else None
     options = _episodes(view, details._title_id, titles)
     if type(view) is _EpisodeRevision:
@@ -343,13 +347,24 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
         if episode_key is not None or season_picker is not None or range_picker is not None or needle is not None:
             read = _ordered_reader(read)
         titles = None
+        previous = None
 
         def story(season=None):
             # The last validated scope supplies the final labels, without
             # fetching another snapshot or decorating entire indexed seasons.
-            nonlocal titles
-            items, titles = _story_options(rows, details, read, season, needle=needle,
-                                            episode_key=episode_key, show_titles=show_titles)
+            nonlocal titles, previous
+            view = _read_series(rows, details, read)
+            # Recheck the card, account and publisher on every dialog. Only a
+            # still-current immutable publication can reuse a matching scope.
+            if previous is not None and previous[0] is view and _episodes(view, details._title_id):
+                _, scope, matches = previous
+                if scope == season:
+                    return matches
+                if scope is None and season is not None:
+                    return matches[bisect_left(matches, (season,)):bisect_left(matches, (season + 1,))]
+            items, titles = _story_options(view, details, season, needle=needle,
+                                           episode_key=episode_key, show_titles=show_titles)
+            previous = (view, season, items) if type(view) is _EpisodeRevision and needle is not None else None
             return items
 
         options = story()
@@ -377,7 +392,7 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
         chosen = options[index]
         title = titles.get(chosen[2]) if titles is not None else None
         verify = _still_listed if title is None else partial(_still_listed, title=title)
-        return _bind_episode(rows, details, read, chosen[:5], verify)
+        return _bind_episode(rows, details, read, chosen[:5], verify, menu_title=title if show_titles else None)
     except Exception:  # Omit private fixture errors.
         return None
     finally:

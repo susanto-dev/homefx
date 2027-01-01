@@ -1,5 +1,5 @@
 """Single-threaded remote rehearsal for pinned Home rows. No Kodi input or playback."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from tools.skin_artwork import Artwork, artwork
 from tools.skin_details import CardDetails
@@ -29,6 +29,10 @@ class RemoteView:
     series: bool = False
     episode: str = ''
     matched: bool | None = None
+
+    @property
+    def episode_title(self):
+        return self.panel.episode_title if self.panel is not None else ''
 
     @property
     def actions(self):
@@ -273,9 +277,9 @@ class HomeRemote:
                             season_picker=season_picker, range_picker=range_picker, compact=compact,
                             title_query=title_query, episode_key=episode_key, show_titles=show_titles)
 
-    def choose_next(self, panel, read, confirm):
+    def choose_next(self, panel, read, confirm, *, show_titles=False):
         """Confirm a fresh successor for the current panel without opening sources."""
-        return self._choose(panel, choose_next, read, confirm)
+        return self._choose(panel, choose_next, read, confirm, show_titles=show_titles)
 
     def _choose(self, panel, choose, read, prompt, **options):
         if self._busy or panel is None or panel is not self._details:
@@ -619,6 +623,9 @@ class HomeRemote:
         if self._shows_episode:
             season, number = self._episode._episode[:2]
             label = f'S{season}E{number}'
+            name = self._episode._title_label()
+            if name:
+                self._details = replace(self._details, episode_title=name)
         return RemoteView('details', self._control, panel=self._details,
                           series=self._trail[-1].details._kind == 'show', episode=label)
 

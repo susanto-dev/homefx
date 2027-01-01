@@ -133,6 +133,27 @@ ElementTree took 0.740 ms median process CPU versus 0.684 ms before,
 over 101 alternating trials after two warmups. This measures parsing
 only. Confirm font fit, focus transitions and frame time on a device.
 
+## Return from a named episode
+
+With `show_titles=True`, refresh the current Home or Search details
+after choosing an episode. A verified name appears alongside the number.
+Only the identity goes to the source reader. Keep the returned panel for
+the next action. Once a pin is bound, use saved details to refresh it.
+A plain redraw cannot replace that pin. Back clears the choice.
+
+The [recording journey](../tests/test_skin_episode_track_return.py) uses
+one explicit Trakt fixture request and one local source read. Confirm
+S2E3, check “Orbit” in details, choose the local file and confirm Resume.
+After landing at 2,400 seconds, pause and narrow the embedded tracks to
+`id`. One menu offers tracks 63 and 64 from 64 streams. Choosing the
+second records index 63 and leaves the recorder paused. Stop restores
+the selected Trakt card. Back and Up restore the local card.
+
+The optional language filter is for a single compact menu. It matches
+two or three ASCII letters without regard to case. A preferred language
+only sets focus. A filter miss selects nothing and starts no external
+search. Changing tracks on a TV still requires device verification.
+
 ## Move focus across posters
 
 The [adjacent movement rehearsal](../tests/test_skin_adjacent_artwork.py)
@@ -442,3 +463,48 @@ Both fixtures confirmed resume at 127 seconds. The movie then saved a
 measured stop at 310 seconds and returned once to page two, slot two.
 A conflicting list ID cannot replace the chosen pin. Changing the saved
 layout invalidates the earlier choice.
+
+## Confirm a named successor
+
+With a saved series open in a Search list, request Next with
+`show_titles=True`. The [saved preview check](../tests/test_skin_named_successor.py)
+shows “Second Light” alongside S2E1 before confirmation and on the
+updated panel. A source still needs a separate action. A title correction
+during that action prevents recording. Back at confirmation leaves the
+original list focused without opening a source.
+
+Both numbered and named confirmations used one list read, one checkpoint
+read, three local series reads and one reply through the panel update.
+Mutable rows and a published episode index gave the same counts.
+Stopping the recording returned to the preview, then Back reached the
+same list header and Search result. These checks do not cover Kodi text
+fit or input latency.
+
+## Find across a long saved season
+
+In the [500-episode Video check](../tests/test_widget_episode_title_work.py),
+each title ends in 220 copies of “É”. Searching for “éÉ” and taking the
+last option on three menus reached episode 500. Matching unchanged titles
+once per dialog cut matching calls from 2,500 to 500. The journey retained
+all five folder checks with no extra data reads. Back on the second menu
+stopped after two checks. A newly named match invalidated the open menu.
+
+Against `a4fa750`, median CPU for the picker alone fell from 4.715 to
+1.287 ms over 40 alternating pairs after two warmup pairs. All 80 timed
+selections returned slot 499. This isolates local menu work and excludes
+folder checks, identity binding, input and rendering.
+
+## Find across an indexed series
+
+For a broad Search match, [the episode picker](../tests/test_skin_episode_find_work.py)
+filters a current, immutable series once per dialog. Choosing a season
+takes a slice of those matches. Each range still checks access and reads
+the series again. A changed publication needs a fresh comparison. Mutable
+rows always take the full path.
+
+In a 5,000-episode season with 220 copies of “É” appended to every title,
+searching for “éé” and taking the last entry at each step reached S2E5000.
+Median CPU for the Search choice fell from 41.47 to 10.96 ms against
+`6c221ab` over 31 alternating pairs after two warmup pairs. Both paths
+used five local series reads and four replies. The timing excludes index
+publication, text entry, the initial Trakt fixture lookup and source choice.

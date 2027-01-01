@@ -16,6 +16,7 @@ from tools.native_controls import PlaybackControls
 from tools.native_playback import EventError, EventResult, LocalSelection, _integer
 from tools.native_sampling import PositionSampler
 from tools.native_session import RecordingSession
+from tools.native_tracks import _valid_track_filter
 from tools.resume_handoff import _record_resume
 from tools.viewing_evidence import ViewingEvidence
 
@@ -457,14 +458,17 @@ class RecordingAdapter:
         """A viewer request belongs to the dispatch that opened the controls."""
         return self._manual('search', open_dialog, requested, origins)
 
-    def select_subtitle(self, picker, *, requested, preferred=None, origins=(), compact=False):
+    def select_subtitle(self, picker, *, requested, preferred=None, origins=(), compact=False, language=None):
         """Compact pickers receive up to ten rows and a focus index per prompt.
 
-        Both modes require an explicit final choice. Never fall back to search.
+        In compact mode, language narrows the menu to an exact two- or
+        three-letter code. Preferred only hints at focus. Both modes
+        require an explicit final choice. Never fall back to search.
         """
-        if requested is True and type(compact) is not bool:
+        if requested is True and not _valid_track_filter(compact, language):
             return 'invalid'
-        return self._manual('track', picker, requested, origins, preferred=preferred, compact=compact)
+        return self._manual('track', picker, requested, origins, preferred=preferred,
+                            compact=compact, language=language)
 
     def set_subtitle_visibility(self, visible, *, requested, origins=()):
         """Record show or hide for this tag without selecting a stream or opening search.
@@ -473,7 +477,8 @@ class RecordingAdapter:
         """
         return self._manual('visibility', None, requested, origins, visible=visible)
 
-    def _manual(self, action, dialog, requested, origins, *, preferred=None, visible=None, compact=False):
+    def _manual(self, action, dialog, requested, origins, *, preferred=None, visible=None, compact=False,
+                language=None):
         if requested is not True:
             return 'ignored'
         if action == 'visibility' and type(visible) is not bool:
@@ -537,7 +542,7 @@ class RecordingAdapter:
             try:
                 outcome = dispatch.controls.select_subtitle(
                     guarded_dialog, requested=True, preferred=preferred, guard=authorized,
-                    prepare=prepare, compact=compact)
+                    prepare=prepare, compact=compact, language=language)
             finally:
                 player._accept = None
         elif action == 'visibility':

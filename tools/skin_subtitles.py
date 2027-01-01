@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 
 from tools.direct_selection import _title
-from tools.native_tracks import _compact_track, _snapshot
+from tools.native_tracks import _compact_track, _snapshot, _valid_track_filter
 from tools.skin_source import SkinSource
 from tools.widget_subtitles import TrackRecorder, _bound
 
@@ -25,7 +25,7 @@ _MESSAGES = {
 }
 
 
-def select_subtitle(source, callbacks, picker, *, requested, preferred=None, compact=False):
+def select_subtitle(source, callbacks, picker, *, requested, preferred=None, compact=False, language=None):
     """Offer numbered embedded tracks on the original local recording only.
 
     The picker returns a zero-based index or -1 for Back. A recorded request
@@ -33,8 +33,10 @@ def select_subtitle(source, callbacks, picker, *, requested, preferred=None, com
     """
     if requested is not True:
         return SubtitleView('ignored')
-    if type(compact) is not bool:
+    if not _valid_track_filter(compact, language):
         return SubtitleView('invalid')
+    if language is not None:
+        language = language.lower()
     if type(source) is not SkinSource:
         return SubtitleView('stale')
     if not source._lock.acquire(blocking=False):
@@ -51,7 +53,7 @@ def select_subtitle(source, callbacks, picker, *, requested, preferred=None, com
         if not menu._lock.acquire(blocking=False):
             return SubtitleView('busy')
         try:
-            return _choose_track(source, callbacks, current, picker, preferred, compact)
+            return _choose_track(source, callbacks, current, picker, preferred, compact, language)
         finally:
             menu._lock.release()
     except Exception:
@@ -60,7 +62,7 @@ def select_subtitle(source, callbacks, picker, *, requested, preferred=None, com
         source._lock.release()
 
 
-def _choose_track(source, callbacks, current, picker, preferred, compact):
+def _choose_track(source, callbacks, current, picker, preferred, compact, language):
     selection = callbacks._selection
     target = _title(selection._identity), selection._selected._fixture
     catalogue = source._track_catalogue
@@ -96,7 +98,7 @@ def _choose_track(source, callbacks, current, picker, preferred, compact):
 
     def choose(labels):
         if compact:
-            return _compact_track(picker, labels, streams, preferred, attached)
+            return _compact_track(picker, labels, streams, preferred, attached, language=language)
         return picker(labels)
 
     try:

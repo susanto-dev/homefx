@@ -196,9 +196,10 @@ class TabVideo:
 
     def saved_next(self, panel, *, requested, restart, reporting, successor, series, confirm,
                    home_scope, snapshot, read_list, grant, edition, duration, as_of, list_id=None,
-                   read_trakt=None, use_preview=False):
+                   read_trakt=None, use_preview=False, show_titles=False):
         """Confirm the successor of the selected saved episode. Never open a source.
 
+        Set show_titles=True to include a known episode name in the confirmation.
         Set use_preview=True to use the open Search list instead of a
         separate saved progress refresh. This never falls back to another pin.
         Supply a known successor and a complete synthetic series at the same
@@ -212,7 +213,8 @@ class TabVideo:
                 or panel is None or remote.panel is not panel or remote._episode is None
                 or not callable(series) or not callable(confirm)):
             return False
-        if type(use_preview) is not bool or use_preview and (list_id is not None or type(remote) is not SearchRemote):
+        if (type(show_titles) is not bool or type(use_preview) is not bool
+                or use_preview and (list_id is not None or type(remote) is not SearchRemote)):
             return False
         self._tabs._busy = True
         try:
@@ -225,7 +227,7 @@ class TabVideo:
                               successor, series, self._source._cancelled, home_scope=home_scope,
                               snapshot=snapshot, read_list=read_list, grant=grant, edition=edition,
                               duration=duration, as_of=as_of, list_id=key, read_trakt=read_trakt)
-            return remote.choose_next(panel, read, confirm)
+            return remote.choose_next(panel, read, confirm, show_titles=show_titles)
         finally:
             self._tabs._busy = False
 
@@ -253,17 +255,19 @@ class TabVideo:
     def landing(self, handle, at_ns):
         return self._current(handle) and observe_landing(self._source, handle, at_ns)
 
-    def track(self, handle, picker, *, requested, preferred=None, compact=False):
+    def track(self, handle, picker, *, requested, preferred=None, compact=False, language=None):
         """Select one embedded track on the original local recording only.
 
         With compact=True the picker takes (labels, focus) and returns a
         zero-based visible index or Back. More than ten tracks need a range
-        first. A language preference moves focus but never selects a track.
+        first. Set language to a two- or three-letter code to show only
+        exact matches, preserving original track numbers. The separate
+        preferred hint moves focus but never selects a track.
         """
         if not self._current(handle):
             return SubtitleView('stale')
         return select_subtitle(self._source, handle, picker, requested=requested, preferred=preferred,
-                               compact=compact)
+                               compact=compact, language=language)
 
     def set_subtitle_visibility(self, handle, visible, *, requested):
         """Record show or hide on the current local file, without selecting or searching."""
