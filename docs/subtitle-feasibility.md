@@ -185,3 +185,16 @@ remained 25 seconds. In [Home and Search](../tests/test_recording_track_correcti
 the filtered menu reached stream 42 in six reads instead of eight.
 Saved Video blocked the new prompt when the row, a hidden stream or
 cloud authorization changed. No external subtitle search ran.
+
+## Bind the track menu
+
+Each saved Video recording player has one synthetic stream list. Bind
+it on the first accepted selection, even if the viewer never opens the
+menu. Compare the title, exact episode ID where present and selected
+file before offering tracks again. A corrected episode can share the
+same season, episode number and path with the old one.
+
+For a different target, a manual request returns unavailable without
+opening the picker or setting a stream. A later recording of the
+original target still requires an explicit choice. These checks use a
+recording player and do not establish device behavior.

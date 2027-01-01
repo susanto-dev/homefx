@@ -72,7 +72,7 @@ class CardDetails:
 
     def card(self, rows):
         """Return only the current sanitized (kind, ID, title) tuple."""
-        (window, row, card), _ = self._resolve(rows, focused=True)
+        (window, row, card), _ = self._resolve(rows, include_info=True, focused=True)
         return window.rows[row].cards[card]
 
 

@@ -139,18 +139,20 @@ class SavedHome:
                 raise PlaylistError('stale')
 
             marker = self._rows.revision
-            before = {_digest(self._namespace, row) for row in previous.find()}
-            fresh = {_digest(self._namespace, row): row.id for row in catalogue.find()}
+            # The namespace is shared. Compare the other layout fields
+            # directly before deriving any opaque storage keys.
+            before = {row.id: (row.creator, row.private) for row in previous.find()}
+            fresh = catalogue.find()
             if marker is not self._rows.revision:
                 raise PlaylistError('stale')
 
             self._rows.refresh(catalogue)
             # Saved layouts also bind public/private status. Check both
             # snapshots locally after refresh, including for hidden pins.
-            retained = {key: value for key, value in fresh.items()
-                        if key in before and previous._retains(value) and catalogue._retains(value)}
-            ids = set(retained.values())
-            self._rows._pins = {key: visible for key, visible in self._rows._pins.items() if key in ids}
+            matching = {row.id: row for row in fresh
+                        if before.get(row.id) == (row.creator, row.private)
+                        and previous._retains(row.id) and catalogue._retains(row.id)}
+            self._rows._pins = {key: visible for key, visible in self._rows._pins.items() if key in matching}
 
             # Check the saved revision even for a metadata-only refresh.
             # Pending unpins can still correspond to saved rows, and pending
@@ -159,6 +161,17 @@ class SavedHome:
             _, revision, saved = self._store.load()
             if revision != self._revision or marker is not self._rows.revision:
                 raise PlaylistError('stale')
+            # Match the checkpoint independently of staged edits. Only
+            # this scan can stop early, once all saved keys are accounted for.
+            missing = {key for key, _ in saved}
+            retained = {}
+            for row in matching.values():
+                if not missing:
+                    break
+                key = _digest(self._namespace, row)
+                if key in missing:
+                    retained[key] = row.id
+                    missing.remove(key)
             data = [pair for pair in saved if pair[0] in retained]
             pins = {retained[key]: visible for key, visible in data}
             required = self._rows._pins | pins
