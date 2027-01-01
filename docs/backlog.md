@@ -6,9 +6,8 @@
 
 ## Owner rulings and next work
 
-When device checks are authorized, compare the following against the
-offline measurements. Count remote presses separately from dialog
-replies, and source requests separately from local work.
+Once authorized, compare device and offline results. Separate presses
+from dialog replies and source requests from local work.
 
 | Area | Remaining check |
 |---|---|
@@ -93,7 +92,7 @@ confirmation and return. A [host link](playback-plan.md#supplied-host-link-from-
 requires a one-use action. A lost reply blocks resubmission across restart.
 P05 connects [resume](progress.md#seek-and-restart-evidence) to
 [continuous viewing and Next](progress.md#from-a-recording-to-next)
-offline. Verify landing and callback attribution on TV.
+offline. On TV, verify [failed seeks](remote-journeys.md#resume-after-a-manual-seek), callback ownership and Continue focus.
 P03 rejects swapped readers and late samples on Video. Home also checks
 [terminal events at dispatch](../tests/test_skin_discovery.py).
 [Supplied media](../tests/test_direct_media.py) and Cloud reject a

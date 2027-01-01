@@ -36,7 +36,7 @@ class HomeTitlePickerTests(TestCase):
             probe.reset_mock()
             preview.reset_mock()
             self.assertEqual(self.press(*(['right'] * 19), 'select'), direct)
-            self.assertEqual((direct_cost, (probe.call_count, preview.call_count)), ((15, 2), (47, 2)))
+            self.assertEqual((direct_cost, (probe.call_count, preview.call_count)), ((15, 1), (47, 1)))
 
     def test_pick_movie_opens_details_only_and_explicit_recording_returns_exact_slot(self):
         view = self.press('down')

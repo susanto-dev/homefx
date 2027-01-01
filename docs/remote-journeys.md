@@ -720,3 +720,25 @@ Between jumping and Find, retained memory rose from 5,834 to 84,830 bytes.
 Cancelling the first picker cost 2.91 ms instead of 1.49 ms and peaked
 at 461,766 bytes instead of 370,262. Reopening after Back reuses the count.
 Check this tradeoff on the target device before enabling the skin.
+
+## Resume after a manual seek
+
+An [explicit seek](../tests/test_native_adapter_seek_hint.py) during a native recording interrupts the old position,
+even if Kodi supplies no separate seek callback and the timer read fails.
+Previously a stop could still report 30 seconds from before the seek.
+A failed manual seek could also leave Resume waiting for its old target
+and accept a later sample at 25 seconds. The offline adapter now rejects
+that confirmation without another timer read.
+
+In the [reopened Home fixture](../tests/test_skin_saved_focus_cost.py),
+details and saved progress read the selected row twice in total instead
+of reading all four rows twice. Both paths used 35 profile checks and
+one Video read. Back rebuilt the four rows and focused the third one.
+Withdrawing the last row after the selected preview blocked Video access.
+
+On a [returned Continue folder](../tests/test_widget_returned_continue_cost.py)
+with 50 pauses, redrawing and choosing a different pause rebuilt one
+identity instead of 200. Both paths made six original guard calls, seven
+returned guard calls and six ownership checks, with no new feed reads.
+The full ordered rows still have to match. Median host CPU fell from
+5.85 to 4.77 ms over 51 synthetic visits after four warmups.

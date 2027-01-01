@@ -43,7 +43,7 @@ class RemoteTests(TestCase):
             self.assertIsNone(first.panel)
             read.reset_mock()
             details = self.press('select')
-            self.assertEqual([call.args[0] for call in read.call_args_list], [1, 2])
+            self.assertEqual([call.args[0] for call in read.call_args_list], [1])
         self.assertEqual((details.state, details.panel.title), ('details', '(B)movie 1'))
         self.assertEqual(self.press('back'), first)
         self.assertEqual(self.press('back'), RemoteView('tab'))

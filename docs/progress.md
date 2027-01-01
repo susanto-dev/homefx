@@ -212,6 +212,12 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Manual seek recovery](remote-journeys.md#resume-after-a-manual-seek)
+blocks a stale pause and a false Resume confirmation after a timer failure.
+Opening details and saved progress on a four-row Home screen takes two
+previews instead of eight. P03 and P05 still need Kodi callback timing
+and independent position evidence. The 34–62 hour critical path holds.
+
 [Video handoff](remote-journeys.md#check-one-home-title) cut preview reads from 120 to 30.
 [Large lists](remote-journeys.md#revisit-large-lists) saved six Search scans offline.
 [Trakt lookup](remote-journeys.md#measure-one-search-lookup) kept 14 checks and saved five builds.
