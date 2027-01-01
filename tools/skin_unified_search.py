@@ -83,9 +83,14 @@ class _Origin:
                        self.control, session).display()
 
     def read(self, rows, details=None):
-        owner = self.check(rows, details)
         if not self.trakt_page:
+            self.check(rows, details)
             return local_search(rows, self.control, self.query, page=self.local_page)
+        self._check_response(rows, details)
+        return self.display()
+
+    def _check_response(self, rows, details):
+        owner = self.check(rows, details)
         # Public metadata is fixed for this rehearsal, the active profile isn't.
         # A profile probe can pump another selection, page change or exit.
         selected = owner._selected if owner is not None else None
@@ -93,7 +98,6 @@ class _Origin:
         self.check(rows)
         if owner is not None and owner._selected is not selected:
             raise PlaylistError('stale')
-        return self.display()
 
     def display(self):
         return SearchResults(self, tuple((item.kind, item.id, _plain(item.title)) for item in self.items), self.items)
@@ -191,17 +195,35 @@ class SearchDetails:
         return (catalogue._retains_all({})
                 and (bool(self._origin.trakt_page) or catalogue._remaining() == self._remaining))
 
-    def return_focus(self, rows):
-        """Back to this query, filter, source, page and exact title or fail closed."""
+    def _check_identity(self):
         if type(self._kind) is not str or not _identifier(self._title_id):
             raise PlaylistError('selection_lost')
+
+    def _check_label(self, label):
+        if type(self._label) is not str or label != self._label:
+            raise PlaylistError('selection_lost')
+
+    def return_focus(self, rows):
+        """Back to this query, filter, source, page and exact title or fail closed."""
+        self._check_identity()
         result = self._origin.read(rows, self)
         index = result._index(self._kind, self._title_id)
-        if type(self._label) is not str or result.cards[index][2] != self._label:
-            raise PlaylistError('selection_lost')
+        self._check_label(result.cards[index][2])
         return result, index
 
     def card(self, rows):
+        if self._origin.trakt_page:
+            # Source grants need only the selected identity. Recheck the
+            # response and its owner every time, but leave neighbouring
+            # labels for a full return to the page.
+            self._check_identity()
+            self._origin._check_response(rows, self)
+            for item in self._origin.items:
+                if item.kind == self._kind and item.id == self._title_id:
+                    label = _plain(item.title)
+                    self._check_label(label)
+                    return item.kind, item.id, label
+            raise PlaylistError('selection_lost')
         result, index = self.return_focus(rows)
         return result.cards[index]
 

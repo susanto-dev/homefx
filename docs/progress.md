@@ -212,6 +212,10 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
+[Up returns to Search](remote-journeys.md#leave-search-with-up) in one
+press from filters. A manual seek during a saved Video dialog interrupts
+the old position. Kodi timing remains open.
+
 [Settings and typing](remote-journeys.md#correct-a-search-with-many-pins)
 format 10 of 100 pin labels on opening and save four scans per tested
 correction. A large Video season trades one reference per episode for

@@ -109,6 +109,13 @@ class SearchRemote:
         self._local_total = None
         self._details = self._panel = self._episode = self._saved_pin = None
 
+    def _up_to_tab(self):
+        """Only the tab host can leave input or filters directly for Search."""
+        if (self._state not in ('input', 'filter') or self._details is not None
+                or self._lists is not None or self._empty_lists):
+            return False
+        return self.close()
+
     def close(self):
         if self.busy:
             return False

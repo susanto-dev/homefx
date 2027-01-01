@@ -101,6 +101,9 @@ class SkinTabs:
                 if self._reuse_adjacent and last is not None and key in ('left', 'right'):
                     before = self._strip_position(last[0]())
                 if type(self._active) is SearchRemote:
+                    if key == 'up' and self._active._up_to_tab():
+                        self._active = None
+                        return TabView('tab', self._control)
                     view = self._active.press(key, fixture=fixture)
                 else:
                     view = self._active.press(key)

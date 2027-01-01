@@ -5,6 +5,26 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Leave Search with Up
+
+In the four-tab model, Up from input or any Search filter returns to
+tab 103 in one press. No additional profile or fixture reads are needed.
+Queued text and any explicit response are discarded. Previously Up stayed
+on the filter. Back from an explicit response still restores the local
+action. Up inside matching lists returns to titles first.
+
+Choose movie 1,999 on page 100 of 2,000 fabricated Trakt results. Request
+a personal local source, stop the recorder and verify the same card.
+Against `fd5b4bf`, formatting only the chosen title during source checks
+reduced title formatting calls from 627 to 87. Median process CPU fell
+from 2.373 to 1.594 ms across 40 alternating pairs after two warmups.
+Both paths made 78 profile probes, one response read and one local read.
+
+In saved Video, scrub during a Resume or subtitle dialog without a
+separate seek callback. The busy poll must leave the timer alone while
+invalidating the old position. Verify on Kodi that the old Resume target
+cannot be confirmed and a new measured stop can still be saved.
+
 ## Correct a Search with many pins
 
 Using 100 pins, open each Settings dialog and press Back. Each now
