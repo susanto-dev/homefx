@@ -191,6 +191,7 @@ class ListRemote:
         self._reference = None
         self._query = ''
         self._revision = None
+        self._return_id = None
         self._entries = self._labels = ()
         self._remaining = self._index = 0
         self._clear_preview()
@@ -440,6 +441,11 @@ class ListRemote:
             self._control = 301 + (self._control - 301 + step) % 5
         return ListView('filter', self._control)
 
+    def _leaving_header(self):
+        if self._preview_only and self._entries and not self._page:
+            return self._entries[self._index].id
+        return None
+
     def _load_headers(self):
         # Count before filtering. A withdrawal during the read may cause an
         # extra refresh on the next key, but can never bless a stale tuple.
@@ -450,8 +456,9 @@ class ListRemote:
             entries = tuple(row for row in entries if row.movies)
         elif self._control == 303:
             entries = tuple(row for row in entries if row.shows)
-        if self._entries:
-            selected = self._entries[self._index].id
+        selected = self._entries[self._index].id if self._entries else self._return_id
+        self._return_id = None
+        if selected is not None:
             self._index = next((i for i, row in enumerate(entries) if row.id == selected), None)
             if self._index is None:
                 raise PlaylistError('selection_lost')

@@ -126,9 +126,14 @@ class ContinueOrigin:
     def identity(self):
         return self._item[2].copy()
 
-    def valid(self):
+    def valid(self, *, final_check=None):
+        """Keep the original feed current across a recorder or owner check."""
         try:
-            return self._guard() is None
+            guard = self._guard
+            if guard() is not None:
+                return False
+            return (final_check is None or final_check() is True
+                    and self._guard is guard and self._library_current())
         except Exception:  # noqa: BLE001 - expired or unavailable widget
             return False
 

@@ -107,6 +107,7 @@ class SearchRemote:
         self._state = 'input'
         self._page = self._local_card = self._card_view = None
         self._index = self._remaining = 0
+        self._return_list = None
         self._find = None
         self._local_total = None
         self._details = self._panel = self._episode = self._saved_pin = None
@@ -275,6 +276,7 @@ class SearchRemote:
                 and self._page._origin is page._origin and self._index == index
                 and (page.source != 'local' or self._remaining == remaining)):
             find = self._find
+        self._return_list = None
         self._find = find
         self._page, self._state, self._index = page, state, index
         self._remaining = remaining
@@ -472,6 +474,7 @@ class SearchRemote:
             return SearchView('invalid')
         page._origin.check(self._rows)
         self._lists = ListRemote.for_search(self._rows, page.query, page.control)
+        self._lists._return_id, self._return_list = self._return_list, None
         self._card_view = None
         return self._list_key('down')
 
@@ -482,6 +485,7 @@ class SearchRemote:
             self._details = self._lists._select_match(self._page.control)
             if self._details is not None:
                 return self._display_details()
+        header = self._lists._leaving_header() if key == 'back' else None
         view = self._lists.press(key)
         if view.state in ('list', 'preview'):
             return view
@@ -491,9 +495,9 @@ class SearchRemote:
             return SearchView('empty_lists')
         if view.state != 'filter':
             raise PlaylistError('selection_lost')
-        return self._restore_titles()
+        return self._restore_titles(header)
 
-    def _restore_titles(self):
+    def _restore_titles(self, header=None):
         self._empty_lists = False
         # Return to the same local title. Recheck access because a
         # withdrawal can shift the index or remove the original match.
@@ -511,7 +515,13 @@ class SearchRemote:
             card = self._page.cards[self._index]
             if card not in page.cards:
                 raise PlaylistError('selection_lost')
-            return self._show(page, self._state, page.cards.index(card))
+            # Back never turns an unsuccessful Find into permission to
+            # open the old card. A fresh Find must re-evaluate aliases.
+            miss = self._find is not None and self._find.last is None
+            view = self._show(page, self._state, page.cards.index(card),
+                              find=_ResponseFind('') if miss else None)
+            self._return_list = header
+            return view
         return self._show(page, self._state)
 
     def _navigate(self, key, fixture):

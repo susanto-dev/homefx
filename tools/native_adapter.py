@@ -10,7 +10,6 @@ from threading import Lock
 from typing import Callable, NamedTuple
 from weakref import WeakKeyDictionary, ref
 
-from tools.list_origin import _GuardedOrigin
 from tools.native_capture import CapturedCallbacks
 from tools.native_controls import PlaybackControls
 from tools.native_playback import EventError, EventResult, LocalSelection, _integer
@@ -376,10 +375,7 @@ class RecordingAdapter:
                 if not current(sequence):
                     return False
                 check = selection._file_and_owner_active
-                if isinstance(origin, _GuardedOrigin):
-                    allowed = origin.valid(final_check=check)
-                else:
-                    allowed = (origin is None or origin.valid()) and check()
+                allowed = check() if origin is None else origin.valid(final_check=check)
                 # Only reopen a changed journal between user actions. Never
                 # refresh evidence during a final check or a timer pair.
                 if reconcile and restart_reconcile is not None:
@@ -512,11 +508,9 @@ class RecordingAdapter:
             if not current():
                 return False
             check = dispatch.selection._subtitle_active
-            if isinstance(origin, _GuardedOrigin):
-                # Interactive view checks may change profile. The owner
-                # check may itself withdraw the saved row.
-                return origin.valid(final_check=check) and current()
-            return (origin is None or origin.valid()) and check() and current()
+            # Interactive view checks may change profile. The recorder
+            # check may itself withdraw the saved row or Continue feed.
+            return (check() if origin is None else origin.valid(final_check=check)) and current()
 
         def guarded_dialog(*args):
             nonlocal vetoed
