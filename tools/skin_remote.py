@@ -267,11 +267,11 @@ class HomeRemote:
             self._busy = False
 
     def choose_episode(self, panel, read, picker, *, season_picker=None, range_picker=None, compact=False,
-                       title_query=None, episode_key=None):
+                       title_query=None, episode_key=None, show_titles=False):
         """Choose an aired episode for this panel only. Back clears an earlier choice."""
         return self._choose(panel, choose_episode, read, picker,
                             season_picker=season_picker, range_picker=range_picker, compact=compact,
-                            title_query=title_query, episode_key=episode_key)
+                            title_query=title_query, episode_key=episode_key, show_titles=show_titles)
 
     def choose_next(self, panel, read, confirm):
         """Confirm a fresh successor for the current panel without opening sources."""
@@ -394,12 +394,28 @@ class HomeRemote:
 
     def find_title(self, query):
         """Focus a literal match in the current filtered pin. Repeat to advance and wrap."""
+        return self._find_title(query)
+
+    def find_next(self):
+        """Advance a successful Find in this row without reopening the keyboard."""
+        return self._find_title(None, repeat=True)
+
+    def _find_title(self, query, *, repeat=False):
         if self._busy or self._pending is not None:
             return RemoteView('busy')
         if self._rows is None:
             return RemoteView('closed')
         window = self._window
-        if window is None or not _valid_query(query):
+        if window is None:
+            return RemoteView('invalid')
+        previous = self._find
+        if repeat:
+            if previous is None or not previous.last:
+                return RemoteView('invalid')
+            needle = previous.needle
+        elif _valid_query(query):
+            needle = query.strip().casefold()
+        else:
             return RemoteView('invalid')
         if self._rows._dialog_lock.locked():
             return RemoteView('busy')
@@ -407,8 +423,6 @@ class HomeRemote:
         try:
             focus = self._trail[-1]
             key = window.rows[focus.row].list_id
-            needle = query.strip().casefold()
-            previous = self._find
             if previous is None or previous.needle != needle:
                 previous = _RowFind(needle, (), ())
             header = self._row_header(window, key)

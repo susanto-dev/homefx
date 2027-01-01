@@ -212,34 +212,36 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Exact episode entry](remote-journeys.md#choose-a-known-episode-number)
-reached S50E24 with one confirmation and two series reads. [Saved Search
-startup](remote-journeys.md#resume-from-the-open-search-preview) used three
-list reads through landing. Device resume and navigation remain open.
+[Remote checks](remote-journeys.md) still exclude device latency.
+The optional skin and Search work leaves the critical path unchanged.
 
-[Media switching](remote-journeys.md#keep-a-title-when-switching-media)
-kept movie 999 in one action across Home, My List and Search. No second
-Trakt lookup was needed. S04 and S07 still require Kodi focus checks.
+- [Five Right presses](remote-journeys.md#move-focus-across-posters)
+  used 10 swatch reads instead of 30 with stable colours. [Episode menus](remote-journeys.md#check-a-name-before-choosing-an-episode)
+  in Video, Home and Search show optional names before confirmation.
+- [Find Next](remote-journeys.md#advance-without-retyping) advances within
+  Home, My List or Search without another keyboard submission.
+- [Display](remote-journeys.md#limit-home-and-correct-a-source-range)
+  kept 12 pins in three replies. Correcting a source range saved three reads.
+- [Exact episode entry](remote-journeys.md#choose-a-known-episode-number)
+  reached S50E24 in two reads. [Search resume](remote-journeys.md#resume-from-the-open-search-preview)
+  used three list reads through landing.
+- [Media switching](remote-journeys.md#keep-a-title-when-switching-media)
+  kept movie 999 in one action with no repeat Trakt request.
+- [Find](remote-journeys.md#find-in-the-active-section) reached page 100 in
+  one Home read. [Hints](remote-journeys.md#show-useful-directions) cover
+  all 17 focus positions.
 
-[Find](remote-journeys.md#find-in-the-active-section) reached page 100
-in one Home preview read. [Directional hints](remote-journeys.md#show-useful-directions)
-now follow all 17 focus positions. Keyboard and rendering costs still
-need device measurements.
-
-[My List](remote-journeys.md#change-media-inside-my-list) now changes media
-in one action. [Saved seasons](remote-journeys.md#choose-from-a-long-season)
-avoid a repeated check. [Subtitle changes](remote-journeys.md#preserve-next-during-a-subtitle-change)
-preserve Next during verified pauses.
-
-[Remote journey measurements](remote-journeys.md) cover Home, My List,
-Search and Settings. The large-list rehearsals reached movie 1,981
-in one Find and moved 49 pins in four replies. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
-found episode 500 in one confirmation. [Early source choice](remote-journeys.md#choose-a-saved-source-early)
-needed just the local reader. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)
-kept that result. [Search](progress-workloads.md#preview-the-first-local-search-match)
-retains all 17 focus stops. [Next and subtitle timing](remote-journeys.md#confirm-next-from-the-open-list)
-still need device checks for callback identity, episode freshness and
-focus. The 41-item estimate and critical path remain unchanged.
+- [Filter performance](remote-journeys.md#switch-filters-on-large-results)
+  improved from seven order reads to one over six switches on 10,000 titles.
+- [My List](remote-journeys.md#change-media-inside-my-list) changes media
+  in one action. [Long seasons](remote-journeys.md#choose-from-a-long-season)
+  avoid a repeated check. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
+  found episode 500 in one confirmation.
+- [Early choice](remote-journeys.md#choose-a-saved-source-early) needed
+  only the local reader. [Finish checking](progress-workloads.md#finish-the-remaining-personal-checks)
+  retained the result. [Next](remote-journeys.md#preserve-next-during-a-subtitle-change)
+  survived subtitle changes during a verified pause. Device checks still
+  need callback identity, episode freshness and focus.
 
 ### Check progress in the open list
 

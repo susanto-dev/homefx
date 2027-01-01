@@ -24,13 +24,16 @@ class SkinTabs:
 
     Use active for section-specific inputs such as keyboard edits and delivered
     callbacks. Route directional keys and Back here. Settings edits are staged
-    on the shared editor and need a separate explicit save.
+    on the shared editor and need a separate explicit save. With
+    reuse_adjacent=True, stable swatches may follow adjacent title
+    movements within one Home row or Search result page.
     """
 
-    def __init__(self, editor, *, cancelled=None, tracks=None, track_fixtures=None):
-        if type(editor) is not SavedHome:
+    def __init__(self, editor, *, cancelled=None, tracks=None, track_fixtures=None, reuse_adjacent=False):
+        if type(editor) is not SavedHome or type(reuse_adjacent) is not bool:
             raise PlaylistError('invalid_home')
         self._editor = editor
+        self._reuse_adjacent = reuse_adjacent
         self._video = None
         if cancelled is not None:
             from tools.skin_video import TabVideo
@@ -56,12 +59,12 @@ class SkinTabs:
 
     def press(self, key, *, fixture=None, prompt=None, query=None, media=None):
         if type(key) is not str or key not in (
-                'left', 'right', 'down', 'up', 'select', 'back', 'jump', 'title', 'find', 'filter'):
+                'left', 'right', 'down', 'up', 'select', 'back', 'jump', 'title', 'find', 'find_next', 'filter'):
             raise PlaylistError('invalid_key')
         if self._busy:
             return TabView('busy', self._control)
         self._strip = None
-        self._swatches = None
+        last, self._swatches = self._swatches, None
         self._busy = True
         try:
             if key == 'filter':
@@ -76,11 +79,13 @@ class SkinTabs:
                 if type(self._active) is ListRemote:
                     return self._active.filter_preview(301 + offset)
                 return self._active.filter_results(401 + offset)
-            if key == 'find':
+            if key in ('find', 'find_next'):
                 # Completed text only. Do not open a keyboard, switch tabs,
                 # submit a Trakt request or keep a query in the tab bar.
                 if self._active is None:
                     return TabView('invalid', self._control)
+                if key == 'find_next':
+                    return self._active.find_next()
                 return self._active.find_title(query)
             if key == 'title':
                 # Home and Search open details. My List only moves focus.
@@ -90,10 +95,18 @@ class SkinTabs:
             if key == 'jump':
                 return self._jump(prompt)
             if self._active is not None:
+                before = None
+                if self._reuse_adjacent and last is not None and key in ('left', 'right'):
+                    before = self._strip_position(last[0]())
                 if type(self._active) is SearchRemote:
                     view = self._active.press(key, fixture=fixture)
                 else:
                     view = self._active.press(key)
+                if before is not None:
+                    after = self._strip_position(view)
+                    if (after is not None and after[0] is before[0] and after[1] == before[1]
+                            and after[2] == before[2] + (1 if key == 'right' else -1)):
+                        self._swatches = ref(view), last[1], last[2]
                 if view.state in ('closed', 'tab'):
                     self._active.close()
                     self._active = None
@@ -126,6 +139,19 @@ class SkinTabs:
             return TabView('tab', self._control)
         finally:
             self._busy = False
+
+    def _strip_position(self, view):
+        # Only the controller knows whether a new display still represents
+        # the original page. Never compare caller-provided labels or IDs.
+        remote = self._active
+        if view is not None:
+            if type(remote) is HomeRemote and view is remote._view:
+                focus = remote._trail[-1]
+                return remote._window, focus.row, focus.card
+            if type(remote) is SearchRemote and remote._lists is None and view is remote._card_view:
+                return remote._page, 0, remote._index
+        # My List and other playlist previews move entire pages on Left/Right.
+        return None
 
     def _jump(self, prompt):
         """One offline command, with prompt(labels, focus) for each bounded choice.
@@ -212,7 +238,8 @@ class SkinTabs:
         With featured=True the same guarded pass supplies poster labels
         and the featured title. Set read=None for a text-only display.
         A SwatchSnapshot can reuse successful slots from the immediately
-        preceding strip, only on this same view with the same reader.
+        preceding strip with the same reader. By default only another
+        delivery on the identical view can reuse those slots.
         """
         if self._busy:
             return Artwork('busy')

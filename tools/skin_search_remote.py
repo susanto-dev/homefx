@@ -317,16 +317,28 @@ class SearchRemote:
         Repeat the same text for the next hit. A miss preserves the slot
         but disables Select until a new hit or an explicit focus change.
         """
-        return self._turn(self._find_title, query)
+        return self._turn(self._find_title, query, False)
 
-    def _find_title(self, query):
+    def find_next(self):
+        """Advance a successful Find in the current view without another text submission."""
+        return self._turn(self._find_title, None, True)
+
+    def _find_title(self, query, advance):
         if self._details is not None:
             return SearchView('invalid')
         if self._lists is None:
-            if self._state != 'card' or self._empty_lists or not _valid_query(query):
+            if self._state != 'card' or self._empty_lists:
+                return SearchView('invalid')
+            if advance:
+                if self._find is None or self._find.last is None:
+                    return SearchView('invalid')
+                # Reuse the folded text inside its original session. Folding
+                # may have expanded a valid keyboard submission past 128.
+                return self._find_response(self._find.needle)
+            if not _valid_query(query):
                 return SearchView('invalid')
             return self._find_response(query.strip().casefold())
-        view = self._lists.find_title(query)
+        view = self._lists.find_next() if advance else self._lists.find_title(query)
         if view.state == 'invalid':
             return SearchView('invalid')
         if view.state != 'preview':
@@ -523,14 +535,8 @@ class SearchRemote:
         card = page.cards[self._index]
         keep = kind in ('all', card[0]) and (self._find is None or self._find.last is not None)
         if page.source == 'local':
-            if keep:
-                result = self._typing._filter_local_card(control, card, self._remaining)
-            else:
-                page._origin.check(self._rows)
-                self._typing.edit(control, page.query)
-                result = self._typing.flush()
-                if self._rows._snapshot()._remaining() != self._remaining:
-                    raise PlaylistError('selection_lost')
+            page._origin.check(self._rows)
+            result = self._typing._filter_local_card(control, card if keep else None, self._remaining)
         else:
             result = self._typing._filter_response_card(control, card if keep else None)
         if not keep:
@@ -577,6 +583,9 @@ class SearchRemote:
 
         if local:
             # Keep one integer for this local query. No memberships or extra pages.
+            order = self._typing._order
+            if order is not None and order.complete:
+                self._local_total = len(order.titles)
             if self._local_total is None:
                 page._origin.check(self._rows)
                 self._local_total = self._rows._read(
@@ -699,11 +708,11 @@ class SearchRemote:
         return self._turn(refresh)
 
     def choose_episode(self, panel, read, picker, *, season_picker=None, range_picker=None, compact=False,
-                       title_query=None, episode_key=None):
+                       title_query=None, episode_key=None, show_titles=False):
         """Optionally find a known episode name within this show. Selection is always explicit."""
         return self._choose(panel, choose_episode, read, picker,
                             season_picker=season_picker, range_picker=range_picker, compact=compact,
-                            title_query=title_query, episode_key=episode_key)
+                            title_query=title_query, episode_key=episode_key, show_titles=show_titles)
 
     def _next_preview(self, home):
         """Resolve only the visible pin. Saved Next still verifies Video completion."""

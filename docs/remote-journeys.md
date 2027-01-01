@@ -5,6 +5,62 @@ catalogues, local profile probes and a recording player. Count dialog
 replies separately from individual remote presses. No measurement here
 includes keyboard entry, Kodi rendering or device storage latency.
 
+## Switch filters on large results
+
+Run `python3 -m tools.benchmark_unified_search` and inspect `filter_cycle`.
+The local Search fixture has 100 lists and 10,000 titles. Submit “Title”,
+find movie 9998, then switch from All to Movies and back three times.
+Each switch keeps that exact movie on page 250 or 500. The complete mixed
+order is reused only within the current query. A partial result cannot
+stand in for the full catalogue. No list memberships are saved.
+
+Across 31 timed runs and three separate allocation runs per version,
+median CPU fell from 22.99 to 8.87 ms for the entire sequence. Median
+peak traced allocation fell from 521,988 to 467,564 bytes. Title order
+reads fell from seven to one with the same 18 profile probes, one initial
+title read and no Trakt requests. These are local Python measurements.
+They exclude keyboard time, drawing and catalogue setup.
+
+## Advance without retyping
+
+Choose Find Next after a successful title Find. It moves focus within the
+current section and wraps at the last match. A miss or a newly opened
+section needs a fresh Find. Select remains separate.
+
+In the [three-section check](../tests/test_skin_tab_find.py), entering
+“Night 198” once per section reached movie 198. Find Next reached movie
+1980 on page 99 in Home, My List and local Search. That took three text
+submissions instead of six. Home read one destination preview for the
+jump. These counts exclude keyboard interaction time.
+
+Following [five hits and wrapping](../tests/test_skin_row_find_next.py)
+on the same 1,983-title row took one submission instead of six. Both
+Home and My List read four previews each, unchanged. In a separate
+[Search fixture](../tests/test_skin_search_find_next.py), cycling across
+pages 1, 2, 100 and back to 1 took one submission instead of four.
+Local Search built the title order once and checked the profile 14 times.
+The explicit Trakt fixture needed one response read and one scan across
+details and a recording-player stop.
+
+## Limit Home and correct a source range
+
+In Settings → Display, filter pins and keep the first N checked matches
+in Home order. This replaces the staged selection, including checks outside
+the filter. Hidden matches stay hidden. Empty checked lists count toward N.
+Apply and Save separately. Future additions have no permanent limit.
+
+The [100-pin check](../tests/test_skin_display_first.py) kept 12 of 25
+mixed lists with five previously hidden. Selection took three replies
+instead of six, seven profile checks instead of ten, two header reads
+and zero title previews either way. Saving preserved all 100 pins in order.
+
+In the [40-source check](../tests/test_skin_source_range_change.py),
+switching from the first local range to the supplied range and choosing
+link 20 took three replies and three reads (100 simulated ms). Back and
+reopening took four replies and six reads (200 simulated ms). Only one
+switch is available per pass. Grants are checked again before showing
+the replacement page. Even a single remaining choice needs confirmation.
+
 ## Find a visible Home row
 
 From Home, choose Jump and filter by a list name or creator when the
@@ -77,6 +133,22 @@ ElementTree took 0.740 ms median process CPU versus 0.684 ms before,
 over 101 alternating trials after two warmups. This measures parsing
 only. Confirm font fit, focus transitions and frame time on a device.
 
+## Move focus across posters
+
+The [adjacent movement rehearsal](../tests/test_skin_adjacent_artwork.py)
+opts into `SkinTabs(editor, reuse_adjacent=True)` with a stable synthetic
+palette. Move Right five times, letting each five-poster strip settle.
+Home, local Search and explicit Trakt results each used 10 swatch reads
+instead of 30, with all 36 cancellation checks intact. Each step kept the
+same titles, colours and featured selection as a fresh read. My List
+changes pages on Left and Right so its colours cannot carry over.
+
+Run `python3 -m tools.benchmark_skin_journey` to compare the Search
+phases `fresh_posters` and `adjacent_posters`. Across 101 alternating
+trials per mode, median host time for six strips including five moves
+fell from 521 to 413 microseconds. This uses a loaded 100-list fixture
+and palette numbers. It does not measure image decoding or TV rendering.
+
 ## Slide a strip of posters
 
 On Home, My List and local Search, [slide five visible slots](../tests/test_skin_artwork_overlap.py)
@@ -87,8 +159,8 @@ new slot per move. Profile checks fell from 120 to 88. Both modes made
 30 cancellation checks and showed identical captions and colours.
 
 Use `SwatchSnapshot(reader)` only while successful colours are fixed.
-Replace the wrapper when they change. Only the preceding strip on the
-same view can supply matching slots. Each still counts toward the
+Replace the wrapper when they change. By default only the preceding strip
+on the same view can supply matching slots. Each still counts toward the
 Display limit. Misses retry on the next pass. Cancellation clears reuse.
 The cache holds palette numbers and weak references to the reader
 wrapper and view. It does not keep either alive after navigation.
@@ -318,6 +390,25 @@ In a separate 2,000-title fixture with one mixed list, median process
 CPU over 31 switches was 0.32 ms on Home, 0.39 ms on My List, 0.54 ms
 in local Search and 0.28 ms in the explicit response. Each response
 trial used one initial fixture read and zero further queries.
+
+## Check a name before choosing an episode
+
+In Home or Search, [show available titles](../tests/test_skin_episode_titles.py)
+with `show_titles=True` and a range picker or exact episode key. Only
+the final menu adds names. Missing titles keep the number and watched
+status. If a shown name changes before confirmation, the choice expires.
+
+With 5,000 indexed episodes, compact Home menus contained 5, 10, 10 and
+10 entries. Five series reads sufficed with or without names. Exact
+Search confirmation for S2E4999 formatted one name using two reads.
+Neither path starts playback.
+
+The [independent Video chooser](../tests/test_widget_episode_titles.py)
+also accepts `show_titles=True` in an open season or a returned folder.
+For 500 episodes it inspected names only for the final ten rows, or one
+for exact entry. It checked the shown names again after the reply and
+after binding the selection. No further library reads were needed to
+choose from the open folder. A changed label invalidated the choice.
 
 ## Choose a known episode number
 

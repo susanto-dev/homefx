@@ -1,6 +1,6 @@
 """Run python3 -m tools.benchmark_skin_journey in a standalone process.
 
-Time one Search interaction per fresh tab bar over a loaded synthetic catalogue.
+Time a Search interaction and paired poster walks on fresh tab bars.
 Exclude setup, user think time, network, media and Kodi rendering. Report median
 wall nanoseconds and per-interaction reads, including a picker cancellation.
 """
@@ -13,6 +13,7 @@ from time import perf_counter_ns
 from unittest.mock import patch
 
 from tools import skin_unified_search
+from tools.skin_artwork import SwatchSnapshot
 from tools.skin_performance import _fixtures, _SCOPE
 from tools.skin_playlists import PlaylistCatalogue, Title
 from tools.skin_restart import SavedHome
@@ -138,6 +139,28 @@ def _visit(editor, fixture, counts, phase):
     return dict(page=restored.page, index=restored.card, control=restored.control, local_index=original.card)
 
 
+def _posters(editor, counts, phase, reuse):
+    """Move Right five times after settling the first strip, without a lookup."""
+    tabs = SkinTabs(editor, reuse_adjacent=reuse)
+    for key in ('right', 'right', 'down'):
+        tabs.press(key)
+    tabs.active.edit(402, 'Title')
+    view = tabs.active.flush()
+    palette = SwatchSnapshot(_counted(counts, 'swatches', lambda kind, key: key))
+    cancel = _counted(counts, 'cancel_checks', lambda: False)
+    posters = tuple((f'Title {i}', 'Movie', i) for i in range(2, 22, 2))
+    strips = [posters[first:first + 5] for first in range(6)]
+    with phase('adjacent_posters' if reuse else 'fresh_posters'):
+        for first, expected in enumerate(strips):
+            if first:
+                view = tabs.press('right')
+            ticket = tabs.queue_artwork(view, first=first, count=5)
+            result = tabs.flush_artwork(ticket, read=palette, cancelled=cancel, featured=True)
+            if (result.state != 'ready' or view.card != first or result.row is None
+                    or result.row.focus != 0 or result.row.posters != expected):
+                raise ValueError('lost_poster_focus')
+
+
 def measure(*, repetitions=31):
     if type(repetitions) is not int or repetitions < 1:
         raise ValueError('invalid_sample_count')
@@ -162,8 +185,10 @@ def measure(*, repetitions=31):
     with (TemporaryDirectory() as folder, patch.object(catalogue, 'search_titles', search),
           patch.object(skin_unified_search, '_trakt_page', scan)):
         editor = SavedHome(folder, catalogue)
-        for _ in range(repetitions):
+        for run in range(repetitions):
             focus = _visit(editor, fixture, counts, phase)
+            for reuse in ((True, False) if run % 2 else (False, True)):
+                _posters(editor, counts, phase, reuse)
     phases = {name: dict(median_ns=median(values), reads=reads[name]) for name, values in samples.items()}
     return dict(synthetic=True, playlists=len(lists), titles=sum(len(row.items) for row in lists),
                 fixture_titles=len(fixture), repetitions=repetitions, focus=focus, phases=phases)

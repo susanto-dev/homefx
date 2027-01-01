@@ -24,7 +24,7 @@ class _TypedOrigin(_Origin):
         remaining = rows._read(lambda source: source._checked_remaining())
         if remaining != count:
             self.check(rows, details)
-            owner._order = None
+            owner._order = owner._all_order = None
             result = super().read(rows, details)
         # Local membership checks can pump another edit or a cancellation.
         self.check(rows, details)
@@ -104,7 +104,7 @@ class TypingSearch:
         self._rows = rows
         self._revision = rows.revision
         self._pending = self._session = None
-        self._current = self._selected = self._projection = self._order = None
+        self._current = self._selected = self._projection = self._order = self._all_order = None
         self._busy = False
 
     def __reduce__(self):
@@ -114,7 +114,7 @@ class TypingSearch:
         if self._session is not None:
             self._session.close()
         self._pending = self._session = None
-        self._current = self._selected = self._projection = self._order = None
+        self._current = self._selected = self._projection = self._order = self._all_order = None
 
     def edit(self, control, query):
         """Replace the single queued input. Blank text and keyboard exit clear it."""
@@ -180,28 +180,45 @@ class TypingSearch:
                 result = _local_result(self._rows, current.control, current.query, page, items)
             if not result.cards:
                 return None
+            all_order = self._all_order
             self.cancel()
-            self._order = order
+            self._order, self._all_order = order, all_order
             return self._publish_local(result, count)
         finally:
             self._busy = False
 
     def _filter_local_card(self, control, card, count):
-        """Rebuild the alias-aware order once, formatting only the destination page."""
+        """Reuse an already complete mixed order only within this literal search."""
         current = self._current
         current.check(self._rows)
-        # Narrowing cannot move the title later. Expanding to All may
-        # need the complete local catalogue to locate a late match.
         kind = _FILTERS[control]
-        limit = 500 if kind == 'all' else current.local_page
-        order = self._rows._read(lambda source: source._browse_order(current.query, kind, limit))
+        mixed = self._order if _FILTERS[current.control] == 'all' else self._all_order
+        if mixed is not None and mixed.complete and self._projection[0] == count:
+            # Movie and show identities are disjoint. Filtering the final
+            # alias-aware order preserves first appearance and matching name.
+            self._rows._read(lambda source: source._checked_remaining())
+            order = mixed if kind == 'all' else replace(
+                mixed, titles=tuple(item for item in mixed.titles if item.kind == kind))
+        elif card is None:
+            # An excluded title needs just the first page. Never expand an
+            # incomplete prefix just to support a possible later switch.
+            self.edit(control, current.query)
+            result = self.flush()
+            if result is None or self._rows._snapshot()._remaining() != count:
+                raise PlaylistError('stale')
+            return result
+        else:
+            mixed = None
+            limit = 500 if kind == 'all' else current.local_page
+            order = self._rows._read(lambda source: source._browse_order(current.query, kind, limit))
         current.check(self._rows)
         if self._rows._snapshot()._remaining() != count:
             raise PlaylistError('stale')
-        page = _focused_page(order.titles, card)
+        page = _focused_page(order.titles, card) if card is not None else 1
         result = _local_result(self._rows, control, current.query, page, order.titles[(page - 1) * 20:page * 20])
         self.cancel()
         self._order = order
+        self._all_order = mixed if kind != 'all' else None
         return self._publish_local(result, count)
 
     def _publish_local(self, result, count):
@@ -250,7 +267,7 @@ class TypingSearch:
         """Only a completed local page can start one explicit fixture lookup."""
         if self._busy or self._current is None:
             raise PlaylistError('invalid_search')
-        self._current = self._selected = self._projection = self._order = None
+        self._current = self._selected = self._projection = self._order = self._all_order = None
         return self._browse(SearchSession.search_trakt, fixture)
 
     def jump(self, page):

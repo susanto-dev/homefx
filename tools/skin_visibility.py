@@ -1,5 +1,6 @@
 """Transient, remote-friendly selection of Home pins from a saved editor."""
 from dataclasses import dataclass
+from itertools import islice
 
 from tools.skin_playlists import _identifier
 from tools.skin_restart import SavedHome
@@ -66,6 +67,9 @@ def edit_display(editor, prompt, artwork_limit):
     adds the matches and hide_matches subtracts them across all pages.
     Use keep_matches to narrow the current checks without restoring hidden
     pins. Preview the resulting count in checked_matches before choosing it.
+    ('keep_first_checked', n) keeps the first n matching checks across
+    all pages in Home order. Count checked pins, including empty lists,
+    up to checked_matches. This does not limit future additions.
     'checked_only' reviews just staged rows, 'all_pins' returns to
     the full layout. Both clear the text and composition filters.
     Outside both filters, ('keep_through',
@@ -130,6 +134,12 @@ def edit_display(editor, prompt, artwork_limit):
                 matches = tuple(row for row in options if needle in row[1].casefold()
                                 and (composition == 'all' or _composition(*counts[row[0]]) == composition))
                 page = 1
+            elif pair and reply[0] == 'keep_first_checked':
+                limit = reply[1]
+                if type(limit) is not int or not 1 <= limit <= checked_matches:
+                    return None
+                checked = (key for key, _, _ in matches if key in chosen)
+                chosen = set(islice(checked, limit))
             elif can_trim and pair and reply[0] == 'keep_through' and _identifier(reply[1]):
                 # Resolve only a displayed, checked row. Never bring back
                 # earlier hidden pins or store a rule for future additions.

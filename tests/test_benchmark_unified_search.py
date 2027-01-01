@@ -21,6 +21,10 @@ class SearchBenchmarkTests(TestCase):
                 self.assertGreaterEqual(sample['median_ns'], 0)
                 self.assertGreaterEqual(sample['median_cpu_ns'], 0)
                 self.assertEqual(sample['reads'], {'title_reads': 1, 'profile_probes': 2})
+        cycle = report['filter_cycle']['reads']
+        self.assertEqual((cycle['title_reads'], cycle['order_reads']), (1, 1))
+        self.assertGreaterEqual(cycle['profile_probes'], 14)
+        self.assertNotIn('fixture_scans', cycle)
         self.assertEqual(report['explicit']['matches'], 20)
         self.assertEqual(report['explicit']['reads'], {'fixture_scans': 1, 'profile_probes': 2})
         for label in ('local_details_back', 'fixture_details_back'):

@@ -244,23 +244,28 @@ def _still_listed(rows, details, read, episode, *, title=None):
     return retained if retained() else None
 
 
-def _story_options(rows, details, read, season=None, *, needle=None):
+def _story_options(rows, details, read, season, *, needle, episode_key, show_titles):
     view = _read_series(rows, details, read)
-    titles = {} if needle is not None else None
+    titles = {} if needle is not None or show_titles else None
     options = _episodes(view, details._title_id, titles)
     if type(view) is _EpisodeRevision:
         # A published revision is already sorted. Retain only the chosen
         # season when comparing its scope after a further range choice.
-        titles = view.titles
-        if season is not None:
+        titles = view.titles if titles is not None else None
+        if episode_key is not None:
+            index = bisect_left(options, episode_key)
+            options = options[index:index + 1]
+        elif season is not None:
             options = options[bisect_left(options, (season,)):bisect_left(options, (season + 1,))]
-    else:
+    elif episode_key is None:
         options = tuple(sorted(item for item in options if season is None or item[0] == season))
+    if episode_key is not None:
+        return tuple(item for item in options if item[:2] == episode_key), titles
     if needle is None:
-        return options
+        return options, titles
     # Keep the title for menu freshness only. It never becomes an identity.
     return tuple(item + (titles[item[2]],) for item in options
-                 if needle in titles.get(item[2], '').casefold())
+                 if needle in titles.get(item[2], '').casefold()), titles
 
 
 def _season_options(story, picker, options, ranges):
@@ -305,7 +310,7 @@ def _ordered_reader(read):
 
 
 def choose_episode(rows, details, read, picker, *, season_picker=None, range_picker=None, compact=False,
-                   title_query=None, episode_key=None):
+                   title_query=None, episode_key=None, show_titles=False):
     """Present known aired episodes in story order. Back or stale data returns None.
 
     Unlike a Next offer, an explicit choice can revisit watched episodes.
@@ -316,6 +321,8 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
     the final episode, even when only one remains.
     An explicit title_query narrows known aired names before any menus.
     Alternatively supply episode_key=(season, episode) for a single confirmation.
+    With range_picker or episode_key, show_titles adds available names only
+    to the final menu. Missing names never hide an aired episode.
     A miss never falls back to an unfiltered choice.
     Read and picker are synchronous offline fixture callbacks only.
     """
@@ -325,7 +332,8 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
             or episode_key is not None and (title_query is not None or type(episode_key) is not tuple
                                             or len(episode_key) != 2 or not all(map(_identifier, episode_key))
                                             or episode_key[0] > 999 or episode_key[1] > 10000)
-            or type(compact) is not bool or compact and range_picker is None and episode_key is None
+            or type(compact) is not bool or type(show_titles) is not bool
+            or (compact or show_titles) and range_picker is None and episode_key is None
             or season_picker is not None and not callable(season_picker)
             or range_picker is not None and not callable(range_picker)
             or not rows._dialog_lock.acquire(blocking=False)):
@@ -334,20 +342,19 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
         needle = title_query.strip().casefold() if title_query is not None else None
         if episode_key is not None or season_picker is not None or range_picker is not None or needle is not None:
             read = _ordered_reader(read)
-        story = partial(_story_options, rows, details, read, needle=needle)
-        if episode_key is not None:
-            # The index already has a checked story order. A raw snapshot
-            # still needs full validation before selecting one coordinate.
-            view = _read_series(rows, details, read)
-            options = _episodes(view, details._title_id)
-            if type(view) is _EpisodeRevision:
-                index = bisect_left(options, episode_key)
-                options = options[index:index + 1]
-            options = tuple(item for item in options if item[:2] == episode_key)
-            if len(options) != 1:
-                return None
-        else:
-            options = story()
+        titles = None
+
+        def story(season=None):
+            # The last validated scope supplies the final labels, without
+            # fetching another snapshot or decorating entire indexed seasons.
+            nonlocal titles
+            items, titles = _story_options(rows, details, read, season, needle=needle,
+                                            episode_key=episode_key, show_titles=show_titles)
+            return items
+
+        options = story()
+        if episode_key is not None and len(options) != 1:
+            return None
         if options and season_picker is not None and episode_key is None:
             options = _season_options(story, season_picker, options, range_picker if compact else None)
         if options and range_picker is not None and episode_key is None:
@@ -357,13 +364,19 @@ def choose_episode(rows, details, read, picker, *, season_picker=None, range_pic
                               lambda: story(season) == scope)
         if not options:
             return None
-        labels = tuple(f"S{item[0]}E{item[1]} · {'Watched' if item[3] else 'Unwatched'}"
-                       + (f" · {_plain(item[5])}" if needle is not None else '') for item in options)
+
+        def label(item):
+            number = f"S{item[0]}E{item[1]} · {'Watched' if item[3] else 'Unwatched'}"
+            title = titles.get(item[2]) if titles is not None else None
+            return f"{number} · {_plain(title)}" if title is not None else number
+
+        labels = tuple(map(label, options))
         index = picker(labels)
         if type(index) is not int or not 0 <= index < len(options):
             return None
         chosen = options[index]
-        verify = _still_listed if needle is None else partial(_still_listed, title=chosen[5])
+        title = titles.get(chosen[2]) if titles is not None else None
+        verify = _still_listed if title is None else partial(_still_listed, title=title)
         return _bind_episode(rows, details, read, chosen[:5], verify)
     except Exception:  # Omit private fixture errors.
         return None

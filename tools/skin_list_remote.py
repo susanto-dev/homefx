@@ -216,6 +216,10 @@ class ListRemote:
         """
         return self._run('find_title', query=query)
 
+    def find_next(self):
+        """Advance a successful Find in this preview without another text submission."""
+        return self._run('find_next')
+
     def pick_title(self, prompt):
         """Move within a My List preview without pinning or opening details."""
         return self._run('pick_title', prompt=prompt)
@@ -329,6 +333,10 @@ class ListRemote:
                     return self._preview_view()
                 finally:
                     self._rows._dialog_lock.release()
+            if key == 'find_next':
+                if self._display is None or not self._matched:
+                    return ListView('invalid')
+                return self._find_title(self._needle)
             if key == 'find_title':
                 if self._display is None or not _valid_query(query):
                     return ListView('invalid')
