@@ -349,7 +349,9 @@ class SkinSource:
                     if not confirmed() or group is not None and not group.current():
                         return -1
                     answer = answer.choose()
-                if type(answer) is int and answer >= 0 and not confirmed():
+                # Back can arrive with a corrected episode. Recheck the
+                # choice before restoring its name and Resume label.
+                if (type(identity) is EpisodeChoice or type(answer) is int and answer >= 0) and not confirmed():
                     return -1
                 return answer
 

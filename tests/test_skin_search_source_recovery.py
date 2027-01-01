@@ -109,3 +109,21 @@ class SearchSourceRecoveryTests(TestCase):
         self.assertEqual(self.tabs.press('right').state, 'selection_lost')
         self.assertEqual(self.tabs.press('right').state, 'input')
         data.read.assert_called_once()
+
+    def test_corrected_episode_is_retired_even_when_back_closes_the_picker(self):
+        for answer in (-1, None):
+            with self.subTest(answer=answer):
+                data = self.open_saved()
+
+                def correct(_):
+                    data.snapshot.series[1]['title'] = 'Changed'
+                    return answer
+
+                self.assertEqual(self.request(correct), ('cancelled', None))
+                show = self.tabs.active.panel
+                self.assertEqual((show.episode, show.episode_title, show.progress), ('', '', ''))
+                self.assertEqual(self.tabs.press('right').panel.actions, ('Choose episode',))
+                self.assertEqual(self.tabs.press('back'), self.card)
+                data.read.assert_called_once()
+                data.restart.read.assert_called_once()
+                self.assertEqual(self.tabs.video._source.recorded, ())

@@ -13,8 +13,10 @@ When the series still belongs to the active result, choose another
 episode there. In the synthetic Trakt trial the viewer selected S2E2
 after a correction to S2E1. Stop restored the same Find result and
 Find Next wrapped without a second search. Ordinary Back from a source
-picker kept the saved 2:07 Resume choice. A withdrawn result cannot
-reopen the series.
+picker kept the saved 2:07 Resume choice. Back rechecks the episode
+so a simultaneous rename clears the old name and position. This local
+series check needs no extra saved list or checkpoint read. Withdrawing
+the list clears private text before the next key.
 
 In [saved Video](../tests/test_widget_returned_airing.py), the All
 season still shows upcoming episodes and those with unknown dates after
