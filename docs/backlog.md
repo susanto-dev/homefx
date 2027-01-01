@@ -10,13 +10,13 @@ After approval, test [Finish checking](remote-recovery.md#finish-from-a-source-p
 
 | Area | Remaining check |
 |---|---|
-| S07, P03 | Test [saved pin and Resume withdrawal](remote-journeys.md#retain-a-saved-choice) on redraw. |
+| S07, P03 | Test [pin and Resume withdrawal](remote-journeys.md#retain-a-saved-choice) on redraw. |
 | S04, P06 | Time [Next](remote-journeys.md#correct-next) and check held Right. |
 | P03, S01 | Test [Up](remote-journeys.md#leave-search-with-up) and [late Resume](remote-journeys.md#avoid-a-late-resume-prompt). |
-| S04, S07 | Time [Home, Jump, Continue](remote-journeys.md#keep-the-selected-title) after reorder. |
-| S01, S06 | Check [corrections](remote-journeys.md#correct-a-range-without-reopening-search), Back and short final pages. |
-| S04, S07 | Time [Home handoff](remote-journeys.md#check-one-home-title), [filter return and replay](remote-journeys.md#return-from-home-filters) on TV. |
-| S03, S06 | Time [Display](remote-journeys.md#review-100-pins), [typing](remote-journeys.md#type-between-screen-updates) and [withdrawal](remote-journeys.md#revisit-large-lists) at 5 and 100 pins. Check My List and page 500 Resume. |
+| S04, S07 | Time [Jump and Continue](remote-journeys.md#keep-the-selected-title) after reorder. |
+| S01, S06 | Try [corrections](remote-journeys.md#correct-a-range-without-reopening-search), Back and short pages. |
+| S04, S07 | Time [Home](remote-journeys.md#check-one-home-title), [return and replay](remote-journeys.md#return-from-home-filters) on TV. |
+| S03, S06 | Time [Display](remote-journeys.md#review-100-pins), [typing](remote-journeys.md#type-between-screen-updates) and [withdrawal](remote-journeys.md#revisit-large-lists) at 5 and 100 pins, My List filters and page 500 Resume. |
 | P03, P04 | Check [source](remote-journeys.md#correct-a-saved-video-source-choice) and [track](subtitle-feasibility.md#correct-a-subtitle-range) labels, corrections and Back. |
 | S04, S06 | Time [lookup](remote-journeys.md#measure-one-search-lookup), [retry](remote-journeys.md#retry-from-a-distant-search-result) and cancellation. |
 | S01, S04 | Test [reversal after Stop](remote-journeys.md#return-to-the-previous-match) and [return](remote-journeys.md#keep-find-across-the-filter-bar). |
@@ -24,7 +24,7 @@ After approval, test [Finish checking](remote-recovery.md#finish-from-a-source-p
 | P06, S07 | Test [Next](remote-journeys.md#confirm-a-named-successor) and [its file picker](remote-journeys.md#correct-the-next-episode-file) for long titles, Back and corrections. |
 | P04 | Check [filtered tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu) for entry time, duplicate languages and stream after pause. |
 | S07, P04 | Check [episode recovery](remote-journeys.md#recover-an-episode-choice) and [subtitle return](remote-journeys.md#return-from-a-named-episode) for timing and focus. |
-| S01, S04, S07 | Verify [poster focus](remote-journeys.md#move-focus-across-posters), [Find reversals](remote-journeys.md#follow-adjacent-find-results), held keys and [episode names](remote-journeys.md#check-a-name-before-choosing-an-episode) on TV. |
+| S01, S04, S07 | Test [focus](remote-journeys.md#move-focus-across-posters), [Find reversals](remote-journeys.md#follow-adjacent-find-results), held keys and [episode names](remote-journeys.md#check-a-name-before-choosing-an-episode) on TV. |
 | S04, S07 | Time [filter switches](remote-journeys.md#switch-filters-on-large-results) with 100 lists. Compare focus, memory and rendering. |
 | Skin and Video | Check [Find Next](remote-journeys.md#advance-without-retyping), [lookup return](remote-journeys.md#resume-find-after-search-trakt) and [range correction](remote-journeys.md#limit-home-and-correct-a-source-range). Test digits, Apply focus and cancellation. |
 | B03, B04, S07 | Time [number entry](remote-journeys.md#choose-a-known-episode-number) and [correction](remote-journeys.md#correct-an-episode-page). Verify saved stops after restart. |
