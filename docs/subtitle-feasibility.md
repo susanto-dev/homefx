@@ -60,6 +60,12 @@ language. The preferred code alone only sets focus. Duplicate entries
 keep their original stream numbers. Even one match requires confirmation.
 A miss never starts external search.
 
+From the unfiltered compact range menu, [narrow in place](../tests/test_track_range_language.py)
+with `('language', 'Id')` once. Choosing the second of two matches still
+selected stream 64 in Home, Search and saved Video. The recorder read
+the stream list six times instead of eight with Back and reopen. Counts
+exclude typing. Verify focus and entry time on a remote before acceptance.
+
 | 64-stream fixture | Before filtering | After filtering |
 |---|---|---|
 | [Native adapter](../tests/test_native_track_language.py) | Seven ranges then four rows, eight stream reads | Two rows, six reads |

@@ -22,16 +22,16 @@ After approval, test on TV.
 | S01, S04 | Test [reversal after Stop](remote-journeys.md#return-to-the-previous-match) and [return](remote-journeys.md#keep-find-across-the-filter-bar). |
 | S03 | Test [Apply and All pins](remote-journeys.md#correct-home-settings), [filter return](remote-recovery.md), Undo, Keep and restart isolation. |
 | P06, S07 | Test [Next](remote-journeys.md#confirm-a-named-successor) and [its file picker](remote-journeys.md#correct-the-next-episode-file) for long titles, Back and corrections. |
-| P04 | Check [filtered tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu) for entry time, duplicate languages and stream after pause. |
+| P04 | Check [filtered tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu) from the range menu for entry time, duplicate languages and stream after pause. |
 | S07, P04 | Check [episode recovery](remote-journeys.md#recover-an-episode-choice) and [subtitle return](remote-journeys.md#return-from-a-named-episode) for timing and focus. |
 | S01, S04, S07 | Verify [poster focus](remote-journeys.md#move-focus-across-posters), [Find reversals](remote-journeys.md#follow-adjacent-find-results), held keys and [episode names](remote-journeys.md#check-a-name-before-choosing-an-episode) on TV. |
 | S04, S07 | Time [filter switches](remote-journeys.md#switch-filters-on-large-results) with 100 lists. Compare focus, memory and rendering. |
 | Skin and Video | Check [Find Next](remote-journeys.md#advance-without-retyping), [lookup return](remote-journeys.md#resume-find-after-search-trakt) and [range correction](remote-journeys.md#limit-home-and-correct-a-source-range). Test digits, Apply focus and cancellation. |
-| B03, B04, S07 | Time [number entry](remote-journeys.md#choose-a-known-episode-number) and [correction](remote-journeys.md#correct-an-episode-page). Verify saved stops after restart. |
-| P04, S04 | Confirm [Search preview resume](remote-journeys.md#resume-from-the-open-search-preview) and return to the correct list after playback. |
-| S04, S07 | Verify [media changes](remote-journeys.md#keep-a-title-when-switching-media) on a remote. Check excluded titles, restored focus and zero repeat lookups. |
-| S01, S06 | Check [footer fit](remote-journeys.md#show-useful-directions) on all four tabs and compare [Find and Jump](remote-journeys.md#find-in-the-active-section) with a remote keyboard. |
-| S02, S06 | Verify [My List filter changes](remote-journeys.md#change-media-inside-my-list) with the remote and check Back after the header position changes. |
+| B03, B04, S07 | Time [number entry](remote-journeys.md#choose-a-known-episode-number) and [correction](remote-journeys.md#correct-an-episode-page). Test [short groups](remote-journeys.md#correct-a-short-group) and saved stops after restart. |
+| P04, S04 | Check [Search preview resume](remote-journeys.md#resume-from-the-open-search-preview) and exact list return. |
+| S04, S07 | Verify [media changes](remote-journeys.md#keep-a-title-when-switching-media) for exclusions, focus and zero repeat lookups. |
+| S01, S06 | Check [footer fit](remote-journeys.md#show-useful-directions) on four tabs. Compare [Find and Jump](remote-journeys.md#find-in-the-active-section) by remote. |
+| S02, S06 | Verify [My List filter changes](remote-journeys.md#change-media-inside-my-list) and Back after header moves. |
 | B03 | Time [indexed Search](remote-journeys.md#find-across-an-indexed-series), [broad episode matches](remote-journeys.md#find-across-a-long-saved-season) and [long season selection](remote-journeys.md#choose-from-a-long-season) after device restart. |
 | P06 | Test [Next after subtitles](remote-journeys.md#preserve-next-during-a-subtitle-change) with paused timers. |
 | S06, S07 | Time [Find](remote-journeys.md#find-inside-local-search-results) and [list return](remote-journeys.md#revisit-a-matching-list) at scale. Check memory and focus. |
