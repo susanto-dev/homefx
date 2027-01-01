@@ -33,14 +33,15 @@ class CardDetails:
         focus, _ = self._resolve(rows)
         return focus
 
-    def _resolve(self, rows, *, include_info=False):
+    def _resolve(self, rows, *, include_info=False, focused=False):
         if (type(rows) is not HomeRows or rows.revision is not self._revision
                 or not _identifier(self._row_id) or not _identifier(self._title_id)
                 or type(self._kind) is not str or self._kind not in ('movie', 'show')):
             raise PlaylistError('selection_lost')
         selected = (self._row_id, self._kind, self._title_id) if include_info else None
         window, info = _home_window(rows, self._control, first=self._first, count=self._count,
-                                    page=self._page, selected=selected)
+                                    page=self._page, selected=selected,
+                                    only_row=self._row_id if focused else None)
         if window.state != 'ready' or window.revision is not self._revision:
             raise PlaylistError('selection_lost')
         row = _only_index(i for i, item in enumerate(window.rows) if item.list_id == self._row_id)
@@ -50,7 +51,7 @@ class CardDetails:
 
     def card(self, rows):
         """Return only the current sanitized (kind, ID, title) tuple."""
-        window, row, card = self.return_focus(rows)
+        (window, row, card), _ = self._resolve(rows, focused=True)
         return window.rows[row].cards[card]
 
 

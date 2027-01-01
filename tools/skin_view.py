@@ -84,8 +84,8 @@ def home_window(rows, control, *, first=None, count=2, page=1):
     return window
 
 
-def _home_window(rows, control, *, first, count, page, selected=None):
-    """Return only the selected card's metadata alongside a successful window."""
+def _home_window(rows, control, *, first, count, page, selected=None, only_row=None):
+    """For internal checks, only_row projects one row while checking the full window."""
     if (type(rows) is not HomeRows or type(control) is not int or control not in (101, 201, 202, 203)
             or type(page) is not int or not 1 <= page <= 100
             or first is not None and not _identifier(first) or type(count) is not int or not 1 <= count <= 4
@@ -103,6 +103,12 @@ def _home_window(rows, control, *, first, count, page, selected=None):
         visible = []
         info = None
         for header in headers[:count]:
+            if only_row is not None and header.id != only_row:
+                # A different row cannot supply this card. Recheck its original
+                # header under the same two profile probes without opening cards.
+                if rows._read(lambda source: source.get(header.id)) is not header or rows.revision is not revision:
+                    return HomeWindow('unavailable'), None
+                continue
             items = rows.open_row(header.id, kind, page=page)
             if rows.revision is not revision:
                 return HomeWindow('unavailable'), None
@@ -121,7 +127,7 @@ def _home_window(rows, control, *, first, count, page, selected=None):
             return HomeWindow('unavailable'), None
     except PlaylistError:
         return HomeWindow('unavailable'), None
-    end = len(visible)
+    end = min(count, len(headers))
     return HomeWindow('ready', tuple(visible), headers[end].id if end < len(headers) else None,
                       revision, control, page), info
 

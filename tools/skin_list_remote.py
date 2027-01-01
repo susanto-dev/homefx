@@ -182,6 +182,7 @@ class ListRemote:
     def _reset_find(self):
         self._needle = self._matched = None
         self._first_hit = self._last_hit = ()
+        self._alternate_offset = None
 
     @property
     def pending(self):
@@ -219,6 +220,10 @@ class ListRemote:
     def find_next(self):
         """Advance a successful Find in this preview without another text submission."""
         return self._run('find_next')
+
+    def find_previous(self):
+        """Step back within the successful preview Find, wrapping to its last hit."""
+        return self._run('find_previous')
 
     def pick_title(self, prompt):
         """Move within a My List preview without pinning or opening details."""
@@ -333,10 +338,10 @@ class ListRemote:
                     return self._preview_view()
                 finally:
                     self._rows._dialog_lock.release()
-            if key == 'find_next':
+            if key in ('find_next', 'find_previous'):
                 if self._display is None or not self._matched:
                     return ListView('invalid')
-                return self._find_title(self._needle)
+                return self._find_title(self._needle, previous=key == 'find_previous')
             if key == 'find_title':
                 if self._display is None or not _valid_query(query):
                     return ListView('invalid')
@@ -492,25 +497,40 @@ class ListRemote:
                 raise PlaylistError('selection_lost')
             return self._preview_view()
 
-        card = None
-        if self._focus is not None and self._matched is not False:
-            card = self._preview.cards[self._focus]
+        focus = self._focus if self._matched is not False else None
+        card = self._preview.cards[focus] if focus is not None else None
+        # A title can belong to just two media filters: All and its kind.
+        # Within this revision its position in either order cannot change.
+        alternate = self._alternate_offset
         self._control = control
         self._load_headers()  # Re-anchor by list ID, including after a withdrawal.
         self._clear_preview()
         page = 1
         if card is not None and self._kind() in ('all', card[0]):
-            offset = self._rows._read(lambda source: source._preview_offset(row, self._kind(), card[:2]))
+            if alternate is None:
+                offset = self._rows._read(lambda source: source._preview_offset(row, self._kind(), card[:2]))
+            else:
+                if self._rows._read(lambda source: source.get(row.id)) is not row:
+                    raise PlaylistError('selection_lost')
+                offset = alternate
+            self._alternate_offset = (self._page - 1) * 20 + focus
             page, self._focus = divmod(offset, 20)
             page += 1
         return self._load_preview(page)
 
-    def _find_title(self, needle):
+    def _find_title(self, needle, *, previous=False):
         row = self._entries[self._index]
         if needle != self._needle:
             self._reset_find()
-        hit = self._rows._read(lambda source: source._preview_match(row, self._kind(), needle, self._last_hit))
-        if hit is None:
+
+        def lookup(source):
+            match = source._preview_previous if previous else source._preview_match
+            return match(row, self._kind(), needle, self._last_hit)
+
+        hit = self._rows._read(lookup)
+        # Previous wraps in the catalogue. An empty reverse result cannot
+        # belong to the unchanged row that supplied the current hit.
+        if hit is None or previous and not hit:
             raise PlaylistError('selection_lost')
         # Positions are valid only within this guarded preview. At the end
         # wrap directly to the first hit without reading its prefix again.
@@ -519,6 +539,8 @@ class ListRemote:
         self._matched = bool(self._last_hit)
         if self._matched:
             self._needle = needle
+            # Find in Movies or Shows already located the mixed-list slot.
+            self._alternate_offset = self._last_hit[0] if self._kind() != 'all' else None
             page, self._focus = divmod(self._last_hit[1], 20)
             if page + 1 != self._page:
                 return self._load_preview(page + 1)

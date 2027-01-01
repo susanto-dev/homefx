@@ -16,7 +16,7 @@ class KeepReviewedPinTests(TestCase):
         case = self.case
         source = case.rows._snapshot()
         before = case.rows.settings()
-        with patch.object(source, 'preview') as preview, patch.object(source, 'find', wraps=source.find) as find:
+        with patch.object(source, 'preview') as preview, patch.object(source, '_pin_headers', wraps=source._pin_headers) as find:
             self.assertEqual(case.play(2, ('filter', 'Bay [99]'), 99, 'review', ('keep', 2), 'apply'), 'changed')
             preview.assert_not_called()
             self.assertLessEqual(find.call_count, 2)

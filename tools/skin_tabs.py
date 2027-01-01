@@ -59,7 +59,7 @@ class SkinTabs:
 
     def press(self, key, *, fixture=None, prompt=None, query=None, media=None):
         if type(key) is not str or key not in (
-                'left', 'right', 'down', 'up', 'select', 'back', 'jump', 'title', 'find', 'find_next', 'filter'):
+                'left', 'right', 'down', 'up', 'select', 'back', 'jump', 'title', 'find', 'find_next', 'find_previous', 'filter'):
             raise PlaylistError('invalid_key')
         if self._busy:
             return TabView('busy', self._control)
@@ -79,13 +79,15 @@ class SkinTabs:
                 if type(self._active) is ListRemote:
                     return self._active.filter_preview(301 + offset)
                 return self._active.filter_results(401 + offset)
-            if key in ('find', 'find_next'):
+            if key in ('find', 'find_next', 'find_previous'):
                 # Completed text only. Do not open a keyboard, switch tabs,
                 # submit a Trakt request or keep a query in the tab bar.
                 if self._active is None:
                     return TabView('invalid', self._control)
                 if key == 'find_next':
                     return self._active.find_next()
+                if key == 'find_previous':
+                    return self._active.find_previous()
                 return self._active.find_title(query)
             if key == 'title':
                 # Home and Search open details. My List only moves focus.

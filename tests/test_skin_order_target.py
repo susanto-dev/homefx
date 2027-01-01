@@ -22,7 +22,7 @@ class OrderTargetTests(TestCase):
         source = editor.rows._snapshot()
         prompt = Mock(side_effect=['visible_only', 1, *navigation, ('swap', 100), 'apply'])
         with (patch.object(source, '_probe', wraps=source._probe) as probes,
-              patch.object(source, 'find', wraps=source.find) as headers,
+              patch.object(source, '_pin_headers', wraps=source._pin_headers) as headers,
               patch.object(source, 'preview') as previews):
             self.assertEqual(tabs.reorder(prompt), 'changed')
             self.assertEqual((headers.call_count, previews.call_count), (2, 0))

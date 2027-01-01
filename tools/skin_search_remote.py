@@ -1,5 +1,6 @@
 """Single-threaded offline remote for one transient Search interaction."""
 from dataclasses import dataclass, replace
+from time import monotonic_ns
 
 from tools.skin_artwork import Artwork, artwork
 from tools.skin_episodes import choose_episode
@@ -89,7 +90,17 @@ class SearchRemote:
         self._typing.cancel()
         self._clear_display()
 
+    @property
+    def lookup_wait_ns(self):
+        """Last explicit Trakt reader duration in this search, including failed reads.
+
+        None before a read or if cancelled before calling it. A new edit,
+        closure or lost selection clears this aggregate. No query is logged.
+        """
+        return self._lookup_wait_ns
+
     def _clear_display(self):
+        self._lookup_wait_ns = None
         self._leave_lists()
         self._state = 'input'
         self._page = self._local_card = self._card_view = None
@@ -179,9 +190,15 @@ class SearchRemote:
                 or show_loading is not None and not callable(show_loading)):
             return SearchView('invalid')
 
-        # Each callback can change access or withdraw a local list. Refresh
-        # even on failure, outside the callback's exception boundary.
+        self._lookup_wait_ns = None
         local = self._navigate('refresh', None)
+
+        def lookup():
+            start = monotonic_ns()
+            try:
+                return read(local.query, local.control)
+            finally:
+                self._lookup_wait_ns = monotonic_ns() - start
 
         def checked(callback, *args):
             try:
@@ -189,7 +206,9 @@ class SearchRemote:
             except Exception:
                 raise _CallbackFailed from None
             finally:
-                self._navigate('refresh', None)
+                # Revalidate after every callback, even failures. Nested keys
+                # are blocked, so no intermediate local redraw is needed.
+                self._verify_page()
 
         try:
             if checked(cancelled) is not False:
@@ -198,7 +217,7 @@ class SearchRemote:
                 checked(show_loading)
                 if checked(cancelled) is not False:
                     return replace(local, state='cancelled')
-            fixture = checked(read, local.query, local.control)
+            fixture = checked(lookup)
             if checked(cancelled) is not False:
                 return replace(local, state='cancelled')
         except _CallbackFailed:
@@ -317,11 +336,15 @@ class SearchRemote:
         Repeat the same text for the next hit. A miss preserves the slot
         but disables Select until a new hit or an explicit focus change.
         """
-        return self._turn(self._find_title, query, False)
+        return self._turn(self._find_title, query, 0)
 
     def find_next(self):
         """Advance a successful Find in the current view without another text submission."""
-        return self._turn(self._find_title, None, True)
+        return self._turn(self._find_title, None, 1)
+
+    def find_previous(self):
+        """Return to the previous match in the same result or wrap to the last one."""
+        return self._turn(self._find_title, None, -1)
 
     def _find_title(self, query, advance):
         if self._details is not None:
@@ -334,11 +357,14 @@ class SearchRemote:
                     return SearchView('invalid')
                 # Reuse the folded text inside its original session. Folding
                 # may have expanded a valid keyboard submission past 128.
-                return self._find_response(self._find.needle)
+                return self._find_response(self._find.needle, reverse=advance < 0)
             if not _valid_query(query):
                 return SearchView('invalid')
             return self._find_response(query.strip().casefold())
-        view = self._lists.find_next() if advance else self._lists.find_title(query)
+        if advance:
+            view = self._lists.find_previous() if advance < 0 else self._lists.find_next()
+        else:
+            view = self._lists.find_title(query)
         if view.state == 'invalid':
             return SearchView('invalid')
         if view.state != 'preview':
@@ -372,7 +398,7 @@ class SearchRemote:
             self._verify_page()
         return order.titles
 
-    def _find_response(self, needle):
+    def _find_response(self, needle, *, reverse=False):
         # Keep only two hit offsets for repeat / wrap.
         items = self._find_items()
         previous = self._find
@@ -382,7 +408,14 @@ class SearchRemote:
             start, first = previous.last + 1, previous.first
         else:
             start, first = 0, None
-        hit = next((i for i in range(start, len(items)) if needle in items[i].title.casefold()), first)
+        if reverse:
+            # The first hit has no earlier match. Start at the end for
+            # wraparound, otherwise scan only the gap to the preceding hit.
+            end = len(items) if previous.last == first else previous.last
+            offsets = range(end - 1, first, -1)
+        else:
+            offsets = range(start, len(items))
+        hit = next((i for i in offsets if needle in items[i].title.casefold()), first)
         if hit is None:
             return self._show(self._page, index=self._index, find=_ResponseFind(needle))
         offset, slot = divmod(hit, 20)
@@ -451,7 +484,16 @@ class SearchRemote:
         self._empty_lists = False
         # Return to the same local title. Recheck access because a
         # withdrawal can shift the index or remove the original match.
-        page = self._typing.local_page(self._page.page)
+        self._page._origin.check(self._rows)
+        typing = self._typing
+        count, original = typing._projection
+        order, mixed = typing._order, typing._all_order
+        page = typing.local_page(self._page.page)
+        # local_page retires the old selection token. Only the exact same
+        # verified projection can retain its browsing order. A withdrawal
+        # can change later aliases even when the visible cards still match.
+        if count == self._remaining and typing._projection[1] is original:
+            typing._order, typing._all_order = order, mixed
         if self._page.cards:
             card = self._page.cards[self._index]
             if card not in page.cards:

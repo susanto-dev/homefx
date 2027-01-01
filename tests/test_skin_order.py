@@ -42,7 +42,7 @@ class OrderTests(TestCase):
         self.pin(100)
         before = self.rows.settings()
         source = self.rows._snapshot()
-        with patch.object(source, 'preview') as preview, patch.object(source, 'find', wraps=source.find) as find:
+        with patch.object(source, 'preview') as preview, patch.object(source, '_pin_headers', wraps=source._pin_headers) as find:
             self.assertEqual(self.play(('filter', 'HARBOR [99]'), 99, 'first', 'apply'), 'changed')
             self.assertLessEqual(find.call_count, 2)
             preview.assert_not_called()

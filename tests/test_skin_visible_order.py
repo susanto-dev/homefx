@@ -31,7 +31,7 @@ class VisibleOrderTests(TestCase):
             return next(replies)
 
         source = self.rows._snapshot()
-        with patch.object(source, 'preview') as read, patch.object(source, 'find', wraps=source.find) as headers:
+        with patch.object(source, 'preview') as read, patch.object(source, '_pin_headers', wraps=source._pin_headers) as headers:
             self.assertEqual(self.tabs.reorder(prompt), 'changed')
             self.assertEqual(headers.call_count, 2)
             read.assert_not_called()

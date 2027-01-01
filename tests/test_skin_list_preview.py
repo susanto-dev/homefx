@@ -91,15 +91,14 @@ class ListPreviewTests(TestCase):
 
     def test_refresh_inside_final_pin_lookup_never_pins_replacement(self):
         view = preview_list(self.rows, 2)
-        original = self.catalogue.find
+        original = self.catalogue._pin_headers
 
-        def refresh():
+        def refresh(pins, candidate):
             self.public = replace(self.public, creator='replacement')
-            with patch.object(self.catalogue, 'find', original):
-                self.rows.refresh(self.snapshot())
-            return original()
+            self.rows.refresh(self.snapshot())
+            return original(pins, candidate)
 
-        with patch.object(self.catalogue, 'find', refresh):
+        with patch.object(self.catalogue, '_pin_headers', refresh):
             with self.assertRaises(PlaylistError):
                 view.pin(self.rows)
         self.assertEqual(self.rows.settings(), ())

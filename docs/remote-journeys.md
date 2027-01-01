@@ -565,3 +565,84 @@ used one local reader call. The final series check ran once. Stop returned
 focus to the successor. Back consumed the approval without that final read
 or another dispatch. A replacement file matching the previous episode
 blocked the corrected page. No range choice starts playback.
+
+## Return to the previous match
+
+After Find, use Find Previous to recover a skipped title. From the first
+match it wraps to the last. Find Next reverses the step. Both stay in the
+current filter and require a separate Select. A miss disables both.
+
+- In [Home](../tests/test_skin_home_previous.py), “Night 198” matched
+  five titles. From the first, reaching the last took one reverse action
+  and one preview read, versus four forward actions and two preview reads.
+- In [My List](../tests/test_skin_list_previous.py), reversing from the
+  first of 1,983 hits opened only page 100. Moving forward through every
+  match opened 99 pages. These counts compare the two Find directions.
+  Jump remains available when the destination page is known.
+- [Local Search](../tests/test_skin_search_previous.py) reached the same
+  last slot on page 100 with one reverse action. Across seven alternating
+  pairs after a warmup pair, median local CPU was 0.061 ms for this step
+  versus 25.12 ms for all 1,982 forward steps. This excludes setup, initial
+  Find, input and rendering. In the separate Trakt fixture, reversing,
+  opening details, stopping a recording and changing direction used one
+  explicit lookup and one response scan in total.
+
+## Measure one Search lookup
+
+On explicit Search Trakt, `SearchRemote.lookup_wait_ns` measures the last
+reader call only, even when the reader fails or the response is discarded.
+It contains no query or result. Cancelling before the read, editing, losing
+access or closing clears the measurement.
+
+In the [scripted loading check](../tests/test_skin_lookup_wait.py), 500 ms
+for loading and three 100 ms cancellation probes contributed nothing to
+the reported 37 ms reader wait. The full scripted turn took 837 ms.
+Against `bb50c7b`, the same action built two views instead of seven.
+All 14 profile probes and the single read remained. These are model views
+and scripted times. Kodi drawing and live service latency remain unmeasured.
+
+## Revisit large lists
+
+These offline comparisons use fabricated lists. Local CPU times exclude
+Kodi drawing, network latency and remote input.
+
+- [Home Settings](../tests/test_skin_pin_budget.py) now looks up the
+  configured IDs and any new candidate directly, including hidden pins
+  for withdrawal checks. With five pins among 100 lists, 1,000 Settings
+  reads took 5.8 ms of CPU versus 20.2 ms before. With all 100 pinned,
+  the same comparison was 23.8 versus 30.0 ms. Each figure is the median
+  of seven runs after one warmup. Each read still checked the profile twice.
+- [My List](../tests/test_skin_list_filter_cost.py) kept movie 999 focused
+  through ten switches between Movies and All in a 2,000-title list.
+  The switches needed one position scan instead of ten, with the same
+  ten page reads and 80 profile checks. Selecting another title drops
+  the saved position.
+- [Local Search](../tests/test_skin_search_list_order.py) returned from
+  matching lists to page 500 and repeated Find six times across 10,000
+  titles. Reusing the verified order avoided six full title scans with
+  all 72 profile checks intact. A withdrawal invalidates that order even
+  when the current page looks unchanged.
+
+## Check one Home title
+
+When a selected title needs another access check, Home verifies the
+surrounding headers and reads cards from the selected row only. Back
+still renders the full window. In the [four-row rehearsal](../tests/test_skin_focus_cost.py),
+choosing a local file and stopping the recording took 30 preview reads
+instead of 120, with 371 profile checks in both cases. Returning to the
+third row read all four previews again and focused the eighth card.
+
+In saved Video, [change an episode range](../tests/test_widget_episode_range_change.py)
+once within the last group of ten-row ranges. Moving from 491–500 to
+481–490 and choosing episode 490 took four replies and six season checks.
+Backing out and reopening took six replies and eight checks. Both chose
+the same episode. The corrected route returned to 490 after Stop. The
+range change itself never selects a file or starts playback.
+
+For an [exact Search request](../tests/test_skin_episode_projection.py)
+on a mutable 5,000-episode fixture, opening
+S2E5000 through recording and return needed eight series reads and 13
+full validations. Projecting the requested episode after validation cut
+title checks and option tuples from 65,000 each to 13 each. Median CPU
+time fell from 205.5 to 149.9 ms over 20 alternating pairs after two
+warmup pairs. This excludes device and service time.

@@ -38,7 +38,7 @@ class VisibilityTests(TestCase):
         before = rows.settings()
         source = rows._snapshot()
         pick = Mock(return_value=[1, 84])
-        with patch.object(source, 'find', wraps=source.find) as headers, patch.object(source, 'preview') as page:
+        with patch.object(source, '_pin_headers', wraps=source._pin_headers) as headers, patch.object(source, 'preview') as page:
             self.assertEqual(editor.choose_visible(pick), 'changed')
             self.assertLessEqual(headers.call_count, 2)
             page.assert_not_called()

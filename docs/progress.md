@@ -18,7 +18,7 @@ milestone needs the optional HomeFX skin or a provider account.
 | **All work counting B10 once** | **41** | **64%** | **154–277** |
 
 Allow **118–206 hours** outside the skin and **36–71 hours** for the
-skin. Together that is roughly **20–35 eight-hour days** for one engineer.
+skin. That is **20–35 eight-hour days** for one engineer.
 This includes conditional experiments and one pass of recurring safeguards.
 It excludes waiting for approvals, services, hardware or legal review,
 future maintenance and major rework. No release date follows from these figures.
@@ -212,19 +212,21 @@ owner choices in [decisions](decisions.md).
 
 ## Sprint evidence
 
-[Offline measurements](remote-journeys.md) exclude device latency.
+[Video handoff](remote-journeys.md#check-one-home-title) cut preview reads from 120 to 30.
+[Large lists](remote-journeys.md#revisit-large-lists) saved six Search scans offline.
+[Trakt lookup](remote-journeys.md#measure-one-search-lookup) kept 14 checks and saved five builds.
 
 - [Video source correction](remote-journeys.md#correct-a-saved-video-source-choice)
   halved group reads. [Track correction](subtitle-feasibility.md#correct-a-subtitle-range)
   saved one reply and two reads.
 - [Embedded tracks](subtitle-feasibility.md#narrow-the-embedded-track-menu)
-  took one reply instead of two in Video and the native adapter.
+  halved replies in Video and the native adapter.
 - [Poster movement](remote-journeys.md#move-focus-across-posters) took
   10 reads instead of 30. [Episode menus](remote-journeys.md#check-a-name-before-choosing-an-episode)
   show optional names. [Resume](remote-journeys.md#return-from-a-named-episode)
   kept focus after a track change.
-- [Find Next](remote-journeys.md#advance-without-retyping) advances within
-  Home, My List or Search without another keyboard submission.
+- [Find Next](remote-journeys.md#advance-without-retyping) and
+  [Previous](remote-journeys.md#return-to-the-previous-match) reuse one query.
 - [Display](remote-journeys.md#limit-home-and-correct-a-source-range)
   kept 12 pins in three replies. Correcting a source range saved three reads.
 - [Exact episode entry](remote-journeys.md#choose-a-known-episode-number)
@@ -237,7 +239,7 @@ owner choices in [decisions](decisions.md).
   all 17 focus positions.
 
 - [Filter performance](remote-journeys.md#switch-filters-on-large-results)
-  improved from seven order reads to one over six switches on 10,000 titles.
+  cut order reads from seven to one on 10,000 titles.
 - [My List](remote-journeys.md#change-media-inside-my-list) changes media
   in one action. [Long seasons](remote-journeys.md#choose-from-a-long-season)
   avoid a repeated check. [Saved Video](remote-journeys.md#find-a-title-in-a-saved-video-season)
@@ -256,10 +258,9 @@ Both paths read Video once and showed 2:07. Median CPU fell from 13.50 to
 11.46 ms over 21 alternating trials after two warmups. Reading [one header](../tests/test_skin_progress_headers.py)
 still catches withdrawals elsewhere in the layout.
 
-From page two, checking progress, choosing the local recording fixture,
-resuming and confirming the landing took four Video reads in total.
-Stop restored the same Find position. Back returned to the list header
-and then the original Search card. A series requires an episode choice.
+Page two resume used four Video reads.
+Stop restored Find. Back reached the header and Search card.
+Series still require an episode choice.
 
 ### Choose an aired episode by number
 

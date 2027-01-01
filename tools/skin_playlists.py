@@ -200,6 +200,16 @@ class PlaylistCatalogue:
             # Rows can only disappear. Re-project locally, never fetch again.
             return project() if count != len(self._rows) else result
 
+    def _pin_headers(self, pins, candidate):
+        """Read only configured rows and an optional new pin under one account guard."""
+        def project():
+            available = {key: self._rows[key][0] for key in pins if key in self._rows}
+            if candidate in self._rows:
+                available[candidate] = self._rows[candidate][0]
+            return available
+
+        return self._read(project)
+
     def _home_headers(self, pins, kind, first=None, limit=None):
         """Resolve ordered pins under one guard. Hidden pins still need a withdrawal check."""
         def project():
@@ -413,6 +423,29 @@ class PlaylistCatalogue:
                 index += 1
                 if needle in item.title.casefold():
                     return offset, index
+            return ()
+
+        return self._read(project)
+
+    def _preview_previous(self, row, kind, needle, before):
+        """Walk back from one verified hit, wrapping within the same guarded row."""
+        def project():
+            entry = self._rows.get(row.id)
+            if entry is None or entry[0].creator != row.creator or entry[0].private != row.private:
+                return None
+            header, items = entry
+            total = {'movie': header.movies, 'show': header.shows, 'all': len(items)}[kind]
+            offset, slot = before
+            # The saved offsets and header counts let both halves start at
+            # the correct filtered index. Visit the original hit last.
+            for start, stop, index in ((offset, 0, slot), (len(items), offset, total)):
+                for position in range(start - 1, stop - 1, -1):
+                    item = items[position]
+                    if kind != 'all' and item.kind != kind:
+                        continue
+                    index -= 1
+                    if needle in item.title.casefold():
+                        return position, index
             return ()
 
         return self._read(project)

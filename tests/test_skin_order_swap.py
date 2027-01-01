@@ -21,7 +21,7 @@ class SwapTests(TestCase):
         tabs.press('down')
         source = editor.rows._snapshot()
         prompt = Mock(side_effect=actions)
-        with (patch.object(source, 'find', wraps=source.find) as headers,
+        with (patch.object(source, '_pin_headers', wraps=source._pin_headers) as headers,
               patch.object(source, 'preview') as previews):
             self.assertEqual(tabs.reorder(prompt), 'changed')
             self.assertEqual((headers.call_count, previews.call_count), (2, 0))

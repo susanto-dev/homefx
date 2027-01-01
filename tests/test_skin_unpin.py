@@ -48,7 +48,7 @@ class UnpinTests(TestCase):
         before = self.rows.settings()
         catalogue = self.rows.playlists()
         source = self.rows._snapshot()
-        with patch.object(source, 'preview') as preview, patch.object(source, 'find', wraps=source.find) as find:
+        with patch.object(source, 'preview') as preview, patch.object(source, '_pin_headers', wraps=source._pin_headers) as find:
             self.assertEqual(self.play(('filter', 'BAY [98]'), 98, ('filter', 'VIEWER'), 1,
                                        'review', 'apply'), 'changed')
             self.assertLessEqual(find.call_count, 2)
