@@ -183,18 +183,18 @@ for both Development builds. MIT remains in force.
 
 - P01 and Q04 [check mutable grants](playback-plan.md#measuring-discovery-waits)
   once per poll per title. [Picker](progress.md#offline-dispatch-and-picker-timing) and [first sample](progress.md#time-to-first-sample).
-- P01 stops a personal or external read when the selected title changes
-  during the account check. A profile change also stops further personal
-  reads, cancels a pending host choice and prevents restoring the previous
-  profile’s focus or reading resume data for its callback, even when both
-  profiles share a generation. Keep external
-  wait time separate from discovery.
+- P01 stops personal and external reads if the title changes during the
+  account check. A profile switch cancels the picker and blocks the old
+  focus, further personal reads and callback resume data even with the
+  same generation. Measure external waits separately.
 - P01 and Q04 [check for shutdown](../tests/test_source_discovery.py)
   after the final view probe. Count reads but no selectable result if
   the picker cannot open. [Video tests](../tests/test_widget_discovery.py)
   retain first match and failed waits. Busy requests preserve timing.
 - S03 [rejects stale saves](skin-plan.md#reopen-a-saved-home) after pin
   withdrawal or an edit during the last account check.
+- S06 — Measure [Home labels](remote-recovery.md#format-four-visible-rows) with 100 pins.
+- P04 — Check [language filtering](remote-recovery.md#filter-an-open-subtitle-page) while paused on TV.
 - P03 and P04 [discard a timer sample](../tests/test_native_sampling.py)
   on pause, recorder replacement or a changed file or timer reader.
   Verify pause and bookmark delivery on device.
