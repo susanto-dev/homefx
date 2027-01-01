@@ -182,6 +182,15 @@ def _observe_grants(grants, callback, *args):
         grants.current()
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class _RecorderCheckedView:
+    """WidgetSource rechecks this saved row in the recorder before appending."""
+    check: object
+
+    def __call__(self):
+        return self.check()
+
+
 class _DispatchGuard:
     """Check the live menu identity only while its reservation is held."""
 
@@ -192,7 +201,14 @@ class _DispatchGuard:
 
     def finish_choice(self):
         self.choice = None
-        self.local_grants = self.local_view = None
+        self.local_grants = self.local_view = self.recording = None
+
+    def watch_recording(self, session, view):
+        # Saved Video fixtures already confirm the view inside play(),
+        # when a terminal callback can be attributed to this attempt.
+        if view is None or type(view) is _RecorderCheckedView:
+            return
+        self.recording = session, view
 
     def generation(self):
         return _observe_grants(self.local_grants, self._current)
@@ -215,6 +231,20 @@ class _DispatchGuard:
                     return True
                 if self.cancelled() is not False or not grants.current():
                     return True
+        if self.recording is not None:
+            # Native startup polls cancellation after each owner probe.
+            # Stop checking the menu on entry to play(), including events
+            # delivered synchronously inside the recorder.
+            session, current = self.recording
+            selection = session._current
+            dispatch = selection._selected if selection is not None else None
+            if dispatch is None or not dispatch._issued:
+                valid = current()
+                if valid is not True:
+                    return True if valid is False else None
+                stop = self.cancelled()
+                if stop is not False:
+                    return stop
         identity, title = choice
         return _title(identity) != title
 
@@ -575,6 +605,8 @@ class SourceHandoff:
                         self._previous_local = self._local.current
                     self._dispatch_guard.local_grants = local_grants
                     self._dispatch_guard.local_view = local_view
+                    if local_grants is None:
+                        self._dispatch_guard.watch_recording(self._local, local_view)
                     status = self._local.choose(title, candidates, lambda _: index, origin=local_origin).value
                     current = self._local.current
                     if self._resume_account is not None and current is not None and self._previous_local is None:
@@ -586,6 +618,7 @@ class SourceHandoff:
                     if self._tagged is not None:
                         self._tagged._active = self._last_local
                 elif origin == 'supplied' and route == 'direct' and self._media:
+                    self._dispatch_guard.watch_recording(self._media, local_view)
                     status = play_supplied(self._media, title, fixture)
                 elif (origin in ('supplied', 'cloud') and route == 'cloud' and self._cloud_fixture
                       and self._provider is not None and callable(confirm_cloud)):

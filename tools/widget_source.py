@@ -15,6 +15,7 @@ from tools.list_origin import ListOrigin
 from tools.native_playback import _blocked_owner, _playback_interruption
 from tools.source_discovery import SourceDiscovery, _FINISH
 from tools.source_grants import FixtureRecorder, SourceGrants
+from tools.source_handoff import _RecorderCheckedView
 from tools.widget_source_picker import _compact_choice
 from tools.widget_subtitles import TrackRecorder
 from resources.lib.playback_events import _integer
@@ -427,6 +428,7 @@ class WidgetSource:
                     return False
                 return True
 
+            @_RecorderCheckedView
             def view_current():
                 # A saved-view check can cancel discovery or revoke an earlier
                 # grant. Do not expose the title or count a choice in that case.

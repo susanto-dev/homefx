@@ -40,7 +40,7 @@ def _preview(rows, pins, marker, prompt):
     leading_matches = 0
     positions = range(len(order))
     page = 1
-    previous = None
+    previous = reselect = None
     edited = False
 
     def layout():
@@ -78,6 +78,9 @@ def _preview(rows, pins, marker, prompt):
                                      leading_matches, can_group, previous is not None, can_apply))
         except Exception:
             return None
+        # Only an immediate correction can return to the source page.
+        # Any destination navigation, edit or undo owns its own positions.
+        origin, reselect = reselect, None
         pair = type(reply) is tuple and len(reply) == 2 and type(reply[0]) is str
         if _pin_page(reply, len(positions)):
             page = reply[1]
@@ -106,6 +109,8 @@ def _preview(rows, pins, marker, prompt):
         elif selected is not None:
             if type(reply) is str and reply == 'another':
                 selected = swapped = None
+                if origin is not None:
+                    positions, page = origin
                 continue
             if pair and reply[0] == 'swap':
                 target = reply[1]
@@ -144,6 +149,8 @@ def _preview(rows, pins, marker, prompt):
             positions = range(len(order))
             page = 1
         elif _identifier(reply) and any(row[0] == reply for row in items):
+            if len(positions) < len(order):
+                reselect = positions, page
             selected = reply
             positions = range(len(order))
             page = order.index(selected) // 10 + 1
@@ -190,7 +197,9 @@ def edit_order(editor, prompt):
     to visible slots and 'all_pins' restores absolute positions. With
     a row selected, locate a second row and reply ('swap', displayed_id)
     to exchange just those two positions. Check both in review. Reply
-    'another' to select another row. When can_undo is true, 'undo' restores
+    'another' to select another row. Immediately after a filtered pick,
+    this returns to the same matches and page without retyping.
+    When can_undo is true, 'undo' restores
     the draft and menu before the last effective move, swap or group.
     When can_apply is true, 'apply' stages the whole preview, including
     after 'another' without selecting a new pin. Back or invalid input

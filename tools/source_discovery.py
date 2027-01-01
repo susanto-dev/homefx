@@ -249,9 +249,11 @@ class SourceDiscovery(SourceHandoff):
                     self.timing = replace(self.timing, first_selectable_ns=self.timing.total_ns,
                                           first_personal_ns=self.timing.total_ns if personal else None)
                 answer = self._observe(picker, labels, unknown, can_search)
-                # The early chooser may withdraw the row while open. Neither
-                # a selection nor Finish can outlive that same saved view.
-                if early_requested and self._view_blocked(view_current):
+                # Remember withdrawal before the next owner probe can
+                # restore the row. Finish also needs the original view.
+                recording = (self._tagged is None and type(answer) is int and 0 <= answer < len(labels)
+                             and labels[answer][1] in ('local', 'direct'))
+                if (early_requested or recording) and self._view_blocked(view_current):
                     return -1
                 if _title(identity) != title:
                     return -1

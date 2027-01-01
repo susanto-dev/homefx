@@ -176,6 +176,7 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, con
 
         def fresh():
             nonlocal view
+            prior = view if restart is not None else None
             view = None
             if withdrawn or not eligible() or not visible():
                 return None
@@ -185,9 +186,17 @@ def _resume(source, callbacks, started_ns, as_of, read, prompt, *, provider, con
             if restart is not None and (type(progress) is not WidgetProgress
                                         or progress.local is not None or progress.trakt is not None):
                 return None
-            view = _view(progress, source, selection, previous, as_of, route)
-            if view is not None and read_trakt is not None:
-                view = compared(view)
+            media = _view(progress, source, selection, previous, as_of, route)
+            if media is None:
+                return None
+            # A restart reads media, activity and the saved stop separately.
+            # Once a fact changes, the remaining reads cannot restore consent.
+            if prior is not None and (media.edition != prior.edition or media.duration != prior.duration):
+                return None
+            candidate = compared(media)
+            if prior is not None and candidate != prior:
+                return None
+            view = candidate
             return view
 
         def checkpoint():

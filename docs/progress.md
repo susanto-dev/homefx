@@ -946,19 +946,21 @@ unverified. The 3–6 hours for S05 and the critical path are unchanged.
 
 ### Personal menu to local recording
 
-The [offline source menu](../tests/test_source_adapter.py) now carries
-a viewer's explicit local choice into the tagged recording adapter.
-One episode rehearsal selects a track, records measured progress and
-finds the original Continue row after reordering. A local-only movie
-choice checks a resume landing without reading supplied or Cloud sources.
+The [source menu](../tests/test_source_adapter.py) carries an explicit
+local choice to the tagged recorder. An episode test picked a track,
+measured progress and found the reordered Continue row. A movie test
+verified Resume without reading supplied or Cloud sources.
 
-For the synthetic menu, pass `local_fixture` with the recorder, file and
-timer readers. Keep the tag from dispatch. Use `local_adapter` for
-callbacks, samples, manual controls and return. Bind a single completion
-reviewer before reporting. The existing `local_player` path stays separate.
-This change does not activate a Video route or establish that Kodi can
-identify the source of a real callback. P01 and P03 remain at 60%,
-the upper end of the offline range.
+Pass recorder, file and timer readers via `local_fixture`. Keep the dispatch
+tag and use `local_adapter` for callbacks, samples, controls and return.
+Bind one completion reviewer before reporting. Keep `local_player` separate.
+P01 and P03 stayed at 60%. Kodi callback attribution remains open.
+
+### Correct a filtered selection
+
+[Another in Settings](remote-recovery.md#correct-a-filtered-pin-before-moving-it)
+saved two replies and two profile checks. Device acceptance still gates
+the 34–62 hour path. Estimates hold.
 
 ### Saved links across midnight
 

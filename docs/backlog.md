@@ -269,12 +269,14 @@ from details before opening the folder, which ends the search.
 
 ### Viewing corrections and source timing
 
-The [offline history picker](../tests/test_history_prompt.py) distinguishes
-viewings by ID when the latest timestamps tie. Confirmation explains
-whether another play keeps the title watched. No automatic retry follows
-a lost response. The [discovery benchmark](playback-plan.md#measuring-discovery-waits)
-separates the first match from the first selectable choice. A timeout
-alone never triggers external search.
+The [history picker](../tests/test_history_prompt.py) separates tied
+viewings by ID. Confirm whether another play keeps the title watched.
+Never retry a lost reply automatically. [Discovery timing](playback-plan.md#measuring-discovery-waits)
+distinguishes first match from first choice. Timeout alone cannot start
+external search.
+
+After approval, [correct a filtered pin](remote-recovery.md#correct-a-filtered-pin-before-moving-it)
+on TV. Check focus and cancellation.
 
 ### Package capacity
 
