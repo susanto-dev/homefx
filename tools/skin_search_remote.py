@@ -623,14 +623,14 @@ class SearchRemote:
         page = self._page
         local = page.source == 'local'
 
+        counted_order = None
         if local:
-            # Keep one integer for this local query. No memberships or extra pages.
             order = self._typing._order
             if order is not None and order.complete:
                 self._local_total = len(order.titles)
             if self._local_total is None:
                 page._origin.check(self._rows)
-                self._local_total = self._rows._read(
+                self._local_total, counted_order = self._rows._read(
                     lambda source: source._title_count(page.query, _FILTERS[page.control]))
             self._verify_page()
             total = self._local_total
@@ -638,7 +638,13 @@ class SearchRemote:
             total = len(self._verify_page()._visible)
         if total <= 20:
             return self._show(page, index=self._index)
-        return self._jump(_pick_page(total, page.page, prompt, self._verify_page, compact=local))
+        target = _pick_page(total, page.page, prompt, self._verify_page, compact=local)
+        # Each reply rechecked the original page. Keep only the count on
+        # Back, and never attach a fresh order to a pre-withdrawal session.
+        if (counted_order is not None and target is not None and target != page.page
+                and self._typing._projection[0] == self._remaining):
+            self._typing._order = counted_order
+        return self._jump(target)
 
     def jump(self, page):
         """From a title card, jump to a one-based page. None cancels.

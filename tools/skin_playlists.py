@@ -267,12 +267,18 @@ class PlaylistCatalogue:
         return matches
 
     def _title_count(self, query, kind):
-        """Count a validated local search on demand without projecting pages or memberships."""
+        """Count the local matches and supply a bounded order for very large jumps."""
         needle = query.strip().casefold()
 
         def project():
             matches = self._title_matches(needle, kind)
-            return len(matches['movie']) + len(matches['show'])
+            count = len(matches['movie']) + len(matches['show'])
+            # Beyond one list's capacity, reuse this complete match pass
+            # rather than rebuild it for the destination. No memberships.
+            if count > 2000:
+                titles = self._cards_only(matches, 0, count, titles_only=True)
+                return count, _BrowseOrder(titles, True)
+            return count, None
 
         return self._read(project)
 

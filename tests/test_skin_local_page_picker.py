@@ -26,9 +26,11 @@ class LocalPagePickerTests(TestCase):
             for _ in range(5):
                 self.remote.press('right')
             prompt = Mock(side_effect=[4, 9, 9])
-            with patch.object(self.catalogue, 'search_titles', wraps=self.catalogue.search_titles) as scan:
+            with (patch.object(self.catalogue, '_title_matches', wraps=self.catalogue._title_matches) as scan,
+                  patch.object(skin_unified_search, '_plain', wraps=skin_unified_search._plain) as label):
                 last = self.remote.pick_page(prompt)
-                scan.assert_called_once_with(' nIGHT ', 'movie', page=500, memberships=False)
+                scan.assert_called_once_with('night', 'movie')
+                self.assertEqual(label.call_count, 3)
             calls = prompt.call_args_list
             self.assertEqual([len(c.args[0]) for c in calls], [5, 10, 10])
             self.assertEqual([c.args[0][-1] for c in calls],
@@ -130,6 +132,7 @@ class LocalPagePickerTests(TestCase):
             prompt = Mock(side_effect=[4, 9, answer])
             self.assertEqual(self.remote.pick_page(prompt), SearchView('selection_lost'))
             self.assertEqual(prompt.call_count, 3)
+            self.assertIsNone(self.remote._typing._order)
 
     def test_profile_switch_or_replacement_with_identical_rows_discard_old_labels(self):
         def switch(labels, focus):

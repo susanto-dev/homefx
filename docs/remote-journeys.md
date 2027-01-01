@@ -646,3 +646,77 @@ full validations. Projecting the requested episode after validation cut
 title checks and option tuples from 65,000 each to 13 each. Median CPU
 time fell from 205.5 to 149.9 ms over 20 alternating pairs after two
 warmup pairs. This excludes device and service time.
+
+## Check progress in the open list
+
+[Checking progress in a Search preview](../tests/test_skin_preview_progress.py)
+saved two replies and one membership scan across 100 lists sharing a movie.
+Both paths read Video once and showed 2:07. Median CPU fell from 13.50 to
+11.46 ms over 21 alternating trials after two warmups. Reading [one header](../tests/test_skin_progress_headers.py)
+still catches withdrawals elsewhere in the layout.
+
+Page two resume used four Video reads.
+Stop restored Find. Back reached the header and Search card.
+Series still require an episode choice.
+
+## Choose an aired episode by number
+
+The [500-episode Video season](../tests/test_widget_episode_picker.py)
+reached S1E500 in three menus (5, 10 and 10 rows), or 25 Down and Select
+presses from the first slots. Back cancelled the final choice. Reopening
+the stop after cache clearing used seven synthetic reads. Checking S1E3’s
+143-second position needed no more reads and retained S1E500 and parent focus.
+
+## Visit a saved Video folder from Search
+
+From a [Search preview](../tests/test_skin_search_folder.py), finding movie
+22 on page two made no Video request. Opening the same pin read one saved
+list. Back restored Movies, Find, the header and original result without
+another search. Hidden or same-name substitutes failed.
+
+With 100 visible pins and a preloaded 2,000-title mixed Video list,
+visiting page 100 from Search took 5.48 ms median CPU and peaked at
+135,713 traced bytes. Home rose from 6.09 to 6.28 ms while peak memory
+fell from 234,945 to 135,025 bytes. These synthetic measurements used
+31 interleaved trials after two warmups and five separate memory trials,
+excluding selection setup.
+
+## Correct a range without reopening Search
+
+From the first menu of individual pages, titles or list names, switch
+once to another range from the last range menu. Choose an item there
+explicitly, even if only one remains. Back cancels. In a 500-page search
+the correction stays within the hundred pages already chosen.
+
+- [Local Search](../tests/test_skin_jump_correction.py) reached page 500
+  after a wrong ten-page range with four replies instead of six. Back
+  from details restored the same result. In a synthetic Trakt result,
+  cancelling a replacement and trying again used the original response.
+- With [100 pins](../tests/test_skin_row_range_change.py), changing
+  the first range to the last saved one reply. Home checked the profile
+  14 times instead of 18 and opened one preview either way. Saved-pin
+  Search checked it 30 times instead of 42, scanned matching pins once
+  instead of twice and still read one Video list.
+
+## Reuse the result order after a large jump
+
+For more than 2,000 matches, the first local page picker can reuse
+the title order from its count after a confirmed jump. The order holds
+at most 10,000 title references. Back discards the new order. A direct
+jump to page 500 can also reuse its full scan. This changes no Trakt
+request or account check.
+
+With 10,000 synthetic titles, jumping to page 500, finding movie 4999
+and switching to Movies and back to All gave these median CPU times.
+The comparison used 40 alternating pairs after two warmup pairs.
+
+| Route | Before | After | Match scans | Profile checks |
+|---|---:|---:|---|---:|
+| Picker | 9.97 ms | 5.66 ms | 3 to 1 | 18 |
+| Direct jump | 8.44 ms | 5.64 ms | 2 to 1 | 8 |
+
+The picker sequence peaked at 461,766 traced bytes versus 467,035 before.
+Between jumping and Find, retained memory rose from 5,834 to 84,830 bytes.
+Cancelling the first picker cost 2.91 ms instead of 1.49 ms and peaked
+at 461,766 bytes instead of 370,262. Reopening after Back reuses the count.
+Check this tradeoff on the target device before enabling the skin.
